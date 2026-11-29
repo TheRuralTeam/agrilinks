@@ -222,3 +222,42 @@ A revisão estática da branch `feat/buyer-live-tracking-supplier-handover-recei
 - [x] Confirmar que a simulação mobile está limitada a `__DEV__` no componente revisto.
 - [ ] Corrigir a falta de gate de cotação aprovada no checkout e congelar o snapshot financeiro.
 - [ ] Unificar o contrato de pagamento mobile/web; o endpoint mobile actual não existe no repositório AgriLink.
+
+
+### P0 — Catálogo dinâmico de bancos e métodos de pagamento no Admin (decisão de 29-11-2026)
+
+**Requisito aprovado:** a AgriLink não pode ficar limitada a bancos ou métodos codificados na aplicação. O painel Admin deverá permitir configurar novos bancos, contas beneficiárias e opções de pagamento sem publicar uma nova versão do frontend.
+
+**Modelo operacional pretendido**
+- [ ] Criar catálogo de instituições financeiras (bancos, carteiras móveis e outros provedores autorizados).
+- [ ] Permitir múltiplas contas/beneficiários por instituição, com moeda, titular, identificador bancário, instruções, limites, prioridade e estado.
+- [ ] Separar instituição financeira, conta beneficiária, método/canal de pagamento e adaptador técnico do provedor. Um banco pode ter várias contas e suportar mais de um método; um método pode ter mais de um destino elegível.
+- [ ] Permitir ao Admin criar, editar, ordenar, activar, suspender e arquivar métodos e contas; mudanças sensíveis nos dados bancários invalidam a verificação e desactivam a conta até nova validação.
+- [ ] Definir conta principal e alternativas por operação/moeda, sem assumir que a primeira conta configurada é automaticamente elegível.
+- [ ] O checkout consulta apenas métodos/contas activos, verificados, dentro dos limites e compatíveis com a operação; nunca recebe identificadores bancários arbitrários enviados pelo browser.
+- [ ] Cada intenção congela snapshot imutável do método, instituição, beneficiário, instruções, valor, moeda e referência apresentados ao comprador.
+- [ ] Registar auditoria append-only de criação, alteração, verificação, activação, suspensão, ordenação e arquivo, com actor e timestamp.
+- [ ] Aplicar permissões administrativas específicas para gerir configuração e para verificar/activar beneficiários; operações sensíveis devem exigir segregação de funções e duas identidades distintas.
+- [ ] Guardar credenciais, tokens, chaves de API e segredos apenas em secret manager/Edge Function secrets; nunca em tabelas consultáveis pelo frontend ou campos livres do Admin.
+- [ ] Os adaptadores automáticos devem ser allow-listed e implementados por código/revisão. O Admin configura credenciais/estado através de fluxo seguro, mas não pode inserir URLs, scripts ou endpoints arbitrários que o servidor execute.
+- [ ] Métodos manuais (transferência/depósito) e métodos automáticos (API/webhook) têm estados e critérios de confirmação distintos. Comprovativo do comprador nunca equivale a crédito confirmado.
+- [ ] Desactivar/arquivar uma opção impede novas intenções, mas preserva os snapshots e histórico das operações existentes.
+
+**Configuração inicial pretendida (não activa):**
+- BIC: conta bancária principal oficial da AgriLink; dados completos e validação de titularidade ainda pendentes.
+- BFA e BAI: contas alternativas beneficiárias da AgriLink; dados partilhados pelo utilizador, ainda sem validação de titularidade nem activação.
+- Unitel Money: opção de pagamento prevista; falta definir e validar o adaptador/canal operacional.
+- O catálogo deverá aceitar futuras instituições e métodos sem alteração do modelo de dados nem do checkout.
+
+**Critérios de aceitação**
+1. Um Admin autorizado consegue adicionar um novo banco e duas contas sem deploy.
+2. Uma alteração de número/titular invalida automaticamente a verificação anterior e suspende a conta.
+3. Um comprador só vê opções elegíveis e recebe snapshot consistente com a intenção criada.
+4. Uma intenção existente continua reconciliável mesmo depois de a conta ser editada, suspensa ou arquivada.
+5. Utilizador não-admin não consegue listar contas privadas, alterar beneficiários ou activar métodos.
+6. Auditoria identifica quem criou, alterou, verificou e activou cada configuração.
+7. Tentativas de usar conta não verificada, método suspenso, limite excedido ou referência duplicada são rejeitadas no backend.
+8. Testes cobrem RLS, RPCs, concorrência, idempotência, mudanças sensíveis e regressões de checkout.
+
+**Estado honesto:** requisito e arquitectura registados; ainda não existe evidência de UI dinâmica completa nem de CRUD genérico implementado/testado. As RPCs/tabela existentes de payment_authorized_recipients são um primeiro fluxo específico, não substituem o catálogo genérico. Não aplicar migrations nem activar contas em produção nesta etapa.
+
