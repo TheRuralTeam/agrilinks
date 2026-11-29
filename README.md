@@ -190,3 +190,6 @@ A revisão estática da branch `feat/buyer-live-tracking-supplier-handover-recei
 - [ ] Validar Preview antes de qualquer release Production.
 
 **Branch de trabalho:** `feat/complete-purchase-delivery-lifecycle` (criada a partir de `main`; ainda sem alterações em produção). **Relatório:** [Auditoria do ciclo completo](docs/operations/PURCHASE_TO_DELIVERY_AUDIT_2026-11-29.md).
+
+
+**Ledger Supabase:** oito migrations de destinatários bancários já aplicadas na produção foram restauradas no Git nesta branch, sem reexecução em produção. Ver [relatório de auditoria](docs/operations/PURCHASE_TO_DELIVERY_AUDIT_2026-11-29.md).
