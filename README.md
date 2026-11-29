@@ -193,3 +193,12 @@ A revisão estática da branch `feat/buyer-live-tracking-supplier-handover-recei
 
 
 **Ledger Supabase:** oito migrations de destinatários bancários já aplicadas na produção foram restauradas no Git nesta branch, sem reexecução em produção. Ver [relatório de auditoria](docs/operations/PURCHASE_TO_DELIVERY_AUDIT_2026-11-29.md).
+
+
+### Segunda passagem de auditoria
+
+- [x] Repor no Git as oito migrations bancárias já aplicadas em produção.
+- [x] Portar para revisão isolada as migrations/testes de evidência de entrega e alocações financeiras (não aplicadas em produção).
+- [x] Confirmar que a simulação mobile está limitada a `__DEV__` no componente revisto.
+- [ ] Corrigir a falta de gate de cotação aprovada no checkout e congelar o snapshot financeiro.
+- [ ] Unificar o contrato de pagamento mobile/web; o endpoint mobile actual não existe no repositório AgriLink.
