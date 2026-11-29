@@ -131,3 +131,10 @@ Na Edge Function da PR #77, o campo `recipient` é fornecido pelo cliente e não
 
 ### Moeda, frete e bloqueio de checkout
 Enquanto não existir cotação aprovada, o comprador não deve conseguir criar intenção, transferir ou submeter referência. O estado actual de 0/6 cotações aprovadas confirma que ainda não há uma compra elegível para o ciclo completo com transporte segundo as regras actuais.
+
+
+## Reconciliação do ledger Git — 29-11-2026
+
+Foi confirmada no ledger remoto a presença das oito versões `20261125082808`, `20261125082923`, `20261125083110`, `20261125083317`, `20261125083350`, `20261125083434`, `20261125084057` e `20261125085228`. Estas migrations estavam aplicadas no Supabase, mas ausentes de `main). Os oito ficheiros originais foram repostos nesta branch a partir da branch de implementação `feat/admin-bank-payment-methods`, sem alteração do SQL e sem voltar a executar as migrations no banco.
+
+As migrations posteriores `20261125091000` e `20261125091800` não aparecem no ledger remoto observado; por isso, não foram copiadas nem consideradas aplicadas. A segunda contém o gate de acesso bancário que falha a validação de identidade/IP descrita acima e será substituída por uma versão corrigida, se aprovada em testes isolados.
