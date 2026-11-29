@@ -104,3 +104,30 @@ A app mobile importada usa `freight_tracking_locations` e `update_freight_tracki
 - Não foram configuradas credenciais nem coordenadas bancárias.
 - Não foram executados testes com dinheiro real, testes E2E em contas reais, build Android ou deployment Vercel.
 - A branch desta tarefa foi criada a partir da `main`; nenhuma PR foi integrada e a produção permanece inalterada.
+
+
+## Verificações adicionais da segunda passagem
+
+### O preço do frete ainda não está aprovado nas cargas actuais
+No snapshot, as 6 cargas têm `currency = 'Kz'`; 4 estão em `pending_buyer_approval` e 2 em `not_offered`; nenhuma tem `driver_quote_status = 'approved'`. A função `get_marketplace_checkout_summary` e a criação da intenção bancária verificam apenas que existe um frete positivo, não que a cotação esteja aprovada pelo comprador. Já a migration proposta de alocações exige `driver_quote_status = 'approved'`. Se for integrada sem alinhar estes gates, uma confirmação bancária real pode falhar ao criar as alocações, revertendo a transacção SQL depois de o banco já ter recebido o dinheiro.
+
+**Acção obrigatória:** o checkout só pode ficar pronto quando a cotação final do motorista estiver aprovada e congelada; o montante apresentado, cobrado, validado e alocado deve vir do mesmo snapshot imutável. Definir também uma política explícita para encomendas sem transporte e para alterações de frete depois de criada a intenção.
+
+### Inconsistência de moeda
+As cargas actuais usam `Kz`, enquanto as intenções e alocações propostas usam `AOA`. O código legado de liquidação também usa `Kz` como fallback. Normalizar a moeda ISO `AOA` em todas as operações financeiras e tratar `Kz` apenas como símbolo de apresentação, sem converter nem reescrever históricos sem reconciliação.
+
+### Verificação manual: autorização e expiração
+- A função de produção `verify_authorized_recipient_payment` exige `has_role(auth.uid(),'admin')`, enquanto as RPCs de gestão de destinatários usam `has_admin_permission(...,'manage_admins')`. A autorização deve ser uniforme e testada para Admin, root admin e utilizador sem permissão.
+- O RPC de submissão do comprovativo tenta marcar uma intenção expirada como `expired` e em seguida lança uma excepção na mesma transacção; o `UPDATE` é revertido com a excepção. O estado expirado deve ser persistido por um caminho que não seja revertido.
+- A referência do pagamento tem índices únicos por provedor em `payment_intents` e `payment_attempts`, o que ajuda a impedir reutilização da mesma referência dentro do mesmo provedor. Manter esta garantia e testar referências repetidas/conflitantes.
+
+### Alocações propostas: sem prova de integração em produção
+A migration `20261123160000_marketplace_payment_allocations_and_release.sql` e os testes associados estão na branch de reconciliação, não em `main` nem no schema remoto observado. O teste de fixture demonstra a intenção do desenho, mas não substitui a validação contra as funções e constraints reais do projecto. A regra de 8% aplicada ao frete deve ser reconciliada com a política comercial aprovada antes da integração.
+
+### Gate de duas pessoas — falha confirmada no desenho da branch
+Na Edge Function da PR #77, o campo `recipient` é fornecido pelo cliente e não é comparado com `auth.getUser().user.email`. O mesmo utilizador autenticado pode, portanto, declarar que está a validar os dois códigos, caso tenha acesso às duas caixas de correio. Além disso, o RPC SQL exige `cf-connecting-ip` em `request.headers`, mas o cliente browser envia apenas `x-client-info` com o token; a presença do cabeçalho IP no PostgREST não foi demonstrada. O gate não deve ser publicado como está.
+
+**Acção obrigatória:** cada código deve ser validado por uma sessão autenticada cuja identidade de email corresponda ao destinatário; os dois aprovadores têm de ter UUIDs de Auth distintos. Emitir grants curtos por utilizador, associados ao desafio aprovado e ao token, e validar o IP apenas no Edge Function onde o cabeçalho é observado pelo servidor. Nunca confiar num IP fornecido pelo browser.
+
+### Moeda, frete e bloqueio de checkout
+Enquanto não existir cotação aprovada, o comprador não deve conseguir criar intenção, transferir ou submeter referência. O estado actual de 0/6 cotações aprovadas confirma que ainda não há uma compra elegível para o ciclo completo com transporte segundo as regras actuais.
