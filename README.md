@@ -195,6 +195,26 @@ A revisão estática da branch `feat/buyer-live-tracking-supplier-handover-recei
 **Ledger Supabase:** oito migrations de destinatários bancários já aplicadas na produção foram restauradas no Git nesta branch, sem reexecução em produção. Ver [relatório de auditoria](docs/operations/PURCHASE_TO_DELIVERY_AUDIT_2026-11-29.md).
 
 
+### Terceira passagem — bloqueios financeiros P0 confirmados em produção
+
+- [x] Confirmar por consulta read-only que o único destinatário bancário está inactivo e não verificado.
+- [x] Confirmar que os três providers estão desactivados e que intents, attempts e allocations não têm registos.
+- [x] Confirmar inconsistência: checkout/intent não exige cotação de motorista aprovada, mas a alocação proposta exige; isto pode falhar após o banco receber o pagamento.
+- [x] Confirmar divergência de autorização: confirmação manual usa papel admin, sem permissão financeira dedicada; a enumeração actual não tem manage_payments.
+- [x] Confirmar defeito de expiração: UPDATE para expired é revertido pela excepção lançada na mesma transacção.
+- [x] Confirmar que payout tables existem apenas na migration da branch, não na produção.
+- [ ] Corrigir autorização da confirmação manual, com separação entre submissor e aprovador e evidência bancária estruturada.
+- [ ] Exigir cotação aprovada e congelar snapshot financeiro imutável antes de criar a intenção.
+- [ ] Corrigir expiração, idempotência e concorrência; provar que eventos duplicados não duplicam pagamentos/alocações.
+- [ ] Aprovar formalmente política de comissão/taxas; não assumir 8% sem decisão comercial.
+- [ ] Validar ledger de alocações e payout em ambiente isolado, incluindo reconciliação exacta de todos os montantes.
+- [ ] Corrigir policy RLS ampla de freight_loads (USING true) e testar acesso negativo por perfil.
+- [ ] Escolher banco/provedor e obter API, sandbox, webhooks e procedimento de verificação da conta AgriLink.
+- [ ] Só depois executar E2E em sandbox e prova controlada de crédito real com autorização explícita.
+
+**Bloqueio actual:** checkout permanece fechado. Não há prova de fundos recebidos nem de liquidação ao fornecedor/motorista. Ver [auditoria financeira detalhada](docs/operations/PURCHASE_TO_DELIVERY_AUDIT_2026-11-29.md).
+
+
 ### Segunda passagem de auditoria
 
 - [x] Repor no Git as oito migrations bancárias já aplicadas em produção.
