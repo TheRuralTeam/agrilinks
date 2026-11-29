@@ -87,3 +87,12 @@ Foi criada a branch isolada `feat/complete-purchase-delivery-lifecycle` a partir
 ### Ledger de pagamentos bancários reconciliado — 29-11-2026
 
 As oito migrations de destinatários oficiais já aplicadas no Supabase (`20261125082808` a `20261125085228`) foram repostas no Git nesta branch, sem reexecução no banco. As versões `20261125091000` e `20261125091800` não constam no ledger remoto observado e não foram consideradas aplicadas. O gate de duas pessoas da segunda versão contém falhas de vinculação de identidade e IP e não será implantado como está.
+
+
+### Evidências e alocações importadas para revisão isolada — 29-11-2026
+
+Foram portadas para esta branch, sem aplicação ao Supabase, as migrations `20261123120000_purchase_delivery_evidence.sql` e `20261123160000_marketplace_payment_allocations_and_release.sql`, bem como os respectivos fixtures e testes SQL. O objectivo é rever e corrigir o fluxo de prova de entrega, retenção de parcelas do fornecedor/motorista/comissão e libertação após confirmação do comprador. Ainda não estão validadas contra a produção nem prontas para merge.
+
+A segunda passagem identificou mais bloqueios: nenhuma das seis cargas tem cotação aprovada; o checkout e a criação da intenção não verificam esse estado, embora o trigger de alocação o exija; a moeda logística está em `Kz` e as intenções/alocações em `AOA`; a função de confirmação manual usa `has_role('admin')` em vez da permissão de gestão de pedidos; a expiração do comprovativo tenta actualizar e lançar excepção na mesma transacção; e a app mobile chama uma Edge Function `create-order-payment` inexistente e usa o provider ID `multicaixa_reference`, ausente da tabela de provedores.
+
+A simulação `previewPayment` do mobile foi localizada e o seu botão está protegido por `__DEV__`; ainda assim, o fluxo de produção mobile não pode ser activado até usar o mesmo contrato de checkout web e passar build/teste Android.
