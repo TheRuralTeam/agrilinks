@@ -71,3 +71,14 @@ Não usar “resolvido”, “publicado” ou “funcional em produção” apen
 - um check genérico do GitHub está verde.
 
 Exigir a evidência correspondente ao ambiente e ao fluxo em questão.
+
+
+## Auditoria e execução do ciclo completo de compra, pagamentos e entrega — 29-11-2026
+
+Foi criada a branch isolada `feat/complete-purchase-delivery-lifecycle` a partir da `main`. A auditoria inicial read-only identificou: destinatário bancário oficial inactivo/não verificado; registry automática sem adaptadores e provedores desactivados; política `Authenticated can view freight loads` com `USING (true)`; liquidação actual limitada ao frete e dependente de `driver_delivery_confirmed_at`; tabela `payment_allocations` sem registos no snapshot; tracking mobile/web com contratos diferentes. Também foram identificadas PRs abertas #68, #75, #77 e #80 que devem ser revistas e integradas selectivamente, nunca em bloco.
+
+**Decisão confirmada:** modelo híbrido — confirmação automática por integração bancária real e validação administrativa alternativa. O comprovativo do comprador não marca o pagamento como concluído. A libertação dos fundos depende de pagamento confirmado e entrega concluída.
+
+**Produção:** nenhuma alteração de dados, schema, policies, Edge Functions, configurações ou deployment foi executada nesta etapa. O relatório detalhado, evidências e sequência de implementação estão em [PURCHASE_TO_DELIVERY_AUDIT_2026-11-29.md](PURCHASE_TO_DELIVERY_AUDIT_2026-11-29.md).
+
+**Bloqueios antes de qualquer activação:** identificar o banco/provedor e o contrato API para o adaptador automático; validar o destino bancário oficial por processo independente; corrigir o gate de duas pessoas da PR #77; fechar a exposição de cargas e provar as alocações/settlements em ambiente isolado. Acesso Vercel continua dependente da equipa `agrilink-s-projects`.
