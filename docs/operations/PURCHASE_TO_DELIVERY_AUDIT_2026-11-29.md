@@ -148,3 +148,46 @@ A revisão da app mobile de origem `TheRuralTeam/mobileagri` encontrou:
 - A função `previewPayment` simula sucesso após alguns segundos, mas o único botão que a chama está dentro de `{__DEV__ ? ...}`; a simulação está limitada ao build de desenvolvimento no componente revisto. Não deve ser portada para qualquer caminho de produção.
 
 **Acção:** antes de activar pagamentos na app, substituir o fluxo mobile por um cliente do mesmo contrato de checkout e pagamento do web (pré-compra, freight quote aprovado, payment intent, prova/estado, webhook/admin review). Remover ou isolar o endpoint inexistente e alinhar IDs de provider. A app só pode ser considerada integrada depois de build e teste Android físico.
+
+
+## Terceira passagem — bloqueios financeiros e de autorização confirmados directamente na produção
+
+Consulta read-only adicional em 29-11-2026 ao projecto oqcrfqtlfqwrxxmsjpaf confirmou os seguintes factos. Nenhum dado, schema, policy, função, segredo ou deployment foi alterado.
+
+### Estado real do destino e dos provedores
+- payment_authorized_recipients contém um destinatário; está active=false, verified_at IS NULL e não arquivado.
+- payment_providers contém unitel_money, multicaixa_express e agrilink_authorized_recipient. Os três estão enabled=false. Os dois provedores externos permanecem em test_mode=true; o destinatário autorizado está test_mode=false mas inactivo.
+- payment_intents, payment_attempts e payment_allocations têm zero registos no momento da consulta. Não existe evidência operacional de um pagamento recebido ou alocado.
+- A função de checkout devolve payment_ready=false no estado actual porque não há provedor activo nem destinatário verificado/activo. Esta protecção actual não resolve o defeito de gate descrito abaixo.
+
+### Defeitos de autorização e integridade financeira
+1. verify_authorized_recipient_payment(uuid) verifica has_role(auth.uid(),'admin'), enquanto as RPCs de gestão do destinatário usam has_admin_permission(...,'manage_admins'). A enumeração admin_permission não tem uma permissão específica manage_payments. A confirmação manual precisa de autorização explícita e consistente, com root admin e Admin comum testados separadamente.
+2. create_authorized_recipient_payment_intent aceita uma cotação positiva, mas não exige driver_quote_status='approved' nem valida inequivocamente que o preço cobrado é a cotação final aprovada. O resumo de checkout também não exige esse estado. O trigger de alocação proposto na migration 20261123160000 exige a cotação aprovada ao mudar a intenção para succeeded. Uma confirmação bancária legítima pode assim falhar dentro da transacção SQL e deixar o banco com fundos recebidos mas a intenção sem sucesso. Corrigir o gate antes de aceitar qualquer pagamento.
+3. A função de criação da intenção guarda snapshot do destinatário, mas não congela um snapshot financeiro completo e imutável de produto, frete, fornecedor, motorista, moeda e política de comissão. Alterações posteriores ao preço/associação podem quebrar a reconciliação.
+4. submit_authorized_recipient_payment_proof tenta actualizar para expired e depois lança uma excepção na mesma transacção. O UPDATE é revertido. A expiração tem de ser persistida por um caminho que conclua sem lançar uma excepção depois da alteração, e coberta por teste.
+5. A confirmação manual actual marca intenção e pré-compra como pagas após a chamada do Admin, mas não exige evidência bancária estruturada (referência externa, valor creditado, moeda, conta beneficiária e data de crédito) nem uma separação explícita entre quem submeteu e quem aprovou.
+6. A tabela payment_allocations em produção tem recipient_user_id NOT NULL. A migration proposta na PR altera esta regra para permitir a parcela platform_fee sem utilizador. Esta divergência tem de ser testada numa base isolada que reproduza o schema remoto, não apenas num fixture simplificado.
+7. A migration proposta cria marketplace_payouts e marketplace_payout_beneficiaries apenas na branch; ambas as tabelas ainda não existem em produção. Não há fluxo de transferência nem confirmação de crédito ao fornecedor/motorista provado.
+8. A proposta fixa uma comissão de 8% sobre o frete. A política comercial ainda não foi confirmada como regra aprovada para este produto; não a tratar como verdade nem a activar até decisão formal. O valor total deve reconciliar: produto + frete = fornecedor + motorista + comissão/taxas aprovadas.
+9. A policy Authenticated can view freight loads continua com USING (true). As policies permissivas são combinadas por OR; adicionar uma policy restritiva não neutraliza esta policy ampla. A policy tem de ser removida/substituída numa migration testada com matriz de perfis.
+
+### Sequência técnica obrigatória — finanças primeiro
+- [ ] Definir e implementar permissão explícita para rever/confirmar pagamentos; impedir auto-aprovação do próprio comprovativo e registar actor, timestamp e evidência.
+- [ ] Tornar a verificação manual um processo de reconciliação: confirmar crédito no extracto/portal bancário, referência, montante exacto, moeda AOA, destinatário e estado; comprovativo do comprador continua não confiável até verificação independente.
+- [ ] Exigir cotação de motorista aprovada e congelar snapshot imutável antes de criar intenção; rejeitar qualquer alteração de preço/beneficiário após a intenção.
+- [ ] Corrigir persistência da expiração e testar referências duplicadas, divergência de valor/moeda, eventos repetidos e concorrência.
+- [ ] Definir política de comissão/taxas aprovada antes de criar alocações; provar soma exacta e idempotência.
+- [ ] Implementar ledger de alocações e payout com estados distintos: blocked → available → processing → paid; só marcar paid quando existir referência de transferência e confirmação externa do crédito ao beneficiário.
+- [ ] Implementar gate de duas identidades distintas para operações sensíveis do destinatário; cada aprovação deve estar ligada à sessão autenticada real, não a um email declarado pelo browser.
+- [ ] Corrigir RLS de cargas removendo a policy USING (true) e testar acesso negativo por perfil.
+- [ ] Identificar banco/provedor, obter contrato/API e sandbox, e só então construir adaptador automático. Não inventar endpoints, credenciais, assinatura ou comportamento do provedor.
+- [ ] Reproduzir o schema remoto em branch/ambiente descartável, executar migrations e pgTAP, testar todas as RPCs e simular falhas/retentativas sem dinheiro real.
+- [ ] Executar E2E com banco/provedor em sandbox. A prova de crédito real controlado só ocorre depois, com conta AgriLink verificada, autorização explícita e reconciliação.
+
+### Bloqueios externos que exigem decisão/credenciais fora do código
+- Banco/provedor que receberá os fundos e disponibilizará API, webhooks, consulta de estado e ambiente sandbox.
+- Verificação independente da titularidade da conta oficial AgriLink e autorização formal para activá-la.
+- Política comercial aprovada de comissão, taxas, reembolsos, cancelamentos, disputas e momento de libertação.
+- Beneficiários e meios de pagamento de fornecedor/motorista, incluindo processo de verificação da titularidade.
+
+**Conclusão desta passagem:** o checkout continua bloqueado correctamente no estado observado, mas o backend não está pronto para ser activado. O próximo trabalho de código deve fechar autorização, cotação aprovada, snapshot financeiro, expiração, ledger e payout antes de qualquer configuração real de provedor.
