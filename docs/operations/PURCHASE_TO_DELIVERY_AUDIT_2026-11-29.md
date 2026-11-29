@@ -138,3 +138,13 @@ Enquanto não existir cotação aprovada, o comprador não deve conseguir criar 
 Foi confirmada no ledger remoto a presença das oito versões `20261125082808`, `20261125082923`, `20261125083110`, `20261125083317`, `20261125083350`, `20261125083434`, `20261125084057` e `20261125085228`. Estas migrations estavam aplicadas no Supabase, mas ausentes de `main). Os oito ficheiros originais foram repostos nesta branch a partir da branch de implementação `feat/admin-bank-payment-methods`, sem alteração do SQL e sem voltar a executar as migrations no banco.
 
 As migrations posteriores `20261125091000` e `20261125091800` não aparecem no ledger remoto observado; por isso, não foram copiadas nem consideradas aplicadas. A segunda contém o gate de acesso bancário que falha a validação de identidade/IP descrita acima e será substituída por uma versão corrigida, se aprovada em testes isolados.
+
+
+### Integração mobile: fluxo de pagamentos não é compatível com o web
+A revisão da app mobile de origem `TheRuralTeam/mobileagri` encontrou:
+- O `PaymentSheet` chama a Edge Function `create-order-payment`, que não existe em `main` nem na branch de integração importada.
+- A app envia o provider ID `multicaixa_reference`; o banco remoto só contém `multicaixa_express` e `unitel_money` (ambos desactivados), além de `agrilink_authorized_recipient`.
+- O mobile inicia um fluxo de `orders` directamente; o checkout web trabalha com `pre_orders`, destinatário bancário AgriLink e intenção de pagamento dedicada. Não há ainda um contrato comum.
+- A função `previewPayment` simula sucesso após alguns segundos, mas o único botão que a chama está dentro de `{__DEV__ ? ...}`; a simulação está limitada ao build de desenvolvimento no componente revisto. Não deve ser portada para qualquer caminho de produção.
+
+**Acção:** antes de activar pagamentos na app, substituir o fluxo mobile por um cliente do mesmo contrato de checkout e pagamento do web (pré-compra, freight quote aprovado, payment intent, prova/estado, webhook/admin review). Remover ou isolar o endpoint inexistente e alinhar IDs de provider. A app só pode ser considerada integrada depois de build e teste Android físico.
