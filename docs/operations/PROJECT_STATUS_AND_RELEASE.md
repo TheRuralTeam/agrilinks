@@ -82,3 +82,8 @@ Foi criada a branch isolada `feat/complete-purchase-delivery-lifecycle` a partir
 **Produção:** nenhuma alteração de dados, schema, policies, Edge Functions, configurações ou deployment foi executada nesta etapa. O relatório detalhado, evidências e sequência de implementação estão em [PURCHASE_TO_DELIVERY_AUDIT_2026-11-29.md](PURCHASE_TO_DELIVERY_AUDIT_2026-11-29.md).
 
 **Bloqueios antes de qualquer activação:** identificar o banco/provedor e o contrato API para o adaptador automático; validar o destino bancário oficial por processo independente; corrigir o gate de duas pessoas da PR #77; fechar a exposição de cargas e provar as alocações/settlements em ambiente isolado. Acesso Vercel continua dependente da equipa `agrilink-s-projects`.
+
+
+### Ledger de pagamentos bancários reconciliado — 29-11-2026
+
+As oito migrations de destinatários oficiais já aplicadas no Supabase (`20261125082808` a `20261125085228`) foram repostas no Git nesta branch, sem reexecução no banco. As versões `20261125091000` e `20261125091800` não constam no ledger remoto observado e não foram consideradas aplicadas. O gate de duas pessoas da segunda versão contém falhas de vinculação de identidade e IP e não será implantado como está.
