@@ -30,6 +30,7 @@ const ConversationsList = lazy(() => import("./pages/ConversationsList"));
 const Support = lazy(() => import("./pages/Support"));
 const PublishProduct = lazy(() => import("./pages/PublishProduct"));
 const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
+const AdminBankAccounts = lazy(() => import("./pages/AdminBankAccounts"));
 const AdminOrderTrash = lazy(() => import("./components/admin/AdminOrderTrash"));
 const FichaRecebimento = lazy(() => import("./pages/FichaRecebimento"));
 const CriarContratoFuturos = lazy(() => import("./pages/CriarContratoFuturos"));
@@ -357,6 +358,14 @@ const AppRoutes = () => {
           element={
             <PermissionRoute permissions={['view_analytics']}>
               <Navigate to="/admindashboard" replace />
+            </PermissionRoute>
+          }
+        />
+        <Route
+          path="/admindashboard/contas-agrilink"
+          element={
+            <PermissionRoute permissions={["manage_admins"]} allowRootAdmins>
+              <AdminBankAccounts />
             </PermissionRoute>
           }
         />
