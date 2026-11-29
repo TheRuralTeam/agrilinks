@@ -96,3 +96,8 @@ Foram portadas para esta branch, sem aplicação ao Supabase, as migrations `202
 A segunda passagem identificou mais bloqueios: nenhuma das seis cargas tem cotação aprovada; o checkout e a criação da intenção não verificam esse estado, embora o trigger de alocação o exija; a moeda logística está em `Kz` e as intenções/alocações em `AOA`; a função de confirmação manual usa `has_role('admin')` em vez da permissão de gestão de pedidos; a expiração do comprovativo tenta actualizar e lançar excepção na mesma transacção; e a app mobile chama uma Edge Function `create-order-payment` inexistente e usa o provider ID `multicaixa_reference`, ausente da tabela de provedores.
 
 A simulação `previewPayment` do mobile foi localizada e o seu botão está protegido por `__DEV__`; ainda assim, o fluxo de produção mobile não pode ser activado até usar o mesmo contrato de checkout web e passar build/teste Android.
+
+
+### Estado da revisão automatizada — PR #90
+
+A branch `feat/complete-purchase-delivery-lifecycle` está 24 commits à frente e 0 atrás de `main`, com 17 ficheiros alterados. A PR [#90](https://github.com/TheRuralTeam/agrilinks/pull/90) permanece **Draft**. O check Vercel associado ao Preview reportou `success`; o workflow CI do GitHub está em execução no momento desta actualização. Isto não representa deployment Production nem validação funcional do ciclo completo.
