@@ -191,3 +191,53 @@ Consulta read-only adicional em 29-11-2026 ao projecto oqcrfqtlfqwrxxmsjpaf conf
 - Beneficiários e meios de pagamento de fornecedor/motorista, incluindo processo de verificação da titularidade.
 
 **Conclusão desta passagem:** o checkout continua bloqueado correctamente no estado observado, mas o backend não está pronto para ser activado. O próximo trabalho de código deve fechar autorização, cotação aprovada, snapshot financeiro, expiração, ledger e payout antes de qualquer configuração real de provedor.
+
+
+## Decisão adicional — configuração dinâmica de bancos e métodos no Admin (29-11-2026)
+
+O utilizador aprovou que a AgriLink possa configurar futuramente novos bancos e opções de pagamento directamente no painel Admin. A implementação não pode depender de uma lista fixa no frontend nem de deploy para cada novo banco/conta.
+
+### Modelo de domínio recomendado
+
+Separar entidades e responsabilidades, sem confundir o banco que recebe fundos com o canal que o comprador utiliza:
+
+1. **Instituições (financial institutions):** bancos, carteiras móveis e instituições autorizadas. Campos conceptuais: identificador estável, nome, tipo, país, estado e metadados públicos.
+2. **Métodos (payment methods):** transferência bancária, depósito, carteira móvel e métodos futuros. Campos: código estável, rótulo, tipo, instruções, modo manual/automático, moedas, limites, disponibilidade e ordenação.
+3. **Contas beneficiárias (recipient accounts):** várias contas por instituição, titular, identificador, moeda, instruções, conta principal/alternativa, limites, estado de verificação, estado operacional e datas de validade.
+4. **Associações método-destino:** relacionam métodos e contas elegíveis; permitem, por exemplo, que uma transferência bancária mostre BIC, BFA e BAI sem transformar cada banco num adaptador de pagamento diferente.
+5. **Adaptadores de provedor:** catálogo allow-listed no código para integrações automáticas concretas. O Admin pode activar/configurar adaptadores suportados, mas não fornecer URLs ou código arbitrário executável.
+6. **Snapshots por intenção:** copiar para a intenção os dados exactos apresentados no checkout, valor, moeda, método, instituição, beneficiário e referência. A edição posterior do catálogo não pode alterar uma operação existente.
+7. **Auditoria e segregação:** trilho append-only com actor, acção, timestamp e alterações relevantes. Separar quem edita, quem verifica titularidade e quem activa; para operações críticas, exigir duas identidades Auth distintas.
+
+### Segurança e comportamento obrigatório
+
+- O browser nunca escolhe livremente um beneficiário nem envia identificadores bancários para definir o destino final. O backend resolve a configuração activa e verificada.
+- RLS deve negar acesso directo a tabelas privadas de configuração. O comprador recebe apenas os campos estritamente necessários por RPC segura e apenas para métodos elegíveis.
+- Alterar instituição, titular, número de conta, moeda ou dados de destino suspende a conta e limpa a verificação anterior; nova validação é obrigatória.
+- Desactivar ou arquivar bloqueia novas intenções, mas não apaga nem altera snapshots e histórico financeiro já criados.
+- Nunca guardar segredos de API, tokens, passwords ou chaves em colunas acessíveis ao frontend. Usar secrets de Edge Functions/secret manager e nunca devolver segredos ao cliente.
+- A criação dinâmica de um método manual pode ser feita por configuração. Um novo método automático exige adaptador de integração, contrato técnico, sandbox, revisão de segurança e testes; não pode ser activado apenas por inserir um registo na base de dados.
+- A confirmação manual exige evidência de crédito independente e estruturada. Upload de comprovativo é apenas submissão do comprador.
+- A configuração do catálogo não autoriza a AgriLink a custodiar ou movimentar fundos sem validação jurídica, contratual e bancária apropriada.
+
+### Configuração inicial registada (não activa)
+
+- **BIC:** conta bancária principal oficial declarada pelo utilizador. Dados completos, prova de titularidade e autorização operacional ainda pendentes.
+- **BFA e BAI:** contas alternativas beneficiárias da AgriLink; os identificadores foram fornecidos pelo utilizador, mas não foram copiados para esta documentação e continuam por validar.
+- **Unitel Money:** método previsto para a primeira fase; integração e mecanismo de confirmação ainda não comprovados.
+- O catálogo deverá permitir acrescentar qualquer instituição/método futuro suportado sem reescrever o checkout.
+
+### Lacuna face ao schema existente
+
+A tabela actual payment_authorized_recipients tem um campo channel limitado por CHECK a um conjunto fixo de valores e combina informação de canal com conta beneficiária. As RPCs existentes de administração permitem gerir destinatários, mas não demonstram um catálogo genérico de instituições, métodos, associações e adaptadores. Portanto, não basta adicionar mais valores ao CHECK ou criar mais linhas nessa tabela.
+
+Antes de criar migrations:
+- [ ] inspeccionar todos os consumidores web/mobile, RPCs, triggers, views e tipos gerados que leem payment_authorized_recipients;
+- [ ] desenhar migração compatível, sem quebrar intents existentes, referências, snapshots ou reconciliação;
+- [ ] criar catálogo normalizado e uma camada de compatibilidade temporária para dados históricos;
+- [ ] substituir permissões genéricas por permissões financeiras explícitas e testar root admin/Admin comum;
+- [ ] criar testes de RLS/pgTAP para isolamento, alterações sensíveis, concorrência e snapshots;
+- [ ] validar o schema remoto numa base isolada antes de gerar migration final e só depois pedir autorização separada para qualquer aplicação em produção.
+
+**Estado:** decisão e especificação registadas na branch de integração. Não foram criadas migrations novas, não foi alterado código do frontend, não foram feitas alterações Supabase e nenhum método/beneficiário foi activado. A implementação permanece pendente de desenho compatível e testes.
+
