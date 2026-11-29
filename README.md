@@ -176,3 +176,17 @@ A revisão estática da branch `feat/buyer-live-tracking-supplier-handover-recei
 **Estado após auditoria:** Em desenvolvimento — não integrar nem publicar até corrigir os bloqueios acima, reconciliar a divergência com `main`, rever migrations/RLS e concluir QA.
 
 **Evidência da revisão:** [HEAD da branch](https://github.com/TheRuralTeam/agrilinks/commit/278724cc3f1dd228597f216dba13d57a70463bc6) · [Comparação com main](https://github.com/TheRuralTeam/agrilinks/compare/main...feat/buyer-live-tracking-supplier-handover-receipt) · [Run Android CI](https://github.com/TheRuralTeam/agrilinks/actions/runs/45982697956) · [Run CI](https://github.com/TheRuralTeam/agrilinks/actions/runs/45982697663).
+
+
+## Ciclo completo de compra, pagamentos e entrega — 29-11-2026
+
+- [x] Auditoria inicial read-only da produção e do código: concluída nesta branch.
+- [ ] Corrigir acesso excessivo a `freight_loads` e rever RLS por perfil.
+- [ ] Concluir gestão segura do destinatário oficial AgriLink no Admin.
+- [ ] Implementar confirmação automática real + validação administrativa alternativa.
+- [ ] Implementar alocações e retenção/libertação de produto, frete e comissão.
+- [ ] Concluir handover, tracking unificado, prova de entrega e confirmação do comprador.
+- [ ] Executar testes SQL, CI, E2E por perfil e Android físico.
+- [ ] Validar Preview antes de qualquer release Production.
+
+**Branch de trabalho:** `feat/complete-purchase-delivery-lifecycle` (criada a partir de `main`; ainda sem alterações em produção). **Relatório:** [Auditoria do ciclo completo](docs/operations/PURCHASE_TO_DELIVERY_AUDIT_2026-11-29.md).
