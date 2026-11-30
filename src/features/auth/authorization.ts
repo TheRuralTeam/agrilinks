@@ -6,6 +6,7 @@ export const ADMIN_PERMISSIONS = [
   'manage_sourcing',
   'view_analytics',
   'manage_admins',
+  'manage_payments',
 ] as const
 
 export type AdminPermission = (typeof ADMIN_PERMISSIONS)[number]
