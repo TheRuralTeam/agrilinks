@@ -174,6 +174,10 @@ begin
   raise exception 'INVALID_ACCOUNT_DATA' using errcode='22023';
  end if;
  if p_max_amount is not null and p_max_amount<=0 then raise exception 'INVALID_MAX_AMOUNT' using errcode='22023'; end if;
+ if nullif(btrim(p_bank_name),'') is null or not exists(
+   select 1 from public.payment_institutions i
+   where i.code=upper(btrim(p_bank_name)) and i.active and i.archived_at is null
+ ) then raise exception 'ACTIVE_INSTITUTION_REQUIRED' using errcode='22023'; end if;
  insert into public.payment_authorized_recipients(
   display_name,channel,account_identifier,account_holder,bank_name,instructions,currency,
   active,verified_at,verified_by,max_amount,sort_order,updated_by,created_by,activated_by,institution_id
@@ -203,6 +207,10 @@ begin
  or nullif(btrim(p_display_name),'') is null or nullif(btrim(p_account_identifier),'') is null
  or nullif(btrim(p_account_holder),'') is null then raise exception 'INVALID_ACCOUNT_DATA' using errcode='22023'; end if;
  if p_max_amount is not null and p_max_amount<=0 then raise exception 'INVALID_MAX_AMOUNT' using errcode='22023'; end if;
+ if nullif(btrim(p_bank_name),'') is null or not exists(
+   select 1 from public.payment_institutions i
+   where i.code=upper(btrim(p_bank_name)) and i.active and i.archived_at is null
+ ) then raise exception 'ACTIVE_INSTITUTION_REQUIRED' using errcode='22023'; end if;
  select * into v_before from public.payment_authorized_recipients
  where id=p_recipient_id and archived_at is null for update;
  if not found then raise exception 'PAYMENT_RECIPIENT_NOT_FOUND' using errcode='P0002'; end if;
