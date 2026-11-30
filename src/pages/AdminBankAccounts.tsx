@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Building2, CheckCircle2, CircleDashed, Landmark, Plus, Search, ShieldAlert, WalletCards, Pencil, Archive, RefreshCw } from "lucide-react";
+import { ArrowLeft, Building2, CheckCircle2, Landmark, Plus, Search, ShieldAlert, WalletCards, Pencil, Archive, RefreshCw } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { supabase } from "../integrations/supabase/client";
@@ -154,7 +154,7 @@ export default function AdminBankAccounts() {
         msg.includes("RECIPIENT_MUST_BE_VERIFIED") ? "A conta precisa de verificação antes da activação." : "Operação não autorizada ou não concluída.");
       return;
     }
-    toast.success(`Conta ${labels[action]}da com sucesso.`);
+    toast.success(action === "verify" ? "Conta verificada." : action === "activate" ? "Conta activada." : action === "deactivate" ? "Conta desactivada." : "Conta arquivada.");
     await load();
   };
 
