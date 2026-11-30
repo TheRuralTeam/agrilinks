@@ -276,3 +276,35 @@ Foi criada nesta branch uma primeira implementação do catálogo de instituiç�
 **Ainda não validado:** a migração não foi aplicada nem testada numa base isolada; lint, TypeScript, build, testes SQL e Supabase Advisors continuam pendentes. Nada foi aplicado à base de dados de produção. A confirmação do crédito bancário e a conciliação dos pagamentos continuam fora do âmbito desta alteração e não podem ser consideradas concluídas.
 
 Detalhes e plano de validação: [FINANCE_ADMIN_INSTITUTION_CATALOGUE_2026-11-30.md](docs/operations/FINANCE_ADMIN_INSTITUTION_CATALOGUE_2026-11-30.md).
+
+
+## Ponto de retoma P0 financeiro — 30-11-2026
+
+**Estado actual: EM DESENVOLVIMENTO — NÃO PRONTO PARA PRODUÇÃO.** A branch `feat/admin-bank-catalogue-agrilink-accounts` contém a primeira implementação do catálogo de instituições/contas e da permissão `manage_payments`. A migration `20261130010000_secure_payment_admin_and_institutions.sql` ainda não foi aplicada nem validada em base isolada. O último HEAD conhecido antes da documentação era `d657fdc`; a documentação foi acrescentada no commit `4a7f622`.
+
+### Onde parámos
+
+- Catálogo administrativo inicial: BIC, BFA, BAI e Unitel Money (carteira móvel); CRUD/RPCs e rota protegida já iniciados.
+- Produção ainda não tem `payment_institutions`; a migration nova não foi aplicada.
+- Produção tem tabelas legadas P2P, `payment_intents`, `payment_attempts`, `payment_authorized_recipients` e `payment_allocations`. A tabela `payment_allocations` existente não deve ser confundida com o ledger/payout proposto na branch.
+- Foram identificadas RPCs legadas perigosas: `admin_complete_p2p_order` e `verify_authorized_recipient_payment` podem marcar uma intenção como paga sem reconciliação bancária independente e estão executáveis por `authenticated`.
+- O webhook tem um ramo genérico que trata qualquer propósito diferente de `order_payment` como depósito de carteira; `p2p_payment` tem de ser explicitamente rejeitado ou suportado por fluxo próprio.
+- A registry de adaptadores PSP está vazia. Não existe evidência de integração automática de banco/provedor.
+- A página P2P ainda apresenta canais legados e usa autorização administrativa genérica para revisão financeira. O checkout central AgriLink tem de ser separado do P2P externo.
+- Não há prova de crédito bancário recebido, alocações reconciliadas ou pagamentos de saída concluídos.
+
+### O que falta e o que vem depois
+
+1. Confirmar branch/HEAD/worktree e mapear todos os chamadores do checkout e RPCs P2P.
+2. Separar o checkout central AgriLink do fluxo P2P legado, sem desligar dependências às cegas.
+3. Implementar reconciliação de crédito bancário com `manage_payments`, referência bancária, conta, valor/moeda, actor, timestamp, idempotência e auditoria.
+4. Revogar/neutralizar as RPCs legadas inseguras e substituir a interface antiga por reconciliação segura.
+5. Corrigir elegibilidade de instituições/canais, snapshots imutáveis, idempotência e auditoria do catálogo.
+6. Compatibilizar o ledger proposto com o esquema real de produção; fechar alocações e payouts com gates de entrega.
+7. Corrigir webhook para allow-list explícita de propósitos; testar segurança, RLS, concorrência, duplicados e transições.
+8. Executar testes SQL, lint, TypeScript, build, CI e E2E por perfil.
+9. Só com autorização explícita, preparar e aplicar migrations em produção e publicar a versão aprovada.
+
+**Documento de continuidade obrigatório:** [Handover P0 financeiro — estado, objectivos, bloqueios, plano e testes](docs/operations/FINANCE_P0_HANDOVER_2026-11-30.md).
+
+**Regra de segurança:** não activar contas, não marcar pagamentos como recebidos, não libertar fundos, não aplicar migrations em produção e não integrar em `main` até existirem testes e autorização explícita. O comprovativo do comprador não é confirmação de crédito bancário.
