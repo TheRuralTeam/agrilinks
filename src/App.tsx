@@ -364,7 +364,7 @@ const AppRoutes = () => {
         <Route
           path="/admindashboard/contas-agrilink"
           element={
-            <PermissionRoute permissions={["manage_admins"]} allowRootAdmins>
+            <PermissionRoute permissions={["manage_payments"]} allowRootAdmins>
               <AdminBankAccounts />
             </PermissionRoute>
           }
