@@ -1,117 +1,239 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Building2, CheckCircle2, CircleDashed, Landmark, LockKeyhole, Plus, Search, ShieldAlert, WalletCards } from "lucide-react";
+import { ArrowLeft, Building2, CheckCircle2, CircleDashed, Landmark, Plus, Search, ShieldAlert, WalletCards, Pencil, Archive, RefreshCw } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
+import { supabase } from "../integrations/supabase/client";
+import { toast } from "sonner";
 
-type Institution = { id: string; name: string; code: string; kind: "bank" | "wallet"; status: "active" | "planned" };
-type BeneficiaryAccount = { id: string; institution: string; label: string; holder: string; currency: string; role: "principal" | "alternative"; status: "pending" | "unverified" };
+type Institution = { id: string; code: string; name: string; institution_type: "bank" | "mobile_money" | "payment_provider"; active: boolean; sort_order: number; archived_at: string | null };
+type Recipient = { id: string; display_name: string; channel: string; bank_name: string | null; account_identifier: string; account_holder: string; instructions: string | null; currency: string; active: boolean; verified_at: string | null; verified_by: string | null; max_amount: number | null; sort_order: number; archived_at: string | null; created_at: string; updated_at: string };
 
-const INITIAL_INSTITUTIONS: Institution[] = [
-  { id: "bic", name: "Banco BIC", code: "BIC", kind: "bank", status: "active" },
-  { id: "bfa", name: "Banco de Fomento Angola", code: "BFA", kind: "bank", status: "active" },
-  { id: "bai", name: "Banco Angolano de Investimentos", code: "BAI", kind: "bank", status: "active" },
-  { id: "unitel-money", name: "Unitel Money", code: "UNITEL_MONEY", kind: "wallet", status: "planned" },
+const CHANNELS = [
+  { value: "bank_transfer", label: "Transferência bancária" },
+  { value: "multicaixa_express", label: "Multicaixa Express" },
+  { value: "unitel_money", label: "Unitel Money" },
+  { value: "afrimoney", label: "Afrimoney" },
+  { value: "paypay", label: "PayPay" },
 ];
 
-const INITIAL_ACCOUNTS: BeneficiaryAccount[] = [
-  { id: "bic-main", institution: "BIC", label: "Conta principal AgriLink", holder: "AgriLink", currency: "AOA", role: "principal", status: "pending" },
-  { id: "bfa-alt", institution: "BFA", label: "Conta alternativa", holder: "AgriLink", currency: "AOA", role: "alternative", status: "unverified" },
-  { id: "bai-alt", institution: "BAI", label: "Conta alternativa", holder: "AgriLink", currency: "AOA", role: "alternative", status: "unverified" },
-];
-
-const statusLabel = (status: BeneficiaryAccount["status"]) => status === "pending" ? "Pendente de configuração" : "Aguarda verificação";
+const emptyAccount = { id: "", display_name: "", channel: "bank_transfer", bank_name: "BFA", account_identifier: "", account_holder: "", instructions: "", max_amount: "" };
 
 export default function AdminBankAccounts() {
   const navigate = useNavigate();
-  const [institutions, setInstitutions] = useState(INITIAL_INSTITUTIONS);
-  const [accounts] = useState(INITIAL_ACCOUNTS);
+  const [institutions, setInstitutions] = useState<Institution[]>([]);
+  const [recipients, setRecipients] = useState<Recipient[]>([]);
   const [query, setQuery] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [showInstitutionForm, setShowInstitutionForm] = useState(false);
+  const [institutionEdit, setInstitutionEdit] = useState<Institution | null>(null);
   const [institutionName, setInstitutionName] = useState("");
   const [institutionCode, setInstitutionCode] = useState("");
-  const [institutionKind, setInstitutionKind] = useState<"bank" | "wallet">("bank");
-  const [notice, setNotice] = useState("");
+  const [institutionKind, setInstitutionKind] = useState<Institution["institution_type"]>("bank");
+  const [accountForm, setAccountForm] = useState(emptyAccount);
 
-  const filteredInstitutions = useMemo(() => institutions.filter((item) =>
-    `${item.name} ${item.code}`.toLowerCase().includes(query.toLowerCase())), [institutions, query]);
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [institutionResult, recipientResult] = await Promise.all([
+        supabase.rpc("admin_list_payment_institutions"),
+        supabase.rpc("admin_list_payment_recipients"),
+      ]);
+      if (institutionResult.error) throw institutionResult.error;
+      if (recipientResult.error) throw recipientResult.error;
+      setInstitutions((institutionResult.data || []) as Institution[]);
+      setRecipients((recipientResult.data || []) as Recipient[]);
+    } catch (error) {
+      console.error("Falha ao carregar catálogo financeiro:", error);
+      toast.error("Não foi possível carregar as contas. Confirme a permissão de gestão financeira.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  const addInstitution = (event: FormEvent<HTMLFormElement>) => {
+  useEffect(() => { void load(); }, [load]);
+
+  const visibleInstitutions = useMemo(() => institutions.filter((item) =>
+    !item.archived_at && `${item.name} ${item.code}`.toLowerCase().includes(query.toLowerCase())
+  ), [institutions, query]);
+
+  const saveInstitution = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const name = institutionName.trim();
-    const code = institutionCode.trim().toUpperCase().replace(/\s+/g, "_");
-    if (!name || !code) return;
-    if (institutions.some((item) => item.code === code)) {
-      setNotice("Já existe uma instituição com esse código.");
+    setSaving(true);
+    try {
+      const args = {
+        p_code: institutionCode,
+        p_name: institutionName,
+        p_institution_type: institutionKind,
+        p_sort_order: institutionEdit?.sort_order ?? 100,
+      };
+      const result = institutionEdit
+        ? await supabase.rpc("admin_update_payment_institution", { p_institution_id: institutionEdit.id, ...args })
+        : await supabase.rpc("admin_create_payment_institution", args);
+      if (result.error) throw result.error;
+      toast.success(institutionEdit ? "Instituição actualizada." : "Instituição adicionada.");
+      setInstitutionEdit(null);
+      setShowInstitutionForm(false);
+      setInstitutionName("");
+      setInstitutionCode("");
+      await load();
+    } catch (error) {
+      console.error(error);
+      toast.error("Não foi possível guardar a instituição. Verifique se o código já existe.");
+    } finally { setSaving(false); }
+  };
+
+  const startInstitutionEdit = (item: Institution) => {
+    setInstitutionEdit(item);
+    setInstitutionName(item.name);
+    setInstitutionCode(item.code);
+    setInstitutionKind(item.institution_type);
+    setShowInstitutionForm(true);
+  };
+
+  const archiveInstitution = async (item: Institution) => {
+    if (!window.confirm(`Arquivar ${item.name}? Instituições associadas a contas não podem ser arquivadas.`)) return;
+    const { error } = await supabase.rpc("admin_archive_payment_institution", { p_institution_id: item.id });
+    if (error) { toast.error(error.message.includes("INSTITUTION_HAS_LIVE_RECIPIENTS") ? "Arquive primeiro as contas associadas." : "Não foi possível arquivar."); return; }
+    toast.success("Instituição arquivada.");
+    await load();
+  };
+
+  const saveRecipient = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSaving(true);
+    try {
+      const selectedInstitution = institutions.find((i) => i.code === accountForm.bank_name && !i.archived_at);
+      if (accountForm.channel === "bank_transfer" && !selectedInstitution) {
+        toast.error("Seleccione uma instituição bancária válida.");
+        return;
+      }
+      const args = {
+        p_display_name: accountForm.display_name,
+        p_channel: accountForm.channel,
+        p_account_identifier: accountForm.account_identifier,
+        p_account_holder: accountForm.account_holder,
+        p_bank_name: selectedInstitution?.code ?? null,
+        p_instructions: accountForm.instructions || null,
+        p_max_amount: accountForm.max_amount ? Number(accountForm.max_amount) : null,
+        p_sort_order: 100,
+      };
+      const result = accountForm.id
+        ? await supabase.rpc("admin_update_payment_recipient", { p_recipient_id: accountForm.id, ...args })
+        : await supabase.rpc("admin_create_payment_recipient", args);
+      if (result.error) throw result.error;
+      toast.success(accountForm.id ? "Conta actualizada. A verificação anterior pode ter sido invalidada." : "Conta criada, pendente de verificação independente.");
+      setAccountForm(emptyAccount);
+      await load();
+    } catch (error) {
+      console.error(error);
+      toast.error("Não foi possível guardar a conta beneficiária.");
+    } finally { setSaving(false); }
+  };
+
+  const editRecipient = (item: Recipient) => setAccountForm({
+    id: item.id, display_name: item.display_name, channel: item.channel,
+    bank_name: item.bank_name || "BFA", account_identifier: item.account_identifier,
+    account_holder: item.account_holder, instructions: item.instructions || "",
+    max_amount: item.max_amount == null ? "" : String(item.max_amount),
+  });
+
+  const recipientAction = async (item: Recipient, action: "verify" | "activate" | "deactivate" | "archive") => {
+    const labels = { verify: "verificar", activate: "activar", deactivate: "desactivar", archive: "arquivar" };
+    if (!window.confirm(`Confirmar ${labels[action]} a conta “${item.display_name}”?`)) return;
+    const result = action === "verify"
+      ? await supabase.rpc("admin_verify_payment_recipient", { p_recipient_id: item.id })
+      : action === "archive"
+        ? await supabase.rpc("admin_archive_payment_recipient", { p_recipient_id: item.id })
+        : await supabase.rpc("admin_set_payment_recipient_active", { p_recipient_id: item.id, p_active: action === "activate" });
+    if (result.error) {
+      const msg = result.error.message || "";
+      toast.error(msg.includes("SEPARATION_OF_DUTIES_REQUIRED") ? "Esta operação exige outro administrador, diferente do criador e do verificador." :
+        msg.includes("CREATOR_NOT_RECORDED") ? "Conta antiga sem registo de criador: recrie-a para activar a separação de funções." :
+        msg.includes("RECIPIENT_MUST_BE_VERIFIED") ? "A conta precisa de verificação antes da activação." : "Operação não autorizada ou não concluída.");
       return;
     }
-    setInstitutions((current) => [...current, { id: code.toLowerCase(), name, code, kind: institutionKind, status: "planned" }]);
-    setInstitutionName("");
-    setInstitutionCode("");
-    setShowInstitutionForm(false);
-    setNotice("Instituição adicionada apenas nesta pré-visualização. Ainda não foi guardada no servidor.");
+    toast.success(`Conta ${labels[action]}da com sucesso.`);
+    await load();
   };
+
+  const institutionNameFor = (code: string | null) => institutions.find((i) => i.code === code)?.name || code || "Método digital";
 
   return (
     <main className="min-h-screen bg-[#F6F8F5] px-4 py-6 text-[#17251B] sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Button variant="outline" onClick={() => navigate("/admindashboard")} className="gap-2"><ArrowLeft className="h-4 w-4" /> Voltar ao painel</Button>
-          <span className="inline-flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800"><CircleDashed className="h-3.5 w-3.5" /> Pré-visualização · sem ligação ao backend</span>
+          <Button variant="outline" onClick={() => void load()} disabled={loading} className="gap-2"><RefreshCw className="h-4 w-4" /> Actualizar</Button>
         </div>
-
         <header className="space-y-2">
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#56805D]">Administração financeira</p>
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Bancos e contas beneficiárias</h1>
-          <p className="max-w-3xl text-sm leading-6 text-gray-600">Gerir as instituições financeiras e as contas pertencentes à AgriLink que poderão receber pagamentos dos compradores.</p>
+          <p className="max-w-3xl text-sm leading-6 text-gray-600">Catálogo institucional e destinos oficiais de recebimento AgriLink. As operações são executadas por RPCs com autorização no servidor.</p>
         </header>
-
         <div role="alert" className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
           <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" />
-          <div><strong>Modo de interface.</strong> Os dados abaixo são referências de configuração, não comprovam titularidade nem activam recebimentos. Alterações feitas nesta página existem apenas na memória do navegador e desaparecem ao actualizar. Não introduza números de conta, IBAN, PIN ou credenciais nesta versão.</div>
+          <div><strong>Controlo financeiro.</strong> A criação, verificação e activação são etapas distintas. O criador não pode verificar a própria conta; criador, verificador e activador têm de ser três utilizadores diferentes. Contas antigas sem autoria auditável não podem ser activadas.</div>
         </div>
 
         <section className="space-y-4 rounded-2xl border border-[#E1E9E1] bg-white p-4 shadow-sm sm:p-6">
           <div className="flex flex-wrap items-end justify-between gap-3">
-            <div><div className="flex items-center gap-2"><Landmark className="h-5 w-5 text-[#397348]" /><h2 className="text-lg font-semibold">Catálogo de instituições</h2></div><p className="mt-1 text-sm text-gray-500">Bancos e carteiras móveis disponíveis para configuração.</p></div>
-            <Button onClick={() => setShowInstitutionForm((value) => !value)} className="gap-2 bg-[#246B3A] hover:bg-[#1C5630]"><Plus className="h-4 w-4" /> Adicionar instituição</Button>
+            <div><div className="flex items-center gap-2"><Landmark className="h-5 w-5 text-[#397348]" /><h2 className="text-lg font-semibold">Catálogo de instituições</h2></div><p className="mt-1 text-sm text-gray-500">BIC, BFA, BAI e Unitel Money são carregados do backend e podem ser geridos.</p></div>
+            <Button onClick={() => { setInstitutionEdit(null); setInstitutionName(""); setInstitutionCode(""); setInstitutionKind("bank"); setShowInstitutionForm((v) => !v); }} className="gap-2 bg-[#246B3A] hover:bg-[#1C5630]"><Plus className="h-4 w-4" /> Adicionar instituição</Button>
           </div>
-          {showInstitutionForm && <form onSubmit={addInstitution} className="grid gap-3 rounded-xl border border-[#DCE8DE] bg-[#F8FBF8] p-4 sm:grid-cols-4">
-            <Input aria-label="Nome da instituição" placeholder="Nome da instituição" value={institutionName} onChange={(event) => setInstitutionName(event.target.value)} required />
-            <Input aria-label="Código" placeholder="Código (ex.: BIC)" value={institutionCode} onChange={(event) => setInstitutionCode(event.target.value)} required />
-            <select aria-label="Tipo de instituição" value={institutionKind} onChange={(event) => setInstitutionKind(event.target.value as "bank" | "wallet")} className="h-10 rounded-md border border-input bg-background px-3 text-sm"><option value="bank">Banco</option><option value="wallet">Carteira móvel</option></select>
-            <Button type="submit">Adicionar à pré-visualização</Button>
+          {showInstitutionForm && <form onSubmit={saveInstitution} className="grid gap-3 rounded-xl border border-[#DCE8DE] bg-[#F8FBF8] p-4 sm:grid-cols-4">
+            <Input aria-label="Nome da instituição" placeholder="Nome da instituição" value={institutionName} onChange={(e) => setInstitutionName(e.target.value)} required />
+            <Input aria-label="Código" placeholder="Código (ex.: BIC)" value={institutionCode} onChange={(e) => setInstitutionCode(e.target.value)} required />
+            <select aria-label="Tipo de instituição" value={institutionKind} onChange={(e) => setInstitutionKind(e.target.value as Institution["institution_type"])} className="h-10 rounded-md border border-input bg-background px-3 text-sm"><option value="bank">Banco</option><option value="mobile_money">Carteira móvel</option><option value="payment_provider">Prestador de pagamento</option></select>
+            <Button type="submit" disabled={saving}>{saving ? "A guardar…" : institutionEdit ? "Guardar alterações" : "Adicionar"}</Button>
           </form>}
-          <div className="relative max-w-sm"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" /><Input className="pl-9" placeholder="Pesquisar instituição…" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {filteredInstitutions.map((item) => <article key={item.id} className="rounded-xl border border-[#E5ECE5] p-4">
-              <div className="flex items-start justify-between"><div className="rounded-lg bg-[#EEF5EF] p-2 text-[#397348]">{item.kind === "bank" ? <Building2 className="h-5 w-5" /> : <WalletCards className="h-5 w-5" />}</div><span className={item.status === "active" ? "rounded-full bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-800" : "rounded-full bg-gray-100 px-2 py-1 text-[11px] font-semibold text-gray-600"}>{item.status === "active" ? "Instituição prevista" : "A configurar"}</span></div>
-              <h3 className="mt-3 font-semibold">{item.name}</h3><p className="mt-1 text-xs text-gray-500">{item.code} · {item.kind === "bank" ? "Instituição bancária" : "Carteira móvel"}</p>
+          <div className="relative max-w-sm"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" /><Input className="pl-9" placeholder="Pesquisar instituição…" value={query} onChange={(e) => setQuery(e.target.value)} /></div>
+          {loading ? <p className="py-8 text-center text-sm text-gray-500">A carregar catálogo…</p> : <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {visibleInstitutions.map((item) => <article key={item.id} className="rounded-xl border border-[#E5ECE5] p-4">
+              <div className="flex items-start justify-between"><div className="rounded-lg bg-[#EEF5EF] p-2 text-[#397348]">{item.institution_type === "bank" ? <Building2 className="h-5 w-5" /> : <WalletCards className="h-5 w-5" />}</div><span className={item.active ? "rounded-full bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-800" : "rounded-full bg-gray-100 px-2 py-1 text-[11px] font-semibold text-gray-600"}>{item.active ? "Activa" : "Inactiva"}</span></div>
+              <h3 className="mt-3 font-semibold">{item.name}</h3><p className="mt-1 text-xs text-gray-500">{item.code} · {item.institution_type === "bank" ? "Banco" : item.institution_type === "mobile_money" ? "Carteira móvel" : "Prestador"}</p>
+              <div className="mt-3 flex gap-2"><Button size="sm" variant="outline" onClick={() => startInstitutionEdit(item)}><Pencil className="mr-1 h-3.5 w-3.5" /> Editar</Button><Button size="sm" variant="outline" onClick={() => void archiveInstitution(item)}><Archive className="mr-1 h-3.5 w-3.5" /> Arquivar</Button></div>
             </article>)}
-          </div>
-          {filteredInstitutions.length === 0 && <p className="py-6 text-center text-sm text-gray-500">Nenhuma instituição encontrada.</p>}
-          {notice && <p role="status" className="text-sm text-[#397348]">{notice}</p>}
+            {visibleInstitutions.length === 0 && <p className="py-6 text-center text-sm text-gray-500">Nenhuma instituição encontrada.</p>}
+          </div>}
         </section>
 
         <section className="space-y-4 rounded-2xl border border-[#E1E9E1] bg-white p-4 shadow-sm sm:p-6">
           <div className="flex items-center gap-2"><WalletCards className="h-5 w-5 text-[#397348]" /><h2 className="text-lg font-semibold">Contas beneficiárias AgriLink</h2></div>
-          <p className="text-sm text-gray-500">Estrutura prevista para contas de titularidade da AgriLink. Os dados bancários completos serão introduzidos apenas depois da ligação segura ao backend.</p>
-          <div className="space-y-3">
-            {accounts.map((account) => <article key={account.id} className="flex flex-col justify-between gap-3 rounded-xl border border-[#E5ECE5] p-4 sm:flex-row sm:items-center">
-              <div className="flex items-start gap-3"><div className="rounded-lg bg-[#EEF5EF] p-2 text-[#397348]"><Landmark className="h-5 w-5" /></div><div><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{account.label}</h3>{account.role === "principal" && <span className="rounded-full bg-[#EAF3EC] px-2 py-0.5 text-[11px] font-semibold text-[#246B3A]">Principal</span>}</div><p className="mt-1 text-sm text-gray-600">{account.institution} · {account.holder} · {account.currency}</p><p className="mt-1 text-xs text-amber-700">{statusLabel(account.status)}</p></div></div>
-              <Button variant="outline" disabled className="gap-2"><LockKeyhole className="h-4 w-4" /> Configuração segura pendente</Button>
+          <p className="text-sm text-gray-500">Os dados inseridos são enviados directamente às funções administrativas protegidas. Nunca partilhe PIN, palavra-passe ou credenciais bancárias.</p>
+          <form onSubmit={saveRecipient} className="grid gap-3 rounded-xl border border-[#DCE8DE] bg-[#F8FBF8] p-4 md:grid-cols-2">
+            <Input placeholder="Designação (ex.: Conta AgriLink BFA)" value={accountForm.display_name} onChange={(e) => setAccountForm((v) => ({ ...v, display_name: e.target.value }))} required />
+            <select value={accountForm.channel} onChange={(e) => setAccountForm((v) => ({ ...v, channel: e.target.value }))} className="h-10 rounded-md border border-input bg-background px-3 text-sm">{CHANNELS.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select>
+            <select value={accountForm.bank_name} onChange={(e) => setAccountForm((v) => ({ ...v, bank_name: e.target.value }))} className="h-10 rounded-md border border-input bg-background px-3 text-sm">{institutions.filter((i) => !i.archived_at && i.active).map((i) => <option key={i.id} value={i.code}>{i.name} ({i.code})</option>)}</select>
+            <Input placeholder="Identificador da conta / carteira" value={accountForm.account_identifier} onChange={(e) => setAccountForm((v) => ({ ...v, account_identifier: e.target.value }))} required />
+            <Input placeholder="Titular oficial" value={accountForm.account_holder} onChange={(e) => setAccountForm((v) => ({ ...v, account_holder: e.target.value }))} required />
+            <Input placeholder="Limite máximo (AOA, opcional)" type="number" min="1" value={accountForm.max_amount} onChange={(e) => setAccountForm((v) => ({ ...v, max_amount: e.target.value }))} />
+            <Input placeholder="Instruções de pagamento (opcional)" value={accountForm.instructions} onChange={(e) => setAccountForm((v) => ({ ...v, instructions: e.target.value }))} />
+            <div className="flex flex-wrap gap-2"><Button type="submit" disabled={saving}>{saving ? "A guardar…" : accountForm.id ? "Actualizar conta" : "Criar conta"}</Button>{accountForm.id && <Button type="button" variant="outline" onClick={() => setAccountForm(emptyAccount)}>Cancelar edição</Button>}</div>
+          </form>
+          {loading ? <p className="py-8 text-center text-sm text-gray-500">A carregar contas…</p> : <div className="space-y-3">
+            {recipients.map((item) => <article key={item.id} className="flex flex-col justify-between gap-3 rounded-xl border border-[#E5ECE5] p-4 lg:flex-row lg:items-center">
+              <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{item.display_name}</h3>{item.active && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">Activa</span>}{item.archived_at && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px]">Arquivada</span>}{item.verified_at && <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] text-blue-800">Verificada</span>}</div><p className="mt-1 break-all text-sm text-gray-600">{institutionNameFor(item.bank_name)} · {item.account_holder} · {item.currency}</p><p className="mt-1 break-all font-mono text-xs text-gray-500">{item.account_identifier}</p><p className="mt-1 text-xs text-gray-500">{CHANNELS.find((c) => c.value === item.channel)?.label || item.channel}</p></div>
+              {!item.archived_at && <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" onClick={() => editRecipient(item)}><Pencil className="mr-1 h-3.5 w-3.5" /> Editar</Button>
+                {!item.verified_at && <Button size="sm" variant="outline" onClick={() => void recipientAction(item,"verify")}><CheckCircle2 className="mr-1 h-3.5 w-3.5" /> Verificar</Button>}
+                {item.verified_at && !item.active && <Button size="sm" onClick={() => void recipientAction(item,"activate")}>Activar</Button>}
+                {item.active && <Button size="sm" variant="outline" onClick={() => void recipientAction(item,"deactivate")}>Desactivar</Button>}
+                <Button size="sm" variant="outline" onClick={() => void recipientAction(item,"archive")}><Archive className="mr-1 h-3.5 w-3.5" /> Arquivar</Button>
+              </div>}
             </article>)}
-          </div>
-          <div className="flex items-start gap-2 rounded-lg bg-[#F6F8F5] p-3 text-xs leading-5 text-gray-600"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#397348]" /> A conta BIC está identificada como principal. BFA e BAI aparecem como alternativas. Todas permanecem pendentes de introdução segura dos dados e verificação independente.</div>
+            {recipients.length === 0 && <p className="py-6 text-center text-sm text-gray-500">Ainda não existem contas beneficiárias configuradas.</p>}
+          </div>}
         </section>
 
         <section className="rounded-2xl border border-[#E1E9E1] bg-white p-4 shadow-sm sm:p-6">
           <h2 className="font-semibold">Regras de activação</h2>
           <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-6 text-gray-600">
-            <li>Uma conta só poderá receber pagamentos depois de confirmada a titularidade e a autorização da AgriLink.</li>
-            <li>Alterações a dados bancários invalidam a verificação anterior.</li>
-            <li>Activação e suspensão exigirão autorização administrativa no servidor e registo de auditoria.</li>
-            <li>Unitel Money é tratado como carteira/método de pagamento, não como banco.</li>
+            <li>Uma conta só recebe pagamentos depois da verificação independente e activação por três utilizadores distintos.</li>
+            <li>Alterações a canal, identificador, titular ou instituição invalidam a verificação e a activação anteriores.</li>
+            <li>O comprovativo do comprador não confirma crédito bancário; a conciliação efectiva continua a ser uma operação financeira separada.</li>
+            <li>Unitel Money é classificado como carteira móvel, não como banco.</li>
           </ul>
         </section>
       </div>
