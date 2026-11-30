@@ -261,3 +261,18 @@ A revisão estática da branch `feat/buyer-live-tracking-supplier-handover-recei
 
 **Estado honesto:** requisito e arquitectura registados; ainda não existe evidência de UI dinâmica completa nem de CRUD genérico implementado/testado. As RPCs/tabela existentes de payment_authorized_recipients são um primeiro fluxo específico, não substituem o catálogo genérico. Não aplicar migrations nem activar contas em produção nesta etapa.
 
+
+## Actualização — catálogo financeiro e autorização (30/11/2026)
+
+Foi criada nesta branch uma primeira implementação do catálogo de instituições e da gestão administrativa de beneficiários:
+
+- Migração proposta: `supabase/migrations/20261130010000_secure_payment_admin_and_institutions.sql`.
+- Catálogo inicial: BIC, BFA, BAI e Unitel Money (classificado como carteira móvel).
+- Rota `/admindashboard/contas-agrilink` protegida por `manage_payments`; Root Admin mantém acesso.
+- RPCs administrativas passam a exigir `manage_payments`, com validação no servidor.
+- Criação, verificação e activação usam identidades distintas; contas antigas sem criador auditável não podem ser activadas.
+- Página administrativa ligada às RPCs para listar, criar, editar e arquivar instituições e contas.
+
+**Ainda não validado:** a migração não foi aplicada nem testada numa base isolada; lint, TypeScript, build, testes SQL e Supabase Advisors continuam pendentes. Nada foi aplicado à base de dados de produção. A confirmação do crédito bancário e a conciliação dos pagamentos continuam fora do âmbito desta alteração e não podem ser consideradas concluídas.
+
+Detalhes e plano de validação: [FINANCE_ADMIN_INSTITUTION_CATALOGUE_2026-11-30.md](docs/operations/FINANCE_ADMIN_INSTITUTION_CATALOGUE_2026-11-30.md).
