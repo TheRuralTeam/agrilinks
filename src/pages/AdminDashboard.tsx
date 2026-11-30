@@ -87,7 +87,7 @@ import { setAdminPreOrderStatus } from "../features/orders/adminPreOrderService"
 import { angolaProvinces } from "../data/angola-locations";
 import { SOURCING_UNITS } from "../features/sourcing/sourcingCatalog";
 
-type AdminPermission = "manage_users" | "manage_products" | "manage_orders" | "manage_support" | "manage_sourcing" | "view_analytics" | "manage_admins";
+type AdminPermission = "manage_users" | "manage_products" | "manage_orders" | "manage_support" | "manage_sourcing" | "view_analytics" | "manage_admins" | "manage_payments";
 
 // --- Tipos ---
 interface Product {
@@ -325,7 +325,7 @@ const AdminDashboard = () => {
       
       if (userData?.is_root_admin) {
         setIsRootAdmin(true);
-        setUserPermissions(["manage_users", "manage_products", "manage_orders", "manage_support", "manage_sourcing", "view_analytics", "manage_admins"]);
+        setUserPermissions(["manage_users", "manage_products", "manage_orders", "manage_support", "manage_sourcing", "view_analytics", "manage_admins", "manage_payments"]);
       }
       
       if ((userData as any)?.is_super_root) {
