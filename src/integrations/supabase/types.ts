@@ -4463,6 +4463,50 @@ export type Database = {
       }
     }
     Functions: {
+      admin_list_payment_institutions: {
+        Args: Record<PropertyKey, never>
+        Returns: { id: string; code: string; name: string; institution_type: string; active: boolean; sort_order: number; archived_at: string | null }[]
+      }
+      admin_create_payment_institution: {
+        Args: { p_code: string; p_name: string; p_institution_type: string; p_sort_order?: number }
+        Returns: string
+      }
+      admin_update_payment_institution: {
+        Args: { p_institution_id: string; p_code: string; p_name: string; p_institution_type: string; p_sort_order?: number }
+        Returns: boolean
+      }
+      admin_archive_payment_institution: {
+        Args: { p_institution_id: string }
+        Returns: boolean
+      }
+      admin_list_payment_recipients: {
+        Args: Record<PropertyKey, never>
+        Returns: { id: string; display_name: string; channel: string; bank_name: string | null; account_identifier: string; account_holder: string; instructions: string | null; currency: string; active: boolean; verified_at: string | null; verified_by: string | null; max_amount: number | null; sort_order: number; archived_at: string | null; created_at: string; updated_at: string }[]
+      }
+      admin_create_payment_recipient: {
+        Args: { p_display_name: string; p_channel: string; p_account_identifier: string; p_account_holder: string; p_bank_name?: string | null; p_instructions?: string | null; p_max_amount?: number | null; p_sort_order?: number }
+        Returns: string
+      }
+      admin_update_payment_recipient: {
+        Args: { p_recipient_id: string; p_display_name: string; p_channel: string; p_account_identifier: string; p_account_holder: string; p_bank_name?: string | null; p_instructions?: string | null; p_max_amount?: number | null; p_sort_order?: number }
+        Returns: boolean
+      }
+      admin_verify_payment_recipient: {
+        Args: { p_recipient_id: string }
+        Returns: boolean
+      }
+      admin_set_payment_recipient_active: {
+        Args: { p_recipient_id: string; p_active: boolean }
+        Returns: boolean
+      }
+      admin_archive_payment_recipient: {
+        Args: { p_recipient_id: string }
+        Returns: boolean
+      }
+      admin_list_payment_recipient_audit: {
+        Args: { p_recipient_id?: string | null; p_limit?: number }
+        Returns: { id: string; actor_id: string | null; actor_name: string; action: string; event_type: string; occurred_at: string; details: Json | null }[]
+      }
       accept_freight_load: {
         Args: { p_freight_load_id: string; p_vehicle_id: string; p_driver_commitment_confirmed: boolean }
         Returns: string
@@ -5427,6 +5471,7 @@ export type Database = {
         | "manage_sourcing"
         | "view_analytics"
         | "manage_admins"
+        | "manage_payments"
       app_role: "admin" | "moderator" | "user" | "support_agent"
       transaction_status:
         | "pending"
@@ -5579,6 +5624,7 @@ export const Constants = {
         "manage_sourcing",
         "view_analytics",
         "manage_admins",
+        "manage_payments",
       ],
       app_role: ["admin", "moderator", "user", "support_agent"],
       transaction_status: [
