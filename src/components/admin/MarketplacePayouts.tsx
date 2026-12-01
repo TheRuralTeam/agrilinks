@@ -47,6 +47,8 @@ interface Beneficiary {
   status: "pending" | "verified" | "rejected" | "disabled";
   verified_at: string | null;
   created_at: string;
+  created_by: string;
+  verified_by: string | null;
 }
 
 interface Recipient {
@@ -54,6 +56,18 @@ interface Recipient {
   full_name: string | null;
   phone: string | null;
   email: string | null;
+}
+
+interface PaymentProvider {
+  id: string;
+  display_name: string | null;
+  enabled: boolean;
+  test_mode: boolean;
+  platform_destination_verified: boolean;
+  platform_destination_requested_by: string | null;
+  platform_destination_verified_by: string | null;
+  platform_destination_verified_at: string | null;
+  platform_destination_verification_note: string | null;
 }
 
 const statusLabels: Record<PayoutStatus, string> = {
@@ -93,7 +107,11 @@ const formatDate = (value: string | null) =>
 const MarketplacePayouts = () => {
   const [payouts, setPayouts] = useState<Payout[]>([]);
   const [beneficiaries, setBeneficiaries] = useState<Beneficiary[]>([]);
+  const [providers, setProviders] = useState<PaymentProvider[]>([]);
   const [recipients, setRecipients] = useState<Record<string, Recipient>>({});
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [providerNote, setProviderNote] = useState("");
+  const [providerBusyId, setProviderBusyId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -114,17 +132,28 @@ const MarketplacePayouts = () => {
     else setLoading(true);
     try {
       const db = supabase as any;
-      const [payoutResult, beneficiaryResult] = await Promise.all([
+      const [{ data: authData }, payoutResult, beneficiaryResult, providerResult] = await Promise.all([
+        supabase.auth.getUser(),
         db.from("marketplace_payouts").select("*").order("created_at", { ascending: false }).limit(250),
         db.from("marketplace_payout_beneficiaries")
-          .select("id,user_id,channel,account_holder,masked_account_label,currency,status,verified_at,created_at")
+          .select("id,user_id,channel,account_holder,masked_account_label,currency,status,verified_at,created_at,created_by,verified_by")
           .order("created_at", { ascending: false }).limit(250),
+        db.from("payment_providers")
+          .select("id,display_name,enabled,test_mode,platform_destination_verified,platform_destination_requested_by,platform_destination_verified_by,platform_destination_verified_at,platform_destination_verification_note")
+          .order("display_name"),
       ]);
       if (payoutResult.error) throw payoutResult.error;
       if (beneficiaryResult.error) throw beneficiaryResult.error;
+      if (providerResult.error) throw providerResult.error;
+      setCurrentUserId(authData.user?.id ?? null);
       const nextPayouts = (payoutResult.data ?? []) as Payout[];
       const nextBeneficiaries = (beneficiaryResult.data ?? []) as Beneficiary[];
-      const userIds = [...new Set([...nextPayouts.map((p) => p.recipient_user_id), ...nextBeneficiaries.map((b) => b.user_id)])];
+      const nextProviders = (providerResult.data ?? []) as PaymentProvider[];
+      const userIds = [...new Set([
+        ...nextPayouts.map((p) => p.recipient_user_id),
+        ...nextBeneficiaries.flatMap((b) => [b.user_id, b.created_by, b.verified_by].filter(Boolean) as string[]),
+        ...nextProviders.flatMap((p) => [p.platform_destination_requested_by, p.platform_destination_verified_by].filter(Boolean) as string[]),
+      ])];
       let recipientMap: Record<string, Recipient> = {};
       if (userIds.length) {
         const { data, error } = await db.from("users").select("id,full_name,phone,email").in("id", userIds);
@@ -133,6 +162,7 @@ const MarketplacePayouts = () => {
       }
       setPayouts(nextPayouts);
       setBeneficiaries(nextBeneficiaries);
+      setProviders(nextProviders);
       setRecipients(recipientMap);
     } catch (error) {
       console.error("Marketplace payout administration load failed", error);
@@ -199,7 +229,50 @@ const MarketplacePayouts = () => {
     }
   };
 
+  const requestDestinationVerification = async (provider: PaymentProvider) => {
+    setProviderBusyId(provider.id);
+    try {
+      const { error } = await (supabase as any).rpc("admin_request_platform_destination_verification", {
+        p_provider_id: provider.id,
+        p_note: providerNote.trim() || null,
+      });
+      if (error) throw error;
+      toast.success("Pedido de verificação registado. Outro administrador deve confirmar o destino.");
+      setProviderNote("");
+      await load(true);
+    } catch (error: any) {
+      toast.error(error?.message || "Não foi possível solicitar a verificação do destino.");
+    } finally {
+      setProviderBusyId(null);
+    }
+  };
+
+  const verifyDestination = async (provider: PaymentProvider) => {
+    setProviderBusyId(provider.id);
+    try {
+      const { error } = await (supabase as any).rpc("admin_verify_platform_destination", {
+        p_provider_id: provider.id,
+        p_note: providerNote.trim() || null,
+      });
+      if (error) throw error;
+      toast.success("Destino verificado por um segundo administrador.");
+      setProviderNote("");
+      await load(true);
+    } catch (error: any) {
+      toast.error(error?.message || "Não foi possível verificar o destino.");
+    } finally {
+      setProviderBusyId(null);
+    }
+  };
+
   const transition = async (payout: Payout, action: string) => {
+    if (action === "paid") {
+      const beneficiary = beneficiaries.find((item) => item.id === payout.beneficiary_id);
+      if (beneficiary?.verified_by && beneficiary.verified_by === currentUserId) {
+        toast.error("A liquidação deve ser confirmada por um administrador diferente daquele que verificou o beneficiário.");
+        return;
+      }
+    }
     if (action === "paid" && (!proofFile || !payoutReference.trim())) {
       toast.error("Anexe o comprovativo bancário e indique a referência da transferência.");
       return;
@@ -276,6 +349,38 @@ const MarketplacePayouts = () => {
         <div className="flex items-start gap-2"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /><div><strong>Liquidação manual.</strong> Esta área não executa transferências bancárias. Confirme a saída no portal/extracto bancário antes de registar o pagamento como concluído. Nunca introduza IBAN, PIN ou OTP nesta aplicação; use apenas a referência tokenizada do PSP/vault.</div></div>
       </div>
 
+      <Card>
+        <CardHeader><CardTitle className="flex items-center gap-2 text-base"><ShieldCheck className="h-4 w-4" /> Verificação do destino AgriLink</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-muted-foreground">A confirmação exige dois administradores distintos. Esta verificação, por si só, não ativa pagamentos: o checkout continua bloqueado até existir um adaptador PSP real, em produção e validado.</p>
+          <div><Label>Nota da verificação (não introduza dados bancários, PIN ou OTP)</Label><Textarea value={providerNote} onChange={(event) => setProviderNote(event.target.value.slice(0, 1000))} rows={2} placeholder="Referência interna da validação documental." /></div>
+          {providers.map((provider) => {
+            const requester = provider.platform_destination_requested_by ? recipients[provider.platform_destination_requested_by] : null;
+            const verifier = provider.platform_destination_verified_by ? recipients[provider.platform_destination_verified_by] : null;
+            const isRequester = provider.platform_destination_requested_by === currentUserId;
+            return <div key={provider.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
+              <div className="min-w-0">
+                <div className="font-semibold">{provider.display_name || provider.id}</div>
+                <div className="text-xs text-muted-foreground">{provider.enabled ? "Activo" : "Desactivado"} · {provider.test_mode ? "Modo de teste" : "Modo live"}</div>
+                <div className="mt-1 text-xs text-muted-foreground">
+                  {provider.platform_destination_verified
+                    ? `Verificado em ${formatDate(provider.platform_destination_verified_at)} por ${verifier?.full_name || provider.platform_destination_verified_by || "—"}`
+                    : provider.platform_destination_requested_by
+                      ? `Solicitado por ${requester?.full_name || provider.platform_destination_requested_by}`
+                      : "Ainda sem pedido de verificação"}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Badge variant={provider.platform_destination_verified ? "default" : "outline"}>{provider.platform_destination_verified ? "Destino verificado" : "Pendente"}</Badge>
+                {!provider.platform_destination_verified && !provider.platform_destination_requested_by && <Button size="sm" onClick={() => void requestDestinationVerification(provider)} disabled={providerBusyId === provider.id}>Solicitar verificação</Button>}
+                {!provider.platform_destination_verified && provider.platform_destination_requested_by && !isRequester && <Button size="sm" onClick={() => void verifyDestination(provider)} disabled={providerBusyId === provider.id}>Verificar destino</Button>}
+                {!provider.platform_destination_verified && isRequester && <span className="text-xs text-muted-foreground">Aguarda outro administrador</span>}
+              </div>
+            </div>;
+          })}
+        </CardContent>
+      </Card>
+
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         {[
           ["Aguardam beneficiário", totals.waiting],
@@ -324,12 +429,13 @@ const MarketplacePayouts = () => {
                   <div className="min-w-0">
                     <div className="font-semibold">{recipient?.full_name || "Utilizador"}</div>
                     <div className="text-xs text-muted-foreground">{channelLabels[beneficiary.channel] || beneficiary.channel} · {beneficiary.account_holder} · {beneficiary.masked_account_label}</div>
-                    <div className="mt-1 text-xs text-muted-foreground">Verificado: {formatDate(beneficiary.verified_at)}</div>
+                    <div className="mt-1 text-xs text-muted-foreground">Registado por: {recipients[beneficiary.created_by]?.full_name || beneficiary.created_by}</div>
+                    <div className="text-xs text-muted-foreground">Verificado: {formatDate(beneficiary.verified_at)} · {beneficiary.verified_by ? (recipients[beneficiary.verified_by]?.full_name || beneficiary.verified_by) : "—"}</div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant={beneficiary.status === "verified" ? "default" : beneficiary.status === "rejected" || beneficiary.status === "disabled" ? "destructive" : "outline"}>{beneficiary.status}</Badge>
                     {beneficiary.status === "pending" && <>
-                      <Button size="sm" onClick={() => void reviewBeneficiary(beneficiary, "verified")} disabled={busyId === beneficiary.id}><CheckCircle2 className="mr-1 h-4 w-4" /> Verificar</Button>
+                      <Button size="sm" onClick={() => void reviewBeneficiary(beneficiary, "verified")} disabled={busyId === beneficiary.id || beneficiary.created_by === currentUserId}><CheckCircle2 className="mr-1 h-4 w-4" /> {beneficiary.created_by === currentUserId ? "Aguarda outro administrador" : "Verificar"}</Button>
                       <Button size="sm" variant="destructive" onClick={() => void reviewBeneficiary(beneficiary, "rejected")} disabled={busyId === beneficiary.id}>Rejeitar</Button>
                     </>}
                     {beneficiary.status === "verified" && <Button size="sm" variant="outline" onClick={() => void reviewBeneficiary(beneficiary, "disabled")} disabled={busyId === beneficiary.id}>Revogar</Button>}
@@ -366,7 +472,8 @@ const MarketplacePayouts = () => {
               {selected.status === "processing" && <>
                 <div><Label>Referência bancária da transferência</Label><Input value={payoutReference} onChange={(e) => setPayoutReference(e.target.value)} /></div>
                 <div><Label>Comprovativo bancário (PDF/JPG/PNG/WEBP, máximo 8 MB)</Label><Input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" onChange={(e) => setProofFile(e.target.files?.[0] || null)} /></div>
-                <Button className="w-full" onClick={() => void transition(selected, "paid")} disabled={busyId === selected.id || !proofFile || !payoutReference.trim()}><FileCheck2 className="mr-2 h-4 w-4" /> Confirmar transferência efectuada</Button>
+                <Button className="w-full" onClick={() => void transition(selected, "paid")} disabled={busyId === selected.id || !proofFile || !payoutReference.trim() || beneficiaries.find((item) => item.id === selected.beneficiary_id)?.verified_by === currentUserId}><FileCheck2 className="mr-2 h-4 w-4" /> Confirmar transferência efectuada</Button>
+                {beneficiaries.find((item) => item.id === selected.beneficiary_id)?.verified_by === currentUserId && <p className="text-xs text-muted-foreground">Outro administrador deve confirmar esta liquidação; não pode ser o mesmo que verificou o beneficiário.</p>}
                 <Button className="w-full" variant="destructive" onClick={() => void transition(selected, "blocked")} disabled={busyId === selected.id}>Bloquear liquidação</Button>
                 <div className="border-t pt-3"><Label>Motivo de falha (se aplicável)</Label><Textarea value={failureReason} onChange={(e) => setFailureReason(e.target.value)} placeholder="Descreva a falha confirmada pelo banco/PSP." /><Button className="mt-2" variant="destructive" onClick={() => void transition(selected, "failed")} disabled={busyId === selected.id || !failureReason.trim()}>Registar falha</Button></div>
               </>}
