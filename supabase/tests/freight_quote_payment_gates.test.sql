@@ -156,8 +156,6 @@ BEGIN
     RAISE EXCEPTION 'approved freight amount resolver returned the wrong amount';
   END IF;
 
-  INSERT INTO public.payment_providers(id,enabled,test_mode)
-  VALUES('unitel_money',true,false);
   INSERT INTO public.payment_authorized_recipients(
     id,display_name,channel,bank_name,account_identifier,account_holder,currency,
     active,verified_at,max_amount
@@ -165,6 +163,15 @@ BEGIN
     recipient_id,'AgriLink Test','bank_transfer','BIC','TEST-001','AgriLink','AOA',
     true,now(),1000
   );
+
+    BEGIN
+    INSERT INTO public.payment_intents(user_id,provider_id,idempotency_key,amount,currency,status,purpose,pre_order_id)
+    VALUES(buyer_id,'unitel_money',gen_random_uuid(),150,'AOA','pending','order_payment',order_id);
+    RAISE EXCEPTION 'unregistered PSP payment was accepted';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM = 'unregistered PSP payment was accepted' THEN RAISE; END IF;
+    IF SQLERRM NOT LIKE '%PAYMENT_PROVIDER_ADAPTER_UNAVAILABLE%' THEN RAISE; END IF;
+  END;
 
   SELECT * INTO summary FROM public.get_marketplace_checkout_summary(order_id);
   IF summary.payment_ready IS DISTINCT FROM true OR summary.freight_total <> 50 OR summary.total <> 150 THEN
@@ -177,10 +184,10 @@ BEGIN
     RAISE EXCEPTION 'verified recipient was not exposed after freight approval';
   END IF;
 
-  SELECT intent_id INTO intent_id
+  SELECT r.intent_id INTO intent_id
   FROM public.create_authorized_recipient_payment_intent(
     order_id,recipient_id,'60000000-0000-0000-0000-000000000001'
-  );
+  ) AS r;
 
   IF (SELECT amount FROM public.payment_intents WHERE id=intent_id) <> 150
     OR (SELECT provider_payload->'freight_snapshot'->>'driver_offered_price'
