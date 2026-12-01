@@ -117,7 +117,7 @@ begin
       when not v_provider_ready and not v_recipient_ready then 'WAITING_PAYMENT_PROVIDER'
       else 'READY' end;
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.get_marketplace_payment_recipients(p_pre_order_id uuid)
@@ -167,7 +167,7 @@ begin
     and (r.max_amount is null or r.max_amount >= v_total)
   order by r.sort_order,r.display_name;
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.create_authorized_recipient_payment_intent(p_pre_order_id uuid, p_recipient_id uuid, p_idempotency_key uuid)
@@ -295,7 +295,7 @@ begin
     v_intent.currency::text,v_intent.status,v_rec.id,v_rec.display_name,
     v_rec.account_identifier,v_rec.channel,v_rec.bank_name,v_rec.account_holder,v_rec.instructions;
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.submit_authorized_recipient_payment_proof(p_intent_id uuid, p_transfer_reference text, p_note text DEFAULT NULL::text)
@@ -387,7 +387,7 @@ begin
 
   return true;
 end
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.verify_authorized_recipient_payment(p_intent_id uuid)
@@ -458,7 +458,7 @@ begin
   if not found then raise exception 'ORDER_NOT_PAYABLE'; end if;
   return true;
 end
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.guard_order_payment_until_freight_agreed()
