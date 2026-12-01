@@ -111,7 +111,7 @@ BEGIN;
 DO $test$
 DECLARE
   buyer_id uuid := '10000000-0000-0000-0000-000000000001';
-  order_id uuid := '20000000-0000-0000-0000-000000000001';
+  v_order_id uuid := '20000000-0000-0000-0000-000000000001';
   load_id uuid := '30000000-0000-0000-0000-000000000001';
   summary record;
   recipient_count integer;
@@ -120,17 +120,17 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub', buyer_id::text, false);
 
   INSERT INTO public.pre_orders(id,user_id,status,payment_status,total_price)
-  VALUES(order_id,buyer_id,'accepted','unpaid',100);
+  VALUES(v_order_id,buyer_id,'accepted','unpaid',100);
 
   INSERT INTO public.freight_loads(id,pre_order_id,driver_quote_status,driver_offered_price)
-  VALUES(load_id,order_id,'pending_buyer_approval',50);
+  VALUES(load_id,v_order_id,'pending_buyer_approval',50);
 
   IF (SELECT buyer_quote_approved FROM public.freight_loads WHERE id=load_id) IS TRUE
     OR (SELECT supplier_quote_approved FROM public.freight_loads WHERE id=load_id) IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'pending quote approval flags are incorrect';
   END IF;
 
-  SELECT * INTO summary FROM public.get_marketplace_checkout_summary(order_id);
+  SELECT * INTO summary FROM public.get_marketplace_checkout_summary(v_order_id);
   IF summary.payment_ready IS TRUE OR summary.reason <> 'WAITING_FREIGHT_QUOTE' THEN
     RAISE EXCEPTION 'checkout was exposed before buyer freight approval';
   END IF;
@@ -139,17 +139,17 @@ BEGIN
   IF (SELECT buyer_quote_approved FROM public.freight_loads WHERE id=load_id) IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'buyer approval flag was not synchronized';
   END IF;
-  IF private.approved_freight_quote_amount(order_id) <> 50 THEN
+  IF private.approved_freight_quote_amount(v_order_id) <> 50 THEN
     RAISE EXCEPTION 'approved freight amount resolver returned the wrong amount';
   END IF;
 
-  SELECT * INTO summary FROM public.get_marketplace_checkout_summary(order_id);
+  SELECT * INTO summary FROM public.get_marketplace_checkout_summary(v_order_id);
   IF summary.payment_ready IS TRUE OR summary.reason <> 'WAITING_PAYMENT_PROVIDER' THEN
     RAISE EXCEPTION 'checkout must remain blocked until a live provider adapter exists';
   END IF;
 
   SELECT count(*) INTO recipient_count
-  FROM public.get_marketplace_payment_recipients(order_id);
+  FROM public.get_marketplace_payment_recipients(v_order_id);
   IF recipient_count <> 0 THEN
     RAISE EXCEPTION 'manual recipients must not be exposed before a live provider adapter';
   END IF;
@@ -162,7 +162,7 @@ BEGIN
 
   BEGIN
     INSERT INTO public.payment_intents(user_id,provider_id,idempotency_key,amount,currency,status,purpose,pre_order_id)
-    VALUES(buyer_id,'unitel_money',gen_random_uuid(),150,'AOA','pending','order_payment',order_id);
+    VALUES(buyer_id,'unitel_money',gen_random_uuid(),150,'AOA','pending','order_payment',v_order_id);
     RAISE EXCEPTION 'payment intent was accepted without a live provider adapter';
   EXCEPTION WHEN OTHERS THEN
     IF SQLERRM = 'payment intent was accepted without a live provider adapter' THEN RAISE; END IF;
@@ -184,16 +184,16 @@ BEGIN
   INSERT INTO public.payment_intents(
     user_id,provider_id,idempotency_key,amount,currency,status,purpose,pre_order_id
   ) VALUES (
-    buyer_id,'unitel_money',gen_random_uuid(),150,'AOA','processing','order_payment',order_id
+    buyer_id,'unitel_money',gen_random_uuid(),150,'AOA','processing','order_payment',v_order_id
   );
   ALTER TABLE public.payment_intents ENABLE TRIGGER trg_guard_order_payment_until_freight_agreed;
   ALTER TABLE public.payment_intents DISABLE TRIGGER trg_guard_order_payment_until_freight_agreed;
   UPDATE public.payment_intents
   SET status='succeeded'
-  WHERE user_id=buyer_id AND pre_order_id=order_id AND status='processing';
+  WHERE user_id=buyer_id AND pre_order_id=v_order_id AND status='processing';
   ALTER TABLE public.payment_intents ENABLE TRIGGER trg_guard_order_payment_until_freight_agreed;
 
-  IF (SELECT payment_status FROM public.pre_orders WHERE id=order_id) <> 'paid' THEN
+  IF (SELECT payment_status FROM public.pre_orders WHERE id=v_order_id) <> 'paid' THEN
     RAISE EXCEPTION 'trusted provider success did not synchronize pre_order payment_status';
   END IF;
 
@@ -205,7 +205,7 @@ BEGIN
     expires_at,provider_payload
   ) VALUES (
     expired_intent_id,buyer_id,'agrilink_authorized_recipient',gen_random_uuid(),
-    150,'AOA','pending','order_payment',order_id,now()-interval '1 minute',
+    150,'AOA','pending','order_payment',v_order_id,now()-interval '1 minute',
     jsonb_build_object('freight_snapshot',jsonb_build_object('driver_offered_price',50))
   );
   ALTER TABLE public.payment_intents ENABLE TRIGGER trg_guard_order_payment_until_freight_agreed;
