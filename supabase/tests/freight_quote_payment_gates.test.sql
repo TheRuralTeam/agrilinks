@@ -163,6 +163,9 @@ BEGIN
     RAISE EXCEPTION 'approved freight amount resolver returned the wrong amount';
   END IF;
 
+  INSERT INTO public.payment_providers(id,enabled,test_mode,platform_destination_verified)
+  VALUES('agrilink_authorized_recipient',true,false,true);
+
   INSERT INTO public.payment_authorized_recipients(
     id,display_name,channel,bank_name,account_identifier,account_holder,currency,
     active,verified_at,max_amount
