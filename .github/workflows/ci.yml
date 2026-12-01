@@ -162,6 +162,16 @@ jobs:
           $test$;
           SQL
 
+      - name: Validar notificações e negociação de frete em PostgreSQL isolado
+        env:
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres freight_notifications_test
+          psql -h localhost -U postgres -d freight_notifications_test -v ON_ERROR_STOP=1 -f supabase/tests/freight_negotiation_notifications_fixture.sql
+          psql -h localhost -U postgres -d freight_notifications_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261124180000_three_party_freight_negotiation.sql
+          psql -h localhost -U postgres -d freight_notifications_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261124190000_supplier_driver_commissions.sql
+          psql -h localhost -U postgres -d freight_notifications_test -v ON_ERROR_STOP=1 -f supabase/tests/freight_negotiation_notifications.test.sql
+
       - name: Validar aprovação de frete e pagamentos em PostgreSQL isolado
         env:
           PGPASSWORD: postgres
