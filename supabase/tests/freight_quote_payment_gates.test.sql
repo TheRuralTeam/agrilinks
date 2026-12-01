@@ -106,6 +106,8 @@ CREATE TABLE public.payment_attempts (
 
 \i supabase/migrations/20261201150000_restore_freight_quote_approval_and_payment_gates.sql
 
+-- The isolated fixture has no registered PSP adapter; only a verified manual
+-- recipient may make checkout ready.
 BEGIN;
 
 DO $test$
@@ -169,7 +171,7 @@ BEGIN
     true,now(),1000
   );
 
-    BEGIN
+  BEGIN
     INSERT INTO public.payment_intents(user_id,provider_id,idempotency_key,amount,currency,status,purpose,pre_order_id)
     VALUES(buyer_id,'unitel_money',gen_random_uuid(),150,'AOA','pending','order_payment',order_id);
     RAISE EXCEPTION 'unregistered PSP payment was accepted';
