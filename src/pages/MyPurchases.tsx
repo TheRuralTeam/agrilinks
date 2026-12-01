@@ -215,7 +215,21 @@ export default function MyPurchases() {
     }
     setBusyId(purchaseId)
     try {
-      await submitAuthorizedRecipientPaymentProof(draft.intentId, reference, proofNotes[purchaseId]?.trim() || undefined)
+      const submitted = await submitAuthorizedRecipientPaymentProof(draft.intentId, reference, proofNotes[purchaseId]?.trim() || undefined)
+      if (submitted !== true) {
+        toast({
+          title: 'A intenção de pagamento expirou',
+          description: 'O prazo terminou. Actualiza a compra e inicia uma nova intenção de pagamento.',
+          variant: 'destructive',
+        })
+        setPaymentDrafts((current) => {
+          const next = { ...current }
+          delete next[purchaseId]
+          return next
+        })
+        await loadPurchases(true)
+        return
+      }
       toast({ title: 'Pagamento comunicado', description: 'A operação foi enviada para validação. O estado será actualizado após confirmação.' })
       setPaymentDrafts((current) => {
         const next = { ...current }
