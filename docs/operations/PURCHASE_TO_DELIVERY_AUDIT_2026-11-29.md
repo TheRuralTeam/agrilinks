@@ -241,3 +241,48 @@ Antes de criar migrations:
 
 **Estado:** decisão e especificação registadas na branch de integração. Não foram criadas migrations novas, não foi alterado código do frontend, não foram feitas alterações Supabase e nenhum método/beneficiário foi activado. A implementação permanece pendente de desenho compatível e testes.
 
+
+
+## Auditoria adicional de produção — 01-12-2026
+
+Esta passagem foi read-only. Nenhum dado de comprador, fornecedor, motorista, pagamento ou beneficiário foi alterado.
+
+### Estado operacional observado
+
+- `pre_orders`: 11 aceites e não pagos, 3 pendentes e 1 rejeitada.
+- `freight_loads`: 10 cargas, todas ligadas a pré-encomendas; 7 com `driver_quote_status=pending_buyer_approval` e 3 com `not_offered`.
+- `payment_intents`: sem intenções operacionais; `payment_attempts`: sem tentativas operacionais.
+- `freight_settlements`: sem liquidações; `freight_load_events`: sem eventos registados.
+- Provedores activos em modo live: zero. Destinatários bancários activos e verificados: zero.
+- A única conta de transferência consultada está inactiva e sem `verified_at`. Os providers `unitel_money` e `multicaixa_express` estão desactivados e em modo de teste.
+
+### Falhas adicionais confirmadas
+
+1. **A consulta de propostas do comprador está incompatível com a base de dados.** `src/pages/Profile.tsx` selecciona `buyer_quote_approved` e `supplier_quote_approved` em `freight_loads`, mas ambas as colunas não existem no schema de produção. A consulta falha e a interface não consegue carregar as propostas. A migration `20261124180000_three_party_freight_negotiation.sql` que adiciona essas colunas está no Git, mas não consta do histórico de migrations aplicado em produção.
+2. **O RPC de aprovação não persiste os indicadores esperados pela interface.** A função de produção `respond_to_freight_quote` altera `driver_quote_status`, mas não actualiza os dois indicadores acima. A migration posterior que define o modelo de aprovação do comprador e fornecedor também não foi aplicada.
+3. **O checkout não exige acordo de transporte.** `get_marketplace_checkout_summary`, `create_authorized_recipient_payment_intent`, `get_marketplace_payment_recipients` e `verify_authorized_recipient_payment` não garantem todos, no backend, que a proposta do motorista foi aprovada pelo comprador antes de criar/confirmar a cobrança. A criação de intenção pode usar `offered_price` antes de `driver_offered_price`, em vez de congelar o preço efectivamente proposto pelo motorista.
+4. **A expiração da transferência manual não é persistida.** `submit_authorized_recipient_payment_proof` actualiza a intenção para `expired` e lança uma excepção na mesma transacção; a excepção reverte a actualização.
+5. **O pagamento automático não sincroniza o estado da pré-encomenda.** O trigger actual `sync_order_payment_status` actualiza apenas `orders` quando `order_id` existe. Não foi encontrado trigger equivalente para actualizar `pre_orders.payment_status` quando uma intenção `order_payment` fica `succeeded`; a confirmação de transferência manual faz essa actualização directamente, mas o caminho automático não demonstra a mesma sincronização.
+6. **RLS e QR das cargas.** A policy `Authenticated can view freight loads` continua com `USING (true)`; a coluna `qr_token` continua na tabela pública `freight_loads`. A view `products_public` está com comportamento `SECURITY DEFINER`, e o advisor do Supabase assinala-a como risco de contorno de RLS.
+7. **Mobile e web não partilham o mesmo fluxo de compra.** O app `mobileagri` aponta para o mesmo Supabase, mas o seu checkout chama `create-order-payment`, usa o provider ID `multicaixa_reference` (inexistente em `payment_providers`) e cria registos em `orders`, não em `pre_orders`. A Edge Function está activa em produção, mas não está versionada no repositório AgriLink; o seu código define `TRANSPORT_FEE_KZ = 0` e contém um TODO para calcular o transporte. Não há registos `orders` nem cargas ligadas a `order_id` em produção. A função `payment-webhook` e o checkout principal têm registry sem adaptadores registados; logo, não há integração automática real activa.
+8. **A liquidação tem modelos concorrentes por resolver.** A migration de alocações propõe 92% do frete para o motorista e 8% para a AgriLink; a migration `20261124190000_supplier_driver_commissions.sql` propõe 10% sobre o frete para o motorista e 8% sobre o produto para o fornecedor. Não integrar os dois ledgers nem activar pagamentos de saída antes de aprovar uma única política comercial.
+
+### Segurança e migrations
+
+- A policy ampla de leitura de cargas e a coluna pública de QR foram também identificadas na PR #68, mas a PR permanece aberta e não mergeable; não foi aplicada.
+- As migrations `20261124180000` e `20261124190000` existem no Git principal, mas não constam do histórico remoto de migrations. Não devem ser aplicadas cegamente: a primeira contém uma assinatura antiga de `submit_freight_quote` e uma definição de retorno de `respond_to_freight_quote` que precisa de ser reconciliada com as funções actuais.
+- A migration de entrega com evidência e o ledger de alocações da branch `feat/complete-purchase-delivery-lifecycle` continuam por aplicar em produção.
+- A PR #92 de notificações passou CI; continua separada e não foi integrada em `main`.
+
+### Próximas correcções técnicas
+
+- [ ] Reconciliar o histórico de migrations sem executar versões antigas que substituam RPCs actuais.
+- [ ] Restaurar os campos de aprovação do frete e tornar a aprovação do comprador explícita e persistente.
+- [ ] Bloquear a criação de qualquer intenção de pagamento até o preço do motorista estar aprovado; congelar o snapshot do produto, frete, moeda e beneficiário.
+- [ ] Corrigir a expiração e sincronizar `payment_intents` com `pre_orders.payment_status` de forma idempotente.
+- [ ] Fechar RLS de `freight_loads`, remover o QR da tabela pública e alterar `products_public` para invoker, mantendo as consultas legítimas.
+- [ ] Unificar o checkout mobile com o fluxo `pre_orders`/frete da web; retirar o caminho legado que calcula transporte zero.
+- [ ] Integrar evidência de recolha/entrega e confirmação do comprador antes de qualquer liquidação.
+- [ ] Resolver a política de comissões e verificar o destinatário bancário/provedor antes de activar qualquer pagamento.
+
+**Conclusão:** o ciclo continua incompleto e o checkout deve permanecer bloqueado. Esta auditoria encontrou também uma falha que impede a própria interface do comprador de carregar as propostas de frete. Nenhuma cobrança ou liquidação foi simulada, e nenhuma alteração foi aplicada à produção nesta passagem.
