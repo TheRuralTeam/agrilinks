@@ -106,6 +106,8 @@ CREATE TABLE public.payment_attempts (
 
 \i supabase/migrations/20261201150000_restore_freight_quote_approval_and_payment_gates.sql
 
+BEGIN;
+
 DO $test$
 DECLARE
   buyer_id uuid := '10000000-0000-0000-0000-000000000001';
@@ -120,6 +122,9 @@ DECLARE
   expired_order_id uuid := '20000000-0000-0000-0000-000000000002';
   expired_load_id uuid := '30000000-0000-0000-0000-000000000002';
   expired_result boolean;
+  webhook_order_id uuid := '20000000-0000-0000-0000-000000000003';
+  webhook_load_id uuid := '30000000-0000-0000-0000-000000000003';
+  webhook_intent_id uuid := '50000000-0000-0000-0000-000000000003';
 BEGIN
   PERFORM set_config('request.jwt.claim.sub', buyer_id::text, false);
 
@@ -228,6 +233,23 @@ BEGIN
     OR (SELECT status FROM public.payment_intents WHERE id=expired_intent_id) <> 'expired'
     OR (SELECT status FROM public.payment_attempts WHERE payment_intent_id=expired_intent_id) <> 'expired' THEN
     RAISE EXCEPTION 'expired payment proof did not persist its terminal state';
+  END IF;
+
+  INSERT INTO public.pre_orders(id,user_id,status,payment_status,total_price)
+  VALUES(webhook_order_id,buyer_id,'accepted','unpaid',100);
+  INSERT INTO public.freight_loads(id,pre_order_id,driver_quote_status,driver_offered_price)
+  VALUES(webhook_load_id,webhook_order_id,'approved',50);
+  INSERT INTO public.payment_intents(
+    id,user_id,provider_id,idempotency_key,amount,currency,status,purpose,pre_order_id,
+    provider_payload
+  ) VALUES (
+    webhook_intent_id,buyer_id,'agrilink_authorized_recipient',gen_random_uuid(),
+    150,'AOA','processing','order_payment',webhook_order_id,
+    jsonb_build_object('freight_snapshot',jsonb_build_object('driver_offered_price',50))
+  );
+  UPDATE public.payment_intents SET status='succeeded' WHERE id=webhook_intent_id;
+  IF (SELECT payment_status FROM public.pre_orders WHERE id=webhook_order_id) <> 'paid' THEN
+    RAISE EXCEPTION 'provider success did not synchronize pre_order payment_status';
   END IF;
 
   BEGIN
