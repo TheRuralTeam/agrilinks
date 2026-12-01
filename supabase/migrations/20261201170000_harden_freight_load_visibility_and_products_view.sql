@@ -30,7 +30,7 @@ USING (
     SELECT 1
     FROM public.orders AS o
     WHERE o.id = freight_loads.order_id
-      AND o.buyer_id = (SELECT auth.uid())
+      AND o.user_id = (SELECT auth.uid())
   )
   OR EXISTS (
     SELECT 1
