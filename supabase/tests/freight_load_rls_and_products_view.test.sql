@@ -62,6 +62,38 @@ CREATE TABLE public.freight_loads (
   pre_order_id uuid,
   order_id uuid,
   product_id uuid,
+  contract_id uuid,
+  product_name text,
+  weight_kg numeric,
+  origin_label text,
+  origin_lat numeric,
+  origin_lng numeric,
+  destination_label text,
+  destination_lat numeric,
+  destination_lng numeric,
+  pickup_date date,
+  offered_price numeric,
+  currency text,
+  notes text,
+  accepted_at timestamptz,
+  in_transit_at timestamptz,
+  delivered_at timestamptz,
+  created_at timestamptz DEFAULT now(),
+  updated_at timestamptz DEFAULT now(),
+  driver_offered_price numeric,
+  driver_price_method text,
+  driver_quote_status text,
+  buyer_quote_approved boolean NOT NULL DEFAULT false,
+  supplier_quote_approved boolean NOT NULL DEFAULT true,
+  route_distance_km numeric,
+  route_duration_minutes integer,
+  supplier_handover_confirmed_at timestamptz,
+  driver_pickup_confirmed_at timestamptz,
+  driver_delivery_confirmed_at timestamptz,
+  buyer_receipt_confirmed_at timestamptz,
+  driver_arrived_at timestamptz,
+  vehicle_id uuid,
+  driver_commitment_confirmed_at timestamptz,
   qr_token text
 );
 
@@ -86,6 +118,29 @@ USING (
 CREATE POLICY "AgriLink admins can read dashboard freight_loads"
 ON public.freight_loads FOR SELECT TO authenticated
 USING (public.is_agrilink_admin());
+
+CREATE OR REPLACE FUNCTION public.get_freight_load_qr_details(p_qr_token text)
+RETURNS TABLE (
+  id uuid, display_id text, product_name text, weight_kg numeric,
+  origin_label text, destination_label text, pickup_date date,
+  offered_price numeric, currency text, status text, notes text,
+  route_distance_km numeric, route_duration_minutes integer,
+  pre_order_id uuid, order_display_id text, order_status text,
+  payment_status text, buyer_name text, buyer_phone text,
+  driver_name text, driver_phone text
+)
+LANGUAGE sql
+SECURITY DEFINER
+AS $
+  SELECT fl.id, fl.id::text, fl.product_name, fl.weight_kg,
+    fl.origin_label, fl.destination_label, fl.pickup_date,
+    fl.offered_price, fl.currency, fl.status, fl.notes,
+    fl.route_distance_km, fl.route_duration_minutes,
+    fl.pre_order_id, NULL::text, NULL::text, NULL::text,
+    NULL::text, NULL::text, NULL::text, NULL::text
+  FROM public.freight_loads fl
+  WHERE fl.qr_token=p_qr_token;
+$;
 
 CREATE VIEW public.products_public AS SELECT * FROM public.products;
 
@@ -133,6 +188,16 @@ BEGIN
       AND cmd='SELECT' AND (qual IS NULL OR trim(qual)='true')
   ) THEN
     RAISE EXCEPTION 'permissive freight_loads SELECT policy remains';
+  END IF;
+
+  IF has_column_privilege('authenticated','public.freight_loads','qr_token','SELECT') THEN
+    RAISE EXCEPTION 'authenticated role can read qr_token';
+  END IF;
+  IF NOT has_column_privilege('authenticated','public.freight_loads','buyer_quote_approved','SELECT') THEN
+    RAISE EXCEPTION 'buyer quote approval field is not readable';
+  END IF;
+  IF pg_get_function_result('public.get_freight_load_qr_details_by_id(uuid)'::regprocedure) ILIKE '%qr_token%' THEN
+    RAISE EXCEPTION 'QR details RPC exposes the capability token';
   END IF;
 
   IF NOT EXISTS (
