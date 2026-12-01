@@ -285,6 +285,7 @@ $behavior$;
 do $admin_payouts$
 declare
   v_admin uuid := '41000000-0000-0000-0000-000000000099';
+  v_reviewer uuid := '41000000-0000-0000-0000-000000000098';
   v_supplier uuid := '41000000-0000-0000-0000-000000000002';
   v_driver uuid := '41000000-0000-0000-0000-000000000003';
   v_supplier_beneficiary uuid;
@@ -292,9 +293,10 @@ declare
   v_supplier_payout uuid;
   v_driver_payout uuid;
 begin
-  insert into public.users(id) values(v_admin) on conflict do nothing;
+  insert into public.users(id) values(v_admin),(v_reviewer) on conflict do nothing;
   perform set_config('request.jwt.claim.sub', v_admin::text, true);
   perform set_config('test.is_admin', 'true', true);
+  perform set_config('test.is_root_admin', 'true', true);
 
   if has_column_privilege('authenticated','public.marketplace_payout_beneficiaries','provider_beneficiary_ref','SELECT') then
     raise exception 'Provider beneficiary token must not be exposed through the client Data API';
@@ -322,6 +324,14 @@ begin
     v_driver,'bank_transfer','vault:beneficiary:driver-01','Driver Test','IBAN •••• 2048'
   );
 
+  begin
+    perform public.admin_review_marketplace_payout_beneficiary(v_supplier_beneficiary,'verified',null);
+    raise exception 'Beneficiary was verified by the same administrator who registered it';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  perform set_config('request.jwt.claim.sub', v_reviewer::text, true);
   perform public.admin_review_marketplace_payout_beneficiary(v_supplier_beneficiary,'verified',null);
   perform public.admin_review_marketplace_payout_beneficiary(v_driver_beneficiary,'verified',null);
 
@@ -341,6 +351,17 @@ begin
   insert into storage.objects(bucket_id,name)
   values('marketplace-payout-proofs',v_supplier_payout::text || '/proof/bank-confirmation.pdf');
 
+  begin
+    perform public.admin_transition_marketplace_payout(
+      v_supplier_payout,'paid','BANK-TRANSFER-TEST-REVIEWER',
+      v_supplier_payout::text || '/proof/bank-confirmation.pdf',null
+    );
+    raise exception 'Beneficiary verifier was allowed to release the same payout';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  perform set_config('request.jwt.claim.sub', v_admin::text, true);
   perform public.admin_transition_marketplace_payout(v_supplier_payout,'processing',null,null,null);
   perform public.admin_transition_marketplace_payout(
     v_supplier_payout,'paid','BANK-TRANSFER-TEST-001',
