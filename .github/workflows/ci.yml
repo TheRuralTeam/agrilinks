@@ -39,6 +39,14 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: psql -h 127.0.0.1 -U postgres -d agrilink_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261127150000_marketplace_payment_allocations_and_release.sql
+      - name: Apply marketplace checkout gate migration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h 127.0.0.1 -U postgres -d agrilink_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261127160000_enforce_agrilink_checkout_and_approved_quote.sql
+      - name: Apply independent payout verification migration
+        env:
+          PGPASSWORD: postgres
+        run: psql -h 127.0.0.1 -U postgres -d agrilink_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261127170000_two_person_payout_and_destination_verification.sql
       - name: Test payment split, delivery release and payout controls
         env:
           PGPASSWORD: postgres
