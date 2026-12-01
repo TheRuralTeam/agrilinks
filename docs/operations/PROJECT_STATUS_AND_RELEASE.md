@@ -71,3 +71,33 @@ Não usar “resolvido”, “publicado” ou “funcional em produção” apen
 - um check genérico do GitHub está verde.
 
 Exigir a evidência correspondente ao ambiente e ao fluxo em questão.
+
+
+## Auditoria e execução do ciclo completo de compra, pagamentos e entrega — 29-11-2026
+
+Foi criada a branch isolada `feat/complete-purchase-delivery-lifecycle` a partir da `main`. A auditoria inicial read-only identificou: destinatário bancário oficial inactivo/não verificado; registry automática sem adaptadores e provedores desactivados; política `Authenticated can view freight loads` com `USING (true)`; liquidação actual limitada ao frete e dependente de `driver_delivery_confirmed_at`; tabela `payment_allocations` sem registos no snapshot; tracking mobile/web com contratos diferentes. Também foram identificadas PRs abertas #68, #75, #77 e #80 que devem ser revistas e integradas selectivamente, nunca em bloco.
+
+**Decisão confirmada:** modelo híbrido — confirmação automática por integração bancária real e validação administrativa alternativa. O comprovativo do comprador não marca o pagamento como concluído. A libertação dos fundos depende de pagamento confirmado e entrega concluída.
+
+**Produção:** nenhuma alteração de dados, schema, policies, Edge Functions, configurações ou deployment foi executada nesta etapa. O relatório detalhado, evidências e sequência de implementação estão em [PURCHASE_TO_DELIVERY_AUDIT_2026-11-29.md](PURCHASE_TO_DELIVERY_AUDIT_2026-11-29.md).
+
+**Bloqueios antes de qualquer activação:** identificar o banco/provedor e o contrato API para o adaptador automático; validar o destino bancário oficial por processo independente; corrigir o gate de duas pessoas da PR #77; fechar a exposição de cargas e provar as alocações/settlements em ambiente isolado. Acesso Vercel continua dependente da equipa `agrilink-s-projects`.
+
+
+### Ledger de pagamentos bancários reconciliado — 29-11-2026
+
+As oito migrations de destinatários oficiais já aplicadas no Supabase (`20261125082808` a `20261125085228`) foram repostas no Git nesta branch, sem reexecução no banco. As versões `20261125091000` e `20261125091800` não constam no ledger remoto observado e não foram consideradas aplicadas. O gate de duas pessoas da segunda versão contém falhas de vinculação de identidade e IP e não será implantado como está.
+
+
+### Evidências e alocações importadas para revisão isolada — 29-11-2026
+
+Foram portadas para esta branch, sem aplicação ao Supabase, as migrations `20261123120000_purchase_delivery_evidence.sql` e `20261123160000_marketplace_payment_allocations_and_release.sql`, bem como os respectivos fixtures e testes SQL. O objectivo é rever e corrigir o fluxo de prova de entrega, retenção de parcelas do fornecedor/motorista/comissão e libertação após confirmação do comprador. Ainda não estão validadas contra a produção nem prontas para merge.
+
+A segunda passagem identificou mais bloqueios: nenhuma das seis cargas tem cotação aprovada; o checkout e a criação da intenção não verificam esse estado, embora o trigger de alocação o exija; a moeda logística está em `Kz` e as intenções/alocações em `AOA`; a função de confirmação manual usa `has_role('admin')` em vez da permissão de gestão de pedidos; a expiração do comprovativo tenta actualizar e lançar excepção na mesma transacção; e a app mobile chama uma Edge Function `create-order-payment` inexistente e usa o provider ID `multicaixa_reference`, ausente da tabela de provedores.
+
+A simulação `previewPayment` do mobile foi localizada e o seu botão está protegido por `__DEV__`; ainda assim, o fluxo de produção mobile não pode ser activado até usar o mesmo contrato de checkout web e passar build/teste Android.
+
+
+### Estado da revisão automatizada — PR #90
+
+A branch `feat/complete-purchase-delivery-lifecycle` está 24 commits à frente e 0 atrás de `main`, com 17 ficheiros alterados. A PR [#90](https://github.com/TheRuralTeam/agrilinks/pull/90) permanece **Draft**. O check Vercel associado ao Preview reportou `success`; o workflow CI do GitHub está em execução no momento desta actualização. Isto não representa deployment Production nem validação funcional do ciclo completo.

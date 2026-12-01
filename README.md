@@ -176,3 +176,88 @@ A revisão estática da branch `feat/buyer-live-tracking-supplier-handover-recei
 **Estado após auditoria:** Em desenvolvimento — não integrar nem publicar até corrigir os bloqueios acima, reconciliar a divergência com `main`, rever migrations/RLS e concluir QA.
 
 **Evidência da revisão:** [HEAD da branch](https://github.com/TheRuralTeam/agrilinks/commit/278724cc3f1dd228597f216dba13d57a70463bc6) · [Comparação com main](https://github.com/TheRuralTeam/agrilinks/compare/main...feat/buyer-live-tracking-supplier-handover-receipt) · [Run Android CI](https://github.com/TheRuralTeam/agrilinks/actions/runs/45982697956) · [Run CI](https://github.com/TheRuralTeam/agrilinks/actions/runs/45982697663).
+
+
+## Ciclo completo de compra, pagamentos e entrega — 29-11-2026
+
+- [x] Auditoria inicial read-only da produção e do código: concluída nesta branch.
+- [ ] Corrigir acesso excessivo a `freight_loads` e rever RLS por perfil.
+- [ ] Concluir gestão segura do destinatário oficial AgriLink no Admin.
+- [ ] Implementar confirmação automática real + validação administrativa alternativa.
+- [ ] Implementar alocações e retenção/libertação de produto, frete e comissão.
+- [ ] Concluir handover, tracking unificado, prova de entrega e confirmação do comprador.
+- [ ] Executar testes SQL, CI, E2E por perfil e Android físico.
+- [ ] Validar Preview antes de qualquer release Production.
+
+**Branch de trabalho:** `feat/complete-purchase-delivery-lifecycle` (criada a partir de `main`; ainda sem alterações em produção). **Relatório:** [Auditoria do ciclo completo](docs/operations/PURCHASE_TO_DELIVERY_AUDIT_2026-11-29.md).
+
+
+**Ledger Supabase:** oito migrations de destinatários bancários já aplicadas na produção foram restauradas no Git nesta branch, sem reexecução em produção. Ver [relatório de auditoria](docs/operations/PURCHASE_TO_DELIVERY_AUDIT_2026-11-29.md).
+
+
+### Terceira passagem — bloqueios financeiros P0 confirmados em produção
+
+- [x] Confirmar por consulta read-only que o único destinatário bancário está inactivo e não verificado.
+- [x] Confirmar que os três providers estão desactivados e que intents, attempts e allocations não têm registos.
+- [x] Confirmar inconsistência: checkout/intent não exige cotação de motorista aprovada, mas a alocação proposta exige; isto pode falhar após o banco receber o pagamento.
+- [x] Confirmar divergência de autorização: confirmação manual usa papel admin, sem permissão financeira dedicada; a enumeração actual não tem manage_payments.
+- [x] Confirmar defeito de expiração: UPDATE para expired é revertido pela excepção lançada na mesma transacção.
+- [x] Confirmar que payout tables existem apenas na migration da branch, não na produção.
+- [ ] Corrigir autorização da confirmação manual, com separação entre submissor e aprovador e evidência bancária estruturada.
+- [ ] Exigir cotação aprovada e congelar snapshot financeiro imutável antes de criar a intenção.
+- [ ] Corrigir expiração, idempotência e concorrência; provar que eventos duplicados não duplicam pagamentos/alocações.
+- [ ] Aprovar formalmente política de comissão/taxas; não assumir 8% sem decisão comercial.
+- [ ] Validar ledger de alocações e payout em ambiente isolado, incluindo reconciliação exacta de todos os montantes.
+- [ ] Corrigir policy RLS ampla de freight_loads (USING true) e testar acesso negativo por perfil.
+- [ ] Escolher banco/provedor e obter API, sandbox, webhooks e procedimento de verificação da conta AgriLink.
+- [ ] Só depois executar E2E em sandbox e prova controlada de crédito real com autorização explícita.
+
+**Bloqueio actual:** checkout permanece fechado. Não há prova de fundos recebidos nem de liquidação ao fornecedor/motorista. Ver [auditoria financeira detalhada](docs/operations/PURCHASE_TO_DELIVERY_AUDIT_2026-11-29.md).
+
+
+### Segunda passagem de auditoria
+
+- [x] Repor no Git as oito migrations bancárias já aplicadas em produção.
+- [x] Portar para revisão isolada as migrations/testes de evidência de entrega e alocações financeiras (não aplicadas em produção).
+- [x] Confirmar que a simulação mobile está limitada a `__DEV__` no componente revisto.
+- [ ] Corrigir a falta de gate de cotação aprovada no checkout e congelar o snapshot financeiro.
+- [ ] Unificar o contrato de pagamento mobile/web; o endpoint mobile actual não existe no repositório AgriLink.
+
+
+### P0 — Catálogo dinâmico de bancos e métodos de pagamento no Admin (decisão de 29-11-2026)
+
+**Requisito aprovado:** a AgriLink não pode ficar limitada a bancos ou métodos codificados na aplicação. O painel Admin deverá permitir configurar novos bancos, contas beneficiárias e opções de pagamento sem publicar uma nova versão do frontend.
+
+**Modelo operacional pretendido**
+- [ ] Criar catálogo de instituições financeiras (bancos, carteiras móveis e outros provedores autorizados).
+- [ ] Permitir múltiplas contas/beneficiários por instituição, com moeda, titular, identificador bancário, instruções, limites, prioridade e estado.
+- [ ] Separar instituição financeira, conta beneficiária, método/canal de pagamento e adaptador técnico do provedor. Um banco pode ter várias contas e suportar mais de um método; um método pode ter mais de um destino elegível.
+- [ ] Permitir ao Admin criar, editar, ordenar, activar, suspender e arquivar métodos e contas; mudanças sensíveis nos dados bancários invalidam a verificação e desactivam a conta até nova validação.
+- [ ] Definir conta principal e alternativas por operação/moeda, sem assumir que a primeira conta configurada é automaticamente elegível.
+- [ ] O checkout consulta apenas métodos/contas activos, verificados, dentro dos limites e compatíveis com a operação; nunca recebe identificadores bancários arbitrários enviados pelo browser.
+- [ ] Cada intenção congela snapshot imutável do método, instituição, beneficiário, instruções, valor, moeda e referência apresentados ao comprador.
+- [ ] Registar auditoria append-only de criação, alteração, verificação, activação, suspensão, ordenação e arquivo, com actor e timestamp.
+- [ ] Aplicar permissões administrativas específicas para gerir configuração e para verificar/activar beneficiários; operações sensíveis devem exigir segregação de funções e duas identidades distintas.
+- [ ] Guardar credenciais, tokens, chaves de API e segredos apenas em secret manager/Edge Function secrets; nunca em tabelas consultáveis pelo frontend ou campos livres do Admin.
+- [ ] Os adaptadores automáticos devem ser allow-listed e implementados por código/revisão. O Admin configura credenciais/estado através de fluxo seguro, mas não pode inserir URLs, scripts ou endpoints arbitrários que o servidor execute.
+- [ ] Métodos manuais (transferência/depósito) e métodos automáticos (API/webhook) têm estados e critérios de confirmação distintos. Comprovativo do comprador nunca equivale a crédito confirmado.
+- [ ] Desactivar/arquivar uma opção impede novas intenções, mas preserva os snapshots e histórico das operações existentes.
+
+**Configuração inicial pretendida (não activa):**
+- BIC: conta bancária principal oficial da AgriLink; dados completos e validação de titularidade ainda pendentes.
+- BFA e BAI: contas alternativas beneficiárias da AgriLink; dados partilhados pelo utilizador, ainda sem validação de titularidade nem activação.
+- Unitel Money: opção de pagamento prevista; falta definir e validar o adaptador/canal operacional.
+- O catálogo deverá aceitar futuras instituições e métodos sem alteração do modelo de dados nem do checkout.
+
+**Critérios de aceitação**
+1. Um Admin autorizado consegue adicionar um novo banco e duas contas sem deploy.
+2. Uma alteração de número/titular invalida automaticamente a verificação anterior e suspende a conta.
+3. Um comprador só vê opções elegíveis e recebe snapshot consistente com a intenção criada.
+4. Uma intenção existente continua reconciliável mesmo depois de a conta ser editada, suspensa ou arquivada.
+5. Utilizador não-admin não consegue listar contas privadas, alterar beneficiários ou activar métodos.
+6. Auditoria identifica quem criou, alterou, verificou e activou cada configuração.
+7. Tentativas de usar conta não verificada, método suspenso, limite excedido ou referência duplicada são rejeitadas no backend.
+8. Testes cobrem RLS, RPCs, concorrência, idempotência, mudanças sensíveis e regressões de checkout.
+
+**Estado honesto:** requisito e arquitectura registados; ainda não existe evidência de UI dinâmica completa nem de CRUD genérico implementado/testado. As RPCs/tabela existentes de payment_authorized_recipients são um primeiro fluxo específico, não substituem o catálogo genérico. Não aplicar migrations nem activar contas em produção nesta etapa.
+
