@@ -3,6 +3,9 @@
 -- provider payments back to pre_orders. Legacy orders-only checkout fails closed.
 BEGIN;
 
+ALTER TABLE public.payment_providers
+  ADD COLUMN IF NOT EXISTS platform_destination_verified boolean NOT NULL DEFAULT false;
+
 ALTER TABLE public.freight_loads
   ADD COLUMN IF NOT EXISTS buyer_quote_approved boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS supplier_quote_approved boolean NOT NULL DEFAULT true;
@@ -108,6 +111,13 @@ begin
     where r.active=true and r.verified_at is not null and r.archived_at is null
       and r.currency = 'AOA'
       and (r.max_amount is null or r.max_amount>=v_order.total_price+v_freight)
+      and exists (
+        select 1 from public.payment_providers pp
+        where pp.id='agrilink_authorized_recipient'
+          and pp.enabled=true
+          and coalesce(pp.test_mode,false)=false
+          and pp.platform_destination_verified=true
+      )
   ) into v_recipient_ready;
 
   return query select v_order.id,v_order.total_price,v_freight,
@@ -147,6 +157,16 @@ begin
 
   if v_order.status <> 'accepted'
     or coalesce(v_order.payment_status,'unpaid') <> 'unpaid' then
+    return;
+  end if;
+
+  if not exists (
+    select 1 from public.payment_providers pp
+    where pp.id='agrilink_authorized_recipient'
+      and pp.enabled=true
+      and coalesce(pp.test_mode,false)=false
+      and pp.platform_destination_verified=true
+  ) then
     return;
   end if;
 
@@ -196,6 +216,16 @@ begin
   if v_order.status <> 'accepted' then raise exception 'CHECKOUT_NOT_READY' using errcode='22023'; end if;
   if coalesce(v_order.payment_status,'unpaid') <> 'unpaid' then
     raise exception 'ORDER_PAYMENT_NOT_UNPAID' using errcode='22023';
+  end if;
+
+  if not exists (
+    select 1 from public.payment_providers pp
+    where pp.id='agrilink_authorized_recipient'
+      and pp.enabled=true
+      and coalesce(pp.test_mode,false)=false
+      and pp.platform_destination_verified=true
+  ) then
+    raise exception 'PLATFORM_DESTINATION_NOT_VERIFIED' using errcode='22023';
   end if;
 
   v_freight := private.approved_freight_quote_amount(v_order.id);
@@ -487,6 +517,17 @@ BEGIN
       USING ERRCODE = '22023';
   END IF;
 
+  IF NOT EXISTS (
+    SELECT 1 FROM public.payment_providers pp
+    WHERE pp.id='agrilink_authorized_recipient'
+      AND pp.enabled=true
+      AND coalesce(pp.test_mode,false)=false
+      AND pp.platform_destination_verified=true
+  ) THEN
+    RAISE EXCEPTION 'PLATFORM_DESTINATION_NOT_VERIFIED'
+      USING ERRCODE = '22023';
+  END IF;
+
   SELECT * INTO v_order
   FROM public.pre_orders
   WHERE id = NEW.pre_order_id
@@ -569,5 +610,18 @@ CREATE TRIGGER trg_sync_pre_order_payment_status_from_intent
   FOR EACH ROW
   EXECUTE FUNCTION public.sync_pre_order_payment_status_from_intent();
 
+
+
+-- Re-enable the hybrid manual-verification path, but only behind the verified
+-- AgriLink platform destination and active/verified recipient checks above.
+REVOKE ALL ON FUNCTION public.get_marketplace_payment_recipients(uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.create_authorized_recipient_payment_intent(uuid, uuid, uuid) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.submit_authorized_recipient_payment_proof(uuid, text, text) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.verify_authorized_recipient_payment(uuid) FROM PUBLIC, anon;
+
+GRANT EXECUTE ON FUNCTION public.get_marketplace_payment_recipients(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.create_authorized_recipient_payment_intent(uuid, uuid, uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.submit_authorized_recipient_payment_proof(uuid, text, text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.verify_authorized_recipient_payment(uuid) TO authenticated;
 
 COMMIT;
