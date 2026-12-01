@@ -129,6 +129,41 @@ end;
 $test$;
 
 
+-- Verify the platform destination with two distinct root administrators.
+do $destination_verification$
+declare
+  v_requester uuid := '41000000-0000-0000-0000-000000000099';
+  v_reviewer uuid := '41000000-0000-0000-0000-000000000098';
+begin
+  insert into public.users(id) values(v_requester),(v_reviewer) on conflict do nothing;
+  perform set_config('test.is_root_admin','true',true);
+  perform set_config('test.is_admin','true',true);
+  perform set_config('request.jwt.claim.sub',v_requester::text,true);
+  perform public.admin_request_platform_destination_verification('agrilink_test_provider','Initial independent review request');
+
+  begin
+    perform public.admin_verify_platform_destination('agrilink_test_provider','Same-person review must fail');
+    raise exception 'Platform destination was verified by its requester';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  perform set_config('request.jwt.claim.sub',v_reviewer::text,true);
+  perform public.admin_verify_platform_destination('agrilink_test_provider','Independent review passed');
+
+  if not exists (
+    select 1 from public.payment_providers
+    where id='agrilink_test_provider'
+      and platform_destination_verified=true
+      and platform_destination_requested_by=v_requester
+      and platform_destination_verified_by=v_reviewer
+      and platform_destination_verified_at is not null
+  ) then
+    raise exception 'Platform destination lacks independent verification evidence';
+  end if;
+end;
+$destination_verification$;
+
 -- Exercise the complete financial gate against isolated fixture records.
 do $behavior$
 declare
