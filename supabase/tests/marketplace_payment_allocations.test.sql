@@ -362,7 +362,6 @@ begin
   end;
 
   perform set_config('request.jwt.claim.sub', v_admin::text, true);
-  perform public.admin_transition_marketplace_payout(v_supplier_payout,'processing',null,null,null);
   perform public.admin_transition_marketplace_payout(
     v_supplier_payout,'paid','BANK-TRANSFER-TEST-001',
     v_supplier_payout::text || '/proof/bank-confirmation.pdf',null
