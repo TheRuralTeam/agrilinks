@@ -99,14 +99,14 @@ begin
     return;
   end if;
 
-  select exists(
-    select 1 from public.payment_providers pp
-    where pp.enabled=true and coalesce(pp.test_mode,false)=false
-  ) into v_provider_ready;
+  -- No production PSP adapter is registered in the deployed Edge Functions yet.
+  -- Only a verified manual recipient can make this checkout ready.
+  v_provider_ready := false;
 
   select exists(
     select 1 from public.payment_authorized_recipients r
     where r.active=true and r.verified_at is not null and r.archived_at is null
+      and r.currency = 'AOA'
       and (r.max_amount is null or r.max_amount>=v_order.total_price+v_freight)
   ) into v_recipient_ready;
 
@@ -163,6 +163,7 @@ begin
   where r.active = true
     and r.verified_at is not null
     and r.archived_at is null
+    and r.currency = 'AOA'
     and (r.max_amount is null or r.max_amount >= v_total)
   order by r.sort_order,r.display_name;
 end;
@@ -258,6 +259,7 @@ begin
 
   select * into v_rec from public.payment_authorized_recipients
   where id=p_recipient_id and active=true and verified_at is not null and archived_at is null
+    and currency='AOA'
     and (max_amount is null or max_amount>=v_total)
   for update;
   if not found then raise exception 'PAYMENT_RECIPIENT_UNAVAILABLE' using errcode='22023'; end if;
@@ -477,6 +479,11 @@ BEGIN
 
   IF NEW.pre_order_id IS NULL THEN
     RAISE EXCEPTION 'PRE_ORDER_REQUIRED_FOR_MARKETPLACE_PAYMENT'
+      USING ERRCODE = '22023';
+  END IF;
+
+  IF NEW.provider_id IS DISTINCT FROM 'agrilink_authorized_recipient' THEN
+    RAISE EXCEPTION 'PAYMENT_PROVIDER_ADAPTER_UNAVAILABLE'
       USING ERRCODE = '22023';
   END IF;
 
