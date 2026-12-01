@@ -480,10 +480,6 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
 AS $function$
-DECLARE
-  v_order public.pre_orders%rowtype;
-  v_freight numeric;
-  v_expected numeric;
 BEGIN
   IF NEW.purpose IS DISTINCT FROM 'order_payment'
     OR NEW.status NOT IN ('created','pending','processing','succeeded') THEN
@@ -495,31 +491,10 @@ BEGIN
       USING ERRCODE = '22023';
   END IF;
 
+  -- No production payment adapter is currently registered. Fail closed for
+  -- every marketplace payment provider, including manual bank-transfer intents.
   RAISE EXCEPTION 'PAYMENT_PROVIDER_ADAPTER_UNAVAILABLE'
     USING ERRCODE = '22023';
-
-  SELECT * INTO v_order;
-  FROM public.pre_orders
-  WHERE id = NEW.pre_order_id
-    AND user_id = NEW.user_id
-  FOR UPDATE;
-
-  IF NOT FOUND OR v_order.status <> 'accepted'
-    OR coalesce(v_order.payment_status,'unpaid') <> 'unpaid' THEN
-    RAISE EXCEPTION 'CHECKOUT_NOT_READY' USING ERRCODE = '22023';
-  END IF;
-
-  v_freight := private.approved_freight_quote_amount(NEW.pre_order_id);
-  IF v_freight IS NULL OR v_freight <= 0 THEN
-    RAISE EXCEPTION 'FREIGHT_QUOTE_NOT_APPROVED' USING ERRCODE = '22023';
-  END IF;
-
-  v_expected := v_order.total_price + v_freight;
-  IF NEW.amount IS DISTINCT FROM v_expected OR NEW.currency <> 'AOA' THEN
-    RAISE EXCEPTION 'PAYMENT_AMOUNT_MISMATCH' USING ERRCODE = '22023';
-  END IF;
-
-  RETURN NEW;
 END;
 $function$;
 
