@@ -559,7 +559,8 @@ CREATE TRIGGER trg_sync_pre_order_payment_status_from_intent
 
 -- Keep manual recipient/proof RPCs disabled in production until a real live
 -- provider adapter is deployed, reviewed and explicitly enabled.
-REVOKE ALL ON FUNCTION public.get_marketplace_payment_recipients(uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.get_marketplace_payment_recipients(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_marketplace_payment_recipients(uuid) TO authenticated;
 REVOKE ALL ON FUNCTION public.create_authorized_recipient_payment_intent(uuid, uuid, uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.submit_authorized_recipient_payment_proof(uuid, text, text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.verify_authorized_recipient_payment(uuid) FROM PUBLIC, anon, authenticated;
