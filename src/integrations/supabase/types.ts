@@ -935,9 +935,17 @@ export type Database = {
           },
         ]
       }
-      freight_loads: {
         Row: {
           accepted_at: string | null
+          buyer_id: string | null
+          supplier_id: string | null
+          supplier_handover_confirmed_at: string | null
+          driver_pickup_confirmed_at: string | null
+          driver_delivery_confirmed_at: string | null
+          buyer_receipt_confirmed_at: string | null
+          driver_arrived_at: string | null
+          buyer_quote_approved: boolean
+          supplier_quote_approved: boolean
           contract_id: string | null
           created_at: string
           created_by: string
@@ -964,7 +972,6 @@ export type Database = {
           pre_order_id: string | null
           product_id: string | null
           product_name: string
-          qr_token: string
           route_distance_km: number | null
           route_duration_minutes: number | null
           status: string
@@ -973,6 +980,15 @@ export type Database = {
         }
         Insert: {
           accepted_at?: string | null
+          buyer_id?: string | null
+          supplier_id?: string | null
+          supplier_handover_confirmed_at?: string | null
+          driver_pickup_confirmed_at?: string | null
+          driver_delivery_confirmed_at?: string | null
+          buyer_receipt_confirmed_at?: string | null
+          driver_arrived_at?: string | null
+          buyer_quote_approved?: boolean
+          supplier_quote_approved?: boolean
           contract_id?: string | null
           created_at?: string
           created_by: string
@@ -999,7 +1015,6 @@ export type Database = {
           pre_order_id?: string | null
           product_id?: string | null
           product_name: string
-          qr_token?: string
           route_distance_km?: number | null
           route_duration_minutes?: number | null
           status?: string
@@ -1008,6 +1023,15 @@ export type Database = {
         }
         Update: {
           accepted_at?: string | null
+          buyer_id?: string | null
+          supplier_id?: string | null
+          supplier_handover_confirmed_at?: string | null
+          driver_pickup_confirmed_at?: string | null
+          driver_delivery_confirmed_at?: string | null
+          buyer_receipt_confirmed_at?: string | null
+          driver_arrived_at?: string | null
+          buyer_quote_approved?: boolean
+          supplier_quote_approved?: boolean
           contract_id?: string | null
           created_at?: string
           created_by?: string
@@ -1034,7 +1058,6 @@ export type Database = {
           pre_order_id?: string | null
           product_id?: string | null
           product_name?: string
-          qr_token?: string
           route_distance_km?: number | null
           route_duration_minutes?: number | null
           status?: string
@@ -4940,6 +4963,32 @@ export type Database = {
           recent_referrals: Json
           total_points: number
           total_referrals: number
+        }[]
+      }
+      get_freight_load_qr_details_by_id: {
+        Args: { p_freight_load_id: string }
+        Returns: {
+          id: string
+          display_id: string
+          product_name: string
+          weight_kg: number
+          origin_label: string
+          destination_label: string
+          pickup_date: string | null
+          offered_price: number | null
+          currency: string
+          status: string
+          notes: string | null
+          route_distance_km: number | null
+          route_duration_minutes: number | null
+          pre_order_id: string | null
+          order_display_id: string | null
+          order_status: string | null
+          payment_status: string | null
+          buyer_name: string | null
+          buyer_phone: string | null
+          driver_name: string | null
+          driver_phone: string | null
         }[]
       }
       get_freight_load_qr_details: {
