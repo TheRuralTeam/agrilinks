@@ -102,23 +102,13 @@ begin
     return;
   end if;
 
-  -- No production PSP adapter is registered in the deployed Edge Functions yet.
-  -- Only a verified manual recipient can make this checkout ready.
+  -- No live PSP adapter is registered in the deployed Edge Functions.
+  -- Manual recipient transfers are deliberately disabled for production checkout.
   v_provider_ready := false;
 
-  select exists(
-    select 1 from public.payment_authorized_recipients r
-    where r.active=true and r.verified_at is not null and r.archived_at is null
-      and r.currency = 'AOA'
-      and (r.max_amount is null or r.max_amount>=v_order.total_price+v_freight)
-      and exists (
-        select 1 from public.payment_providers pp
-        where pp.id='agrilink_authorized_recipient'
-          and pp.enabled=true
-          and coalesce(pp.test_mode,false)=false
-          and pp.platform_destination_verified=true
-      )
-  ) into v_recipient_ready;
+  -- No manually configured recipient is exposed until a real provider adapter
+  -- is deployed and the platform destination has passed production verification.
+  v_recipient_ready := false;
 
   return query select v_order.id,v_order.total_price,v_freight,
     v_order.total_price+v_freight,'AOA'::text,
@@ -160,15 +150,8 @@ begin
     return;
   end if;
 
-  if not exists (
-    select 1 from public.payment_providers pp
-    where pp.id='agrilink_authorized_recipient'
-      and pp.enabled=true
-      and coalesce(pp.test_mode,false)=false
-      and pp.platform_destination_verified=true
-  ) then
-    return;
-  end if;
+  -- Manual recipient transfers are disabled until a real provider adapter exists.
+  return;
 
   v_freight := private.approved_freight_quote_amount(v_order.id);
   if v_freight is null or v_freight <= 0 then
@@ -512,23 +495,10 @@ BEGIN
       USING ERRCODE = '22023';
   END IF;
 
-  IF NEW.provider_id IS DISTINCT FROM 'agrilink_authorized_recipient' THEN
-    RAISE EXCEPTION 'PAYMENT_PROVIDER_ADAPTER_UNAVAILABLE'
-      USING ERRCODE = '22023';
-  END IF;
+  RAISE EXCEPTION 'PAYMENT_PROVIDER_ADAPTER_UNAVAILABLE'
+    USING ERRCODE = '22023';
 
-  IF NOT EXISTS (
-    SELECT 1 FROM public.payment_providers pp
-    WHERE pp.id='agrilink_authorized_recipient'
-      AND pp.enabled=true
-      AND coalesce(pp.test_mode,false)=false
-      AND pp.platform_destination_verified=true
-  ) THEN
-    RAISE EXCEPTION 'PLATFORM_DESTINATION_NOT_VERIFIED'
-      USING ERRCODE = '22023';
-  END IF;
-
-  SELECT * INTO v_order
+  SELECT * INTO v_order;
   FROM public.pre_orders
   WHERE id = NEW.pre_order_id
     AND user_id = NEW.user_id
@@ -612,16 +582,11 @@ CREATE TRIGGER trg_sync_pre_order_payment_status_from_intent
 
 
 
--- Re-enable the hybrid manual-verification path, but only behind the verified
--- AgriLink platform destination and active/verified recipient checks above.
-REVOKE ALL ON FUNCTION public.get_marketplace_payment_recipients(uuid) FROM PUBLIC, anon;
-REVOKE ALL ON FUNCTION public.create_authorized_recipient_payment_intent(uuid, uuid, uuid) FROM PUBLIC, anon;
-REVOKE ALL ON FUNCTION public.submit_authorized_recipient_payment_proof(uuid, text, text) FROM PUBLIC, anon;
-REVOKE ALL ON FUNCTION public.verify_authorized_recipient_payment(uuid) FROM PUBLIC, anon;
-
-GRANT EXECUTE ON FUNCTION public.get_marketplace_payment_recipients(uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.create_authorized_recipient_payment_intent(uuid, uuid, uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.submit_authorized_recipient_payment_proof(uuid, text, text) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.verify_authorized_recipient_payment(uuid) TO authenticated;
+-- Keep manual recipient/proof RPCs disabled in production until a real live
+-- provider adapter is deployed, reviewed and explicitly enabled.
+REVOKE ALL ON FUNCTION public.get_marketplace_payment_recipients(uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.create_authorized_recipient_payment_intent(uuid, uuid, uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.submit_authorized_recipient_payment_proof(uuid, text, text) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.verify_authorized_recipient_payment(uuid) FROM PUBLIC, anon, authenticated;
 
 COMMIT;
