@@ -116,6 +116,9 @@ DECLARE
   summary record;
   recipient_count integer;
   expired_intent_id uuid := '50000000-0000-0000-0000-000000000001';
+  expired_result boolean;
+  expired_intent_status text;
+  expired_attempt_status text;
 BEGIN
   PERFORM set_config('request.jwt.claim.sub', buyer_id::text, false);
 
@@ -212,10 +215,14 @@ BEGIN
   INSERT INTO public.payment_attempts(payment_intent_id,provider_id,attempt_number,status)
   VALUES(expired_intent_id,'agrilink_authorized_recipient',1,'pending');
 
-  IF public.submit_authorized_recipient_payment_proof(expired_intent_id,'TRF-EXPIRED',NULL) IS DISTINCT FROM false
-    OR (SELECT status FROM public.payment_intents WHERE id=expired_intent_id) <> 'expired'
-    OR (SELECT status FROM public.payment_attempts WHERE payment_intent_id=expired_intent_id) <> 'expired' THEN
-    RAISE EXCEPTION 'expired payment proof did not persist its terminal state';
+  expired_result := public.submit_authorized_recipient_payment_proof(expired_intent_id,'TRF-EXPIRED',NULL);
+  SELECT status INTO expired_intent_status FROM public.payment_intents WHERE id=expired_intent_id;
+  SELECT status INTO expired_attempt_status FROM public.payment_attempts WHERE payment_intent_id=expired_intent_id;
+  IF expired_result IS DISTINCT FROM false
+    OR expired_intent_status IS DISTINCT FROM 'expired'
+    OR expired_attempt_status IS DISTINCT FROM 'expired' THEN
+    RAISE EXCEPTION 'expired proof mismatch: result %, intent %, attempt %, auth %',
+      expired_result, expired_intent_status, expired_attempt_status, auth.uid();
   END IF;
 END;
 $test$;
