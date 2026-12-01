@@ -154,10 +154,10 @@ BEGIN
     RAISE EXCEPTION 'manual recipients must not be exposed before a live provider adapter';
   END IF;
 
-  IF has_function_privilege('authenticated','public.get_marketplace_payment_recipients(uuid)','EXECUTE')
+  IF NOT has_function_privilege('authenticated','public.get_marketplace_payment_recipients(uuid)','EXECUTE')
     OR has_function_privilege('authenticated','public.create_authorized_recipient_payment_intent(uuid,uuid,uuid)','EXECUTE')
     OR has_function_privilege('authenticated','public.submit_authorized_recipient_payment_proof(uuid,text,text)','EXECUTE') THEN
-    RAISE EXCEPTION 'manual payment RPCs are still executable by authenticated users';
+    RAISE EXCEPTION 'payment recipient discovery or manual payment RPC privileges are incorrect';
   END IF;
 
   BEGIN
