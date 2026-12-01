@@ -169,6 +169,13 @@ jobs:
           createdb -h localhost -U postgres freight_gate_test
           psql -h localhost -U postgres -d freight_gate_test -v ON_ERROR_STOP=1 -f supabase/tests/freight_quote_payment_gates.test.sql
 
+      - name: Validar RLS das cargas e segurança da view pública
+        env:
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres freight_rls_test
+          psql -h localhost -U postgres -d freight_rls_test -v ON_ERROR_STOP=1 -f supabase/tests/freight_load_rls_and_products_view.test.sql
+
       - name: Auditar nomes das migrations (informativo)
         run: npm run audit:migrations
 
