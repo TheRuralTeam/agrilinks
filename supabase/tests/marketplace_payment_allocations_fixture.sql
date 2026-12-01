@@ -41,8 +41,16 @@ $role$;
 
 create or replace function public.is_root_admin(p_user_id uuid)
 returns boolean language sql stable as $root$
-  select false
+  select auth.uid() = p_user_id
+    and current_setting('test.is_root_admin', true) = 'true'
 $root$;
+
+create or replace function public.confirm_supplier_handover(p_pre_order_id uuid)
+returns void language plpgsql as $handover$
+begin
+  return;
+end;
+$handover$;
 
 create table public.users (
   id uuid primary key
