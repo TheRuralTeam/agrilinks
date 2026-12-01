@@ -160,6 +160,9 @@ ALTER TABLE public.marketplace_payout_beneficiaries
   ALTER COLUMN created_by SET DEFAULT auth.uid(),
   ALTER COLUMN created_by SET NOT NULL;
 
+GRANT SELECT (created_by, verified_by)
+  ON public.marketplace_payout_beneficiaries TO authenticated;
+
 -- Legacy beneficiaries verified by their own creator must be reviewed again.
 UPDATE public.marketplace_payout_beneficiaries
 SET status = 'pending',
