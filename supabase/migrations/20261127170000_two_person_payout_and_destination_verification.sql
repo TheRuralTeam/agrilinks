@@ -160,6 +160,24 @@ ALTER TABLE public.marketplace_payout_beneficiaries
   ALTER COLUMN created_by SET DEFAULT auth.uid(),
   ALTER COLUMN created_by SET NOT NULL;
 
+-- Legacy beneficiaries verified by their own creator must be reviewed again.
+UPDATE public.marketplace_payout_beneficiaries
+SET status = 'pending',
+    verified_at = NULL,
+    verified_by = NULL,
+    review_note = 'Independent re-verification required'
+WHERE status = 'verified'
+  AND created_by = verified_by;
+
+UPDATE public.marketplace_payouts mp
+SET status = 'awaiting_beneficiary_verification',
+    updated_at = now()
+WHERE mp.beneficiary_id IN (
+  SELECT b.id
+  FROM public.marketplace_payout_beneficiaries b
+  WHERE b.status = 'pending'
+);
+
 CREATE OR REPLACE FUNCTION public.guard_marketplace_payout_beneficiary_two_person()
 RETURNS trigger
 LANGUAGE plpgsql
