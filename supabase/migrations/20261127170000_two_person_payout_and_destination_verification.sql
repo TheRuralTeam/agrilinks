@@ -165,7 +165,7 @@ UPDATE public.marketplace_payout_beneficiaries
 SET status = 'pending',
     verified_at = NULL,
     verified_by = NULL,
-    review_note = 'Independent re-verification required'
+    rejection_reason = 'Independent re-verification required'
 WHERE status = 'verified'
   AND created_by = verified_by;
 
