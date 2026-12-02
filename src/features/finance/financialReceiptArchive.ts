@@ -38,7 +38,7 @@ export async function archiveFinancialReceipt(input: {
     })
   if (uploadError) throw uploadError
 
-  const { data, error } = await supabase.rpc('archive_financial_receipt', {
+  const { data, error } = await (supabase as any).rpc('archive_financial_receipt', {
     p_receipt_type: input.receiptType,
     p_entity_id: input.entityId,
     p_storage_path: storagePath,
