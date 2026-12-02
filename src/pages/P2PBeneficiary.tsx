@@ -12,7 +12,6 @@ import { useAuth } from '../contexts/AuthContext'
 import {
   acceptP2PMatch,
   confirmP2PPaymentReceived,
-  createP2POrder,
   fetchP2PPaymentAccount,
   setP2PBeneficiaryAvailability,
   fetchMyP2PAccounts,
@@ -80,8 +79,6 @@ export default function P2PBeneficiaryPage() {
   const [phone, setPhone] = useState('')
   const [notes, setNotes] = useState('')
   const [selectedChannels, setSelectedChannels] = useState<P2PPaymentChannel[]>(['unitel_money'])
-  const [buyerPreOrders, setBuyerPreOrders] = useState<Array<{ id: string; total_price: number | null; product_id: string; status: string; payment_status: string | null }>>([])
-  const [paymentChannel, setPaymentChannel] = useState<P2PPaymentChannel>('unitel_money')
   const [paymentAccount, setPaymentAccount] = useState<P2PAccount | null>(null)
   const [buyerP2POrders, setBuyerP2POrders] = useState<P2POrder[]>([])
   const [buyerProofOrderId, setBuyerProofOrderId] = useState<string | null>(null)
@@ -100,9 +97,6 @@ export default function P2PBeneficiaryPage() {
       const [app, ben] = await Promise.all([fetchMyP2PApplication(), fetchMyP2PBeneficiary()])
       setApplication(app)
       setBeneficiary(ben)
-      const { data: preOrders, error: preOrderError } = await supabase.from('pre_orders').select('id,total_price,product_id,status,payment_status').eq('user_id', currentUserId).eq('status', 'accepted').eq('payment_status', 'unpaid').is('deleted_at', null).order('created_at', { ascending: false }).limit(20)
-      if (preOrderError) throw preOrderError
-      setBuyerPreOrders((preOrders ?? []) as typeof buyerPreOrders)
       setBuyerP2POrders(await fetchMyP2POrders())
       if (ben) {
         const [acc, m, o] = await Promise.all([
@@ -174,17 +168,6 @@ export default function P2PBeneficiaryPage() {
       await refresh()
     } catch (error: any) {
       toast({ title: 'Não foi possível actualizar', description: error?.message ?? 'Tente novamente.', variant: 'destructive' })
-    } finally { setBusy(null) }
-  }
-
-  const startBuyerPayment = async (preOrderId: string) => {
-    setBusy(preOrderId)
-    try {
-      const orderId = await createP2POrder(preOrderId, paymentChannel)
-      toast({ title: 'Pagamento P2P criado', description: `Operação ${orderId.slice(0, 8)} criada. A AgriLink está a procurar um beneficiário.` })
-      await refresh()
-    } catch (error: any) {
-      toast({ title: 'Não foi possível iniciar', description: error?.message ?? 'A pré-compra ainda não está pronta para pagamento.', variant: 'destructive' })
     } finally { setBusy(null) }
   }
 
@@ -375,18 +358,10 @@ export default function P2PBeneficiaryPage() {
       )}
 
       <Card>
-        <CardHeader><CardTitle className="text-base">Pagar uma pré-compra via P2P</CardTitle></CardHeader>
-        <CardContent className="space-y-4">
-          <p className="text-sm text-muted-foreground">Escolha o canal. A AgriLink só encaminha a operação para beneficiários previamente verificados e activos.</p>
-          <select className="h-10 w-full rounded-md border bg-background px-3 text-sm md:w-80" value={paymentChannel} onChange={(e) => setPaymentChannel(e.target.value as P2PPaymentChannel)}>
-            {channels.map((channel) => <option key={channel.id} value={channel.id}>{channel.label}</option>)}
-          </select>
-          {buyerPreOrders.length === 0 ? <p className="text-sm text-muted-foreground">Não existem pré-compras aceites e ainda não pagas.</p> : buyerPreOrders.map((order) => (
-            <div key={order.id} className="flex flex-col gap-3 rounded-md border p-4 md:flex-row md:items-center md:justify-between">
-              <div><p className="font-medium">{money(Number(order.total_price ?? 0))}</p><p className="text-xs text-muted-foreground">Pré-compra #{order.id.slice(0,8)} · pronta para pagamento</p></div>
-              <Button onClick={() => void startBuyerPayment(order.id)} disabled={busy === order.id}>Iniciar pagamento P2P</Button>
-            </div>
-          ))}
+        <CardHeader><CardTitle className="text-base">Pagamento de compras AgriLink</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-muted-foreground">As compras do marketplace devem ser pagas exclusivamente através das contas oficiais AgriLink apresentadas no checkout. O encaminhamento para contas de beneficiários P2P externos foi desactivado para novas pré-compras.</p>
+          <a href="/minhas-compras" className="inline-flex h-10 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground">Abrir Minhas compras</a>
         </CardContent>
       </Card>
 
