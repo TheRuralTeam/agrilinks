@@ -56,3 +56,14 @@ export async function getArchivedFinancialReceiptUrl(storagePath: string) {
   if (error) throw error
   return data.signedUrl
 }
+
+export async function listArchivedFinancialReceipts(receiptType: FinancialReceiptType, entityId: string) {
+  const { data, error } = await supabase
+    .from('financial_receipt_archives')
+    .select('id,receipt_type,entity_id,storage_path,sha256,created_at')
+    .eq('receipt_type', receiptType)
+    .eq('entity_id', entityId)
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return data ?? []
+}
