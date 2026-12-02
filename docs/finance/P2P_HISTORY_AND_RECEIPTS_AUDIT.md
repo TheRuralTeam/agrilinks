@@ -10,7 +10,7 @@
 2. **Comprovativo P2P enriquecido:** a nova RPC `get_p2p_transaction_receipt_v2` acrescenta o titular, canal, moeda e identificador da conta usada na operação. O identificador completo é devolvido ao comprador, beneficiário e administrador; os restantes intervenientes recebem uma versão mascarada.
 3. **Arquivo privado e durável:** PDFs são enviados para o bucket privado `financial-receipts`; a tabela `financial_receipt_archives` guarda entidade, proprietário, caminho, data e SHA-256. Os snapshots são append-only por hash. A leitura do Storage e dos metadados passa pela autorização do interveniente.
 4. **Comprovativo de reconciliação:** `get_payment_reconciliation_receipt` e `downloadPaymentReconciliationReceipt` produzem um PDF separado com valor creditado, referência bancária, referência do comprador, evidência, data e revisor. A interface de reconciliação tenta gerar e arquivar o documento depois de a RPC de reconciliação confirmar sucesso; uma falha no PDF não reverte nem invalida o crédito já reconciliado.
-5. **Comprovativo de payout:** `get_marketplace_payout_receipt` e `downloadMarketplacePayoutReceipt` produzem um PDF por pagamento ao fornecedor ou motorista. Só devolvem dados quando o payout está `paid`; incluem referência da transferência e caminho da prova privada. A função está implementada, mas ainda precisa de ser ligada à área de histórico do perfil do fornecedor/motorista.
+5. **Comprovativo de payout:** `get_marketplace_payout_receipt` e `downloadMarketplacePayoutReceipt` produzem um PDF por pagamento ao fornecedor ou motorista. Só devolvem dados quando o payout está `paid`; incluem referência da transferência e caminho da prova privada. A função está ligada ao perfil: cada fornecedor/motorista consulta os seus payouts pagos e pode gerar o PDF e consultar versões arquivadas.
 6. **Permissões:** as RPCs verificam o vínculo do utilizador à operação. A tabela e o bucket são privados; o upload só aceita pastas do próprio utilizador; a leitura exige relação com a operação ou perfil administrativo.
 7. **Testes:** foi acrescentado um teste SQL de contrato para paginação, campos do recibo, separação dos tipos de comprovativo, bucket privado, políticas e ACL. O teste não substitui os testes negativos com identidades reais nem o E2E.
 
@@ -66,13 +66,13 @@ Usar contas de teste distintas e operações sintéticas numa base descartável:
 
 ### D. Build e integração
 - Executar typecheck, lint, testes unitários, testes SQL e build.
-- Rever a interface de arquivo e ligar a descarga de payout ao perfil do beneficiário.
+- Rever a interface de arquivo, incluindo a listagem histórica de comprovativos de reconciliação.
 - Confirmar os checks do PR.
 - Só depois integrar na branch financeira; a integração dessa branch com `main` exige uma revisão separada.
 
 ## Limitações conhecidas desta entrega
 
 - O PDF de payout já tem função de geração, mas ainda não está ligado a um botão/lista na interface do fornecedor/motorista.
-- A consulta de arquivos antigos está exposta num componente reutilizável e ligada à página P2P; falta ligá-la à área de payouts.
+- A consulta de arquivos antigos está ligada às operações P2P e aos payouts no perfil. A área de histórico de comprovativos de reconciliação ainda precisa de uma vista própria.
 - O teste SQL acrescentado é de contrato/ACL. A matriz real de permissões e o E2E ainda não foram executados.
 - A migration ainda não foi aplicada a qualquer ambiente. O bucket, tabelas e RPCs só existirão depois da aplicação controlada da migration.
