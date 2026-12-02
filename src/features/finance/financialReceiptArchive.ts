@@ -67,3 +67,16 @@ export async function listArchivedFinancialReceipts(receiptType: FinancialReceip
   if (error) throw error
   return data ?? []
 }
+
+export async function downloadArchivedFinancialReceipt(storagePath: string, fileName = 'agrilink-comprovativo.pdf') {
+  const { data, error } = await supabase.storage.from('financial-receipts').download(storagePath)
+  if (error) throw error
+  const url = URL.createObjectURL(data)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = fileName
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  URL.revokeObjectURL(url)
+}
