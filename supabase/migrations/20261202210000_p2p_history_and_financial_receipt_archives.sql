@@ -249,6 +249,12 @@ using (
       and public.can_view_financial_receipt(a.receipt_type,a.entity_id,auth.uid()))
 );
 
+drop policy if exists "financial receipts owner update" on storage.objects;
+create policy "financial receipts owner update"
+on storage.objects for update to authenticated
+using (bucket_id='financial-receipts' and (storage.foldername(name))[1]=auth.uid()::text)
+with check (bucket_id='financial-receipts' and (storage.foldername(name))[1]=auth.uid()::text);
+
 drop policy if exists "financial receipts owner upload" on storage.objects;
 create policy "financial receipts owner upload"
 on storage.objects for insert to authenticated
@@ -288,6 +294,7 @@ $$;
 
 revoke all on function public.archive_financial_receipt(text,uuid,text,text) from public,anon;
 grant execute on function public.archive_financial_receipt(text,uuid,text,text) to authenticated;
-revoke all on function public.can_view_financial_receipt(text,uuid,uuid) from public,anon,authenticated;
+revoke all on function public.can_view_financial_receipt(text,uuid,uuid) from public,anon;
+grant execute on function public.can_view_financial_receipt(text,uuid,uuid) to authenticated;
 
 commit;
