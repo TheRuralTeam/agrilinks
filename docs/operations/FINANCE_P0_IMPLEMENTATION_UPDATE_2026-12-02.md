@@ -69,8 +69,17 @@ Verificações read-only após a aplicação:
 
 ## Desactivação do checkout P2P legado — verificada
 
-- Aplicada a migração `20261202130000_disable_legacy_p2p_marketplace_checkout`.
+- Aplicada a migração `20261202130000_disable_legacy_p2p_marketplace_checkout`; ledger version `20261202124339`.
 - A RPC `create_p2p_order(uuid,text)` deixou de estar executável por `authenticated`; novas compras não podem ser encaminhadas para contas de beneficiários externos.
 - O ecrã P2P orienta compradores para `/minhas-compras`, onde devem utilizar as contas oficiais AgriLink.
 - As operações P2P históricas continuam visíveis para consulta, mas o atalho administrativo de conclusão permanece desactivado.
 - A suite estrutural de regressão foi novamente executada na produção sem excepções, incluindo a verificação de que `create_p2p_order` e `admin_complete_p2p_order` não são executáveis por `authenticated`.
+
+
+## Estado final desta sessão
+
+- Último commit do código: `05cd09f5f1af718385530efd6975608004d8325f`.
+- Check de estado Vercel nesse commit: `success`.
+- A ligação Vercel não conseguiu resolver um projecto ligado ao repositório para abrir um cartão de preview; o URL Production e a publicação final não puderam ser verificados.
+- PR #91 permanece aberto em draft, apontado à branch de integração `feat/complete-purchase-delivery-lifecycle`; não foi feito merge para `main`.
+- A base de dados está endurecida, mas o frontend novo ainda não está confirmado em Production.
