@@ -12,7 +12,6 @@ import { useAuth } from '../contexts/AuthContext'
 import {
   acceptP2PMatch,
   confirmP2PPaymentReceived,
-  adminCompleteP2POrder,
   createP2POrder,
   fetchP2PPaymentAccount,
   setP2PBeneficiaryAvailability,
@@ -293,17 +292,6 @@ export default function P2PBeneficiaryPage() {
     }
   }
 
-  const completeAdminOrder = async (orderId: string) => {
-    setBusy(orderId)
-    try {
-      await adminCompleteP2POrder(orderId)
-      toast({ title: 'Pagamento validado', description: 'A operação P2P foi concluída e a pré-compra ficou marcada como paga.' })
-      await refresh()
-    } catch (error: any) {
-      toast({ title: 'Validação falhou', description: error?.message ?? 'A operação não pode ser concluída neste estado.', variant: 'destructive' })
-    } finally { setBusy(null) }
-  }
-
   const reviewApplication = async (item: P2PApplication, decision: 'approved' | 'rejected') => {
     setBusy(item.id)
     try {
@@ -537,7 +525,7 @@ export default function P2PBeneficiaryPage() {
                 <div className="flex flex-wrap gap-2">
                   <Button variant="outline" onClick={() => void showHistory(order.id)}>{historyOrderId === order.id ? 'Ocultar histórico' : 'Histórico'}</Button>
                   <Button variant="outline" onClick={() => void downloadCompleteReceipt(order.pre_order_id)} disabled={busy === `order-pdf:${order.pre_order_id}`}>{busy === `order-pdf:${order.pre_order_id}` ? 'A gerar…' : 'Comprovante PDF'}</Button>
-                  {order.status !== 'disputed' && <Button onClick={() => void completeAdminOrder(order.id)} disabled={busy === order.id}>Validar e concluir</Button>}
+                  {order.status !== 'disputed' && <p className="max-w-xs text-xs text-amber-700">Conclusão financeira suspensa neste fluxo legado. Não validar sem reconciliação bancária independente.</p>}
                 </div>
                 {historyOrderId === order.id && <div className="mt-3 border-t pt-3 text-sm"><p className="mb-2 text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">Histórico da operação</p>{historyEvents.map((event) => <div key={event.event_id} className="border-b py-2"><div className="flex justify-between"><span>{event.event_type}</span><Badge variant="outline">{event.actor_role}</Badge></div><p className="text-xs text-muted-foreground">{new Date(event.created_at).toLocaleString('pt-AO')}</p></div>)}</div>}
               </div>
