@@ -20,7 +20,7 @@ import {
   fetchMyP2PMatches,
   fetchMyP2POrders,
   openP2PDispute,
-  submitP2PPaymentProof,
+  submitP2PPaymentTrace,
   submitP2PBeneficiaryApplication,
   type P2PPaymentChannel,
   type P2PApplication,
@@ -83,6 +83,11 @@ export default function P2PBeneficiaryPage() {
   const [buyerP2POrders, setBuyerP2POrders] = useState<P2POrder[]>([])
   const [buyerProofOrderId, setBuyerProofOrderId] = useState<string | null>(null)
   const [buyerProofReference, setBuyerProofReference] = useState('')
+  const [buyerSourceBankName, setBuyerSourceBankName] = useState('')
+  const [buyerSourceAccountLast4, setBuyerSourceAccountLast4] = useState('')
+  const [buyerSourceHolder, setBuyerSourceHolder] = useState('')
+  const [buyerSourceTransferAt, setBuyerSourceTransferAt] = useState('')
+  const [buyerProofFile, setBuyerProofFile] = useState<File | null>(null)
   const [disputeOrderId, setDisputeOrderId] = useState<string | null>(null)
   const [disputeReason, setDisputeReason] = useState('')
   const [historyOrderId, setHistoryOrderId] = useState<string | null>(null)
@@ -177,17 +182,70 @@ export default function P2PBeneficiaryPage() {
   }
 
   const submitBuyerProof = async () => {
-    if (!buyerProofOrderId || !buyerProofReference.trim()) return
-    setBusy(buyerProofOrderId)
+    const order = buyerP2POrders.find(item => item.id === buyerProofOrderId)
+    if (!order) return
+
+    if (order.payment_channel !== 'bank_transfer' || order.currency !== 'AOA') {
+      toast({
+        title: 'Canal não suportado',
+        description: 'O envio de comprovativos está disponível apenas para transferências bancárias em AOA.',
+        variant: 'destructive',
+      })
+      return
+    }
+
+    if (
+      !buyerProofReference.trim()
+      || !buyerSourceBankName.trim()
+      || !/^[A-Za-z0-9]{4}$/.test(buyerSourceAccountLast4.trim())
+      || !buyerSourceHolder.trim()
+      || !buyerSourceTransferAt
+      || !buyerProofFile
+    ) {
+      toast({
+        title: 'Dados incompletos',
+        description: 'Preencha os dados da transferência e anexe o comprovativo.',
+        variant: 'destructive',
+      })
+      return
+    }
+
+    const transferDate = new Date(buyerSourceTransferAt)
+    if (!Number.isFinite(transferDate.getTime())) {
+      toast({ title: 'Data inválida', description: 'Indique uma data e hora válidas para a transferência.', variant: 'destructive' })
+      return
+    }
+
+    setBusy(order.id)
     try {
-      await submitP2PPaymentProof(buyerProofOrderId, buyerProofReference)
+      await submitP2PPaymentTrace({
+        orderId: order.id,
+        transferReference: buyerProofReference,
+        sourceBankName: buyerSourceBankName,
+        sourceAccountLast4: buyerSourceAccountLast4,
+        sourceHolderDeclared: buyerSourceHolder,
+        sourceTransferAt: transferDate.toISOString(),
+        proofFile: buyerProofFile,
+      })
+
       setBuyerProofOrderId(null)
       setBuyerProofReference('')
-      toast({ title: 'Pagamento comunicado', description: 'A operação foi encaminhada para confirmação do beneficiário.' })
+      setBuyerSourceBankName('')
+      setBuyerSourceAccountLast4('')
+      setBuyerSourceHolder('')
+      setBuyerSourceTransferAt('')
+      setBuyerProofFile(null)
+
+      toast({
+        title: 'Pagamento comunicado',
+        description: 'O comprovativo foi enviado. A operação aguarda confirmação e reconciliação bancária.',
+      })
       await refresh()
     } catch (error: any) {
       toast({ title: 'Não foi possível comunicar o pagamento', description: error?.message ?? 'Tente novamente.', variant: 'destructive' })
-    } finally { setBusy(null) }
+    } finally {
+      setBusy(null)
+    }
   }
 
   const acceptMatch = async (matchId: string) => {
@@ -207,7 +265,7 @@ export default function P2PBeneficiaryPage() {
     setBusy(orderId)
     try {
       await confirmP2PPaymentReceived(orderId)
-      toast({ title: 'Recebimento registado', description: 'O pagamento foi marcado como recebido e segue para validação.' })
+      toast({ title: 'Confirmação registada', description: 'A operação foi encaminhada para revisão independente. Ainda não foi marcada como paga.' })
       await refresh()
     } catch (error: any) {
       toast({ title: 'Confirmação bloqueada', description: error?.message ?? 'A operação já não está disponível.', variant: 'destructive' })
@@ -390,7 +448,54 @@ export default function P2PBeneficiaryPage() {
                   <div className="mt-3 rounded-md border p-3 text-sm">
                     <p className="font-medium">Dados oficiais para esta operação</p>
                     {paymentAccount?.id === order.beneficiary_account_id ? <><p>{paymentAccount.account_holder}</p><p>{paymentAccount.account_identifier}</p><p className="text-muted-foreground">{paymentAccount.instructions ?? 'Utilize apenas estes dados para efectuar o pagamento.'}</p></> : <Button variant="outline" className="mt-2" onClick={() => void loadPaymentAccount(order.beneficiary_account_id!)}>Mostrar dados verificados</Button>}
-                    {buyerProofOrderId === order.id ? <div className="mt-3 space-y-2"><Input value={buyerProofReference} onChange={(e)=>setBuyerProofReference(e.target.value)} placeholder="Referência da transferência" /><div className="flex gap-2"><Button onClick={submitBuyerProof} disabled={!buyerProofReference.trim() || busy===order.id}>Comunicar pagamento</Button><Button variant="outline" onClick={()=>setBuyerProofOrderId(null)}>Cancelar</Button></div></div> : <Button className="mt-3" onClick={()=>setBuyerProofOrderId(order.id)}>Já efectuei o pagamento</Button>}
+                    {order.payment_channel === 'bank_transfer' && order.currency === 'AOA' ? (
+                      buyerProofOrderId === order.id ? (
+                        <div className="mt-3 space-y-3">
+                          <div>
+                            <Label htmlFor={`buyer-transfer-reference-${order.id}`}>Referência da transferência</Label>
+                            <Input id={`buyer-transfer-reference-${order.id}`} value={buyerProofReference} onChange={e => setBuyerProofReference(e.target.value)} maxLength={120} required />
+                          </div>
+                          <div>
+                            <Label htmlFor={`buyer-source-bank-${order.id}`}>Banco de origem</Label>
+                            <Input id={`buyer-source-bank-${order.id}`} value={buyerSourceBankName} onChange={e => setBuyerSourceBankName(e.target.value)} maxLength={120} required />
+                          </div>
+                          <div>
+                            <Label htmlFor={`buyer-source-account-${order.id}`}>Últimos quatro caracteres da conta de origem</Label>
+                            <Input id={`buyer-source-account-${order.id}`} value={buyerSourceAccountLast4} onChange={e => setBuyerSourceAccountLast4(e.target.value.toUpperCase().slice(0, 4))} maxLength={4} required />
+                          </div>
+                          <div>
+                            <Label htmlFor={`buyer-source-holder-${order.id}`}>Titular declarado da conta de origem</Label>
+                            <Input id={`buyer-source-holder-${order.id}`} value={buyerSourceHolder} onChange={e => setBuyerSourceHolder(e.target.value)} maxLength={160} required />
+                          </div>
+                          <div>
+                            <Label htmlFor={`buyer-transfer-date-${order.id}`}>Data e hora da transferência</Label>
+                            <Input id={`buyer-transfer-date-${order.id}`} type="datetime-local" value={buyerSourceTransferAt} onChange={e => setBuyerSourceTransferAt(e.target.value)} required />
+                          </div>
+                          <div>
+                            <Label htmlFor={`buyer-payment-proof-${order.id}`}>Comprovativo bancário (PDF, JPG, PNG ou WebP; máximo 10 MB)</Label>
+                            <input
+                              id={`buyer-payment-proof-${order.id}`}
+                              type="file"
+                              accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
+                              className="mt-1 block w-full text-sm"
+                              onChange={e => setBuyerProofFile(e.target.files?.[0] ?? null)}
+                              required
+                            />
+                            {buyerProofFile && <p className="mt-1 text-xs text-muted-foreground">{buyerProofFile.name} · {(buyerProofFile.size / 1024 / 1024).toFixed(2)} MB</p>}
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            <Button onClick={() => void submitBuyerProof()} disabled={busy === order.id}>
+                              {busy === order.id ? 'A enviar…' : 'Enviar comprovativo'}
+                            </Button>
+                            <Button variant="outline" onClick={() => setBuyerProofOrderId(null)} disabled={busy === order.id}>Cancelar</Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <Button className="mt-3" onClick={() => setBuyerProofOrderId(order.id)}>Já efectuei a transferência bancária</Button>
+                      )
+                    ) : (
+                      <p className="mt-3 text-xs text-muted-foreground">O envio de comprovativos ainda não está disponível para este canal de pagamento.</p>
+                    )}
                   </div>
                 )}
               {historyOrderId === order.id && (
