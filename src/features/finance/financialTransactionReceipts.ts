@@ -80,7 +80,7 @@ async function createPdf(title: string, receiptNumber: string, rows: Array<[stri
 }
 
 export async function downloadPaymentReconciliationReceipt(paymentIntentId: string) {
-  const { data, error } = await supabase.rpc('get_payment_reconciliation_receipt', { p_payment_intent_id: paymentIntentId })
+  const { data, error } = await (supabase as any).rpc('get_payment_reconciliation_receipt', { p_payment_intent_id: paymentIntentId })
   if (error) throw error
   const receipt = data as PaymentReconciliationReceipt
   const receiptNumber = `AGR-PAY-${receipt.reconciliation_id.replace(/-/g, '').slice(0, 12).toUpperCase()}`
