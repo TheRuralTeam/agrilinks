@@ -203,13 +203,13 @@ begin
   where s.singleton = true;
 
   if coalesce(v_normalize, true) then
-    new.account_identifier := regexp_replace(btrim(new.account_identifier), '\\s+', '', 'g');
+    new.account_identifier := regexp_replace(btrim(new.account_identifier), '\s+', '', 'g');
   else
     new.account_identifier := btrim(new.account_identifier);
   end if;
 
   if coalesce(v_check_duplicates, true) then
-    v_key := upper(regexp_replace(btrim(new.account_identifier), '\\s+', '', 'g'));
+    v_key := upper(regexp_replace(btrim(new.account_identifier), '\s+', '', 'g'));
     perform pg_advisory_xact_lock(hashtextextended(
       coalesce(new.institution_id::text, '') || ':' ||
       coalesce(new.channel, '') || ':' || coalesce(v_key, ''), 0
@@ -221,7 +221,7 @@ begin
       and r.archived_at is null
       and r.institution_id is not distinct from new.institution_id
       and r.channel = new.channel
-      and upper(regexp_replace(btrim(r.account_identifier), '\\s+', '', 'g')) = v_key
+      and upper(regexp_replace(btrim(r.account_identifier), '\s+', '', 'g')) = v_key
     limit 1;
 
     if v_duplicate_id is not null then
