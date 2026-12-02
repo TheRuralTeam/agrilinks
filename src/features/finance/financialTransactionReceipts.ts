@@ -104,7 +104,7 @@ export async function downloadPaymentReconciliationReceipt(paymentIntentId: stri
 }
 
 export async function downloadMarketplacePayoutReceipt(payoutId: string) {
-  const { data, error } = await supabase.rpc('get_marketplace_payout_receipt', { p_payout_id: payoutId })
+  const { data, error } = await (supabase as any).rpc('get_marketplace_payout_receipt', { p_payout_id: payoutId })
   if (error) throw error
   const receipt = data as MarketplacePayoutReceipt
   const receiptNumber = `AGR-OUT-${receipt.payout_id.replace(/-/g, '').slice(0, 12).toUpperCase()}`
