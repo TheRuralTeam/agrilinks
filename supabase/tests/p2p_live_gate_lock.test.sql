@@ -2,6 +2,8 @@ DO $test$
 DECLARE
   v_gate_constraint boolean;
   v_enable_guard boolean;
+  v_legacy_approval_revoked boolean;
+  v_secure_approval_granted boolean;
 BEGIN
   SELECT EXISTS (
     SELECT 1
@@ -24,6 +26,26 @@ BEGIN
 
   IF NOT v_enable_guard THEN
     RAISE EXCEPTION 'Admin RPC must reject attempts to enable the manual P2P live gate';
+  END IF;
+
+  SELECT NOT has_function_privilege(
+    'authenticated',
+    'public.admin_review_p2p_beneficiary_application(uuid,text,text,numeric,numeric,numeric,integer)',
+    'EXECUTE'
+  ) INTO v_legacy_approval_revoked;
+
+  IF NOT v_legacy_approval_revoked THEN
+    RAISE EXCEPTION 'Legacy beneficiary approval RPC must not bypass the KYC and manage_payments review wrapper';
+  END IF;
+
+  SELECT has_function_privilege(
+    'authenticated',
+    'public.admin_review_p2p_beneficiary_application_with_level(uuid,text,smallint,text,text)',
+    'EXECUTE'
+  ) INTO v_secure_approval_granted;
+
+  IF NOT v_secure_approval_granted THEN
+    RAISE EXCEPTION 'The secure beneficiary review RPC must remain available to authenticated callers and enforce manage_payments internally';
   END IF;
 END;
 $test$;
