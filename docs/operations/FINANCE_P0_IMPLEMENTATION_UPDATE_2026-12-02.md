@@ -43,3 +43,17 @@
 5. Aplicar apenas migrações aprovadas, uma vez, após backup e confirmação do ledger.
 6. Publicar a versão aprovada no Vercel Production.
 7. Testar a reconciliação com uma operação controlada e autorizada; não activar contas sem segregação de funções.
+
+
+## Aplicação em produção — verificada em 2 de Dezembro de 2026
+
+A migração `20261202120000_harden_p2p_payment_catalogue_and_reconciliation` foi aplicada ao projecto Supabase `oqcrfqtlfqwrxxmsjpaf` e aparece no ledger com versão `20261202123954`.
+
+Verificações read-only após a aplicação:
+- A função `admin_complete_p2p_order` deixou de estar executável por `authenticated`.
+- `admin_confirm_authorized_recipient_payment` e `admin_transition_marketplace_payout` continuam executáveis por `authenticated`, mas ambas exigem `assert_payment_admin()` no servidor.
+- Catálogo activo: BIC, BFA, BAI, Unitel Money, Multicaixa Express, Afrimoney e PayPay.
+- Índice único de referência bancária por conta beneficiária presente.
+- Contas beneficiárias: 1 registo legado, 0 activos e 0 verificados. Nenhuma conta foi activada.
+
+**Limite:** a migração de hardening está em produção; a nova interface React ainda precisa de validação de build/QA e publicação no domínio Production. A confirmação de crédito só pode ser executada por um utilizador com `manage_payments`, depois de consultar o registo bancário independente.
