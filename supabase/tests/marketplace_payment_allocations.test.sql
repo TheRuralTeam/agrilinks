@@ -2,6 +2,9 @@
 -- PSP network integration requires a configured sandbox; this suite exercises
 -- the database lifecycle with isolated synthetic payment and delivery fixtures.
 
+-- Keep synthetic fixtures isolated and make repeated runs safe.
+BEGIN;
+
 do $test$
 declare
   v_recipient_nullable boolean;
@@ -409,3 +412,5 @@ begin
   raise notice 'PASS: beneficiary review, restricted token visibility, separate payout processing, evidence-gated paid state and retry';
 end;
 $admin_payouts$;
+
+ROLLBACK;
