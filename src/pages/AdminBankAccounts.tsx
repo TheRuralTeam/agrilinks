@@ -19,6 +19,20 @@ const CHANNELS = [
 
 const emptyAccount = { id: "", display_name: "", channel: "bank_transfer", bank_name: "BFA", account_identifier: "", account_holder: "", instructions: "", max_amount: "" };
 
+const institutionTypeForChannel = (channel: string): Institution["institution_type"] => {
+  if (channel === "bank_transfer") return "bank";
+  if (channel === "unitel_money" || channel === "afrimoney") return "mobile_money";
+  return "payment_provider";
+};
+
+const defaultInstitutionForChannel = (channel: string) => ({
+  bank_transfer: "BFA",
+  unitel_money: "UNITEL_MONEY",
+  afrimoney: "AFRIMONEY",
+  multicaixa_express: "MULTICAIXA_EXPRESS",
+  paypay: "PAYPAY",
+}[channel] ?? "BFA");
+
 export default function AdminBankAccounts() {
   const navigate = useNavigate();
   const [institutions, setInstitutions] = useState<Institution[]>([]);
@@ -57,6 +71,9 @@ export default function AdminBankAccounts() {
   const visibleInstitutions = useMemo(() => institutions.filter((item) =>
     !item.archived_at && `${item.name} ${item.code}`.toLowerCase().includes(query.toLowerCase())
   ), [institutions, query]);
+  const compatibleInstitutions = useMemo(() => institutions.filter((item) =>
+    item.active && !item.archived_at && item.institution_type === institutionTypeForChannel(accountForm.channel)
+  ), [institutions, accountForm.channel]);
 
   const saveInstitution = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -104,9 +121,12 @@ export default function AdminBankAccounts() {
     event.preventDefault();
     setSaving(true);
     try {
-      const selectedInstitution = institutions.find((i) => i.code === accountForm.bank_name && !i.archived_at);
-      if (accountForm.channel === "bank_transfer" && !selectedInstitution) {
-        toast.error("Seleccione uma instituição bancária válida.");
+      const selectedInstitution = institutions.find((i) =>
+        i.code === accountForm.bank_name && i.active && !i.archived_at
+        && i.institution_type === institutionTypeForChannel(accountForm.channel)
+      );
+      if (!selectedInstitution) {
+        toast.error("Seleccione uma instituição activa compatível com o canal de pagamento.");
         return;
       }
       const args = {
@@ -114,7 +134,7 @@ export default function AdminBankAccounts() {
         p_channel: accountForm.channel,
         p_account_identifier: accountForm.account_identifier,
         p_account_holder: accountForm.account_holder,
-        p_bank_name: selectedInstitution?.code ?? null,
+        p_bank_name: selectedInstitution.code,
         p_instructions: accountForm.instructions || null,
         p_max_amount: accountForm.max_amount ? Number(accountForm.max_amount) : null,
         p_sort_order: 100,
@@ -134,7 +154,7 @@ export default function AdminBankAccounts() {
 
   const editRecipient = (item: Recipient) => setAccountForm({
     id: item.id, display_name: item.display_name, channel: item.channel,
-    bank_name: item.bank_name || "BFA", account_identifier: item.account_identifier,
+    bank_name: item.bank_name || defaultInstitutionForChannel(item.channel), account_identifier: item.account_identifier,
     account_holder: item.account_holder, instructions: item.instructions || "",
     max_amount: item.max_amount == null ? "" : String(item.max_amount),
   });
@@ -204,8 +224,8 @@ export default function AdminBankAccounts() {
           <p className="text-sm text-gray-500">Os dados inseridos são enviados directamente às funções administrativas protegidas. Nunca partilhe PIN, palavra-passe ou credenciais bancárias.</p>
           <form onSubmit={saveRecipient} className="grid gap-3 rounded-xl border border-[#DCE8DE] bg-[#F8FBF8] p-4 md:grid-cols-2">
             <Input placeholder="Designação (ex.: Conta AgriLink BFA)" value={accountForm.display_name} onChange={(e) => setAccountForm((v) => ({ ...v, display_name: e.target.value }))} required />
-            <select value={accountForm.channel} onChange={(e) => setAccountForm((v) => ({ ...v, channel: e.target.value }))} className="h-10 rounded-md border border-input bg-background px-3 text-sm">{CHANNELS.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select>
-            <select value={accountForm.bank_name} onChange={(e) => setAccountForm((v) => ({ ...v, bank_name: e.target.value }))} className="h-10 rounded-md border border-input bg-background px-3 text-sm">{institutions.filter((i) => !i.archived_at && i.active).map((i) => <option key={i.id} value={i.code}>{i.name} ({i.code})</option>)}</select>
+            <select value={accountForm.channel} onChange={(e) => { const channel = e.target.value; const type = institutionTypeForChannel(channel); const nextInstitution = institutions.find((item) => item.active && !item.archived_at && item.institution_type === type); setAccountForm((v) => ({ ...v, channel, bank_name: nextInstitution?.code ?? defaultInstitutionForChannel(channel) })); }} className="h-10 rounded-md border border-input bg-background px-3 text-sm">{CHANNELS.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select>
+            <select aria-label="Instituição ou operador do canal" value={accountForm.bank_name} onChange={(e) => setAccountForm((v) => ({ ...v, bank_name: e.target.value }))} className="h-10 rounded-md border border-input bg-background px-3 text-sm">{compatibleInstitutions.map((i) => <option key={i.id} value={i.code}>{i.name} ({i.code})</option>)}</select>
             <Input placeholder="Identificador da conta / carteira" value={accountForm.account_identifier} onChange={(e) => setAccountForm((v) => ({ ...v, account_identifier: e.target.value }))} required />
             <Input placeholder="Titular oficial" value={accountForm.account_holder} onChange={(e) => setAccountForm((v) => ({ ...v, account_holder: e.target.value }))} required />
             <Input placeholder="Limite máximo (AOA, opcional)" type="number" min="1" value={accountForm.max_amount} onChange={(e) => setAccountForm((v) => ({ ...v, max_amount: e.target.value }))} />
