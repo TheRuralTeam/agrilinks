@@ -19,6 +19,7 @@ import {
   fetchMyP2PBeneficiary,
   fetchMyP2PMatches,
   fetchMyP2POrders,
+  fetchP2PManualBankEnabled,
   openP2PDispute,
   submitP2PPaymentTrace,
   submitP2PBeneficiaryApplication,
@@ -74,6 +75,8 @@ export default function P2PBeneficiaryPage() {
   const [adminApplications, setAdminApplications] = useState<P2PApplication[]>([])
   const [adminReviewOrders, setAdminReviewOrders] = useState<P2POrder[]>([])
   const [loading, setLoading] = useState(true)
+  const [gateLoading, setGateLoading] = useState(true)
+  const [p2pEnabled, setP2pEnabled] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [legalName, setLegalName] = useState('')
   const [phone, setPhone] = useState('')
@@ -96,7 +99,7 @@ export default function P2PBeneficiaryPage() {
 
   const refresh = useCallback(async () => {
     const currentUserId = user?.id
-    if (!currentUserId) { setLoading(false); return }
+    if (!currentUserId || !p2pEnabled) { setLoading(false); return }
     setLoading(true)
     try {
       const [app, ben] = await Promise.all([fetchMyP2PApplication(), fetchMyP2PBeneficiary()])
@@ -134,11 +137,21 @@ export default function P2PBeneficiaryPage() {
     } finally {
       setLoading(false)
     }
-  }, [user?.id, canReview])
+  }, [user?.id, canReview, p2pEnabled])
 
   useEffect(() => {
-    if (user?.id) void refresh()
-  }, [user?.id, canReview, refresh])
+    let active = true
+    void fetchP2PManualBankEnabled()
+      .then((enabled) => { if (active) setP2pEnabled(enabled) })
+      .catch(() => { if (active) setP2pEnabled(false) })
+      .finally(() => { if (active) setGateLoading(false) })
+    return () => { active = false }
+  }, [])
+
+  useEffect(() => {
+    if (!gateLoading && user?.id && p2pEnabled) void refresh()
+    else if (!gateLoading) setLoading(false)
+  }, [user?.id, gateLoading, p2pEnabled, refresh])
 
   const activeOrders = useMemo(
     () => orders.filter((order) => !['completed', 'cancelled', 'expired', 'rejected', 'refunded'].includes(order.status)),
@@ -354,6 +367,25 @@ export default function P2PBeneficiaryPage() {
       setBusy(null)
     }
   }
+
+  if (gateLoading) return <div className="p-6 text-sm text-muted-foreground">A verificar disponibilidade do serviço…</div>
+
+  if (!p2pEnabled) return (
+    <div className="mx-auto w-full max-w-3xl p-4 md:p-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base"><ShieldCheck className="h-4 w-4" /> Pagamentos P2P indisponíveis</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-muted-foreground">
+            Este serviço permanece desactivado enquanto a AgriLink conclui a integração e validação dos controlos bancários e de custódia. Nenhum comprovativo ou confirmação de beneficiário será tratado como crédito bancário confirmado.
+          </p>
+          <p className="text-sm text-muted-foreground">Para consultar e pagar compras do marketplace, utilize o fluxo oficial em Minhas compras.</p>
+          <a href="/minhas-compras" className="inline-flex h-10 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground">Abrir Minhas compras</a>
+        </CardContent>
+      </Card>
+    </div>
+  )
 
   if (loading) return <div className="p-6 text-sm text-muted-foreground">A carregar operação P2P…</div>
 
