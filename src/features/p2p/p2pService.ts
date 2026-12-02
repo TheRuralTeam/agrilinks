@@ -122,6 +122,20 @@ export async function fetchMyP2POrders(beneficiaryId?: string) {
   return (data ?? []) as P2POrder[]
 }
 
+export async function fetchMyP2POrdersPage(input?: {
+  limit?: number
+  beforeCreatedAt?: string | null
+  beforeId?: string | null
+}) {
+  const { data, error } = await supabase.rpc('get_my_p2p_operations_page', {
+    p_limit: input?.limit ?? 50,
+    p_before_created_at: input?.beforeCreatedAt ?? null,
+    p_before_id: input?.beforeId ?? null,
+  })
+  if (error) throw error
+  return (data ?? []) as P2POrder[]
+}
+
 export async function fetchP2PPaymentAccount(accountId: string) {
   const { data, error } = await supabase
     .from('p2p_beneficiary_accounts')
