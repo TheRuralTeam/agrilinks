@@ -4,6 +4,7 @@ import { Button } from '../ui/button'
 import { supabase } from '../../integrations/supabase/client'
 import { toast } from 'sonner'
 import { downloadMarketplacePayoutReceipt } from '../../features/finance/financialTransactionReceipts'
+import FinancialReceiptArchiveHistory from './FinancialReceiptArchiveHistory'
 
 type PayoutRow = {
   id: string
@@ -70,6 +71,7 @@ export default function MyMarketplacePayoutReceipts({ userId }: { userId: string
             <Button size="sm" variant="outline" disabled={busyId === row.id} onClick={() => void download(row.id)}>
               <FileDown className="mr-2 h-4 w-4" />{busyId === row.id ? 'A gerar…' : 'Comprovativo PDF'}
             </Button>
+            <FinancialReceiptArchiveHistory receiptType="marketplace_payout" entityId={row.id} />
           </div>
         ))}
       </div>
