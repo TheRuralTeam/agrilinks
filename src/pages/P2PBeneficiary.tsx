@@ -18,7 +18,6 @@ import {
   fetchMyP2PApplication,
   fetchMyP2PBeneficiary,
   fetchMyP2PMatches,
-  fetchMyP2POrders,
   fetchMyP2POrdersPage,
   openP2PDispute,
   submitP2PPaymentProof,
