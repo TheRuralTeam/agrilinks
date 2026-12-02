@@ -63,14 +63,19 @@ export default function AdminFinanceControl() {
     else setLoading(true)
     setErrorMessage(null)
     try {
-      const [beneficiaries, accounts, transfersEnabled] = await Promise.all([
+      const transfersEnabled = await fetchP2PManualBankEnabled().catch(() => false)
+      setManualBankEnabled(transfersEnabled)
+      if (!transfersEnabled) {
+        setRecords([])
+        setPendingAccounts([])
+        return
+      }
+      const [beneficiaries, accounts] = await Promise.all([
         fetchAdminP2PBeneficiaries(),
         fetchPendingP2PBankAccounts(),
-        fetchP2PManualBankEnabled(),
       ])
       setRecords(beneficiaries)
       setPendingAccounts(accounts)
-      setManualBankEnabled(transfersEnabled)
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Não foi possível carregar os dados financeiros.'
       setErrorMessage(message)
@@ -216,11 +221,13 @@ export default function AdminFinanceControl() {
 
       {!manualBankEnabled && (
         <div role="status" className="rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-          O gate de transferências P2P está fechado. Aprovação/activação de novos beneficiários e destinos não pode avançar enquanto o gate permanecer desactivado; revisão, suspensão e banimento continuam disponíveis.
+          O serviço P2P está desactivado ou ainda não foi disponibilizado no backend. Esta área não consulta nem altera registos P2P enquanto o gate não confirmar activação; nenhuma aprovação ou verificação é permitida.
         </div>
       )}
       {errorMessage && <div role="alert" className="rounded-md border border-destructive/40 p-4 text-sm text-destructive">{errorMessage}</div>}
 
+      {manualBankEnabled && (
+      <>
       <Card>
         <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Clock3 className="h-4 w-4" />Candidaturas de beneficiários</CardTitle></CardHeader>
         <CardContent className="space-y-4">
@@ -339,6 +346,8 @@ export default function AdminFinanceControl() {
           })}
         </CardContent>
       </Card>
+      </>
+      )}
     </main>
   )
 }
