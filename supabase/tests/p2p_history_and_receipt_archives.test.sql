@@ -32,11 +32,19 @@ begin
     raise exception 'PAYMENT_RECONCILIATION_RECEIPT_CONTRACT_INVALID';
   end if;
 
+  select pg_get_functiondef('public.get_my_payment_reconciliation_receipts()'::regprocedure)
+    into v_definition;
+  if position('buyer_id=auth.uid()' in v_definition)=0
+     or position('reviewer_id=auth.uid()' in v_definition)=0 then
+    raise exception 'RECONCILIATION_HISTORY_ACCESS_CONTRACT_INVALID';
+  end if;
+
   select pg_get_functiondef('public.get_marketplace_payout_receipt(uuid)'::regprocedure)
     into v_definition;
   if position('PAYOUT_RECEIPT_FORBIDDEN' in v_definition)=0
      or position('PAYOUT_NOT_PAID' in v_definition)=0
-     or position('payout_reference' in v_definition)=0 then
+     or position('payout_reference' in v_definition)=0
+     or position('masked_account_label' in v_definition)=0 then
     raise exception 'PAYOUT_RECEIPT_CONTRACT_INVALID';
   end if;
 
@@ -65,6 +73,9 @@ begin
   end if;
   if has_function_privilege('anon','public.get_payment_reconciliation_receipt(uuid)','EXECUTE') then
     raise exception 'ANON_MUST_NOT_EXECUTE_PAYMENT_RECEIPT';
+  end if;
+  if has_function_privilege('anon','public.get_my_payment_reconciliation_receipts()','EXECUTE') then
+    raise exception 'ANON_MUST_NOT_EXECUTE_RECONCILIATION_HISTORY';
   end if;
   if has_function_privilege('anon','public.get_marketplace_payout_receipt(uuid)','EXECUTE') then
     raise exception 'ANON_MUST_NOT_EXECUTE_PAYOUT_RECEIPT';
