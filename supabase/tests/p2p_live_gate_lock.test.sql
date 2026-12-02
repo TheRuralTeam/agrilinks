@@ -3,6 +3,7 @@ DECLARE
   v_gate_constraint boolean;
   v_enable_guard boolean;
   v_legacy_approval_revoked boolean;
+  v_legacy_account_add_revoked boolean;
   v_secure_approval_granted boolean;
 BEGIN
   SELECT EXISTS (
@@ -36,6 +37,16 @@ BEGIN
 
   IF NOT v_legacy_approval_revoked THEN
     RAISE EXCEPTION 'Legacy beneficiary approval RPC must not bypass the KYC and manage_payments review wrapper';
+  END IF;
+
+  SELECT NOT has_function_privilege(
+    'authenticated',
+    'public.admin_add_p2p_beneficiary_account(uuid,text,text,text,text,numeric)',
+    'EXECUTE'
+  ) INTO v_legacy_account_add_revoked;
+
+  IF NOT v_legacy_account_add_revoked THEN
+    RAISE EXCEPTION 'Legacy beneficiary account creation must not bypass independent account verification';
   END IF;
 
   SELECT has_function_privilege(
