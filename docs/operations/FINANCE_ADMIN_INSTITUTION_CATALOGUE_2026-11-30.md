@@ -1,7 +1,7 @@
 # Administração financeira — catálogo de instituições e contas AgriLink
 
 **Branch:** `feat/admin-bank-catalogue-agrilink-accounts`  
-**Estado:** implementação em revisão; não aplicada à base de dados de produção.
+**Estado:** implementação em revisão; não aplicada à base de dados de produção. Os controlos financeiros P0 estão em migration separada, ainda sem validação numa base isolada.
 
 ## Objectivo
 
@@ -59,6 +59,14 @@ A exposição pública do beneficiário não autoriza a exposição de PINs, pal
 6. Rever as RPCs de confirmação de pagamento separadamente; esta alteração não certifica o crédito bancário.
 7. Só depois de revisão e autorização explícita, planear aplicação da migração à produção.
 
+## Primeira fase de pagamentos — actualização 30-11-2026
+
+A primeira fase aprovada é exclusivamente **transferência manual** para beneficiário autorizado. A referência ou o comprovativo submetido pelo comprador não confirma crédito: um revisor independente deve conferir o crédito bancário, o montante, a moeda, a referência e o beneficiário. A cobrança automática de marketplace está desactivada; webhooks com finalidade comercial ou P2P não podem ser tratados como carregamento de carteira.
+
+As regras comerciais definidas são comissão AgriLink fixa de 10% sobre produtos e comissão de 8–10% sobre o frete, configurada por operação antes do checkout. A migration proposta guarda as taxas e partes num snapshot imutável, exige frete aprovado, calcula alocações reconciliáveis e regista a reconciliação bancária estruturada. A libertação continua dependente da confirmação do comprador após a entrega; payouts manuais só devem ser marcados como pagos com referência e prova de transferência.
+
+**Validação ainda necessária:** executar a migration e os testes SQL numa base Supabase isolada que reproduza o schema remoto, verificar RLS e concorrência, e rever o bug de exposição de `freight_loads`. TypeScript estrito, lint e testes da aplicação passaram localmente; isso não prova execução SQL nem readiness para produção. Nenhuma migration, conta ou deployment foi aplicado em produção.
+
 ## Ficheiros alterados nesta tarefa
 
 - `supabase/migrations/20261130010000_secure_payment_admin_and_institutions.sql`
@@ -66,3 +74,5 @@ A exposição pública do beneficiário não autoriza a exposição de PINs, pal
 - `src/App.tsx`
 - `src/pages/AdminDashboard.tsx`
 - `src/pages/AdminBankAccounts.tsx`
+- `supabase/migrations/20261130100000_financial_p0_reconciliation_and_snapshot.sql`
+- `src/pages/AdminPaymentOperations.tsx`

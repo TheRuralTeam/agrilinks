@@ -312,3 +312,11 @@ Detalhes e plano de validação: [FINANCE_ADMIN_INSTITUTION_CATALOGUE_2026-11-30
 ## Actualizações operacionais
 
 - [Actualização de implementação financeira P0 — 02/12/2026](docs/operations/FINANCE_P0_IMPLEMENTATION_UPDATE_2026-12-02.md)
+
+## Complemento — controlos financeiros P0 (30/11/2026)
+
+### Actualização — controlos financeiros P0 (30/11/2026)
+
+A decisão para a primeira fase é **transferência manual**. O checkout por gateway automático de marketplace está desactivado; webhooks que não sejam carregamentos de carteira sem finalidade comercial são rejeitados. O comprador apenas comunica a referência da transferência, e um revisor independente confirma o crédito no banco antes de o pagamento e as alocações serem marcados como concluídos.
+
+A branch contém uma migration proposta para taxas (10% sobre produto; 8–10% sobre frete por operação), snapshot imutável, reconciliação bancária, ledger reconciliável e controlos de expiração/idempotência. TypeScript estrito, lint, build, 107 testes da aplicação, auditoria de nomes das migrations e `git diff --check` passaram. **A migration e os testes SQL ainda não foram executados numa base isolada**, a policy ampla de `freight_loads` ainda requer correcção e nenhuma alteração foi aplicada/deployada em produção.

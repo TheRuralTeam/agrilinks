@@ -96,10 +96,14 @@ create table public.payment_intents (
   id uuid primary key,
   user_id uuid not null references public.users(id),
   pre_order_id uuid references public.pre_orders(id),
+  provider_id text not null default 'agrilink_authorized_recipient',
   amount numeric(15,2) not null,
   currency char(3) not null,
   purpose text not null,
-  status text not null
+  status text not null,
+  financial_snapshot jsonb,
+  created_at timestamptz not null default now(),
+  completed_at timestamptz
 );
 
 create table public.payment_allocations (
@@ -130,6 +134,24 @@ create table public.freight_settlements (
     check (status in ('awaiting_manual_payout','paid','cancelled')),
   confirmed_at timestamptz not null default now()
 );
+
+create table public.commissions (
+  id uuid primary key default gen_random_uuid(),
+  transaction_id uuid,
+  payment_intent_id uuid references public.payment_intents(id),
+  pre_order_id uuid references public.pre_orders(id),
+  user_id uuid not null references public.users(id),
+  amount numeric(15,2) not null,
+  percentage numeric(4,2) not null,
+  type text not null,
+  commission_role text,
+  gross_amount numeric(15,2) not null,
+  net_amount numeric(15,2) not null,
+  settlement_status text not null
+);
+create unique index commissions_pre_order_role_unique
+  on public.commissions(pre_order_id,commission_role)
+  where pre_order_id is not null and commission_role is not null;
 
 create schema if not exists storage;
 create table storage.buckets (

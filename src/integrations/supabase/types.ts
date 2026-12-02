@@ -935,14 +935,61 @@ export type Database = {
           },
         ]
       }
+      freight_delivery_evidence: {
+        Row: {
+          id: string
+          freight_load_id: string
+          driver_id: string
+          recipient_name: string
+          photo_path: string
+          signature_path: string
+          latitude: number
+          longitude: number
+          accuracy_m: number | null
+          delivered_at: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          freight_load_id: string
+          driver_id: string
+          recipient_name: string
+          photo_path: string
+          signature_path: string
+          latitude: number
+          longitude: number
+          accuracy_m?: number | null
+          delivered_at?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          freight_load_id?: string
+          driver_id?: string
+          recipient_name?: string
+          photo_path?: string
+          signature_path?: string
+          latitude?: number
+          longitude?: number
+          accuracy_m?: number | null
+          delivered_at?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       freight_loads: {
         Row: {
           accepted_at: string | null
+          buyer_receipt_confirmed_at: string | null
           contract_id: string | null
           created_at: string
           created_by: string
           currency: string
           delivered_at: string | null
+          driver_delivery_confirmed_at: string | null
+          supplier_handover_confirmed_at: string | null
+          driver_pickup_confirmed_at: string | null
+          driver_arrived_at: string | null
           driver_commitment_confirmed_at: string | null
           destination_label: string
           destination_lat: number | null
@@ -973,11 +1020,16 @@ export type Database = {
         }
         Insert: {
           accepted_at?: string | null
+          buyer_receipt_confirmed_at?: string | null
           contract_id?: string | null
           created_at?: string
           created_by: string
           currency?: string
           delivered_at?: string | null
+          driver_delivery_confirmed_at?: string | null
+          supplier_handover_confirmed_at?: string | null
+          driver_pickup_confirmed_at?: string | null
+          driver_arrived_at?: string | null
           driver_commitment_confirmed_at?: string | null
           destination_label: string
           destination_lat?: number | null
@@ -1008,11 +1060,16 @@ export type Database = {
         }
         Update: {
           accepted_at?: string | null
+          buyer_receipt_confirmed_at?: string | null
           contract_id?: string | null
           created_at?: string
           created_by?: string
           currency?: string
           delivered_at?: string | null
+          driver_delivery_confirmed_at?: string | null
+          supplier_handover_confirmed_at?: string | null
+          driver_pickup_confirmed_at?: string | null
+          driver_arrived_at?: string | null
           driver_commitment_confirmed_at?: string | null
           destination_label?: string
           destination_lat?: number | null
@@ -2095,6 +2152,7 @@ export type Database = {
           status: string
           updated_at: string
           user_id: string
+          verification_level: number
           verified_at: string | null
           verified_by: string | null
         }
@@ -2117,6 +2175,7 @@ export type Database = {
           status?: string
           updated_at?: string
           user_id: string
+          verification_level?: number
           verified_at?: string | null
           verified_by?: string | null
         }
@@ -2139,6 +2198,7 @@ export type Database = {
           status?: string
           updated_at?: string
           user_id?: string
+          verification_level?: number
           verified_at?: string | null
           verified_by?: string | null
         }
@@ -2268,6 +2328,7 @@ export type Database = {
         Row: {
           created_at: string
           id: string
+          invited_by: string | null
           legal_name: string
           notes: string | null
           phone: string | null
@@ -2277,11 +2338,13 @@ export type Database = {
           reviewed_by: string | null
           status: string
           updated_at: string
+          user_consent_at: string | null
           user_id: string
         }
         Insert: {
           created_at?: string
           id?: string
+          invited_by?: string | null
           legal_name: string
           notes?: string | null
           phone?: string | null
@@ -2291,11 +2354,13 @@ export type Database = {
           reviewed_by?: string | null
           status?: string
           updated_at?: string
+          user_consent_at?: string | null
           user_id: string
         }
         Update: {
           created_at?: string
           id?: string
+          invited_by?: string | null
           legal_name?: string
           notes?: string | null
           phone?: string | null
@@ -2305,6 +2370,7 @@ export type Database = {
           reviewed_by?: string | null
           status?: string
           updated_at?: string
+          user_consent_at?: string | null
           user_id?: string
         }
         Relationships: [
@@ -2523,7 +2589,17 @@ export type Database = {
           beneficiary_account_id: string | null
           beneficiary_id: string | null
           beneficiary_note: string | null
+          bank_credit_reference: string | null
+          bank_credited_amount: number | null
+          bank_credited_at: string | null
+          bank_evidence_reference: string | null
+          bank_reconciled_at: string | null
+          bank_reconciled_by: string | null
+          buyer_payment_proof_path: string | null
+          buyer_payment_proof_uploaded_at: string | null
           buyer_id: string
+          beneficiary_receipt_confirmed_by: string | null
+          beneficiary_receipt_confirmed_at: string | null
           cancelled_at: string | null
           completed_at: string | null
           created_at: string
@@ -2545,7 +2621,17 @@ export type Database = {
           beneficiary_account_id?: string | null
           beneficiary_id?: string | null
           beneficiary_note?: string | null
+          bank_credit_reference?: string | null
+          bank_credited_amount?: number | null
+          bank_credited_at?: string | null
+          bank_evidence_reference?: string | null
+          bank_reconciled_at?: string | null
+          bank_reconciled_by?: string | null
+          buyer_payment_proof_path?: string | null
+          buyer_payment_proof_uploaded_at?: string | null
           buyer_id: string
+          beneficiary_receipt_confirmed_by?: string | null
+          beneficiary_receipt_confirmed_at?: string | null
           cancelled_at?: string | null
           completed_at?: string | null
           created_at?: string
@@ -2567,7 +2653,17 @@ export type Database = {
           beneficiary_account_id?: string | null
           beneficiary_id?: string | null
           beneficiary_note?: string | null
+          bank_credit_reference?: string | null
+          bank_credited_amount?: number | null
+          bank_credited_at?: string | null
+          bank_evidence_reference?: string | null
+          bank_reconciled_at?: string | null
+          bank_reconciled_by?: string | null
+          buyer_payment_proof_path?: string | null
+          buyer_payment_proof_uploaded_at?: string | null
           buyer_id?: string
+          beneficiary_receipt_confirmed_by?: string | null
+          beneficiary_receipt_confirmed_at?: string | null
           cancelled_at?: string | null
           completed_at?: string | null
           created_at?: string
@@ -4463,9 +4559,29 @@ export type Database = {
       }
     }
     Functions: {
+      confirm_freight_receipt: {
+        Args: { p_freight_load_id: string }
+        Returns: undefined
+      }
       admin_list_payment_institutions: {
         Args: Record<PropertyKey, never>
         Returns: { id: string; code: string; name: string; institution_type: string; active: boolean; sort_order: number; archived_at: string | null }[]
+      }
+      admin_list_marketplace_commission_candidates: {
+        Args: Record<PropertyKey, never>
+        Returns: { pre_order_id: string; product_total: number; freight_total: number; driver_id: string; freight_commission_rate: number | null; configured_at: string | null }[]
+      }
+      admin_set_marketplace_freight_commission_rate: {
+        Args: { p_pre_order_id: string; p_rate: number }
+        Returns: boolean
+      }
+      admin_list_pending_manual_payment_reconciliations: {
+        Args: Record<PropertyKey, never>
+        Returns: { payment_intent_id: string; pre_order_id: string; buyer_id: string; amount: number; currency: string; buyer_transfer_reference: string; financial_snapshot: Json; submitted_at: string }[]
+      }
+      admin_confirm_authorized_recipient_payment: {
+        Args: { p_intent_id: string; p_bank_credit_reference: string; p_credited_amount: number; p_currency: string; p_recipient_id: string; p_credited_at: string; p_evidence_reference: string; p_reviewer_note?: string | null }
+        Returns: boolean
       }
       admin_create_payment_institution: {
         Args: { p_code: string; p_name: string; p_institution_type: string; p_sort_order?: number }
@@ -4571,9 +4687,125 @@ export type Database = {
         Args: { p_user_ids: string[] }
         Returns: number
       }
-      admin_complete_p2p_order: {
-        Args: { p_note?: string; p_p2p_order_id: string }
+      admin_list_pending_p2p_bank_accounts: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          account_holder: string
+          account_id: string
+          account_identifier: string
+          beneficiary_id: string
+          currency: string
+          legal_name: string
+          max_amount: number
+          submitted_at: string
+          user_id: string
+        }[]
+      }
+      admin_create_p2p_beneficiary_application: {
+        Args: { p_user_id: string }
         Returns: string
+      }
+      admin_list_p2p_orders_ready_for_reconciliation: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          account_holder: string
+          account_identifier: string
+          amount: number
+          beneficiary_confirmed_at: string
+          beneficiary_id: string
+          beneficiary_note: string | null
+          buyer_id: string
+          currency: string
+          pre_order_id: string
+          p2p_order_id: string
+          proof_path: string
+          proof_uploaded_at: string
+          source_account_last4: string | null
+          source_bank_name: string | null
+          source_holder_declared: string | null
+          source_transfer_at: string | null
+          submitted_at: string | null
+          transfer_reference: string | null
+        }[]
+      }
+      admin_configure_p2p_manual_bank: {
+        Args: {
+          p_compliance_policy_reference: string
+          p_enabled: boolean
+        }
+        Returns: boolean
+      }
+      admin_list_p2p_manual_bank_status: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          compliance_policy_reference: string | null
+          enabled: boolean
+        }[]
+      }
+      admin_review_p2p_beneficiary_application_with_level: {
+        Args: {
+          p_application_id: string
+          p_decision: string
+          p_evidence_reference?: string | null
+          p_reason?: string | null
+          p_verification_level?: number | null
+        }
+        Returns: string
+      }
+      admin_reconcile_complete_p2p_order: {
+        Args: {
+          p_bank_credit_reference: string
+          p_credited_amount: number
+          p_credited_at: string
+          p_evidence_reference: string
+          p_p2p_order_id: string
+          p_reviewer_note?: string | null
+        }
+        Returns: string
+      }
+      get_p2p_fund_trace: {
+        Args: { p_p2p_order_id: string }
+        Returns: {
+          bank_credit_reference: string | null
+          bank_evidence_reference: string | null
+          beneficiary_account_id: string
+          beneficiary_id: string
+          buyer_id: string
+          credit_verification_status: string
+          credited_amount: number | null
+          credited_at: string | null
+          destination_account_identifier: string
+          destination_account_last4: string
+          destination_account_verified_at: string | null
+          destination_currency: string
+          destination_holder: string
+          p2p_order_id: string
+          payment_intent_id: string
+          reconciled_at: string | null
+          reconciled_by: string | null
+          source_account_last4: string | null
+          source_bank_name: string | null
+          source_holder_declared: string | null
+          source_transfer_at: string | null
+          source_transfer_reference: string
+          source_verification_status: string
+        }[]
+      }
+      admin_verify_p2p_bank_account: {
+        Args: {
+          p_account_id: string
+          p_evidence_reference: string
+          p_reviewer_note?: string | null
+        }
+        Returns: boolean
+      }
+      admin_set_p2p_verification_level: {
+        Args: {
+          p_beneficiary_id: string
+          p_evidence_reference: string
+          p_verification_level: number
+        }
+        Returns: boolean
       }
       admin_delete_ficha_recebimento: {
         Args: { p_ficha_id: string }
@@ -4767,6 +4999,10 @@ export type Database = {
       confirm_p2p_payment_received: {
         Args: { p_note?: string; p_p2p_order_id: string }
         Returns: string
+      }
+      confirm_p2p_destination_match: {
+        Args: { p_p2p_order_id: string }
+        Returns: boolean
       }
       consume_api_rate_limit: {
         Args: {
@@ -5077,6 +5313,42 @@ export type Database = {
         Args: { p_pre_order_id: string }
         Returns: Json
       }
+      get_confirmed_authorized_payment_receipt: {
+        Args: { p_pre_order_id: string }
+        Returns: Json
+      }
+      get_my_confirmed_authorized_payment_receipt_ids: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
+      admin_list_p2p_beneficiaries: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          application_id: string | null
+          user_id: string
+          legal_name: string
+          phone: string | null
+          application_status: string
+          requested_channels: string[]
+          notes: string | null
+          rejection_reason: string | null
+          application_created_at: string
+          beneficiary_id: string | null
+          beneficiary_status: string
+          control_status: string | null
+          control_reason: string | null
+          verification_level: number | null
+          active_bank_accounts: number
+        }[]
+      }
+      admin_set_p2p_beneficiary_control: {
+        Args: { p_beneficiary_id: string; p_action: string; p_reason: string }
+        Returns: boolean
+      }
+      admin_list_p2p_beneficiary_control_events: {
+        Args: { p_beneficiary_id: string }
+        Returns: { id: string; actor_id: string; action: string; reason: string; created_at: string }[]
+      }
       get_my_p2p_operations: {
         Args: never
         Returns: {
@@ -5084,7 +5356,11 @@ export type Database = {
           amount: number
           beneficiary_account_id: string
           beneficiary_id: string
+          beneficiary_receipt_confirmed_at: string | null
+          beneficiary_receipt_confirmed_by: string | null
           buyer_id: string
+          buyer_payment_proof_path: string | null
+          buyer_payment_proof_uploaded_at: string | null
           created_at: string
           currency: string
           expires_at: string
@@ -5123,6 +5399,19 @@ export type Database = {
       get_p2p_transaction_receipt: {
         Args: { p_p2p_order_id: string }
         Returns: Json
+      }
+      get_p2p_order_payment_instructions: {
+        Args: { p_p2p_order_id: string }
+        Returns: {
+          account_holder: string
+          account_identifier: string
+          beneficiary_id: string
+          beneficiary_legal_name: string
+          channel: string
+          currency: string
+          id: string
+          instructions: string | null
+        }[]
       }
       get_product_contact: {
         Args: { p_product_id: string }
@@ -5177,6 +5466,7 @@ export type Database = {
       }
       is_agrilink_admin: { Args: never; Returns: boolean }
       is_root_admin: { Args: { _user_id: string }; Returns: boolean }
+      is_p2p_manual_bank_enabled: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_super_root: { Args: { _user_id: string }; Returns: boolean }
       is_support_agent: { Args: { _user_id: string }; Returns: boolean }
       is_valid_email_outbox_worker_secret: {
@@ -5419,10 +5709,44 @@ export type Database = {
         }
         Returns: string
       }
+      submit_p2p_beneficiary_bank_account: {
+        Args: {
+          p_account_holder: string
+          p_account_identifier: string
+          p_instructions?: string | null
+          p_max_amount?: number
+        }
+        Returns: string
+      }
       submit_p2p_payment_proof: {
         Args: {
           p_note?: string
           p_p2p_order_id: string
+          p_transfer_reference: string
+        }
+        Returns: string
+      }
+      submit_p2p_payment_trace: {
+        Args: {
+          p_note?: string | null
+          p_p2p_order_id: string
+          p_source_account_last4: string
+          p_source_bank_name: string
+          p_source_holder_declared: string
+          p_source_transfer_at: string
+          p_transfer_reference: string
+        }
+        Returns: string
+      }
+      submit_p2p_payment_trace_with_proof: {
+        Args: {
+          p_note?: string | null
+          p_p2p_order_id: string
+          p_proof_path: string
+          p_source_account_last4: string
+          p_source_bank_name: string
+          p_source_holder_declared: string
+          p_source_transfer_at: string
           p_transfer_reference: string
         }
         Returns: string

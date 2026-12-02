@@ -91,6 +91,7 @@ SET buyer_quote_approved = true,
     supplier_quote_approved = true
 WHERE driver_quote_status = 'approved';
 
+DROP FUNCTION IF EXISTS public.submit_freight_quote(uuid, text, numeric, numeric, integer);
 CREATE OR REPLACE FUNCTION public.submit_freight_quote(
   p_freight_load_id uuid,
   p_price_method text,
@@ -254,6 +255,7 @@ $function$;
 REVOKE ALL ON FUNCTION public.submit_freight_quote(uuid, text, numeric, numeric, integer) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.submit_freight_quote(uuid, text, numeric, numeric, integer) TO authenticated;
 
+DROP FUNCTION IF EXISTS public.respond_to_freight_quote(uuid, boolean);
 CREATE OR REPLACE FUNCTION public.respond_to_freight_quote(
   p_freight_load_id uuid,
   p_approved boolean
@@ -355,6 +357,7 @@ $function$;
 REVOKE ALL ON FUNCTION public.respond_to_freight_quote(uuid, boolean) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.respond_to_freight_quote(uuid, boolean) TO authenticated;
 
+DROP FUNCTION IF EXISTS public.get_marketplace_checkout_summary(uuid);
 CREATE OR REPLACE FUNCTION public.get_marketplace_checkout_summary(p_pre_order_id uuid)
 RETURNS TABLE(
   pre_order_id uuid, product_total numeric, freight_total numeric, total numeric,
@@ -434,6 +437,7 @@ $function$;
 REVOKE ALL ON FUNCTION public.get_marketplace_checkout_summary(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.get_marketplace_checkout_summary(uuid) TO authenticated;
 
+DROP FUNCTION IF EXISTS public.get_marketplace_payment_recipients(uuid);
 CREATE OR REPLACE FUNCTION public.get_marketplace_payment_recipients(p_pre_order_id uuid)
 RETURNS TABLE(
   id uuid, display_name text, channel text, account_identifier text,

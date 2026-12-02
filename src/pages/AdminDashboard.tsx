@@ -49,6 +49,7 @@ import {
   KeyRound,
   Route as RouteIcon,
   Landmark,
+  WalletCards,
 } from "lucide-react";
 import {
   Dialog,
@@ -56,6 +57,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogFooter,
+  DialogDescription,
 } from "../components/ui/dialog";
 import {
   DropdownMenu,
@@ -76,6 +78,7 @@ import AdminFinance from "./AdminFinance";
 import { MetricCard, SidebarItem } from "../components/admin/AdminUi";
 import { downloadFichaRecebimentoPdf } from "../lib/fichaRecebimentoPdf";
 import { downloadMarketplaceTransactionReceipt } from "../features/orders/transactionReceipts";
+import { createP2PBeneficiaryApplicationForUser } from "../features/p2p/financeAdminService";
 
 import { useWorkSession } from "../hooks/useWorkSession";
 import {
@@ -255,6 +258,8 @@ const AdminDashboard = () => {
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [selectedFicha, setSelectedFicha] = useState<Ficha | null>(null);
   const [changingUserType, setChangingUserType] = useState<Set<string>>(() => new Set());
+  const [p2pNominationTarget, setP2PNominationTarget] = useState<User | null>(null);
+  const [p2pNominationBusy, setP2PNominationBusy] = useState(false);
   const [orderRemovalTarget, setOrderRemovalTarget] = useState<Order | null>(null);
   const [adminDeleteTarget, setAdminDeleteTarget] = useState<{ table: string; ids: string[] } | null>(null);
   const [adminDeleteLoading, setAdminDeleteLoading] = useState(false);
@@ -887,6 +892,25 @@ const AdminDashboard = () => {
     }
   }, [hasPermission]);
 
+  const createP2PNomination = async () => {
+    if (!p2pNominationTarget || !hasPermission("manage_users")) return;
+    setP2PNominationBusy(true);
+    try {
+      await createP2PBeneficiaryApplicationForUser(p2pNominationTarget.id);
+      toast.success("Candidatura P2P pendente criada", {
+        description: "O utilizador precisa confirmar os dados; a aprovação financeira e a verificação continuam obrigatórias.",
+      });
+      setP2PNominationTarget(null);
+    } catch (error) {
+      console.error("Erro ao criar candidatura P2P:", error);
+      toast.error("Não foi possível iniciar a candidatura P2P", {
+        description: error instanceof Error ? error.message : "Verifique se já existe uma candidatura ou perfil de beneficiário.",
+      });
+    } finally {
+      setP2PNominationBusy(false);
+    }
+  };
+
   const toggleUserVerification = useCallback(async (userId: string, currentVerified: boolean) => {
     if (!hasPermission("manage_users")) {
       toast.error("Não tem permissão para gerir a verificação de utilizadores.");
@@ -1105,6 +1129,15 @@ const AdminDashboard = () => {
           {canViewFinance && (
             <SidebarItem active={activeTab === "finance"} onClick={() => { setActiveTab("finance"); setMenuOpen(false); }} icon={<Landmark className="h-4 w-4" />}>
               Financeiro
+            </SidebarItem>
+          )}
+          {hasPermission("manage_payments") && (
+            <SidebarItem
+              active={location.pathname.startsWith("/admindashboard/financas") || location.pathname === "/admindashboard/contas-agrilink" || location.pathname === "/admindashboard/pagamentos"}
+              onClick={() => { navigate("/admindashboard/financas"); setMenuOpen(false); }}
+              icon={<Landmark className="h-4 w-4" />}
+            >
+              Administração financeira
             </SidebarItem>
           )}
           <SidebarItem active={activeTab === "transactions"} onClick={() => { setActiveTab("transactions"); setMenuOpen(false); }} icon={<DollarSign className="h-4 w-4" />}>
@@ -1807,6 +1840,9 @@ const AdminDashboard = () => {
               </div>
             </CardHeader>
             <CardContent className="overflow-x-auto">
+              <p className="mb-3 text-xs text-muted-foreground">
+                O perfil de beneficiário P2P é separado do tipo de utilizador. A acção P2P inicia apenas uma candidatura; não activa pagamentos nem substitui o consentimento e a verificação financeira.
+              </p>
               <Table>
                 <TableHeader>
                   <TableRow className="bg-gray-50/80">
@@ -1892,6 +1928,11 @@ const AdminDashboard = () => {
                               {(hasPermission("manage_support") || isSuperRoot) && (
                                 <DropdownMenuItem onClick={() => { setTargetUser(user.id); setNotificationModalOpen(true); }}>
                                   <Bell className="h-4 w-4 mr-2" /> Notificar
+                                </DropdownMenuItem>
+                              )}
+                              {hasPermission("manage_users") && (
+                                <DropdownMenuItem onClick={() => setP2PNominationTarget(user)}>
+                                  <WalletCards className="h-4 w-4 mr-2" /> Iniciar candidatura de beneficiário P2P
                                 </DropdownMenuItem>
                               )}
                               {hasPermission("manage_users") && (
@@ -2793,6 +2834,29 @@ const AdminDashboard = () => {
             <Button variant="ghost" disabled={adminDeleteLoading} onClick={() => setAdminDeleteTarget(null)}>Cancelar</Button>
             <Button variant="destructive" disabled={adminDeleteLoading} onClick={() => void confirmAdminDelete()}>
               {adminDeleteLoading ? "A remover…" : "Confirmar remoção"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={!!p2pNominationTarget}
+        onOpenChange={(open) => !open && !p2pNominationBusy && setP2PNominationTarget(null)}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Iniciar candidatura de beneficiário P2P</DialogTitle>
+            <DialogDescription>
+              {p2pNominationTarget?.full_name} será registado como candidato pendente com os dados actuais do perfil.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">
+            Isto não altera o tipo do utilizador nem cria um beneficiário activo. A pessoa terá de confirmar os dados na área P2P; a aprovação financeira, a validação independente dos documentos e da conta e o gate operacional continuam obrigatórios.
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setP2PNominationTarget(null)} disabled={p2pNominationBusy}>Cancelar</Button>
+            <Button onClick={() => void createP2PNomination()} disabled={p2pNominationBusy}>
+              {p2pNominationBusy ? "A criar candidatura…" : "Criar candidatura pendente"}
             </Button>
           </DialogFooter>
         </DialogContent>

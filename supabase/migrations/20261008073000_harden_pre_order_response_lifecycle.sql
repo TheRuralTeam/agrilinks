@@ -116,7 +116,7 @@ END;
 $$;
 
 CREATE OR REPLACE FUNCTION public.release_marketplace_reservation(p_order_id uuid,p_expired boolean DEFAULT false)
-RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
 DECLARE v_order public.pre_orders%ROWTYPE;
 BEGIN
   SELECT * INTO v_order FROM public.pre_orders WHERE id=p_order_id FOR UPDATE;
@@ -132,10 +132,10 @@ BEGIN
       status=case when p_expired then 'expired' else status end,updated_at=now()
   WHERE id=p_order_id;
 END;
-$;
+$$;
 
 CREATE OR REPLACE FUNCTION public.consume_marketplace_reservation()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
 BEGIN
   IF NEW.status IN ('accepted','completed') AND OLD.status NOT IN ('accepted','completed') AND NEW.stock_reserved THEN
     UPDATE public.products
@@ -146,7 +146,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 
 REVOKE ALL ON FUNCTION public.release_marketplace_reservation(uuid,boolean) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.consume_marketplace_reservation() FROM PUBLIC,anon,authenticated;
@@ -154,7 +154,7 @@ REVOKE ALL ON FUNCTION public.consume_marketplace_reservation() FROM PUBLIC,anon
 CREATE OR REPLACE FUNCTION public.get_marketplace_checkout_summary(p_pre_order_id uuid)
 RETURNS TABLE(pre_order_id uuid, product_total numeric, freight_total numeric, total numeric, currency text, payment_ready boolean, reason text)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='public'
-AS $
+AS $$
 DECLARE
   v_order public.pre_orders%ROWTYPE;
   v_freight numeric:=0;
@@ -178,7 +178,7 @@ BEGIN
          WHEN NOT v_provider_ready THEN 'WAITING_PAYMENT_PROVIDER'
          ELSE 'READY' END;
 END;
-$;
+$$;
 
 REVOKE ALL ON FUNCTION public.get_marketplace_checkout_summary(uuid) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.get_marketplace_checkout_summary(uuid) TO authenticated;

@@ -26,6 +26,7 @@ const ROUTES: RouteEntry[] = [
   { label: "Pesquisar", path: "/search", audience: "Público/autenticado", category: "Marketplace" },
   { label: "Publicar produto", path: "/publicar-produto", audience: "Agricultores/fornecedores", category: "Fornecedor" },
   { label: "Minhas compras", path: "/minhas-compras", audience: "Compradores", category: "Comprador" },
+  { label: "Pagamentos P2P manuais", path: "/pagamentos/p2p", audience: "Utilizadores autenticados", category: "Pagamentos", note: "Transferências bancárias AOA; requer beneficiário/conta verificados e reconciliação bancária independente." },
   { label: "Finalizar compra individual", path: "/pagamento/:purchaseId", audience: "Compradores", category: "Comprador", link: false, note: "Substituir :purchaseId por uma pré-compra da própria conta." },
   { label: "Perfil", path: "/perfil", audience: "Utilizadores autenticados ou convidados", category: "Conta" },
   { label: "Carteira (redirecciona para perfil)", path: "/carteira", audience: "Utilizadores autenticados", category: "Conta" },

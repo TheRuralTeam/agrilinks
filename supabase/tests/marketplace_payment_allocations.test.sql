@@ -10,6 +10,11 @@ declare
   v_release_trigger boolean;
   v_function_security_definer boolean;
   v_policy_exists boolean;
+  v_snapshot_column boolean;
+  v_snapshot_trigger boolean;
+  v_reconciliation_table boolean;
+  v_webhook_purpose_guard boolean;
+  v_settlement_uses_snapshot boolean;
   v_payout_trigger boolean;
   v_payout_policy boolean;
   v_payout_rls boolean;
@@ -44,6 +49,51 @@ begin
 
   if not v_payment_trigger then
     raise exception 'Verified payment success must create marketplace allocations';
+  end if;
+
+  select exists (
+    select 1 from pg_attribute
+    where attrelid = 'public.payment_intents'::regclass
+      and attname = 'financial_snapshot'
+      and not attisdropped
+  ) into v_snapshot_column;
+
+  if not v_snapshot_column then
+    raise exception 'Payment intents must persist an immutable financial snapshot';
+  end if;
+
+  select exists (
+    select 1 from pg_trigger
+    where tgrelid = 'public.payment_intents'::regclass
+      and tgname = 'trg_prevent_payment_snapshot_mutation'
+      and not tgisinternal
+  ) into v_snapshot_trigger;
+
+  if not v_snapshot_trigger then
+    raise exception 'Financial snapshots must be immutable after creation';
+  end if;
+
+  select to_regclass('public.authorized_payment_reconciliations') is not null
+  into v_reconciliation_table;
+
+  if not v_reconciliation_table then
+    raise exception 'Independent bank-credit reconciliation records must exist';
+  end if;
+
+  select position('unsupported_payment_purpose' in pg_get_functiondef(
+    'public.apply_wallet_payment_webhook(text,text,text,text,text,text,numeric,character)'::regprocedure
+  )) > 0 into v_webhook_purpose_guard;
+
+  if not v_webhook_purpose_guard then
+    raise exception 'Wallet webhooks must reject marketplace and P2P payment purposes';
+  end if;
+
+  select position('freight_commission_amount' in pg_get_functiondef(
+    'public.create_freight_settlement_if_ready(uuid)'::regprocedure
+  )) > 0 into v_settlement_uses_snapshot;
+
+  if not v_settlement_uses_snapshot then
+    raise exception 'Driver settlement must use the captured freight commission from the payment snapshot';
   end if;
 
   select exists (
@@ -155,13 +205,35 @@ begin
   insert into public.orders(id,pre_order_id) values (v_order,v_pre_order);
   insert into public.freight_loads(
     id,created_by,driver_id,buyer_id,supplier_id,pre_order_id,order_id,
-    status,driver_quote_status,offered_price,currency
+    status,driver_quote_status,offered_price,driver_offered_price,currency
   ) values (
     v_load,v_supplier,v_driver,v_buyer,v_supplier,v_pre_order,v_order,
-    'in_transit','approved',100,'Kz'
+    'in_transit','approved',100,100,'Kz'
   );
-  insert into public.payment_intents(id,user_id,pre_order_id,amount,currency,purpose,status)
-  values (v_intent,v_buyer,v_pre_order,1100,'AOA','order_payment','processing');
+  insert into public.payment_intents(
+    id,user_id,pre_order_id,amount,currency,purpose,status,financial_snapshot
+  )
+  values (
+    v_intent,v_buyer,v_pre_order,1100,'AOA','order_payment','processing',
+    jsonb_build_object(
+      'payment_intent_id',v_intent,
+      'pre_order_id',v_pre_order,
+      'buyer_id',v_buyer,
+      'product_gross',1000,
+      'freight_gross',100,
+      'total_amount',1100,
+      'currency','AOA',
+      'supplier_id',v_supplier,
+      'driver_id',v_driver,
+      'freight_load_id',v_load,
+      'supplier_commission_rate',10,
+      'supplier_commission_amount',100,
+      'supplier_net_amount',900,
+      'freight_commission_rate',10,
+      'freight_commission_amount',10,
+      'driver_net_amount',90
+    )
+  );
 
   -- A verified success creates three reconciled allocations, all blocked.
   update public.payment_intents set status='succeeded' where id=v_intent;
@@ -177,12 +249,21 @@ begin
   from public.payment_allocations
   where payment_intent_id=v_intent;
 
-  if v_total <> 1100 or v_seller_amount <> 1000
-     or v_driver_amount <> 92 or v_fee_amount <> 8
+  if v_total <> 1100 or v_seller_amount <> 900
+     or v_driver_amount <> 90 or v_fee_amount <> 110
      or v_blocked_count <> 3 then
     raise exception 'Payment allocations do not reconcile or were not held: total %, seller %, driver %, fee %, blocked %',
       v_total,v_seller_amount,v_driver_amount,v_fee_amount,v_blocked_count;
   end if;
+
+  begin
+    update public.payment_intents
+    set financial_snapshot = financial_snapshot || jsonb_build_object('total_amount', 1)
+    where id = v_intent;
+    raise exception 'Financial snapshot mutation unexpectedly succeeded';
+  exception when check_violation then
+    null;
+  end;
 
   -- The driver POD must exist before the delivered transition is accepted.
   insert into public.freight_delivery_evidence(id,freight_load_id,driver_id)
@@ -218,7 +299,7 @@ begin
   select count(*) into v_payout_count
   from public.marketplace_payouts mp
   where mp.status = 'awaiting_beneficiary_verification'
-    and mp.amount in (1000,92)
+    and mp.amount in (900,90)
     and mp.recipient_user_id in (v_supplier,v_driver);
 
   if v_payout_count <> 2 then
@@ -236,7 +317,7 @@ begin
   if not exists (
     select 1 from public.freight_settlements
     where freight_load_id=v_load and gross_amount=100
-      and agrilink_commission=8 and driver_amount=92
+      and agrilink_commission=10 and driver_amount=90
   ) then
     raise exception 'Legacy driver settlement was not created consistently with the allocation ledger';
   end if;

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Building2, CheckCircle2, Landmark, Plus, Search, ShieldAlert, WalletCards, Pencil, Archive, RefreshCw } from "lucide-react";
+import { ArrowLeft, Building2, CheckCircle2, Landmark, Plus, Search, ShieldAlert, WalletCards, Pencil, Archive, RefreshCw, DollarSign } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { supabase } from "../integrations/supabase/client";
@@ -218,7 +218,10 @@ export default function AdminBankAccounts() {
       <div className="mx-auto max-w-7xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Button variant="outline" onClick={() => navigate("/admindashboard")} className="gap-2"><ArrowLeft className="h-4 w-4" /> Voltar ao painel</Button>
-          <Button variant="outline" onClick={() => void load()} disabled={loading} className="gap-2"><RefreshCw className="h-4 w-4" /> Actualizar</Button>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => navigate("/admindashboard/pagamentos")} className="gap-2"><DollarSign className="h-4 w-4" /> Comissões e reconciliação</Button>
+            <Button variant="outline" onClick={() => void load()} disabled={loading} className="gap-2"><RefreshCw className="h-4 w-4" /> Actualizar</Button>
+          </div>
         </div>
         <header className="space-y-2">
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#56805D]">Administração financeira</p>

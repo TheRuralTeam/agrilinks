@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, ShoppingBag, CreditCard, Clock3, CheckCircle2, AlertCircle, MapPin, RefreshCw } from 'lucide-react'
+import { ArrowLeft, ShoppingBag, CreditCard, Clock3, CheckCircle2, AlertCircle, MapPin, RefreshCw, FileText } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
@@ -15,9 +15,14 @@ import {
   getMarketplacePaymentRecipients,
   createAuthorizedRecipientPaymentIntent,
   submitAuthorizedRecipientPaymentProof,
+  confirmFreightReceipt,
   type MarketplaceCheckoutSummary,
   type AuthorizedPaymentRecipient,
 } from '../features/marketplace/marketplaceCheckoutService'
+import {
+  downloadConfirmedPaymentReceipt,
+  fetchConfirmedPaymentReceiptIds,
+} from '../features/orders/confirmedPaymentReceipt'
 
 type Purchase = {
   id: string
@@ -37,6 +42,13 @@ type CheckoutState = {
   recipients: AuthorizedPaymentRecipient[]
   loading: boolean
   error: string | null
+}
+type FreightReceiptState = {
+  id: string
+  status: string
+  driver_delivery_confirmed_at: string | null
+  buyer_receipt_confirmed_at: string | null
+  evidence_submitted: boolean
 }
 type PaymentDraft = { intentId: string; recipientName: string; accountIdentifier: string; channel: string; accountHolder: string; instructions: string | null }
 
@@ -71,6 +83,7 @@ const checkoutReasonLabel = (reason: string | null | undefined) => ({
   WAITING_FREIGHT_QUOTE: 'A aguardar a proposta de transporte do motorista.',
   WAITING_FREIGHT_NEGOTIATION: 'O pagamento só será aberto depois de aprovares o preço do transporte proposto pelo motorista.',
   WAITING_PAYMENT_PROVIDER: 'A AgriLink ainda não configurou um meio de pagamento para esta compra.',
+  WAITING_PAYMENT_RECIPIENT: 'A AgriLink ainda não configurou um beneficiário autorizado para transferência manual.',
   WAITING_FREIGHT: 'A aguardar confirmação do transporte.',
 }[reason || ''] || reason || 'O checkout ainda não está pronto. Aguarda a confirmação das condições.')
 
@@ -88,11 +101,15 @@ export default function MyPurchases() {
   const [paymentDrafts, setPaymentDrafts] = useState<Record<string, PaymentDraft>>({})
   const [proofReferences, setProofReferences] = useState<Record<string, string>>({})
   const [proofNotes, setProofNotes] = useState<Record<string, string>>({})
+  const [receiptStates, setReceiptStates] = useState<Record<string, FreightReceiptState>>({})
+  const [confirmedPaymentReceiptIds, setConfirmedPaymentReceiptIds] = useState<string[]>([])
+  const [paymentReceiptEligibilityError, setPaymentReceiptEligibilityError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
 
   const loadPurchases = useCallback(async (quiet = false) => {
     if (!user?.id) {
       setPurchases([])
+      setConfirmedPaymentReceiptIds([])
       setLoading(false)
       return
     }
@@ -110,6 +127,52 @@ export default function MyPurchases() {
       if (error) throw error
 
       const rows = (data ?? []) as Purchase[]
+      try {
+        setConfirmedPaymentReceiptIds(await fetchConfirmedPaymentReceiptIds())
+        setPaymentReceiptEligibilityError(null)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Não foi possível verificar a reconciliação bancária.'
+        setConfirmedPaymentReceiptIds([])
+        setPaymentReceiptEligibilityError(message)
+        toast({
+          title: 'Não foi possível verificar a disponibilidade dos comprovativos',
+          description: message,
+          variant: 'destructive',
+        })
+      }
+      const purchaseIds = rows.map((row) => row.id)
+      if (purchaseIds.length) {
+        const { data: freightLoads, error: freightError } = await supabase
+          .from('freight_loads')
+          .select('id,pre_order_id,status,driver_delivery_confirmed_at,buyer_receipt_confirmed_at')
+          .in('pre_order_id', purchaseIds)
+          .order('created_at', { ascending: false })
+        if (freightError) throw freightError
+
+        const loadRows = freightLoads ?? []
+        const loadIds = loadRows.map((load) => load.id)
+        let evidenceLoadIds = new Set<string>()
+        if (loadIds.length) {
+          const { data: evidenceRows, error: evidenceError } = await supabase
+            .from('freight_delivery_evidence')
+            .select('freight_load_id')
+            .in('freight_load_id', loadIds)
+          if (evidenceError) throw evidenceError
+          evidenceLoadIds = new Set((evidenceRows ?? []).map((row) => row.freight_load_id))
+        }
+        setReceiptStates(Object.fromEntries(loadRows.map((load) => [
+          load.pre_order_id,
+          {
+            id: load.id,
+            status: load.status,
+            driver_delivery_confirmed_at: load.driver_delivery_confirmed_at,
+            buyer_receipt_confirmed_at: load.buyer_receipt_confirmed_at,
+            evidence_submitted: evidenceLoadIds.has(load.id),
+          },
+        ])))
+      } else {
+        setReceiptStates({})
+      }
       const productIds: string[] = [...new Set<string>(rows.map((row) => String(row.product_id)).filter(Boolean))]
       let productNames: Record<string, string> = {}
       if (productIds.length) {
@@ -230,6 +293,34 @@ export default function MyPurchases() {
     }
   }
 
+  const confirmReceipt = async (purchaseId: string, freightLoadId: string) => {
+    setBusyId(purchaseId)
+    try {
+      await confirmFreightReceipt(freightLoadId)
+      toast({ title: 'Recepção confirmada', description: 'A entrega ficou concluída e a libertação do pagamento pode seguir o seu fluxo.' })
+      await loadPurchases(true)
+    } catch (error: any) {
+      toast({ title: 'Não foi possível confirmar a recepção', description: error?.message || 'Confirma que o produto foi entregue antes de tentar novamente.', variant: 'destructive' })
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const downloadPaymentReceipt = async (purchaseId: string) => {
+    setBusyId(purchaseId)
+    try {
+      await downloadConfirmedPaymentReceipt(purchaseId)
+    } catch (error) {
+      toast({
+        title: 'Comprovativo ainda indisponível',
+        description: error instanceof Error ? error.message : 'Só é emitido após confirmação e reconciliação bancária.',
+        variant: 'destructive',
+      })
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   if (loading) return <div className="mx-auto max-w-5xl p-6 text-sm text-muted-foreground">A carregar as tuas compras…</div>
 
   return (
@@ -268,6 +359,7 @@ export default function MyPurchases() {
           {purchases.map((purchase) => {
             const state = checkout[purchase.id]
             const draft = paymentDrafts[purchase.id]
+            const receipt = receiptStates[purchase.id]
             const canStartPayment = purchase.status === 'accepted' && ['unpaid', 'failed', null].includes(purchase.payment_status)
             return (
               <Card key={purchase.id}>
@@ -300,16 +392,12 @@ export default function MyPurchases() {
                           {state.summary.payment_ready && (
                             <div className="space-y-2 rounded-md border bg-background p-3">
                               <div>
-                                <p className="font-semibold">Gateway de pagamento indisponível</p>
-                                <p className="mt-1 text-sm text-muted-foreground">Nenhuma cobrança será iniciada: falta configurar um provedor e a confirmação segura por webhook. Se houver um meio autorizado abaixo, podes usá-lo; caso contrário, aguarda a activação do gateway.</p>
+                                <p className="font-semibold">Pagamento por transferência manual</p>
+                                <p className="mt-1 text-sm text-muted-foreground">Nesta primeira fase, os pagamentos são confirmados por reconciliação bancária independente. Não será iniciada uma cobrança automática por gateway.</p>
                               </div>
-                              <Button disabled>
-                                <CreditCard className="mr-2 h-4 w-4" />
-                                EMIS indisponível
-                              </Button>
                             </div>
                           )}
-                          {state.summary.payment_ready && state.recipients.length === 0 && <p className="rounded-md border p-3 text-sm text-muted-foreground">Não há beneficiário activo para transferência manual e a ligação EMIS ainda está em configuração. Não transfiras dinheiro para dados recebidos fora da AgriLink.</p>}
+                          {state.summary.payment_ready && state.recipients.length === 0 && <p className="rounded-md border p-3 text-sm text-muted-foreground">Não há beneficiário activo para transferência manual. Não transfiras dinheiro para dados recebidos fora da AgriLink.</p>}
                           {state.summary.payment_ready && state.recipients.length > 0 && (
                             <div className="space-y-3 rounded-md border bg-background p-3">
                               <Label>Escolhe o método e destinatário autorizado</Label>
@@ -340,7 +428,54 @@ export default function MyPurchases() {
                   {purchase.status !== 'accepted' && purchase.payment_status !== 'paid' && (
                     <p className="flex items-start gap-2 rounded-md border p-3 text-sm text-muted-foreground"><Clock3 className="mt-0.5 h-4 w-4 shrink-0" />{purchase.status === 'pending' || purchase.status === 'aguardando' ? 'O fornecedor ainda não aceitou a pré-compra. Não é necessário pagar nesta fase.' : 'Consulta o estado acima. Não efectues pagamentos adicionais sem instruções oficiais na plataforma.'}</p>
                   )}
-                  {purchase.payment_status === 'paid' && <p className="flex items-center gap-2 rounded-md border border-emerald-200 p-3 text-sm"><CheckCircle2 className="h-4 w-4" />Pagamento confirmado pela AgriLink.</p>}
+                  {purchase.payment_status === 'paid' && (
+                    <div className="space-y-2 rounded-md border border-emerald-200 p-3">
+                      <p className="flex items-center gap-2 text-sm"><CheckCircle2 className="h-4 w-4" />Pagamento confirmado pela AgriLink.</p>
+                      {confirmedPaymentReceiptIds.includes(purchase.id) ? (
+                        <>
+                          <p className="text-xs text-muted-foreground">Crédito bancário reconciliado. O comprovativo AgriLink está disponível; a conta de destino aparece mascarada.</p>
+                          <Button variant="outline" size="sm" onClick={() => void downloadPaymentReceipt(purchase.id)} disabled={busyId === purchase.id}>
+                            <FileText className="mr-2 h-4 w-4" />{busyId === purchase.id ? 'A gerar…' : 'Descarregar comprovativo confirmado'}
+                          </Button>
+                        </>
+                      ) : (
+                        <p className="text-xs text-muted-foreground">
+                          {paymentReceiptEligibilityError
+                            ? 'A disponibilidade do comprovativo não pôde ser verificada. Não considere o pagamento reconciliado com base nesta mensagem.'
+                            : 'O comprovativo de recepção AgriLink só é disponibilizado para pagamentos em destinatário autorizado após a reconciliação bancária.'}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  {purchase.payment_status === 'paid' && receipt && (
+                    receipt.buyer_receipt_confirmed_at ? (
+                      <p className="flex items-center gap-2 rounded-md border border-emerald-200 p-3 text-sm">
+                        <CheckCircle2 className="h-4 w-4" />
+                        Recepção confirmada. A entrega está concluída.
+                      </p>
+                    ) : receipt.status === 'delivered' && receipt.evidence_submitted && receipt.driver_delivery_confirmed_at ? (
+                      <div className="rounded-lg border p-4">
+                        <p className="font-semibold">Confirmar recepção do produto</p>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          O motorista informou a entrega e apresentou a prova. Confirma apenas depois de receberes os produtos.
+                        </p>
+                        <Button
+                          className="mt-3"
+                          onClick={() => void confirmReceipt(purchase.id, receipt.id)}
+                          disabled={busyId === purchase.id}
+                        >
+                          {busyId === purchase.id ? 'A confirmar…' : 'Confirmar que recebi'}
+                        </Button>
+                      </div>
+                    ) : (
+                      <p className="flex items-start gap-2 rounded-md border p-3 text-sm text-muted-foreground">
+                        <Clock3 className="mt-0.5 h-4 w-4 shrink-0" />
+                        {receipt.status === 'in_transit'
+                          ? 'A entrega está em transporte. A recepção será confirmada depois da prova do motorista.'
+                          : 'A entrega ainda não foi comprovada pelo motorista.'}
+                      </p>
+                    )
+                  )}
                 </CardContent>
               </Card>
             )
