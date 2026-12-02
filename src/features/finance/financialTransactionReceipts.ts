@@ -39,6 +39,7 @@ type MarketplacePayoutReceipt = {
   created_at: string
   payment_allocation_id: string
   payment_intent_id: string
+  beneficiary_account: { channel: string; account_holder: string; masked_account_label: string; currency: string } | null
 }
 
 const dateTime = (value: string | null | undefined) => value ? new Date(value).toLocaleString('pt-AO') : '—'
@@ -114,6 +115,10 @@ export async function downloadMarketplacePayoutReceipt(payoutId: string) {
     [
       ['Estado', receipt.status],
       ['Beneficiário', receipt.recipient_user_id],
+      ['Meio de recebimento', receipt.beneficiary_account?.channel ?? '—'],
+      ['Titular da conta', receipt.beneficiary_account?.account_holder ?? '—'],
+      ['Conta utilizada', receipt.beneficiary_account?.masked_account_label ?? '—'],
+      ['Moeda da conta', receipt.beneficiary_account?.currency ?? receipt.currency],
       ['Montante transferido', money(Number(receipt.amount), receipt.currency)],
       ['Referência da transferência', receipt.payout_reference],
       ['Referência do prestador', receipt.provider_reference ?? '—'],
