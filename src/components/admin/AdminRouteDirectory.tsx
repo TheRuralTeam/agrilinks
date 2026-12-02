@@ -46,6 +46,7 @@ const ROUTES: RouteEntry[] = [
   { label: "Ficha técnica de produto", path: "/ficha-tecnica/:id", audience: "Utilizadores autenticados", category: "Documentos", link: false, note: "Substituir :id por um ID real." },
   { label: "Painel administrativo", path: "/admindashboard", audience: "Administradores com permissões", category: "Administração" },
   { label: "Lixeira de pedidos", path: "/admindashboard/pedidos/lixeira", audience: "Administração com gestão de pedidos/suporte", category: "Administração" },
+  { label: "Reconciliação de pagamentos", path: "/admindashboard/reconciliacao-pagamentos", audience: "Administração com gestão financeira", category: "Administração", note: "Confirmação independente de créditos bancários; exige manage_payments." },
   { label: "Redefinição de senhas", path: "/admin-password-resets", audience: "Administração com gestão de utilizadores", category: "Administração" },
   { label: "Termos de publicidade", path: "/termos-publicidade", audience: "Público", category: "Público" },
   { label: "Localização pública de produto", path: "/produto/:id/localizacao", audience: "Público", category: "Marketplace", link: false, note: "Substituir :id por um ID real." },
