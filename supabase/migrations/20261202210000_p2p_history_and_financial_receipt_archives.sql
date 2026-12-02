@@ -166,10 +166,12 @@ begin
   if v_uid is null then raise exception 'PAYOUT_RECEIPT_FORBIDDEN' using errcode='42501'; end if;
   select mp.id,mp.recipient_user_id,mp.payout_type,mp.amount,mp.currency,mp.status,
     mp.payout_reference,mp.provider_reference,mp.paid_at,mp.paid_by,mp.proof_url,
-    mp.created_at,mp.updated_at,mp.payment_allocation_id,pa.payment_intent_id,pa.allocation_type
+    mp.created_at,mp.updated_at,mp.payment_allocation_id,pa.payment_intent_id,pa.allocation_type,
+    b.channel,b.account_holder,b.masked_account_label,b.currency as beneficiary_currency
   into v_row
   from public.marketplace_payouts mp
   join public.payment_allocations pa on pa.id=mp.payment_allocation_id
+  left join public.marketplace_payout_beneficiaries b on b.id=mp.beneficiary_id
   where mp.id=p_payout_id;
   if not found then raise exception 'PAYOUT_NOT_FOUND' using errcode='P0002'; end if;
   if v_uid<>v_row.recipient_user_id
@@ -183,7 +185,11 @@ begin
     'payout_reference',v_row.payout_reference,'provider_reference',v_row.provider_reference,
     'paid_at',v_row.paid_at,'paid_by',v_row.paid_by,'proof_url',v_row.proof_url,
     'created_at',v_row.created_at,'payment_allocation_id',v_row.payment_allocation_id,
-    'payment_intent_id',v_row.payment_intent_id);
+    'payment_intent_id',v_row.payment_intent_id,
+    'beneficiary_account',jsonb_build_object(
+      'channel',v_row.channel,'account_holder',v_row.account_holder,
+      'masked_account_label',v_row.masked_account_label,'currency',v_row.beneficiary_currency
+    ));
 end;
 $$;
 
