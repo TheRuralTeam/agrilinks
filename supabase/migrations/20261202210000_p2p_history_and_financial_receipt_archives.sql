@@ -135,7 +135,7 @@ begin
   if v_uid is null then raise exception 'PAYMENT_RECEIPT_FORBIDDEN' using errcode='42501'; end if;
   select r.id,r.payment_intent_id,r.buyer_id,r.reviewer_id,r.buyer_transfer_reference,
     r.bank_credit_reference,r.credited_amount,r.currency,r.recipient_id,r.credited_at,
-    r.evidence_reference,r.reviewer_note,r.reconciled_at,pi.status,pi.purpose,pi.pre_order_id
+    r.evidence_reference,r.reviewer_note,r.reconciled_at,pi.status,pi.purpose,pi.pre_order_id,pi.provider_payload->'recipient_snapshot' as recipient_snapshot
   into v_row
   from public.authorized_payment_reconciliations r
   join public.payment_intents pi on pi.id=r.payment_intent_id
@@ -152,7 +152,8 @@ begin
     'amount',v_row.credited_amount,'currency',v_row.currency,'recipient_id',v_row.recipient_id,
     'credited_at',v_row.credited_at,'evidence_reference',v_row.evidence_reference,
     'reviewer_note',v_row.reviewer_note,'reconciled_at',v_row.reconciled_at,
-    'payment_status',v_row.status,'purpose',v_row.purpose,'pre_order_id',v_row.pre_order_id);
+    'payment_status',v_row.status,'purpose',v_row.purpose,'pre_order_id',v_row.pre_order_id,
+    'recipient_snapshot',coalesce(v_row.recipient_snapshot,'{}'::jsonb));
   return v_result;
 end;
 $$;
