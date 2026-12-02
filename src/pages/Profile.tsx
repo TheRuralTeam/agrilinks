@@ -28,6 +28,7 @@ import { angolaProvinces } from '../data/angola-locations'
 import { SOURCING_AGRICULTURAL_PRODUCTS, SOURCING_UNITS } from '../features/sourcing/sourcingCatalog'
 import ProfileReceiptButton from '../components/ProfileReceiptButton'
 import MyMarketplacePayoutReceipts from '../components/finance/MyMarketplacePayoutReceipts'
+import MyPaymentReconciliationReceipts from '../components/finance/MyPaymentReconciliationReceipts'
 
 /* ─── Shared AgriLink design tokens ───────────────────────────────────────── */
 import { FONT, R, T } from '../lib/brand';
@@ -1305,7 +1306,7 @@ const Profile = () => {
         </div>
       )}
 
-      {user?.id && <MyMarketplacePayoutReceipts userId={user.id} />}
+      {user?.id && <><MyMarketplacePayoutReceipts userId={user.id} /><MyPaymentReconciliationReceipts /></>}
 
       <div style={{ maxWidth: 1200, margin: '0 auto', padding: '28px 20px' }} className="ag-layout">
 
