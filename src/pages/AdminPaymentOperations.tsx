@@ -8,6 +8,7 @@ import { supabase } from "../integrations/supabase/client";
 import type { Json } from "../integrations/supabase/types";
 import {
   createP2PPaymentProofLink,
+  fetchP2PManualBankEnabled,
   reconcileAndCompleteP2POrder,
 } from "../features/p2p/p2pService";
 
@@ -111,6 +112,7 @@ export default function AdminPaymentOperations() {
   const [commissionCandidates, setCommissionCandidates] = useState<CommissionCandidate[]>([]);
   const [reconciliations, setReconciliations] = useState<ReconciliationCandidate[]>([]);
   const [p2pReconciliations, setP2PReconciliations] = useState<P2PReconciliationCandidate[]>([]);
+  const [p2pEnabled, setP2pEnabled] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, ReconciliationDraft>>({});
   const [p2pDrafts, setP2PDrafts] = useState<Record<string, P2PReconciliationDraft>>({});
   const [p2pProofLinks, setP2PProofLinks] = useState<Record<string, string>>({});
@@ -120,17 +122,22 @@ export default function AdminPaymentOperations() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [commissionResult, reconciliationResult, p2pResult] = await Promise.all([
+      const p2pGateEnabled = await fetchP2PManualBankEnabled().catch(() => false);
+      setP2pEnabled(p2pGateEnabled);
+      const [commissionResult, reconciliationResult] = await Promise.all([
         supabase.rpc("admin_list_marketplace_commission_candidates"),
         supabase.rpc("admin_list_pending_manual_payment_reconciliations"),
-        supabase.rpc("admin_list_p2p_orders_ready_for_reconciliation"),
       ]);
       if (commissionResult.error) throw commissionResult.error;
       if (reconciliationResult.error) throw reconciliationResult.error;
-      if (p2pResult.error) throw p2pResult.error;
 
       const nextReconciliations = (reconciliationResult.data ?? []) as ReconciliationCandidate[];
-      const nextP2PReconciliations = (p2pResult.data ?? []) as P2PReconciliationCandidate[];
+      let nextP2PReconciliations: P2PReconciliationCandidate[] = [];
+      if (p2pGateEnabled) {
+        const p2pResult = await supabase.rpc("admin_list_p2p_orders_ready_for_reconciliation");
+        if (p2pResult.error) throw p2pResult.error;
+        nextP2PReconciliations = (p2pResult.data ?? []) as P2PReconciliationCandidate[];
+      }
       setCommissionCandidates((commissionResult.data ?? []) as CommissionCandidate[]);
       setReconciliations(nextReconciliations);
       setP2PReconciliations(nextP2PReconciliations);
@@ -351,6 +358,12 @@ export default function AdminPaymentOperations() {
           })}
         </section>
 
+        {!p2pEnabled && (
+          <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+            A reconciliação P2P permanece desactivada. O painel só consulta essa fila quando o backend confirmar o gate e as respectivas protecções de custódia.
+          </div>
+        )}
+        {p2pEnabled && (
         <section className="space-y-4 rounded-2xl border border-[#E1E9E1] bg-white p-4 shadow-sm sm:p-6">
           <div className="flex items-center gap-2">
             <WalletCards className="h-5 w-5 text-[#397348]" />
@@ -415,6 +428,7 @@ export default function AdminPaymentOperations() {
             );
           })}
         </section>
+        )}
 
         <section className="space-y-4 rounded-2xl border border-[#E1E9E1] bg-white p-4 shadow-sm sm:p-6">
           <div className="flex items-center gap-2">
