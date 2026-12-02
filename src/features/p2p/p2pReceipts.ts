@@ -60,7 +60,7 @@ export async function fetchP2PTransactionHistory(orderId: string) {
 }
 
 export async function fetchP2PTransactionReceipt(orderId: string) {
-  const { data, error } = await supabase.rpc('get_p2p_transaction_receipt_v2', {
+  const { data, error } = await (supabase as any).rpc('get_p2p_transaction_receipt_v2', {
     p_p2p_order_id: orderId,
   })
   if (error) throw error
