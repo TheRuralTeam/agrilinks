@@ -9,6 +9,10 @@ begin
     raise exception 'Authenticated users must not execute legacy P2P completion';
   end if;
 
+  if has_function_privilege('authenticated', 'public.create_p2p_order(uuid,text)', 'EXECUTE') then
+    raise exception 'Marketplace purchases must not create orders for third-party P2P beneficiaries';
+  end if;
+
   if not has_function_privilege('authenticated',
     'public.admin_confirm_authorized_recipient_payment(uuid,text,numeric,text,uuid,timestamp with time zone,text,text)',
     'EXECUTE') then
