@@ -1,0 +1,45 @@
+# AgriLink — actualização de implementação financeira P0
+**Data:** 2 de Dezembro de 2026
+**Branch:** `feat/admin-bank-catalogue-agrilink-accounts`
+
+## Trabalho concluído nesta actualização
+
+- Criada uma página protegida de reconciliação manual em `/admindashboard/reconciliacao-pagamentos`, protegida por `manage_payments`.
+- A página consulta `admin_list_pending_manual_payment_reconciliations` e usa `admin_confirm_authorized_recipient_payment`; exige referência do crédito bancário, montante, moeda, data/hora e referência de evidência.
+- A gestão de contas passou a exigir instituição activa compatível com o canal seleccionado.
+- O catálogo inclui Multicaixa Express, Afrimoney e PayPay, além de BIC, BFA, BAI e Unitel Money.
+- A alteração de código/tipo de uma instituição fica bloqueada enquanto existirem contas associadas.
+- Referências de crédito bancário passam a ter unicidade por conta beneficiária.
+- Transições de payout passam a exigir `assert_payment_admin()`, em vez de papel de administrador genérico.
+- A função legada `admin_complete_p2p_order` deixa de poder concluir pagamentos sem reconciliação estruturada; o botão correspondente foi removido do ecrã P2P.
+- Adicionados testes SQL de regressão para permissões, unicidade e correspondência canal/instituição.
+
+## Factos confirmados na produção antes desta actualização
+
+- Project ref Supabase: `oqcrfqtlfqwrxxmsjpaf`.
+- Já existem as RPCs de reconciliação e gestão do catálogo, incluindo `admin_confirm_authorized_recipient_payment`, `admin_list_pending_manual_payment_reconciliations` e `admin_transition_marketplace_payout`.
+- A tabela `authorized_payment_reconciliations` está vazia na consulta de auditoria.
+- Existe um registo legado em `payment_authorized_recipients`, sem associação bancária; não foi activado nem alterado.
+- BIC, BFA, BAI e Unitel Money estão activos no catálogo.
+- A migração `20261130010000_secure_payment_admin_and_institutions` não aparece no histórico `supabase_migrations.schema_migrations`, embora os objectos correspondentes existam. É necessário reconciliar o histórico com o estado real antes de aplicar novamente essa migração.
+
+## Bloqueios ainda abertos — não declarar produção concluída
+
+1. Executar build, TypeScript, lint e testes completos na branch; os testes SQL novos ainda não foram executados numa base descartável.
+2. Validar a nova migração num ambiente isolado antes de produção.
+3. Verificar se a constraint de unicidade e os grants ficam correctos após a migração.
+4. Confirmar que a rota e as RPCs funcionam com utilizador financeiro autorizado e rejeitam admin genérico/utilizador comum.
+5. Confirmar os detalhes bancários e executar o processo de criação, verificação por segundo actor e activação por terceiro actor. Nenhuma conta foi activada.
+6. Rever a política de payout: a prova de transferência tem de ser real, privada e validada antes de marcar como pago.
+7. O acesso Vercel ao projecto da equipa `agrilink-s-projects` não está autorizado nesta ligação; a publicação de produção não pode ser confirmada nem executada sem esse acesso.
+8. A branch contém 44 commits à frente de `main`; não fazer merge integral sem rever todos os ficheiros e a origem de cada alteração.
+
+## Sequência de release
+
+1. Executar CI e corrigir todos os erros.
+2. Testar a migração em base descartável e comparar schema/migration ledger.
+3. Fazer revisão do diff completo contra `main`.
+4. Abrir PR com checklist de segurança e aprovação.
+5. Aplicar apenas migrações aprovadas, uma vez, após backup e confirmação do ledger.
+6. Publicar a versão aprovada no Vercel Production.
+7. Testar a reconciliação com uma operação controlada e autorizada; não activar contas sem segregação de funções.
