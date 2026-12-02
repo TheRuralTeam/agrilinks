@@ -1,4 +1,7 @@
 -- End-to-end database test for the evidence-backed freight lifecycle.
+-- Keep synthetic fixtures isolated and make repeated runs safe.
+BEGIN;
+
 do $test$
 declare
   v_driver constant uuid := '10000000-0000-0000-0000-000000000001';
@@ -189,3 +192,5 @@ begin
   raise notice 'PASS: delivery evidence, supplier handover, buyer receipt, authorization and idempotency';
 end;
 $test$;
+
+ROLLBACK;
