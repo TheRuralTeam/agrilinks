@@ -118,3 +118,9 @@ Esta secção actualiza o estado de produção depois da revisão do PR #91. As 
 3. Recuperar o dump read-only do schema remoto e concluir as 18 versões não mapeadas, as 4 divergências e as 84 correspondências candidatas restantes.
 4. Confirmar se 10% fornecedor e 8,5% frete são termos aprovados ou dados de teste.
 5. Só depois solicitar revisão final e decidir o merge. Checkout e P2P permanecem fechados.
+
+### Webhook e RPCs legadas — verificação adicional
+- `verify_authorized_recipient_payment(uuid)` continua executável por `authenticated`, mas chama `assert_payment_admin()` e termina sempre com `STRUCTURED_BANK_RECONCILIATION_REQUIRED`; não confirma nem marca um pagamento como recebido.
+- `admin_complete_p2p_order(uuid,text)` não é executável por `authenticated` e a implementação termina com `STRUCTURED_BANK_RECONCILIATION_REQUIRED`.
+- `apply_wallet_payment_webhook(...)` só é executável por `service_role`; a função rejeita qualquer intent com `purpose` não nulo ou sem `wallet_id`. Assim, webhooks de marketplace/P2P não podem ser tratados como carregamentos de carteira.
+- O teste read-only `payment_catalogue_hardening.test.sql` foi reforçado para verificar estas três condições, a permissão financeira da reconciliação e a separação payer/reviewer. A versão reforçada foi executada na produção sem excepções.
