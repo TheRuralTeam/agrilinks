@@ -413,7 +413,7 @@ const AdminDashboard = () => {
       default:
         return true;
     }
-  }, [hasPermission, isRootAdmin, isSupportAgent, canViewFinance]);
+  }, [hasPermission, isRootAdmin, canViewFinance]);
 
   useEffect(() => {
     if (!currentUserId || !adminPermissionsLoaded) return;
