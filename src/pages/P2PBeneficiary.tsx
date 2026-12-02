@@ -32,6 +32,7 @@ import {
 import { supabase } from '../integrations/supabase/client'
 import { downloadP2PTransactionReceipt, fetchP2PTransactionHistory, type P2PHistoryEvent } from '../features/p2p/p2pReceipts'
 import { downloadMarketplaceTransactionReceipt } from '../features/orders/transactionReceipts'
+import FinancialReceiptArchiveHistory from '../components/finance/FinancialReceiptArchiveHistory'
 
 const channels: { id: P2PPaymentChannel; label: string }[] = [
   { id: 'unitel_money', label: 'UNITEL Money' },
@@ -443,6 +444,7 @@ export default function P2PBeneficiaryPage() {
                   </div>
                 </div>
               )}
+              <FinancialReceiptArchiveHistory receiptType="p2p" entityId={order.id} />
               </div>
             ))}
           </CardContent>
@@ -506,6 +508,7 @@ export default function P2PBeneficiaryPage() {
                       </div>
                     </div>
                   )}
+                  <FinancialReceiptArchiveHistory receiptType="p2p" entityId={order.id} />
                 </div>
               ))}
             </CardContent>
