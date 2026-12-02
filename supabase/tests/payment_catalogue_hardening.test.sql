@@ -21,7 +21,7 @@ select ok(
   exists (
     select 1 from pg_indexes
     where schemaname='public'
-      and indexname='authorized_payment_reconciliations_recipient_bank_reference_uidx'
+      and indexname='authorized_payment_reconciliations_recipient_bank_reference_uid'
   ),
   'bank credit references are unique per receiving account'
 );
