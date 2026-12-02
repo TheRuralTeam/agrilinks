@@ -169,9 +169,9 @@ returns boolean
 language sql
 security definer
 set search_path = ''
-as $
+as $function$
   select public.admin_verify_payment_recipient(p_recipient_id, null);
-$;
+$function$;
 
 revoke all on function public.admin_get_payment_recipient_workflow_settings() from public, anon;
 revoke all on function public.admin_update_payment_recipient_workflow_settings(boolean, boolean, boolean) from public, anon;
