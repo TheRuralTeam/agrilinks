@@ -40,7 +40,7 @@ begin
     raise exception 'PAYOUT_RECEIPT_CONTRACT_INVALID';
   end if;
 
-  select public into v_bucket_public from storage.buckets where id='financial-receipts';
+  select b.public into v_bucket_public from storage.buckets b where b.id='financial-receipts';
   if v_bucket_public is distinct from false then
     raise exception 'FINANCIAL_RECEIPTS_BUCKET_MUST_BE_PRIVATE';
   end if;
