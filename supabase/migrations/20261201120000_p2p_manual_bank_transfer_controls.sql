@@ -1060,6 +1060,7 @@ REVOKE ALL ON FUNCTION public.admin_verify_p2p_bank_account(uuid, text, text) FR
 REVOKE ALL ON FUNCTION public.get_p2p_order_payment_instructions(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.admin_reconcile_complete_p2p_order(uuid, text, numeric, timestamptz, text, text) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.admin_add_p2p_beneficiary_account(uuid, text, text, text, text, numeric) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.admin_review_p2p_beneficiary_application(uuid, text, text, numeric, numeric, numeric, integer) FROM PUBLIC, anon, authenticated;
 
 GRANT EXECUTE ON FUNCTION public.submit_p2p_beneficiary_bank_account(text, text, text, numeric) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.admin_list_pending_p2p_bank_accounts() TO authenticated;
