@@ -1,0 +1,58 @@
+import { supabase } from '../../integrations/supabase/client'
+
+export type FinancialReceiptType = 'p2p' | 'payment_reconciliation' | 'marketplace_payout'
+
+async function sha256Hex(blob: Blob) {
+  const bytes = await blob.arrayBuffer()
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes)
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('').toUpperCase()
+}
+
+/**
+ * Archives a generated PDF in the private financial-receipts bucket.
+ * The archive row is created only after Storage confirms the upload.
+ */
+export async function archiveFinancialReceipt(input: {
+  receiptType: FinancialReceiptType
+  entityId: string
+  receiptNumber: string
+  pdf: Blob
+}) {
+  if (input.pdf.type !== 'application/pdf') throw new Error('O arquivo do comprovativo deve ser PDF.')
+
+  const { data: authData, error: authError } = await supabase.auth.getUser()
+  if (authError) throw authError
+  const userId = authData.user?.id
+  if (!userId) throw new Error('Inicie sessão para arquivar o comprovativo.')
+
+  const safeReceiptNumber = input.receiptNumber.replace(/[^a-zA-Z0-9_-]/g, '_')
+  const storagePath = `${userId}/${input.receiptType}/${input.entityId}/${safeReceiptNumber}.pdf`
+  const digest = await sha256Hex(input.pdf)
+
+  const { error: uploadError } = await supabase.storage
+    .from('financial-receipts')
+    .upload(storagePath, input.pdf, {
+      contentType: 'application/pdf',
+      upsert: true,
+      cacheControl: '3600',
+    })
+  if (uploadError) throw uploadError
+
+  const { data, error } = await supabase.rpc('archive_financial_receipt', {
+    p_receipt_type: input.receiptType,
+    p_entity_id: input.entityId,
+    p_storage_path: storagePath,
+    p_sha256: digest,
+  })
+  if (error) throw error
+  return { archiveId: data as string, storagePath, sha256: digest }
+}
+
+/** Returns a short-lived URL after Storage RLS validates the caller's relationship. */
+export async function getArchivedFinancialReceiptUrl(storagePath: string) {
+  const { data, error } = await supabase.storage
+    .from('financial-receipts')
+    .createSignedUrl(storagePath, 60)
+  if (error) throw error
+  return data.signedUrl
+}
