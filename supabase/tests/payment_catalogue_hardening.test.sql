@@ -4,6 +4,9 @@
 do $test$
 declare
   v_definition text;
+  v_legacy_verification_definition text;
+  v_webhook_definition text;
+  v_reconciliation_definition text;
 begin
   if has_function_privilege('authenticated', 'public.admin_complete_p2p_order(uuid,text)', 'EXECUTE') then
     raise exception 'Authenticated users must not execute legacy P2P completion';
@@ -11,6 +14,31 @@ begin
 
   if has_function_privilege('authenticated', 'public.create_p2p_order(uuid,text)', 'EXECUTE') then
     raise exception 'Marketplace purchases must not create orders for third-party P2P beneficiaries';
+  end if;
+
+  select pg_get_functiondef('public.verify_authorized_recipient_payment(uuid)'::regprocedure)
+  into v_legacy_verification_definition;
+  if position('assert_payment_admin' in v_legacy_verification_definition) = 0
+     or position('STRUCTURED_BANK_RECONCILIATION_REQUIRED' in v_legacy_verification_definition) = 0 then
+    raise exception 'Legacy recipient verification must fail closed and require independent bank-credit reconciliation';
+  end if;
+
+  select pg_get_functiondef('public.admin_confirm_authorized_recipient_payment(uuid,text,numeric,text,uuid,timestamp with time zone,text,text)'::regprocedure)
+  into v_reconciliation_definition;
+  if position('assert_payment_admin' in v_reconciliation_definition) = 0
+     or position('PAYER_CANNOT_RECONCILE_OWN_PAYMENT' in v_reconciliation_definition) = 0
+     or position('BANK_CREDIT_DOES_NOT_MATCH_PAYMENT_SNAPSHOT' in v_reconciliation_definition) = 0 then
+    raise exception 'Manual reconciliation must enforce separate reviewer, financial permission and immutable payment snapshot';
+  end if;
+
+  select pg_get_functiondef('public.apply_wallet_payment_webhook(text,text,text,text,text,text,numeric,character)'::regprocedure)
+  into v_webhook_definition;
+  if has_function_privilege('anon', 'public.apply_wallet_payment_webhook(text,text,text,text,text,text,numeric,character)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.apply_wallet_payment_webhook(text,text,text,text,text,text,numeric,character)', 'EXECUTE')
+     or not has_function_privilege('service_role', 'public.apply_wallet_payment_webhook(text,text,text,text,text,text,numeric,character)', 'EXECUTE')
+     or position('v_intent.purpose is not null or v_intent.wallet_id is null' in v_webhook_definition) = 0
+     or position('unsupported_payment_purpose' in v_webhook_definition) = 0 then
+    raise exception 'Webhook may only credit wallet intents and must reject marketplace/P2P purposes';
   end if;
 
   if not has_function_privilege('authenticated',
