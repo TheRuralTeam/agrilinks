@@ -66,13 +66,13 @@ Usar contas de teste distintas e operações sintéticas numa base descartável:
 
 ### D. Build e integração
 - Executar typecheck, lint, testes unitários, testes SQL e build.
-- Rever a interface de arquivo, incluindo a listagem histórica de comprovativos de reconciliação.
+- Rever a interface de arquivo para garantir que os históricos P2P, reconciliação e payout estão disponíveis nos perfis correctos.
 - Confirmar os checks do PR.
 - Só depois integrar na branch financeira; a integração dessa branch com `main` exige uma revisão separada.
 
 ## Limitações conhecidas desta entrega
 
 - O PDF de payout já tem função de geração, mas ainda não está ligado a um botão/lista na interface do fornecedor/motorista.
-- A consulta de arquivos antigos está ligada às operações P2P e aos payouts no perfil. A área de histórico de comprovativos de reconciliação ainda precisa de uma vista própria.
+- A consulta de arquivos antigos está ligada às operações P2P e aos payouts no perfil. O histórico de comprovativos de reconciliação está ligado ao perfil através da RPC `get_my_payment_reconciliation_receipts`.
 - O teste SQL acrescentado é de contrato/ACL. A matriz real de permissões e o E2E ainda não foram executados.
 - A migration ainda não foi aplicada a qualquer ambiente. O bucket, tabelas e RPCs só existirão depois da aplicação controlada da migration.
