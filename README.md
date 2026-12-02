@@ -308,3 +308,7 @@ Detalhes e plano de validação: [FINANCE_ADMIN_INSTITUTION_CATALOGUE_2026-11-30
 **Documento de continuidade obrigatório:** [Handover P0 financeiro — estado, objectivos, bloqueios, plano e testes](docs/operations/FINANCE_P0_HANDOVER_2026-11-30.md).
 
 **Regra de segurança:** não activar contas, não marcar pagamentos como recebidos, não libertar fundos, não aplicar migrations em produção e não integrar em `main` até existirem testes e autorização explícita. O comprovativo do comprador não é confirmação de crédito bancário.
+
+## Actualizações operacionais
+
+- [Actualização de implementação financeira P0 — 02/12/2026](docs/operations/FINANCE_P0_IMPLEMENTATION_UPDATE_2026-12-02.md)
