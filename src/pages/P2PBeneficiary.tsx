@@ -23,6 +23,7 @@ import {
   openP2PDispute,
   submitP2PPaymentTrace,
   submitP2PBeneficiaryApplication,
+  reviewP2PBeneficiaryApplication,
   type P2PPaymentChannel,
   type P2PApplication,
   type P2PBeneficiary,
@@ -73,6 +74,8 @@ export default function P2PBeneficiaryPage() {
   const [matches, setMatches] = useState<P2PMatch[]>([])
   const [orders, setOrders] = useState<P2POrder[]>([])
   const [adminApplications, setAdminApplications] = useState<P2PApplication[]>([])
+  const [reviewEvidenceReferences, setReviewEvidenceReferences] = useState<Record<string, string>>({})
+  const [reviewLevels, setReviewLevels] = useState<Record<string, 1 | 2 | 3>>({})
   const [adminReviewOrders, setAdminReviewOrders] = useState<P2POrder[]>([])
   const [loading, setLoading] = useState(true)
   const [gateLoading, setGateLoading] = useState(true)
@@ -123,7 +126,7 @@ export default function P2PBeneficiaryPage() {
       if (canReview) {
         const { data, error } = await supabase
           .from('p2p_beneficiary_applications')
-          .select('id,user_id,status,legal_name,phone,requested_channels,notes,rejection_reason,created_at,reviewed_at')
+          .select('id,user_id,status,legal_name,phone,requested_channels,notes,rejection_reason,created_at,reviewed_at,invited_by,user_consent_at')
           .in('status', ['pending', 'under_review'])
           .order('created_at', { ascending: true })
         if (error) throw error
@@ -347,18 +350,24 @@ export default function P2PBeneficiaryPage() {
   }
 
   const reviewApplication = async (item: P2PApplication, decision: 'approved' | 'rejected') => {
+    const evidenceReference = reviewEvidenceReferences[item.id]?.trim()
+    const verificationLevel = reviewLevels[item.id] ?? 1
+    if (decision === 'approved' && item.invited_by && !item.user_consent_at) {
+      toast({ title: 'Consentimento pendente', description: 'O próprio candidato deve confirmar os dados antes da aprovação.', variant: 'destructive' })
+      return
+    }
+    if (decision === 'approved' && !evidenceReference) {
+      toast({ title: 'Evidência obrigatória', description: 'Registe a referência da evidência de verificação antes de aprovar.', variant: 'destructive' })
+      return
+    }
     setBusy(item.id)
     try {
-      const { error } = await supabase.rpc('admin_review_p2p_beneficiary_application', {
-        p_application_id: item.id,
-        p_decision: decision,
-        ...(decision === 'rejected' ? { p_reason: 'Candidatura não aprovada nesta revisão.' } : {}),
-        p_per_transaction: 0,
-        p_daily: 0,
-        p_monthly: 0,
-        p_simultaneous: 3,
+      await reviewP2PBeneficiaryApplication({
+        applicationId: item.id,
+        decision,
+        ...(decision === 'approved' ? { verificationLevel, evidenceReference } : {}),
+        ...(decision === 'rejected' ? { reason: 'Candidatura não aprovada nesta revisão.' } : {}),
       })
-      if (error) throw error
       toast({ title: decision === 'approved' ? 'Beneficiário aprovado' : 'Candidatura rejeitada' })
       await refresh()
     } catch (error: any) {
@@ -624,12 +633,48 @@ export default function P2PBeneficiaryPage() {
         <Card>
           <CardHeader><CardTitle className="text-base">Revisão administrativa</CardTitle></CardHeader>
           <CardContent className="space-y-3">
-            {adminApplications.length === 0 ? <p className="text-sm text-muted-foreground">Não existem candidaturas pendentes.</p> : adminApplications.map((item) => (
-              <div key={item.id} className="flex flex-col gap-3 rounded-md border p-4 md:flex-row md:items-center md:justify-between">
-                <div><p className="font-medium">{item.legal_name}</p><p className="text-xs text-muted-foreground">{item.phone ?? 'Sem telefone'} · {item.requested_channels.join(', ')}</p></div>
-                <div className="flex gap-2"><Button onClick={() => reviewApplication(item,'approved')} disabled={busy===item.id}>Aprovar</Button><Button variant="outline" onClick={() => reviewApplication(item,'rejected')} disabled={busy===item.id}>Rejeitar</Button></div>
-              </div>
-            ))}          <div className="mt-6 border-t pt-5">
+            {adminApplications.length === 0 ? <p className="text-sm text-muted-foreground">Não existem candidaturas pendentes.</p> : adminApplications.map((item) => {
+              const consentPending = Boolean(item.invited_by && !item.user_consent_at)
+              return (
+                <div key={item.id} className="space-y-3 rounded-md border p-4">
+                  <div>
+                    <p className="font-medium">{item.legal_name}</p>
+                    <p className="text-xs text-muted-foreground">{item.phone ?? 'Sem telefone'} · {item.requested_channels.join(', ')}</p>
+                    {consentPending && <p className="mt-2 text-xs text-amber-700">A aguardar confirmação dos dados pelo próprio candidato.</p>}
+                  </div>
+                  <div className="grid gap-3 md:grid-cols-[180px_minmax(0,1fr)]">
+                    <div className="space-y-1">
+                      <Label htmlFor={`p2p-level-${item.id}`}>Nível de verificação</Label>
+                      <select
+                        id={`p2p-level-${item.id}`}
+                        aria-label={`Nível de verificação de ${item.legal_name}`}
+                        className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                        value={reviewLevels[item.id] ?? 1}
+                        onChange={(event) => setReviewLevels((current) => ({ ...current, [item.id]: Number(event.target.value) as 1 | 2 | 3 }))}
+                      >
+                        <option value={1}>Nível 1</option>
+                        <option value={2}>Nível 2</option>
+                        <option value={3}>Nível 3</option>
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor={`p2p-evidence-${item.id}`}>Referência da evidência</Label>
+                      <Input
+                        id={`p2p-evidence-${item.id}`}
+                        value={reviewEvidenceReferences[item.id] ?? ''}
+                        onChange={(event) => setReviewEvidenceReferences((current) => ({ ...current, [item.id]: event.target.value }))}
+                        placeholder="Referência interna da verificação"
+                        maxLength={255}
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button onClick={() => reviewApplication(item,'approved')} disabled={busy===item.id || consentPending || !reviewEvidenceReferences[item.id]?.trim()}>Aprovar</Button>
+                    <Button variant="outline" onClick={() => reviewApplication(item,'rejected')} disabled={busy===item.id}>Rejeitar</Button>
+                  </div>
+                </div>
+              )
+            })}          <div className="mt-6 border-t pt-5">
             <p className="mb-3 text-sm font-medium">Operações que aguardam validação</p>
             {adminReviewOrders.length === 0 ? <p className="text-sm text-muted-foreground">Nenhuma operação aguarda revisão.</p> : adminReviewOrders.map((order) => (
               <div key={order.id} className="mb-2 flex flex-col gap-3 rounded-md border p-4 md:flex-row md:items-center md:justify-between">
