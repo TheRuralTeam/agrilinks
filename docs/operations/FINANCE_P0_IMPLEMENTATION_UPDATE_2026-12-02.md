@@ -65,3 +65,12 @@ Verificações read-only após a aplicação:
 - Teste SQL de regressão `supabase/tests/payment_catalogue_hardening.test.sql`: executado na base de produção sem excepções.
 - Pull request existente: [#91 — catálogo financeiro AgriLink](https://github.com/TheRuralTeam/agrilinks/pull/91), mantido em draft.
 - A branch está 56 commits à frente de `main`; a integração continua sujeita à revisão do diff completo. Não foi feito merge para `main`.
+
+
+## Desactivação do checkout P2P legado — verificada
+
+- Aplicada a migração `20261202130000_disable_legacy_p2p_marketplace_checkout`.
+- A RPC `create_p2p_order(uuid,text)` deixou de estar executável por `authenticated`; novas compras não podem ser encaminhadas para contas de beneficiários externos.
+- O ecrã P2P orienta compradores para `/minhas-compras`, onde devem utilizar as contas oficiais AgriLink.
+- As operações P2P históricas continuam visíveis para consulta, mas o atalho administrativo de conclusão permanece desactivado.
+- A suite estrutural de regressão foi novamente executada na produção sem excepções, incluindo a verificação de que `create_p2p_order` e `admin_complete_p2p_order` não são executáveis por `authenticated`.
