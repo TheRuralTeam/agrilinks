@@ -202,7 +202,7 @@ create table if not exists public.financial_receipt_archives (
   sha256 text not null check (sha256 ~ '^[A-Fa-f0-9]{64}$'),
   mime_type text not null default 'application/pdf' check (mime_type='application/pdf'),
   created_at timestamptz not null default now(),
-  unique(receipt_type,entity_id,owner_id)
+  unique(receipt_type,entity_id,owner_id,sha256)
 );
 
 create index if not exists idx_financial_receipt_archives_owner_created
@@ -285,9 +285,13 @@ begin
   end if;
   insert into public.financial_receipt_archives(receipt_type,entity_id,owner_id,storage_path,sha256)
   values(p_receipt_type,p_entity_id,v_uid,p_storage_path,upper(p_sha256))
-  on conflict(receipt_type,entity_id,owner_id) do update
-    set storage_path=excluded.storage_path,sha256=excluded.sha256,created_at=now()
+  on conflict(receipt_type,entity_id,owner_id,sha256) do nothing
   returning id into v_id;
+  if v_id is null then
+    select id into v_id from public.financial_receipt_archives
+    where receipt_type=p_receipt_type and entity_id=p_entity_id
+      and owner_id=v_uid and sha256=upper(p_sha256);
+  end if;
   return v_id;
 end;
 $$;
