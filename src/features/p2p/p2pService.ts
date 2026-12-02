@@ -127,7 +127,7 @@ export async function fetchMyP2POrdersPage(input?: {
   beforeCreatedAt?: string | null
   beforeId?: string | null
 }) {
-  const { data, error } = await supabase.rpc('get_my_p2p_operations_page', {
+  const { data, error } = await (supabase as any).rpc('get_my_p2p_operations_page', {
     p_limit: input?.limit ?? 50,
     p_before_created_at: input?.beforeCreatedAt ?? null,
     p_before_id: input?.beforeId ?? null,
