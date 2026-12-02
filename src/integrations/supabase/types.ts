@@ -4491,8 +4491,16 @@ export type Database = {
         Args: { p_recipient_id: string; p_display_name: string; p_channel: string; p_account_identifier: string; p_account_holder: string; p_bank_name?: string | null; p_instructions?: string | null; p_max_amount?: number | null; p_sort_order?: number }
         Returns: boolean
       }
+      admin_get_payment_recipient_workflow_settings: {
+        Args: Record<PropertyKey, never>
+        Returns: { verification_method: string; require_verification_reference: boolean; auto_check_duplicate_identifiers: boolean; auto_normalize_identifiers: boolean; require_independent_creator_verifier_activator: boolean; required_distinct_actors: number; updated_at: string; updated_by: string | null }[]
+      }
+      admin_update_payment_recipient_workflow_settings: {
+        Args: { p_require_verification_reference: boolean; p_auto_check_duplicate_identifiers: boolean; p_auto_normalize_identifiers: boolean }
+        Returns: boolean
+      }
       admin_verify_payment_recipient: {
-        Args: { p_recipient_id: string }
+        Args: { p_recipient_id: string; p_verification_reference?: string | null }
         Returns: boolean
       }
       admin_set_payment_recipient_active: {

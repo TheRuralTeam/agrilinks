@@ -7,7 +7,8 @@ import { supabase } from "../integrations/supabase/client";
 import { toast } from "sonner";
 
 type Institution = { id: string; code: string; name: string; institution_type: "bank" | "mobile_money" | "payment_provider"; active: boolean; sort_order: number; archived_at: string | null };
-type Recipient = { id: string; display_name: string; channel: string; bank_name: string | null; account_identifier: string; account_holder: string; instructions: string | null; currency: string; active: boolean; verified_at: string | null; verified_by: string | null; max_amount: number | null; sort_order: number; archived_at: string | null; created_at: string; updated_at: string };
+type Recipient = { id: string; display_name: string; channel: string; bank_name: string | null; account_identifier: string; account_holder: string; instructions: string | null; currency: string; active: boolean; verified_at: string | null; verified_by: string | null; verification_reference?: string | null; max_amount: number | null; sort_order: number; archived_at: string | null; created_at: string; updated_at: string };
+type WorkflowSettings = { verification_method: "manual_review"; require_verification_reference: boolean; auto_check_duplicate_identifiers: boolean; auto_normalize_identifiers: boolean; require_independent_creator_verifier_activator: true; required_distinct_actors: 3 };
 
 const CHANNELS = [
   { value: "bank_transfer", label: "Transferência bancária" },
@@ -46,18 +47,23 @@ export default function AdminBankAccounts() {
   const [institutionCode, setInstitutionCode] = useState("");
   const [institutionKind, setInstitutionKind] = useState<Institution["institution_type"]>("bank");
   const [accountForm, setAccountForm] = useState(emptyAccount);
+  const [workflowSettings, setWorkflowSettings] = useState<WorkflowSettings | null>(null);
+  const [savingWorkflow, setSavingWorkflow] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [institutionResult, recipientResult] = await Promise.all([
+      const [institutionResult, recipientResult, workflowResult] = await Promise.all([
         supabase.rpc("admin_list_payment_institutions"),
         supabase.rpc("admin_list_payment_recipients"),
+        supabase.rpc("admin_get_payment_recipient_workflow_settings"),
       ]);
       if (institutionResult.error) throw institutionResult.error;
       if (recipientResult.error) throw recipientResult.error;
+      if (workflowResult.error) throw workflowResult.error;
       setInstitutions((institutionResult.data || []) as Institution[]);
       setRecipients((recipientResult.data || []) as Recipient[]);
+      setWorkflowSettings(((workflowResult.data || [])[0] || null) as WorkflowSettings | null);
     } catch (error) {
       console.error("Falha ao carregar catálogo financeiro:", error);
       toast.error("Não foi possível carregar as contas. Confirme a permissão de gestão financeira.");
@@ -162,8 +168,15 @@ export default function AdminBankAccounts() {
   const recipientAction = async (item: Recipient, action: "verify" | "activate" | "deactivate" | "archive") => {
     const labels = { verify: "verificar", activate: "activar", deactivate: "desactivar", archive: "arquivar" };
     if (!window.confirm(`Confirmar ${labels[action]} a conta “${item.display_name}”?`)) return;
+    const verificationReference = action === "verify" && workflowSettings?.require_verification_reference
+      ? window.prompt("Referência da evidência de verificação (ticket, documento ou confirmação bancária):")
+      : null;
+    if (action === "verify" && workflowSettings?.require_verification_reference && !verificationReference?.trim()) {
+      toast.error("A verificação exige uma referência de evidência.");
+      return;
+    }
     const result = action === "verify"
-      ? await supabase.rpc("admin_verify_payment_recipient", { p_recipient_id: item.id })
+      ? await supabase.rpc("admin_verify_payment_recipient", { p_recipient_id: item.id, p_verification_reference: verificationReference?.trim() || null })
       : action === "archive"
         ? await supabase.rpc("admin_archive_payment_recipient", { p_recipient_id: item.id })
         : await supabase.rpc("admin_set_payment_recipient_active", { p_recipient_id: item.id, p_active: action === "activate" });
@@ -171,11 +184,31 @@ export default function AdminBankAccounts() {
       const msg = result.error.message || "";
       toast.error(msg.includes("SEPARATION_OF_DUTIES_REQUIRED") ? "Esta operação exige outro administrador, diferente do criador e do verificador." :
         msg.includes("CREATOR_NOT_RECORDED") ? "Conta antiga sem registo de criador: recrie-a para activar a separação de funções." :
+        msg.includes("VERIFICATION_REFERENCE_REQUIRED") ? "A política exige uma referência de evidência para verificar a conta." :
         msg.includes("RECIPIENT_MUST_BE_VERIFIED") ? "A conta precisa de verificação antes da activação." : "Operação não autorizada ou não concluída.");
       return;
     }
     toast.success(action === "verify" ? "Conta verificada." : action === "activate" ? "Conta activada." : action === "deactivate" ? "Conta desactivada." : "Conta arquivada.");
     await load();
+  };
+
+
+  const saveWorkflowSettings = async () => {
+    if (!workflowSettings) return;
+    setSavingWorkflow(true);
+    try {
+      const { error } = await supabase.rpc("admin_update_payment_recipient_workflow_settings", {
+        p_require_verification_reference: workflowSettings.require_verification_reference,
+        p_auto_check_duplicate_identifiers: workflowSettings.auto_check_duplicate_identifiers,
+        p_auto_normalize_identifiers: workflowSettings.auto_normalize_identifiers,
+      });
+      if (error) throw error;
+      toast.success("Política de verificação actualizada e registada no histórico.");
+      await load();
+    } catch (error) {
+      console.error(error);
+      toast.error("Não foi possível actualizar a política financeira.");
+    } finally { setSavingWorkflow(false); }
   };
 
   const institutionNameFor = (code: string | null) => institutions.find((i) => i.code === code)?.name || code || "Método digital";
@@ -245,6 +278,34 @@ export default function AdminBankAccounts() {
             </article>)}
             {recipients.length === 0 && <p className="py-6 text-center text-sm text-gray-500">Ainda não existem contas beneficiárias configuradas.</p>}
           </div>}
+        </section>
+
+
+        <section className="space-y-4 rounded-2xl border border-[#E1E9E1] bg-white p-4 shadow-sm sm:p-6">
+          <div>
+            <h2 className="font-semibold">Automação e política de verificação</h2>
+            <p className="mt-1 text-sm leading-6 text-gray-600">Configure as validações automáticas aplicadas ao registo e à verificação das contas. As alterações ficam auditadas no servidor.</p>
+          </div>
+          {!workflowSettings ? <p className="text-sm text-gray-500">A carregar política financeira…</p> : <>
+            <div className="grid gap-3 md:grid-cols-2">
+              <label className="flex items-start gap-3 rounded-xl border border-[#E5ECE5] p-3 text-sm">
+                <input type="checkbox" className="mt-1" checked={workflowSettings.auto_check_duplicate_identifiers} onChange={(e) => setWorkflowSettings((v) => v ? ({ ...v, auto_check_duplicate_identifiers: e.target.checked }) : v)} />
+                <span><strong>Verificar duplicados automaticamente</strong><span className="mt-1 block text-gray-500">Impedir que a mesma conta/carteira seja registada repetidamente na instituição e canal.</span></span>
+              </label>
+              <label className="flex items-start gap-3 rounded-xl border border-[#E5ECE5] p-3 text-sm">
+                <input type="checkbox" className="mt-1" checked={workflowSettings.auto_normalize_identifiers} onChange={(e) => setWorkflowSettings((v) => v ? ({ ...v, auto_normalize_identifiers: e.target.checked }) : v)} />
+                <span><strong>Normalizar identificadores</strong><span className="mt-1 block text-gray-500">Remover espaços exteriores e uniformizar o formato antes de comparar identificadores.</span></span>
+              </label>
+              <label className="flex items-start gap-3 rounded-xl border border-[#E5ECE5] p-3 text-sm md:col-span-2">
+                <input type="checkbox" className="mt-1" checked={workflowSettings.require_verification_reference} onChange={(e) => setWorkflowSettings((v) => v ? ({ ...v, require_verification_reference: e.target.checked }) : v)} />
+                <span><strong>Exigir referência de evidência na verificação</strong><span className="mt-1 block text-gray-500">O administrador verificador terá de indicar o ticket, documento ou referência da confirmação bancária. Não aceitar apenas uma declaração verbal sem registo.</span></span>
+              </label>
+            </div>
+            <div className="rounded-xl bg-[#F4F7F4] p-3 text-sm text-gray-700">
+              <strong>Controlos obrigatórios do sistema:</strong> criação, verificação e activação por três utilizadores distintos. Esta regra não pode ser desactivada no painel. Método actualmente disponível: revisão administrativa documentada; integração API bancária ainda não configurada.
+            </div>
+            <div className="flex justify-end"><Button onClick={() => void saveWorkflowSettings()} disabled={savingWorkflow}>{savingWorkflow ? "A guardar…" : "Guardar política financeira"}</Button></div>
+          </>}
         </section>
 
         <section className="rounded-2xl border border-[#E1E9E1] bg-white p-4 shadow-sm sm:p-6">
