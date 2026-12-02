@@ -26,14 +26,14 @@ export async function archiveFinancialReceipt(input: {
   if (!userId) throw new Error('Inicie sessão para arquivar o comprovativo.')
 
   const safeReceiptNumber = input.receiptNumber.replace(/[^a-zA-Z0-9_-]/g, '_')
-  const storagePath = `${userId}/${input.receiptType}/${input.entityId}/${safeReceiptNumber}.pdf`
   const digest = await sha256Hex(input.pdf)
+  const storagePath = `${userId}/${input.receiptType}/${input.entityId}/${safeReceiptNumber}-${digest.slice(0, 12)}.pdf`
 
   const { error: uploadError } = await supabase.storage
     .from('financial-receipts')
     .upload(storagePath, input.pdf, {
       contentType: 'application/pdf',
-      upsert: true,
+      upsert: false,
       cacheControl: '3600',
     })
   if (uploadError) throw uploadError
