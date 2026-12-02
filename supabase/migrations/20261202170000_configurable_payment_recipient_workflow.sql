@@ -95,7 +95,7 @@ $$;
 
 create or replace function public.admin_verify_payment_recipient(
   p_recipient_id uuid,
-  p_verification_reference text default null
+  p_verification_reference text
 )
 returns boolean
 language plpgsql
@@ -161,12 +161,26 @@ begin
 end;
 $$;
 
+
+-- Preserve the legacy one-argument RPC signature while routing it through
+-- the same policy enforcement (a required reference will therefore reject it).
+create or replace function public.admin_verify_payment_recipient(p_recipient_id uuid)
+returns boolean
+language sql
+security definer
+set search_path = ''
+as $
+  select public.admin_verify_payment_recipient(p_recipient_id, null);
+$;
+
 revoke all on function public.admin_get_payment_recipient_workflow_settings() from public, anon;
 revoke all on function public.admin_update_payment_recipient_workflow_settings(boolean, boolean, boolean) from public, anon;
 revoke all on function public.admin_verify_payment_recipient(uuid, text) from public, anon;
+revoke all on function public.admin_verify_payment_recipient(uuid) from public, anon;
 grant execute on function public.admin_get_payment_recipient_workflow_settings() to authenticated;
 grant execute on function public.admin_update_payment_recipient_workflow_settings(boolean, boolean, boolean) to authenticated;
 grant execute on function public.admin_verify_payment_recipient(uuid, text) to authenticated;
+grant execute on function public.admin_verify_payment_recipient(uuid) to authenticated;
 
 -- Apply the configurable normalization and duplicate checks on the database,
 -- so direct RPC calls cannot bypass the policy shown in the admin panel.
