@@ -3,6 +3,7 @@ DECLARE
   v_application_fields boolean;
   v_nomination_guards boolean;
   v_user_consent_flow boolean;
+  v_user_consent_trigger_guard boolean;
   v_approval_requires_consent boolean;
 BEGIN
   SELECT
@@ -61,6 +62,23 @@ BEGIN
   INTO v_user_consent_flow;
   IF NOT v_user_consent_flow THEN
     RAISE EXCEPTION 'The user must confirm and submit the invited P2P application themselves';
+  END IF;
+
+  SELECT position(
+    'P2P_APPLICATION_CONSENT_MUST_BE_RECORDED_BY_USER'
+    IN pg_get_functiondef('public.enforce_p2p_application_compliance_gate()'::regprocedure)
+  ) > 0
+  AND position(
+    'new.user_id is distinct from auth.uid()'
+    IN pg_get_functiondef('public.enforce_p2p_application_compliance_gate()'::regprocedure)
+  ) > 0
+  AND position(
+    'new.invited_by is null'
+    IN pg_get_functiondef('public.enforce_p2p_application_compliance_gate()'::regprocedure)
+  ) > 0
+  INTO v_user_consent_trigger_guard;
+  IF NOT v_user_consent_trigger_guard THEN
+    RAISE EXCEPTION 'Existing or invited applications must not receive inferred consent';
   END IF;
 
   SELECT position(
