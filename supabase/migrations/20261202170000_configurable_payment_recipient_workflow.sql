@@ -167,3 +167,63 @@ revoke all on function public.admin_verify_payment_recipient(uuid, text) from pu
 grant execute on function public.admin_get_payment_recipient_workflow_settings() to authenticated;
 grant execute on function public.admin_update_payment_recipient_workflow_settings(boolean, boolean, boolean) to authenticated;
 grant execute on function public.admin_verify_payment_recipient(uuid, text) to authenticated;
+
+-- Apply the configurable normalization and duplicate checks on the database,
+-- so direct RPC calls cannot bypass the policy shown in the admin panel.
+create or replace function public.enforce_payment_recipient_workflow_checks()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_normalize boolean := true;
+  v_check_duplicates boolean := true;
+  v_key text;
+  v_duplicate_id uuid;
+begin
+  select coalesce(s.auto_normalize_identifiers, true),
+         coalesce(s.auto_check_duplicate_identifiers, true)
+    into v_normalize, v_check_duplicates
+  from public.payment_recipient_workflow_settings s
+  where s.singleton = true;
+
+  if coalesce(v_normalize, true) then
+    new.account_identifier := regexp_replace(btrim(new.account_identifier), '\\s+', '', 'g');
+  else
+    new.account_identifier := btrim(new.account_identifier);
+  end if;
+
+  if coalesce(v_check_duplicates, true) then
+    v_key := upper(regexp_replace(btrim(new.account_identifier), '\\s+', '', 'g'));
+    perform pg_advisory_xact_lock(hashtextextended(
+      coalesce(new.institution_id::text, '') || ':' ||
+      coalesce(new.channel, '') || ':' || coalesce(v_key, ''), 0
+    ));
+
+    select r.id into v_duplicate_id
+    from public.payment_authorized_recipients r
+    where r.id is distinct from new.id
+      and r.archived_at is null
+      and r.institution_id is not distinct from new.institution_id
+      and r.channel = new.channel
+      and upper(regexp_replace(btrim(r.account_identifier), '\\s+', '', 'g')) = v_key
+    limit 1;
+
+    if v_duplicate_id is not null then
+      raise exception 'DUPLICATE_PAYMENT_RECIPIENT_IDENTIFIER' using errcode = '23505';
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_enforce_payment_recipient_workflow_checks
+  on public.payment_authorized_recipients;
+create trigger trg_enforce_payment_recipient_workflow_checks
+before insert or update of institution_id, channel, account_identifier
+on public.payment_authorized_recipients
+for each row execute function public.enforce_payment_recipient_workflow_checks();
+
+revoke all on function public.enforce_payment_recipient_workflow_checks() from public, anon, authenticated;
