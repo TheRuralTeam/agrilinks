@@ -4,10 +4,9 @@ alter table public.p2p_beneficiary_applications
   add column if not exists invited_by uuid references auth.users(id) on delete restrict,
   add column if not exists user_consent_at timestamptz;
 
-update public.p2p_beneficiary_applications
-set user_consent_at = created_at
-where invited_by is null
-  and user_consent_at is null;
+-- Existing applications remain without recorded consent unless the user
+-- explicitly confirms them through submit_p2p_beneficiary_application().
+-- Never infer legal/compliance consent from a row creation timestamp.
 
 create or replace function public.enforce_p2p_application_compliance_gate()
 returns trigger
