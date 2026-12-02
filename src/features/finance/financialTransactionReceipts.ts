@@ -21,6 +21,7 @@ type PaymentReconciliationReceipt = {
   payment_status: string
   purpose: string
   pre_order_id: string | null
+  recipient_snapshot: { display_name?: string; channel?: string; bank_name?: string | null; account_identifier?: string; account_holder?: string; currency?: string; instructions?: string | null }
 }
 
 type MarketplacePayoutReceipt = {
@@ -92,7 +93,12 @@ export async function downloadPaymentReconciliationReceipt(paymentIntentId: stri
     ['Referência indicada pelo comprador', receipt.buyer_transfer_reference],
     ['Referência do crédito bancário', receipt.bank_credit_reference],
     ['Referência de evidência', receipt.evidence_reference],
-    ['Conta AgriLink / destinatário', receipt.recipient_id],
+    ['Beneficiário / conta AgriLink', receipt.recipient_snapshot.display_name ?? receipt.recipient_id],
+    ['Instituição / canal', [receipt.recipient_snapshot.bank_name, receipt.recipient_snapshot.channel].filter(Boolean).join(' · ') || '—'],
+    ['Titular da conta', receipt.recipient_snapshot.account_holder ?? '—'],
+    ['Identificador da conta', receipt.recipient_snapshot.account_identifier ?? '—'],
+    ['Moeda da conta', receipt.recipient_snapshot.currency ?? receipt.currency],
+    ['Instruções de pagamento', receipt.recipient_snapshot.instructions ?? '—'],
     ['Crédito registado em', dateTime(receipt.credited_at)],
     ['Reconciliação confirmada em', dateTime(receipt.reconciled_at)],
     ['ID da intenção de pagamento', receipt.payment_intent_id],
