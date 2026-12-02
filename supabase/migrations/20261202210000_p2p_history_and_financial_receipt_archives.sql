@@ -277,7 +277,28 @@ begin
   end if;
   if p_storage_path is null or p_storage_path not like v_uid::text||'/%'
     or p_storage_path not like '%'||p_entity_id::text||'/%'
-    or p_sha256 !~ '^[A-Fa-f0-9]{64}$' then
+    or coalesce(p_sha256,'') !~ '^[A-Fa-f0-9]{64}
+    raise exception 'RECEIPT_ARCHIVE_METADATA_INVALID' using errcode='22023';
+  end if;
+  if not exists(select 1 from storage.objects where bucket_id='financial-receipts' and name=p_storage_path) then
+    raise exception 'RECEIPT_ARCHIVE_FILE_NOT_FOUND' using errcode='23514';
+  end if;
+  insert into public.financial_receipt_archives(receipt_type,entity_id,owner_id,storage_path,sha256)
+  values(p_receipt_type,p_entity_id,v_uid,p_storage_path,upper(p_sha256))
+  on conflict(receipt_type,entity_id,owner_id) do update
+    set storage_path=excluded.storage_path,sha256=excluded.sha256,created_at=now()
+  returning id into v_id;
+  return v_id;
+end;
+$$;
+
+revoke all on function public.archive_financial_receipt(text,uuid,text,text) from public,anon;
+grant execute on function public.archive_financial_receipt(text,uuid,text,text) to authenticated;
+revoke all on function public.can_view_financial_receipt(text,uuid,uuid) from public,anon;
+grant execute on function public.can_view_financial_receipt(text,uuid,uuid) to authenticated;
+
+commit;
+ then
     raise exception 'RECEIPT_ARCHIVE_METADATA_INVALID' using errcode='22023';
   end if;
   if not exists(select 1 from storage.objects where bucket_id='financial-receipts' and name=p_storage_path) then
