@@ -158,6 +158,29 @@ begin
 end;
 $$;
 
+create or replace function public.get_my_payment_reconciliation_receipts()
+returns table (
+  reconciliation_id uuid,
+  payment_intent_id uuid,
+  credited_amount numeric,
+  currency char(3),
+  bank_credit_reference text,
+  reconciled_at timestamptz
+)
+language plpgsql stable security definer
+set search_path = public, pg_temp
+as $
+begin
+  if auth.uid() is null then raise exception 'PAYMENT_RECEIPT_FORBIDDEN' using errcode='42501'; end if;
+  return query
+  select r.id,r.payment_intent_id,r.credited_amount,r.currency,r.bank_credit_reference,r.reconciled_at
+  from public.authorized_payment_reconciliations r
+  where r.buyer_id=auth.uid() or r.reviewer_id=auth.uid()
+    or public.is_root_admin(auth.uid()) or public.has_role(auth.uid(),'admin'::public.app_role)
+  order by r.reconciled_at desc,r.id desc;
+end;
+$;
+
 create or replace function public.get_marketplace_payout_receipt(p_payout_id uuid)
 returns jsonb language plpgsql stable security definer
 set search_path = public, pg_temp
@@ -196,8 +219,10 @@ $$;
 
 revoke all on function public.get_payment_reconciliation_receipt(uuid) from public,anon;
 revoke all on function public.get_marketplace_payout_receipt(uuid) from public,anon;
+revoke all on function public.get_my_payment_reconciliation_receipts() from public,anon;
 grant execute on function public.get_payment_reconciliation_receipt(uuid) to authenticated;
 grant execute on function public.get_marketplace_payout_receipt(uuid) to authenticated;
+grant execute on function public.get_my_payment_reconciliation_receipts() to authenticated;
 
 -- Permanent archive metadata; the PDF itself is stored in a private Storage bucket.
 create table if not exists public.financial_receipt_archives (
