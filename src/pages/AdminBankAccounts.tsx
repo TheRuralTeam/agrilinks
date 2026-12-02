@@ -53,7 +53,7 @@ export default function AdminBankAccounts() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [institutionResult, recipientResult] = await Promise.all([
+      const [institutionResult, recipientResult, workflowResult] = await Promise.all([
         supabase.rpc("admin_list_payment_institutions"),
         supabase.rpc("admin_list_payment_recipients"),
         supabase.rpc("admin_get_payment_recipient_workflow_settings"),
