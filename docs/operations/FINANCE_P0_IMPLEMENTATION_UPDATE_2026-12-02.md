@@ -25,10 +25,10 @@
 
 ## Bloqueios ainda abertos — não declarar produção concluída
 
-1. Executar build, TypeScript, lint e testes completos na branch; os testes SQL novos ainda não foram executados numa base descartável.
+1. O check Vercel da branch reportou sucesso no commit `d98b67a`; isso confirma o preview build, mas não substitui type-check, lint e QA funcional por perfil.
 2. Validar a nova migração num ambiente isolado antes de produção.
 3. Verificar se a constraint de unicidade e os grants ficam correctos após a migração.
-4. Confirmar que a rota e as RPCs funcionam com utilizador financeiro autorizado e rejeitam admin genérico/utilizador comum.
+4. A suite SQL `payment_catalogue_hardening.test.sql` foi executada na produção sem erro; ainda falta QA funcional da rota com um utilizador financeiro autorizado e testes negativos com admin genérico/utilizador comum.
 5. Confirmar os detalhes bancários e executar o processo de criação, verificação por segundo actor e activação por terceiro actor. Nenhuma conta foi activada.
 6. Rever a política de payout: a prova de transferência tem de ser real, privada e validada antes de marcar como pago.
 7. O acesso Vercel ao projecto da equipa `agrilink-s-projects` não está autorizado nesta ligação; a publicação de produção não pode ser confirmada nem executada sem esse acesso.
@@ -57,3 +57,11 @@ Verificações read-only após a aplicação:
 - Contas beneficiárias: 1 registo legado, 0 activos e 0 verificados. Nenhuma conta foi activada.
 
 **Limite:** a migração de hardening está em produção; a nova interface React ainda precisa de validação de build/QA e publicação no domínio Production. A confirmação de crédito só pode ser executada por um utilizador com `manage_payments`, depois de consultar o registo bancário independente.
+
+
+## Validação adicional — 2 de Dezembro de 2026
+
+- Check Vercel no commit `d98b67aefbd13881a4713a8a2b8fb922991dcc12`: `success` (preview).
+- Teste SQL de regressão `supabase/tests/payment_catalogue_hardening.test.sql`: executado na base de produção sem excepções.
+- Pull request existente: [#91 — catálogo financeiro AgriLink](https://github.com/TheRuralTeam/agrilinks/pull/91), mantido em draft.
+- A branch está 56 commits à frente de `main`; a integração continua sujeita à revisão do diff completo. Não foi feito merge para `main`.
