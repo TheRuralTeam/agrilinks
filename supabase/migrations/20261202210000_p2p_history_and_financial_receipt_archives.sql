@@ -58,6 +58,9 @@ set search_path = public, pg_temp
 as $$
 begin
   if auth.uid() is null then raise exception 'P2P_HISTORY_FORBIDDEN' using errcode='42501'; end if;
+  if (p_before_created_at is null) <> (p_before_id is null) then
+    raise exception 'P2P_HISTORY_CURSOR_INVALID' using errcode='22023';
+  end if;
   if p_limit is null or p_limit < 1 or p_limit > 100 then
     raise exception 'P2P_PAGE_LIMIT_INVALID' using errcode='22023';
   end if;
@@ -90,7 +93,7 @@ as $$
 declare
   v_user_id uuid := auth.uid();
   v_order public.p2p_orders%rowtype;
-  v_account public.p2p_beneficiary_accounts%rowtype;
+  v_trace public.p2p_fund_traces%rowtype;
   v_receipt jsonb;
   v_is_buyer boolean;
   v_is_beneficiary boolean;
@@ -105,18 +108,20 @@ begin
   v_is_beneficiary := exists(select 1 from public.p2p_beneficiaries b where b.id=v_order.beneficiary_id and b.user_id=v_user_id);
   v_is_admin := public.is_root_admin(v_user_id) or public.has_role(v_user_id,'admin'::public.app_role);
   v_receipt := public.get_p2p_transaction_receipt(p_p2p_order_id);
-  select * into v_account from public.p2p_beneficiary_accounts where id=v_order.beneficiary_account_id;
+  -- Use the immutable destination snapshot captured when the payment was submitted;
+  -- never reconstruct a historical receipt from a beneficiary account that may have changed.
+  select * into v_trace from public.p2p_fund_traces where p2p_order_id=v_order.id;
   v_receipt := jsonb_set(v_receipt,'{beneficiary_account}',
-    case when v_account.id is null then 'null'::jsonb else jsonb_build_object(
-      'channel',v_account.channel,
-      'account_holder',v_account.account_holder,
-      'currency',v_account.currency,
+    case when v_trace.p2p_order_id is null then 'null'::jsonb else jsonb_build_object(
+      'channel',v_order.payment_channel,
+      'account_holder',v_trace.destination_holder_snapshot,
+      'currency',v_trace.destination_currency,
       'account_identifier',case when v_is_buyer or v_is_beneficiary or v_is_admin
-        then v_account.account_identifier else
-        case when length(v_account.account_identifier)>4
-          then repeat('•',greatest(length(v_account.account_identifier)-4,4))||right(v_account.account_identifier,4)
-          else v_account.account_identifier end end,
-      'instructions',case when v_is_buyer or v_is_beneficiary or v_is_admin then v_account.instructions else null end
+        then v_trace.destination_account_identifier_snapshot else
+        case when length(v_trace.destination_account_identifier_snapshot)>4
+          then repeat('•',greatest(length(v_trace.destination_account_identifier_snapshot)-4,4))||right(v_trace.destination_account_identifier_snapshot,4)
+          else v_trace.destination_account_identifier_snapshot end end,
+      'account_last4',v_trace.destination_account_last4_snapshot
     ) end,true);
   return v_receipt;
 end;
@@ -245,7 +250,9 @@ returns boolean language plpgsql stable security definer
 set search_path = public, pg_temp
 as $$
 begin
-  if p_uid is null then return false; end if;
+  -- This helper is callable by authenticated clients through RLS; do not allow
+  -- probing another user's access by supplying an arbitrary p_uid.
+  if p_uid is null or p_uid is distinct from auth.uid() then return false; end if;
   if public.is_root_admin(p_uid) or public.has_role(p_uid,'admin'::public.app_role) then return true; end if;
   if p_type='p2p' then return public.p2p_actor_can_view_order(p_entity_id,p_uid); end if;
   if p_type='payment_reconciliation' then
