@@ -72,7 +72,7 @@ Usar contas de teste distintas e operações sintéticas numa base descartável:
 
 ## Limitações conhecidas desta entrega
 
-- O PDF de payout já tem função de geração, mas ainda não está ligado a um botão/lista na interface do fornecedor/motorista.
-- A consulta de arquivos antigos está ligada às operações P2P e aos payouts no perfil. O histórico de comprovativos de reconciliação está ligado ao perfil através da RPC `get_my_payment_reconciliation_receipts`.
-- O teste SQL acrescentado é de contrato/ACL. A matriz real de permissões e o E2E ainda não foram executados.
+- O PDF de payout está ligado à lista `MyMarketplacePayoutReceipts` no perfil; a lista consulta apenas payouts do próprio utilizador e só permite gerar recibos quando o estado está `paid`.
+- A consulta de arquivos antigos está ligada às operações P2P e aos payouts no perfil. O histórico de comprovativos de reconciliação está ligado ao perfil através da RPC `get_my_payment_reconciliation_receipts`. A paginação keyset de 50 registos está exposta na lista geral de operações P2P; a fila operacional do beneficiário permanece separada e filtrada pelo seu `beneficiary_id`.
+- O teste SQL acrescentado é de contrato/ACL e inclui a validação da migration corrigida, do snapshot imutável em `p2p_fund_traces`, da consistência do cursor e da restrição de `p_uid` a `auth.uid()`. A matriz real de permissões e o E2E ainda não foram executados.
 - A migration ainda não foi aplicada a qualquer ambiente. O bucket, tabelas e RPCs só existirão depois da aplicação controlada da migration.
