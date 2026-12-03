@@ -70,7 +70,7 @@ export function FreightDeliveryEvidenceDialog({
     if (submitting) return
     setErrorMessage(null)
 
-    let uploadedPaths: string[] = []
+    const uploadedPaths: string[] = []
     let evidenceRecorded = false
     setSubmitting(true)
 
