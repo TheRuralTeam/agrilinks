@@ -18,6 +18,7 @@ import {
   fetchMyP2PApplication,
   fetchMyP2PBeneficiary,
   fetchMyP2PMatches,
+  fetchMyP2POrders,
   fetchMyP2POrdersPage,
   openP2PDispute,
   submitP2PPaymentProof,
@@ -90,9 +91,7 @@ export default function P2PBeneficiaryPage() {
   const [historyEvents, setHistoryEvents] = useState<P2PHistoryEvent[]>([])
   const [historyLoading, setHistoryLoading] = useState(false)
   const [buyerHistoryCursor, setBuyerHistoryCursor] = useState<{ createdAt: string; id: string } | null>(null)
-  const [beneficiaryHistoryCursor, setBeneficiaryHistoryCursor] = useState<{ createdAt: string; id: string } | null>(null)
   const [buyerHistoryHasMore, setBuyerHistoryHasMore] = useState(false)
-  const [beneficiaryHistoryHasMore, setBeneficiaryHistoryHasMore] = useState(false)
 
   const refresh = useCallback(async () => {
     const currentUserId = user?.id
@@ -107,21 +106,20 @@ export default function P2PBeneficiaryPage() {
       setBuyerHistoryHasMore(firstPage.length === 50)
       setBuyerHistoryCursor(firstPage.length ? { createdAt: firstPage[firstPage.length - 1].created_at, id: firstPage[firstPage.length - 1].id } : null)
       if (ben) {
-        const [acc, m] = await Promise.all([
+        const [acc, m, o] = await Promise.all([
           fetchMyP2PAccounts(ben.id),
           fetchMyP2PMatches(ben.id),
+          fetchMyP2POrders(ben.id),
         ])
         setAccounts(acc)
         setMatches(m)
-        setOrders(firstPage)
-        setBeneficiaryHistoryHasMore(firstPage.length === 50)
-        setBeneficiaryHistoryCursor(firstPage.length ? { createdAt: firstPage[firstPage.length - 1].created_at, id: firstPage[firstPage.length - 1].id } : null)
+        // The beneficiary work queue must remain scoped to this beneficiary;
+        // the general paginated history below is a separate read-only list.
+        setOrders(o)
       } else {
         setAccounts([])
         setMatches([])
         setOrders([])
-        setBeneficiaryHistoryHasMore(false)
-        setBeneficiaryHistoryCursor(null)
       }
       if (canReview) {
         const { data, error } = await supabase
@@ -146,21 +144,15 @@ export default function P2PBeneficiaryPage() {
     if (user?.id) void refresh()
   }, [user?.id, canReview, refresh])
 
-  const loadMoreHistory = async (scope: 'buyer' | 'beneficiary') => {
-    const cursor = scope === 'buyer' ? buyerHistoryCursor : beneficiaryHistoryCursor
-    if (!cursor) return
-    setBusy(`history-page:${scope}`)
+  const loadMoreHistory = async () => {
+    const cursor = buyerHistoryCursor
+    if (!cursor || busy === 'history-page:buyer') return
+    setBusy('history-page:buyer')
     try {
       const next = await fetchMyP2POrdersPage({ limit: 50, beforeCreatedAt: cursor.createdAt, beforeId: cursor.id })
-      if (scope === 'buyer') {
-        setBuyerP2POrders((current) => [...current, ...next])
-        setBuyerHistoryHasMore(next.length === 50)
-        setBuyerHistoryCursor(next.length ? { createdAt: next[next.length - 1].created_at, id: next[next.length - 1].id } : null)
-      } else {
-        setOrders((current) => [...current, ...next])
-        setBeneficiaryHistoryHasMore(next.length === 50)
-        setBeneficiaryHistoryCursor(next.length ? { createdAt: next[next.length - 1].created_at, id: next[next.length - 1].id } : null)
-      }
+      setBuyerP2POrders((current) => [...current, ...next])
+      setBuyerHistoryHasMore(next.length === 50)
+      setBuyerHistoryCursor(next.length ? { createdAt: next[next.length - 1].created_at, id: next[next.length - 1].id } : null)
     } catch (error: any) {
       toast({ title: 'Histórico P2P', description: error?.message ?? 'Não foi possível carregar a página seguinte.', variant: 'destructive' })
     } finally {
@@ -447,6 +439,13 @@ export default function P2PBeneficiaryPage() {
               <FinancialReceiptArchiveHistory receiptType="p2p" entityId={order.id} />
               </div>
             ))}
+            {buyerHistoryHasMore && (
+              <div className="flex justify-center pt-2">
+                <Button variant="outline" onClick={() => void loadMoreHistory()} disabled={busy === 'history-page:buyer'}>
+                  {busy === 'history-page:buyer' ? 'A carregar…' : 'Carregar mais operações'}
+                </Button>
+              </div>
+            )}
           </CardContent>
         </Card>
       )}
