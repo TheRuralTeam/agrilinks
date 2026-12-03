@@ -19,6 +19,14 @@ declare
   v_evidence jsonb;
   v_event_count integer;
 begin
+  if has_function_privilege('authenticated', 'public.confirm_freight_handover(uuid)', 'EXECUTE') then
+    raise exception 'Legacy handover RPC must not be executable by authenticated clients';
+  end if;
+
+  if not has_function_privilege('authenticated', 'public.confirm_supplier_handover(uuid)', 'EXECUTE') then
+    raise exception 'Current supplier handover RPC must remain available to authenticated participants';
+  end if;
+
   insert into public.users (id, user_type, email_verified) values
     (v_driver, 'motorista', true),
     (v_buyer, 'comprador', true),
