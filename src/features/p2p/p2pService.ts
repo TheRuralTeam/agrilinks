@@ -199,6 +199,23 @@ export async function fetchMyP2PAccounts(beneficiaryId: string) {
 export async function fetchMyP2POrders(beneficiaryId?: string) {
   const { data, error } = await supabase.rpc('get_my_p2p_operations')
   if (error) throw error
+  const orders = (data ?? []) as P2POrder[]
+  // Keep the beneficiary work queue scoped to the assigned beneficiary.
+  // The unfiltered list is reserved for the user's general operation history.
+  return beneficiaryId ? orders.filter((order) => order.beneficiary_id === beneficiaryId) : orders
+}
+
+export async function fetchMyP2POrdersPage(input?: {
+  limit?: number
+  beforeCreatedAt?: string | null
+  beforeId?: string | null
+}) {
+  const { data, error } = await (supabase as any).rpc('get_my_p2p_operations_page', {
+    p_limit: input?.limit ?? 50,
+    p_before_created_at: input?.beforeCreatedAt ?? null,
+    p_before_id: input?.beforeId ?? null,
+  })
+  if (error) throw error
   return (data ?? []) as P2POrder[]
 }
 

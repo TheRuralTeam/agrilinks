@@ -1,6 +1,7 @@
 import jsPDF from 'jspdf'
 import { supabase } from '../../integrations/supabase/client'
 import { addOfficialAgriLinkLogo, downloadPdf } from '../../lib/pdfBranding'
+import { archiveFinancialReceipt } from '../finance/financialReceiptArchive'
 
 export type P2PActorRole = 'buyer' | 'p2p_beneficiary' | 'seller' | 'admin' | 'system'
 
@@ -41,6 +42,7 @@ export interface P2PReceipt {
     total_price: number
     location: string
   }
+  beneficiary_account: null | { channel: string; account_holder: string | null; account_identifier: string | null; currency: string | null; account_last4?: string | null }
   actors: {
     buyer: { id: string; name: string | null; email: string | null }
     seller: { id: string; name: string | null; email: string | null }
@@ -58,7 +60,7 @@ export async function fetchP2PTransactionHistory(orderId: string) {
 }
 
 export async function fetchP2PTransactionReceipt(orderId: string) {
-  const { data, error } = await supabase.rpc('get_p2p_transaction_receipt', {
+  const { data, error } = await (supabase as any).rpc('get_p2p_transaction_receipt_v2', {
     p_p2p_order_id: orderId,
   })
   if (error) throw error
@@ -164,6 +166,15 @@ export async function downloadP2PTransactionReceipt(orderId: string) {
   y = addWrapped(doc, `Pré-compra: ${receipt.purchase.pre_order_id}`, margin, y, width)
   y += 3
 
+  if (receipt.beneficiary_account) {
+    section('Conta do beneficiário utilizada')
+    y = addWrapped(doc, `Canal / instituição: ${receipt.beneficiary_account.channel}`, margin, y, width)
+    y = addWrapped(doc, `Titular: ${receipt.beneficiary_account.account_holder ?? '—'}`, margin, y, width)
+    y = addWrapped(doc, `Conta / identificador: ${receipt.beneficiary_account.account_identifier ?? 'Não disponível no snapshot'}`, margin, y, width)
+    y = addWrapped(doc, `Moeda: ${receipt.beneficiary_account.currency ?? '—'}`, margin, y, width)
+    y += 3
+  }
+
   section('Participantes')
   y = addWrapped(doc, `Comprador: ${receipt.actors.buyer.name ?? '—'}`, margin, y, width)
   y = addWrapped(doc, `Vendedor: ${receipt.actors.seller.name ?? '—'}`, margin, y, width)
@@ -197,5 +208,7 @@ export async function downloadP2PTransactionReceipt(orderId: string) {
   doc.setTextColor(90)
   addWrapped(doc, 'Documento informativo da operação. A validação financeira definitiva depende do estado registado no sistema AgriLink.', margin, y, width, 4)
 
+  const pdf = doc.output('blob')
+  await archiveFinancialReceipt({ receiptType: 'p2p', entityId: orderId, receiptNumber: receipt.receipt_number, pdf })
   downloadPdf(doc, `${receipt.receipt_number}.pdf`)
 }

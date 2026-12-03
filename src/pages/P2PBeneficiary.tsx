@@ -19,6 +19,7 @@ import {
   fetchMyP2PBeneficiary,
   fetchMyP2PMatches,
   fetchMyP2POrders,
+  fetchMyP2POrdersPage,
   fetchP2PManualBankEnabled,
   openP2PDispute,
   submitP2PPaymentTrace,
@@ -34,6 +35,7 @@ import {
 import { supabase } from '../integrations/supabase/client'
 import { downloadP2PTransactionReceipt, fetchP2PTransactionHistory, type P2PHistoryEvent } from '../features/p2p/p2pReceipts'
 import { downloadMarketplaceTransactionReceipt } from '../features/orders/transactionReceipts'
+import FinancialReceiptArchiveHistory from '../components/finance/FinancialReceiptArchiveHistory'
 
 const channels: { id: P2PPaymentChannel; label: string }[] = [
   { id: 'unitel_money', label: 'UNITEL Money' },
@@ -99,6 +101,8 @@ export default function P2PBeneficiaryPage() {
   const [historyOrderId, setHistoryOrderId] = useState<string | null>(null)
   const [historyEvents, setHistoryEvents] = useState<P2PHistoryEvent[]>([])
   const [historyLoading, setHistoryLoading] = useState(false)
+  const [buyerHistoryCursor, setBuyerHistoryCursor] = useState<{ createdAt: string; id: string } | null>(null)
+  const [buyerHistoryHasMore, setBuyerHistoryHasMore] = useState(false)
 
   const refresh = useCallback(async () => {
     const currentUserId = user?.id
@@ -108,7 +112,10 @@ export default function P2PBeneficiaryPage() {
       const [app, ben] = await Promise.all([fetchMyP2PApplication(), fetchMyP2PBeneficiary()])
       setApplication(app)
       setBeneficiary(ben)
-      setBuyerP2POrders(await fetchMyP2POrders())
+      const firstPage = await fetchMyP2POrdersPage({ limit: 50 })
+      setBuyerP2POrders(firstPage)
+      setBuyerHistoryHasMore(firstPage.length === 50)
+      setBuyerHistoryCursor(firstPage.length ? { createdAt: firstPage[firstPage.length - 1].created_at, id: firstPage[firstPage.length - 1].id } : null)
       if (ben) {
         const [acc, m, o] = await Promise.all([
           fetchMyP2PAccounts(ben.id),
@@ -304,6 +311,22 @@ export default function P2PBeneficiaryPage() {
       toast({ title: 'Histórico indisponível', description: error?.message ?? 'Não foi possível carregar o histórico.', variant: 'destructive' })
     } finally {
       setHistoryLoading(false)
+    }
+  }
+
+  const loadMoreHistory = async () => {
+    const cursor = buyerHistoryCursor
+    if (!cursor || busy === 'history-page:buyer') return
+    setBusy('history-page:buyer')
+    try {
+      const next = await fetchMyP2POrdersPage({ limit: 50, beforeCreatedAt: cursor.createdAt, beforeId: cursor.id })
+      setBuyerP2POrders((current) => [...current, ...next])
+      setBuyerHistoryHasMore(next.length === 50)
+      setBuyerHistoryCursor(next.length ? { createdAt: next[next.length - 1].created_at, id: next[next.length - 1].id } : null)
+    } catch (error: any) {
+      toast({ title: 'Histórico P2P', description: error?.message ?? 'Não foi possível carregar a página seguinte.', variant: 'destructive' })
+    } finally {
+      setBusy(null)
     }
   }
 
@@ -557,8 +580,16 @@ export default function P2PBeneficiaryPage() {
                   </div>
                 </div>
               )}
+              <FinancialReceiptArchiveHistory receiptType="p2p" entityId={order.id} />
               </div>
             ))}
+            {buyerHistoryHasMore && (
+              <div className="flex justify-center pt-2">
+                <Button variant="outline" onClick={() => void loadMoreHistory()} disabled={busy === 'history-page:buyer'}>
+                  {busy === 'history-page:buyer' ? 'A carregar…' : 'Carregar mais operações'}
+                </Button>
+              </div>
+            )}
           </CardContent>
         </Card>
       )}
@@ -620,6 +651,7 @@ export default function P2PBeneficiaryPage() {
                       </div>
                     </div>
                   )}
+                  <FinancialReceiptArchiveHistory receiptType="p2p" entityId={order.id} />
                 </div>
               ))}
             </CardContent>
