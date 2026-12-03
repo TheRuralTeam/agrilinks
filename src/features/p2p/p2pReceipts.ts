@@ -42,7 +42,7 @@ export interface P2PReceipt {
     total_price: number
     location: string
   }
-  beneficiary_account: null | { channel: string; account_holder: string; account_identifier: string; currency: string; instructions: string | null }
+  beneficiary_account: null | { channel: string; account_holder: string | null; account_identifier: string | null; currency: string | null; account_last4?: string | null }
   actors: {
     buyer: { id: string; name: string | null; email: string | null }
     seller: { id: string; name: string | null; email: string | null }
