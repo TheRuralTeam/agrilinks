@@ -54,6 +54,18 @@ The local migration chain also failed during replay because `pre_orders` was ref
 
 The invalid-timestamp finance migration `20261201240000_finance_beneficiary_controls_and_receipts.sql` was not present in the production ledger. It was removed from the active chain and its required objects were separated into valid, scoped migrations.
 
+
+### 6. Cross-domain state coupling violates the required architecture
+
+A new read-only inspection of production trigger definitions found two direct cross-domain writes:
+
+- `sync_pre_order_with_freight_load()` changes `pre_orders.status` to `cancelled` when a freight load is cancelled.
+- `complete_pre_order_after_buyer_receipt()` changes `pre_orders.status` to `completed` when buyer receipt is confirmed.
+
+These triggers violate the required separation between commercial and logistics state. A freight cancellation must not silently cancel the commercial agreement, and a logistics receipt must not rewrite the commercial lifecycle. The next corrective migration must remove those implicit writes while preserving append-only audit events and the logistics evidence gates. Financial release must remain a separately authorised, idempotent transition that checks both confirmed bank credit and valid delivery/receipt evidence; it must not be a blind side effect of a freight status update.
+
+The current production trigger `release_marketplace_allocations_after_buyer_receipt()` also performs a financial state transition from the logistics receipt event. Its gate checks paid order, handover, pickup, delivery and evidence, but the architecture should move this into an explicit settlement command/worker with an idempotency key and an immutable audit event, rather than allowing the logistics trigger to mutate the financial ledger directly.
+
 ## Changes in this branch
 
 ### Web and database
@@ -61,7 +73,7 @@ The invalid-timestamp finance migration `20261201240000_finance_beneficiary_cont
 - Supplier handover action is gated by paid order and `at_pickup`.
 - Driver delivery requires recipient, photo, signature and GPS evidence.
 - Buyer can inspect signed evidence before confirming receipt.
-- Buyer receipt remains the event that completes the pre-order and releases eligible allocations.
+- Current production triggers still couple buyer receipt to commercial completion and financial allocation release; this is now a confirmed architecture violation to remove before certification.
 - Admin freight operations refreshes on load/evidence events and displays signed evidence.
 - Supplier and buyer views refresh on relevant freight Realtime events.
 - Finance overview now reads payment intents, allocations, payout intents and active freight loads instead of presenting hardcoded zero escrow/transit values.
@@ -79,7 +91,7 @@ The invalid-timestamp finance migration `20261201240000_finance_beneficiary_cont
 ## Validation evidence and remaining quality debt
 
 - Web CI run `47229889863`: **build job PASS** and **isolated PostgreSQL SQL integration job PASS**. The SQL job exercised supplier handover, delivery evidence, buyer receipt, payment allocations and payout-release gates.
-- Full Supabase migration replay previously failed at the missing `pre_orders` baseline. The new baseline has not yet been proven by a second full replay.
+- The first clean replay failed because `pre_orders` was referenced before creation. `20251105095639_pre_orders_baseline.sql` now creates it before the historical RLS migration `20251105095640`; a second full replay is running in GitHub Actions via `.github/workflows/supabase-clean-migration-replay.yml` (CLI 3.5.0, isolated local Supabase, no production credentials). Its result is pending.
 - Mobile TypeScript and targeted ESLint for the freight files passed.
 - Full mobile repository ESLint reports **153 errors and 41 warnings**.
 - Mobile dependency audit reports **22 vulnerabilities: 14 moderate, 7 high and 1 critical**.
@@ -90,10 +102,12 @@ The invalid-timestamp finance migration `20261201240000_finance_beneficiary_cont
 
 1. Reconcile repository migration versions with the remote migration ledger before any production migration push.
 2. Complete a reproducible local Supabase schema baseline and run all SQL integration tests.
-3. Apply the missing P2P reconciliation, nomination and beneficiary-control migrations only after migration reconciliation and review.
-4. Enable a supported payment method and verify the real beneficiary through the approved administrative process.
-5. Run browser E2E using synthetic local users for buyer, supplier, driver and admin; include negative, duplicate, cancellation, network-loss and premature-release scenarios.
-6. Resolve mobile dependency vulnerabilities, Expo version drift and repository-wide lint debt before mobile release.
+3. Remove cross-domain trigger writes and implement explicit, idempotent orchestration between commercial, financial and logistics state machines.
+4. Apply the P2P dependency chain in order only after the clean replay and ledger mapping are proven: bank configuration → fund-origin trace → payment proof/beneficiary receipt → reconciliation queue → beneficiary nominations → beneficiary controls/audit.
+5. Reconcile remote migration versions with source files using content/schema evidence; never bulk-repair the ledger by timestamp alone.
+6. Enable a supported payment method and verify the real beneficiary through the approved administrative process.
+7. Run browser E2E using synthetic local users for buyer, supplier, driver and admin; include negative, duplicate, cancellation, network-loss and premature-release scenarios.
+8. Resolve mobile dependency vulnerabilities, Expo version drift and repository-wide lint debt before mobile release.
 
 ## Production safety
 
