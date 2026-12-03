@@ -26,7 +26,32 @@ create table if not exists auth.users (
 );
 create or replace function auth.uid()
 returns uuid language sql stable
-as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+as $ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $;
+
+create table public.payment_authorized_recipients (
+  id uuid primary key default gen_random_uuid(),
+  display_name text not null,
+  channel text not null,
+  account_identifier text not null,
+  account_holder text not null,
+  instructions text,
+  currency text not null default 'AOA',
+  active boolean not null default false,
+  verified_at timestamptz,
+  verified_by uuid,
+  max_amount numeric,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  bank_name text,
+  sort_order integer not null default 100,
+  archived_at timestamptz,
+  updated_by uuid,
+  institution_id uuid,
+  created_by uuid,
+  activated_by uuid,
+  verification_reference text,
+  verification_method text not null default 'manual_review'
+);
 
 do $types$
 begin
