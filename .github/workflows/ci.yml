@@ -4,7 +4,9 @@ on:
   pull_request:
     branches: [ main ]
   push:
-    branches: [ main ]
+    branches:
+      - main
+      - 'audit/**'
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -176,3 +178,52 @@ jobs:
 
       - name: Build
         run: npm run build
+
+
+  marketplace-sql:
+    name: Marketplace SQL integration tests (local Supabase)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.head_ref || github.ref }}
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 2.111.0
+
+      - name: Start isolated local Supabase stack
+        run: supabase start -x studio,inbucket
+
+      - name: Apply all migrations to local database
+        run: supabase db reset
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Execute marketplace and finance SQL tests
+        run: |
+          set -euo pipefail
+          DB_URL="$(supabase status -o env | sed -n 's/^DB_URL=//p' | tr -d '\"')"
+          if [ -z "$DB_URL" ]; then
+            echo "Could not resolve the local Supabase DB_URL" >&2
+            exit 1
+          fi
+          shopt -s nullglob
+          test_files=(supabase/tests/*.test.sql)
+          if [ ${#test_files[@]} -eq 0 ]; then
+            echo "No SQL integration tests were found" >&2
+            exit 1
+          fi
+          for test_file in "${test_files[@]}"; do
+            echo "===== Running ${test_file} ====="
+            psql "$DB_URL" -v ON_ERROR_STOP=1 -f "$test_file"
+          done
+
+      - name: Stop local Supabase stack
+        if: always()
+        run: supabase stop --no-backup
