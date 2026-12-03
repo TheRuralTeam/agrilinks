@@ -62,6 +62,18 @@ create table public.pre_orders (
   updated_at timestamptz not null default now()
 );
 
+create table public.audit_logs (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null,
+  action text not null,
+  log_time timestamptz default now(),
+  event_type text,
+  user_email text,
+  user_type text,
+  ip_address text,
+  details jsonb
+);
+
 create table public.freight_loads (
   id uuid primary key default gen_random_uuid(),
   created_by uuid not null,
