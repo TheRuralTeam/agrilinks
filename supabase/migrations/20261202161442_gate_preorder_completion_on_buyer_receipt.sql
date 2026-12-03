@@ -202,7 +202,7 @@ begin
       driver_arrived_at=case when p_status='at_pickup' then now() else driver_arrived_at end,
       driver_pickup_confirmed_at=case when p_status='in_transit' then now() else public.freight_loads.driver_pickup_confirmed_at end,
       in_transit_at=case when p_status='in_transit' then now() else public.freight_loads.in_transit_at end,
-      delivered_at=case when p_status='delivered' then coalesce(delivered_at, now()) else public.freight_loads.delivered_at end,
+      delivered_at=case when p_status='delivered' then coalesce(public.freight_loads.delivered_at, now()) else public.freight_loads.delivered_at end,
       driver_delivery_confirmed_at=case when p_status='delivered' then coalesce(driver_delivery_confirmed_at, now()) else public.freight_loads.driver_delivery_confirmed_at end,
       updated_at=now()
   where public.freight_loads.id=p_freight_load_id
