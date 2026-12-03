@@ -222,6 +222,7 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS pgcrypto"
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/purchase_delivery_evidence_fixture.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261123120000_purchase_delivery_evidence.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261202161442_gate_preorder_completion_on_buyer_receipt.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261204110000_secure_legacy_freight_handover_rpc.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/purchase_delivery_evidence.test.sql
 
