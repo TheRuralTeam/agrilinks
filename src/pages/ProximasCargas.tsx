@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
 import { FreightRouteMap, FreightPointSelection } from '../components/FreightRouteMap';
+import { FreightDeliveryEvidenceDialog } from '../components/freight/FreightDeliveryEvidenceDialog';
 import { supabase } from '../integrations/supabase/client';
 import { useAuth } from '../contexts/AuthContext';
 import { useCanAct } from '../hooks/useCanAct';
@@ -162,6 +163,7 @@ const ProximasCargas = () => {
   const [loads, setLoads] = useState<FreightLoad[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [deliveryEvidenceLoadId, setDeliveryEvidenceLoadId] = useState<string | null>(null);
   const [quoteDraftLoadId, setQuoteDraftLoadId] = useState<string | null>(null);
   const [quotePriceMethod, setQuotePriceMethod] = useState<'suggested' | 'manual'>('suggested');
   const [driverVehicles, setDriverVehicles] = useState<DriverVehicle[]>([]);
@@ -1058,7 +1060,12 @@ const ProximasCargas = () => {
       toast.error('Só o motorista atribuído pode atualizar esta carga.');
       return;
     }
-    const nextStatus = load.status === 'accepted' ? 'at_pickup' : load.status === 'at_pickup' ? 'in_transit' : 'delivered';
+    if (load.status === 'in_transit') {
+      setDeliveryEvidenceLoadId(load.id);
+      return;
+    }
+    if (load.status !== 'accepted' && load.status !== 'at_pickup') return;
+    const nextStatus = load.status === 'accepted' ? 'at_pickup' : 'in_transit';
     setBusyId(load.id);
     const { error } = await supabase.rpc('advance_freight_load_status', { p_freight_load_id: load.id, p_status: nextStatus });
     setBusyId(null);
@@ -1969,7 +1976,7 @@ const ProximasCargas = () => {
                 ) : isAssignedDriver && load.status === 'in_transit' ? (
                   <button
                     disabled={busyId === load.id}
-                    onClick={() => void advance(load)}
+                    onClick={() => setDeliveryEvidenceLoadId(load.id)}
                     style={{
                       marginTop: 14, width: '100%', padding: '12px 16px',
                       borderRadius: 12, border: `1.5px solid ${T.green}`,
@@ -1977,7 +1984,7 @@ const ProximasCargas = () => {
                       fontSize: 14, fontWeight: 800, cursor: 'pointer',
                     }}
                   >
-                    {busyId === load.id ? 'A actualizar…' : 'Marcar como entregue'}
+                    Registar prova de entrega
                   </button>
                 ) : null}
               </article>
@@ -2076,6 +2083,20 @@ const ProximasCargas = () => {
             </div>
           </section>
         </div>
+      )}
+      {deliveryEvidenceLoadId && user?.id && (
+        <FreightDeliveryEvidenceDialog
+          freightLoadId={deliveryEvidenceLoadId}
+          driverId={user.id}
+          onClose={() => setDeliveryEvidenceLoadId(null)}
+          onSuccess={() => {
+            const completedLoadId = deliveryEvidenceLoadId;
+            setDeliveryEvidenceLoadId(null);
+            if (sharingLocationFor === completedLoadId) stopLocationSharing();
+            void fetchLoads();
+            toast.success('Prova de entrega registada. Aguarda a confirmação de recepção do comprador.');
+          }}
+        />
       )}
     </div>
   );
