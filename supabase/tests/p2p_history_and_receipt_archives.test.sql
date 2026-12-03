@@ -14,6 +14,7 @@ begin
     into v_definition;
   if position('p_before_created_at' in v_definition)=0
      or position('p_before_id' in v_definition)=0
+     or position('p2p_history_cursor_invalid' in lower(v_definition))=0
      or position('p2p_actor_can_view_order' in v_definition)=0 then
     raise exception 'P2P_KEYSET_PAGINATION_CONTRACT_INVALID';
   end if;
@@ -21,6 +22,8 @@ begin
   select pg_get_functiondef('public.get_p2p_transaction_receipt_v2(uuid)'::regprocedure)
     into v_definition;
   if position('beneficiary_account' in v_definition)=0
+     or position('p2p_fund_traces' in lower(v_definition))=0
+     or position('destination_account_identifier_snapshot' in lower(v_definition))=0
      or position('p2p_actor_can_view_order' in v_definition)=0 then
     raise exception 'P2P_RECEIPT_ACCOUNT_OR_ACCESS_CONTRACT_INVALID';
   end if;
@@ -51,6 +54,10 @@ begin
   select b.public into v_bucket_public from storage.buckets b where b.id='financial-receipts';
   if v_bucket_public is distinct from false then
     raise exception 'FINANCIAL_RECEIPTS_BUCKET_MUST_BE_PRIVATE';
+  end if;
+
+  if position('p_uid is distinct from auth.uid()' in lower(pg_get_functiondef('public.can_view_financial_receipt(text,uuid,uuid)'::regprocedure)))=0 then
+    raise exception 'RECEIPT_ACCESS_HELPER_MUST_BIND_UID_TO_AUTH_UID';
   end if;
 
   if not exists (
