@@ -10,20 +10,45 @@ export interface MarketplaceCheckoutSummary {
   reason: string
 }
 
+const fallbackIdempotencyKeys = new Map<string, string>()
+const UUID_V4_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+function marketplacePaymentStorageKey(preOrderId: string, providerId: string) {
+  return `agrilink:marketplace-payment:${providerId}:${preOrderId}`
+}
+
 function getMarketplacePaymentIdempotencyKey(preOrderId: string, providerId: string) {
-  const storageKey = `agrilink:marketplace-payment:${providerId}:${preOrderId}`
+  const storageKey = marketplacePaymentStorageKey(preOrderId, providerId)
   try {
     const storedKey = window.sessionStorage.getItem(storageKey)
-    if (storedKey && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(storedKey)) {
-      return storedKey
-    }
-
-    const key = crypto.randomUUID()
-    window.sessionStorage.setItem(storageKey, key)
-    return key
+    if (storedKey && UUID_V4_PATTERN.test(storedKey)) return storedKey
   } catch {
-    return crypto.randomUUID()
+    // Keep an in-memory fallback when browser storage is unavailable.
   }
+
+  const fallbackKey = fallbackIdempotencyKeys.get(storageKey)
+  if (fallbackKey) return fallbackKey
+
+  const key = crypto.randomUUID()
+  fallbackIdempotencyKeys.set(storageKey, key)
+  try {
+    window.sessionStorage.setItem(storageKey, key)
+  } catch {
+    // The in-memory key still protects retries within this page lifetime.
+  }
+  return key
+}
+
+function rotateMarketplacePaymentIdempotencyKey(preOrderId: string, providerId: string) {
+  const storageKey = marketplacePaymentStorageKey(preOrderId, providerId)
+  const key = crypto.randomUUID()
+  fallbackIdempotencyKeys.set(storageKey, key)
+  try {
+    window.sessionStorage.setItem(storageKey, key)
+  } catch {
+    // The in-memory key remains available for the next retry.
+  }
+  return key
 }
 
 export async function getMarketplaceCheckoutSummary(preOrderId: string) {
@@ -83,16 +108,18 @@ export async function createAuthorizedRecipientPaymentIntent(
   preOrderId: string,
   recipientId: string,
 ) {
-  const { data, error } = await supabase.rpc('create_authorized_recipient_payment_intent', {
-    p_pre_order_id: preOrderId,
-    p_recipient_id: recipientId,
-    p_idempotency_key: getMarketplacePaymentIdempotencyKey(
-      preOrderId,
-      `agrilink_authorized_recipient:${recipientId}`,
-    ),
-  })
-  if (error) throw error
-  return (Array.isArray(data) ? data[0] : data) as {
+  const providerId = `agrilink_authorized_recipient:${recipientId}`
+  const request = (idempotencyKey: string) =>
+    supabase.rpc('create_authorized_recipient_payment_intent', {
+      p_pre_order_id: preOrderId,
+      p_recipient_id: recipientId,
+      p_idempotency_key: idempotencyKey,
+    })
+
+  let result = await request(getMarketplacePaymentIdempotencyKey(preOrderId, providerId))
+  if (result.error) throw result.error
+
+  let intent = (Array.isArray(result.data) ? result.data[0] : result.data) as {
     intent_id: string
     pre_order_id: string
     amount: number
@@ -101,7 +128,20 @@ export async function createAuthorizedRecipientPaymentIntent(
     recipient_id: string
     recipient_name: string
     account_identifier: string
+  } | null
+
+  // The server correctly returns an existing intent for an idempotency key.
+  // Rotate only terminal intents so an expired/failed transfer can be retried,
+  // while pending/processing requests remain protected from duplicate creation.
+  const terminalStatuses = new Set(['expired', 'failed', 'cancelled', 'canceled'])
+  if (intent && terminalStatuses.has(intent.status.toLowerCase())) {
+    result = await request(rotateMarketplacePaymentIdempotencyKey(preOrderId, providerId))
+    if (result.error) throw result.error
+    intent = (Array.isArray(result.data) ? result.data[0] : result.data) as typeof intent
   }
+
+  if (!intent) throw new Error('PAYMENT_INTENT_NOT_RETURNED')
+  return intent
 }
 
 export async function submitAuthorizedRecipientPaymentProof(
