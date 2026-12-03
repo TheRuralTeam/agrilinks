@@ -343,6 +343,35 @@ const ProximasCargas = () => {
     void fetchLoads();
   }, [fetchLoads, user?.id]);
 
+  // Keep the driver marketplace current while the page remains open.
+  // Realtime is the primary path; a low-frequency refresh is the fallback
+  // for sessions where the browser/network drops the Realtime connection.
+  useEffect(() => {
+    if (!user?.id || userProfile?.user_type !== 'motorista') return;
+
+    const refreshVisibleLoads = () => {
+      if (document.visibilityState === 'visible') void fetchLoads();
+    };
+
+    const channel = supabase
+      .channel(`driver-freight-loads-${user.id}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'freight_loads' },
+        refreshVisibleLoads
+      )
+      .subscribe();
+
+    const intervalId = window.setInterval(refreshVisibleLoads, 20000);
+    window.addEventListener('focus', refreshVisibleLoads);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', refreshVisibleLoads);
+      void supabase.removeChannel(channel);
+    };
+  }, [fetchLoads, user?.id, userProfile?.user_type]);
+
   useEffect(() => {
     if (!user?.id || userProfile?.user_type !== 'motorista') {
       setDriverLicenseReady(false);
