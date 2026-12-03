@@ -46,3 +46,22 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.review_driver_vehicle(uuid,text,text) FROM PUBLIC,anon;
 GRANT EXECUTE ON FUNCTION public.review_driver_vehicle(uuid,text,text) TO authenticated;
+-- Server-side approval gate: pending or rejected vehicles cannot be used for either freight path.
+DO $vehicle_approval_gate$
+DECLARE v_definition text;
+BEGIN
+ v_definition:=pg_get_functiondef('public.accept_freight_load(uuid,uuid,boolean)'::regprocedure);
+ IF position('dv.verification_status <> ''rejected''' IN v_definition)=0 THEN
+   RAISE EXCEPTION 'Could not safely locate vehicle verification condition in accept_freight_load';
+ END IF;
+ v_definition:=replace(v_definition,'dv.verification_status <> ''rejected''','dv.verification_status = ''approved''');
+ EXECUTE v_definition;
+
+ v_definition:=pg_get_functiondef('public.submit_freight_quote(uuid,text,numeric,numeric,integer,uuid,double precision,double precision,double precision,double precision,boolean)'::regprocedure);
+ IF position('dv.verification_status <> ''rejected''' IN v_definition)=0 THEN
+   RAISE EXCEPTION 'Could not safely locate vehicle verification condition in submit_freight_quote';
+ END IF;
+ v_definition:=replace(v_definition,'dv.verification_status <> ''rejected''','dv.verification_status = ''approved''');
+ EXECUTE v_definition;
+END
+$vehicle_approval_gate$;
