@@ -43,6 +43,7 @@ const EmailConfirmation = lazy(() => import("./pages/EmailConfirmation"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const ChangePassword = lazy(() => import("./pages/ChangePassword"));
 const AdminPasswordResets = lazy(() => import("./pages/AdminPasswordResets"));
+const AdminDriverVehicles = lazy(() => import("./pages/AdminDriverVehicles"));
 const UserProfile = lazy(() => import("./pages/UserProfile"));
 const B2BProfile = lazy(() => import("./pages/B2BProfile"));
 const CompletarPerfil = lazy(() => import("./pages/CompletarPerfil"));
@@ -406,6 +407,7 @@ const AppRoutes = () => {
             </PermissionRoute>
           }
         />
+        <Route path="/admindashboard/motoristas/veiculos" element={<PermissionRoute permissions={['manage_users']} allowRootAdmins><AdminDriverVehicles /></PermissionRoute>} />
         <Route
           path="/admindashboard"
           element={
