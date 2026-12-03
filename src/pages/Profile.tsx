@@ -27,6 +27,7 @@ import { downloadMarketplaceTransactionReceipt } from '../features/orders/transa
 import { angolaProvinces } from '../data/angola-locations'
 import { SOURCING_AGRICULTURAL_PRODUCTS, SOURCING_UNITS } from '../features/sourcing/sourcingCatalog'
 import ProfileReceiptButton from '../components/ProfileReceiptButton'
+import DriverVehiclesSection from '../components/DriverVehiclesSection'
 
 /* ─── Shared AgriLink design tokens ───────────────────────────────────────── */
 import { FONT, R, T } from '../lib/brand';
@@ -1375,6 +1376,7 @@ const Profile = () => {
                     )}
                   </div>
                 )}
+                <DriverVehiclesSection />
                 <div className="ag-profile-foot">
                   <Btn variant="secondary" onClick={() => guardAction('editar o teu perfil', () => setEditMode(true))} style={{ gridColumn: '1 / -1' }}>
                     <Edit size={13} strokeWidth={1.75}/> {t('profile.editProfile')}

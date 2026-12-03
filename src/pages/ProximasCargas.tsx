@@ -386,6 +386,7 @@ const ProximasCargas = () => {
       .select('*')
       .eq('driver_id', user.id)
       .eq('is_active', true)
+      .eq('verification_status', 'approved')
       .order('created_at', { ascending: false })
       .then(({ data, error }) => {
         if (!active) return;
@@ -663,7 +664,7 @@ const ProximasCargas = () => {
       return;
     }
 
-    const selectedVehicle = driverVehicles.find((vehicle) => vehicle.id === selectedVehicleId && vehicle.is_active);
+    const selectedVehicle = driverVehicles.find((vehicle) => vehicle.id === selectedVehicleId && vehicle.is_active && vehicle.verification_status === 'approved');
     if (!selectedVehicle) {
       setVehicleDraftLoadId(load.id);
       setVehicleDraftAction('quote');
