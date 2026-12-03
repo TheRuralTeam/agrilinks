@@ -629,6 +629,11 @@ const Profile = () => {
         { event: '*', schema: 'public', table: 'pre_orders' },
         () => { void fetchReceivedOrders(); },
       )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'freight_loads', filter: `supplier_id=eq.${user.id}` },
+        () => { void fetchReceivedOrders(); },
+      )
       .subscribe();
 
     return () => {
