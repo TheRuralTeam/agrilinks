@@ -169,7 +169,7 @@ returns table (
 )
 language plpgsql stable security definer
 set search_path = public, pg_temp
-as $
+as $$
 begin
   if auth.uid() is null then raise exception 'PAYMENT_RECEIPT_FORBIDDEN' using errcode='42501'; end if;
   return query
@@ -179,7 +179,7 @@ begin
     or public.is_root_admin(auth.uid()) or public.has_role(auth.uid(),'admin'::public.app_role)
   order by r.reconciled_at desc,r.id desc;
 end;
-$;
+$$;
 
 create or replace function public.get_marketplace_payout_receipt(p_payout_id uuid)
 returns jsonb language plpgsql stable security definer
@@ -303,7 +303,7 @@ begin
   end if;
   if p_storage_path is null or p_storage_path not like v_uid::text||'/%'
     or p_storage_path not like '%'||p_entity_id::text||'/%'
-    or coalesce(p_sha256,'') !~ '^[A-Fa-f0-9]{64}
+    or coalesce(p_sha256,'') !~ '^[A-Fa-f0-9]{64}$' then
     raise exception 'RECEIPT_ARCHIVE_METADATA_INVALID' using errcode='22023';
   end if;
   if not exists(select 1 from storage.objects where bucket_id='financial-receipts' and name=p_storage_path) then
@@ -318,27 +318,6 @@ begin
     where receipt_type=p_receipt_type and entity_id=p_entity_id
       and owner_id=v_uid and sha256=upper(p_sha256);
   end if;
-  return v_id;
-end;
-$$;
-
-revoke all on function public.archive_financial_receipt(text,uuid,text,text) from public,anon;
-grant execute on function public.archive_financial_receipt(text,uuid,text,text) to authenticated;
-revoke all on function public.can_view_financial_receipt(text,uuid,uuid) from public,anon;
-grant execute on function public.can_view_financial_receipt(text,uuid,uuid) to authenticated;
-
-commit;
- then
-    raise exception 'RECEIPT_ARCHIVE_METADATA_INVALID' using errcode='22023';
-  end if;
-  if not exists(select 1 from storage.objects where bucket_id='financial-receipts' and name=p_storage_path) then
-    raise exception 'RECEIPT_ARCHIVE_FILE_NOT_FOUND' using errcode='23514';
-  end if;
-  insert into public.financial_receipt_archives(receipt_type,entity_id,owner_id,storage_path,sha256)
-  values(p_receipt_type,p_entity_id,v_uid,p_storage_path,upper(p_sha256))
-  on conflict(receipt_type,entity_id,owner_id) do update
-    set storage_path=excluded.storage_path,sha256=excluded.sha256,created_at=now()
-  returning id into v_id;
   return v_id;
 end;
 $$;
