@@ -78,7 +78,7 @@ The invalid-timestamp finance migration `20261201240000_finance_beneficiary_cont
 
 ## Validation evidence and remaining quality debt
 
-- Web CI build/type checks and unit-test suite are separate from SQL fixture tests; SQL fixture runs are still being completed.
+- Web CI run `47229889863`: **build job PASS** and **isolated PostgreSQL SQL integration job PASS**. The SQL job exercised supplier handover, delivery evidence, buyer receipt, payment allocations and payout-release gates.
 - Full Supabase migration replay previously failed at the missing `pre_orders` baseline. The new baseline has not yet been proven by a second full replay.
 - Mobile TypeScript and targeted ESLint for the freight files passed.
 - Full mobile repository ESLint reports **153 errors and 41 warnings**.
