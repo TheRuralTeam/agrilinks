@@ -36,7 +36,9 @@ Read-only production inspection found that the following objects are absent even
 - `admin_create_p2p_beneficiary_application(...)`
 - `admin_review_p2p_beneficiary_application_with_level(...)`
 
-The production `p2p_beneficiaries` table also lacks `verification_level`, although the current service and admin UI depend on it. The repository migration `20261201120000_p2p_manual_bank_transfer_controls.sql` adds that column and the manual-bank control/verification RPCs, but it is absent from the production migration ledger. The reconciliation-queue migration `20261202141800` and nomination migration `20261202143100` are also absent from the remote ledger.
+The production `p2p_beneficiaries` table also lacks `verification_level`, and `p2p_manual_bank_configuration` does not exist. A read-only comparison found **15 functions** defined by `20261201120000_p2p_manual_bank_transfer_controls.sql` but absent in production, including `admin_configure_p2p_manual_bank`, `admin_set_p2p_verification_level`, `admin_review_p2p_beneficiary_application_with_level`, `submit_p2p_beneficiary_bank_account`, `admin_verify_p2p_bank_account`, `get_p2p_order_payment_instructions` and `admin_reconcile_complete_p2p_order`. This blocks manual-bank configuration, beneficiary verification, payment instructions and P2P reconciliation.
+
+The repository migration `20261201120000_p2p_manual_bank_transfer_controls.sql` adds that column, configuration table and RPCs, but it is absent from the production migration ledger. The reconciliation-queue migration `20261202141800` and nomination migration `20261202143100` are also absent from the remote ledger.
 
 A valid-timestamp migration now restores the missing beneficiary-control objects. These P2P migrations remain unapplied in production; their dependency chain must be validated before deployment.
 
