@@ -19,8 +19,12 @@ declare
   v_evidence jsonb;
   v_event_count integer;
 begin
-  if has_function_privilege('authenticated', 'public.confirm_freight_handover(uuid)', 'EXECUTE') then
-    raise exception 'Legacy handover RPC must not be executable by authenticated clients';
+  if not has_function_privilege('authenticated', 'public.confirm_freight_handover(uuid)', 'EXECUTE') then
+    raise exception 'Legacy handover alias must remain available for older mobile clients';
+  end if;
+
+  if not has_function_privilege('anon', 'public.confirm_freight_handover(uuid)', 'EXECUTE') then
+    raise exception 'Legacy handover alias must not be executable by anonymous clients';
   end if;
 
   if not has_function_privilege('authenticated', 'public.confirm_supplier_handover(uuid)', 'EXECUTE') then
@@ -159,6 +163,14 @@ begin
   begin
     perform public.confirm_supplier_handover(v_unpaid_load);
     raise exception 'Supplier released goods before payment';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  -- The legacy mobile RPC is a compatibility alias, not a policy bypass.
+  begin
+    perform public.confirm_freight_handover(v_unpaid_load);
+    raise exception 'Legacy handover alias bypassed the paid-order gate';
   exception when insufficient_privilege then
     null;
   end;
