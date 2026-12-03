@@ -6,6 +6,23 @@ AFTER INSERT ON auth.users
 FOR EACH ROW EXECUTE PROCEDURE public.handle_new_user();
 
 -- 2) Sincronizar verificação de email no perfil quando o email for confirmado
+CREATE OR REPLACE FUNCTION public.sync_user_confirmation()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $function$
+BEGIN
+  IF NEW.email_confirmed_at IS NOT NULL
+     AND (OLD.email_confirmed_at IS NULL OR NEW.email_confirmed_at <> OLD.email_confirmed_at) THEN
+    UPDATE public.users
+    SET email_verified = true,
+        updated_at = NOW()
+    WHERE id = NEW.id;
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+
 DROP TRIGGER IF EXISTS on_auth_user_updated_email ON auth.users;
 CREATE TRIGGER on_auth_user_updated_email
 AFTER UPDATE OF email_confirmed_at ON auth.users

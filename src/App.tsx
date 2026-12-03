@@ -30,6 +30,10 @@ const ConversationsList = lazy(() => import("./pages/ConversationsList"));
 const Support = lazy(() => import("./pages/Support"));
 const PublishProduct = lazy(() => import("./pages/PublishProduct"));
 const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
+const AdminFinanceControl = lazy(() => import("./pages/AdminFinanceControl"));
+const AdminPaymentOperations = lazy(() => import("./pages/AdminPaymentOperations"));
+const AdminBankAccounts = lazy(() => import("./pages/AdminBankAccounts"));
+const AdminManualPaymentReconciliation = lazy(() => import("./pages/AdminManualPaymentReconciliation"));
 const AdminOrderTrash = lazy(() => import("./components/admin/AdminOrderTrash"));
 const FichaRecebimento = lazy(() => import("./pages/FichaRecebimento"));
 const CriarContratoFuturos = lazy(() => import("./pages/CriarContratoFuturos"));
@@ -286,6 +290,16 @@ const AppRoutes = () => {
           }
         />
         <Route
+          path="/pagamentos/p2p"
+          element={
+            <ProtectedRoute>
+              <AppLayout>
+                <P2PBeneficiary />
+              </AppLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/pedidos-fornecedor"
           element={
             <ProtectedRoute>
@@ -357,6 +371,38 @@ const AppRoutes = () => {
           element={
             <PermissionRoute permissions={['view_analytics']}>
               <Navigate to="/admindashboard" replace />
+            </PermissionRoute>
+          }
+        />
+        <Route
+          path="/admindashboard/financas"
+          element={
+            <PermissionRoute permissions={["manage_payments"]} allowRootAdmins>
+              <AdminFinanceControl />
+            </PermissionRoute>
+          }
+        />
+        <Route
+          path="/admindashboard/contas-agrilink"
+          element={
+            <PermissionRoute permissions={["manage_payments"]} allowRootAdmins>
+              <AdminBankAccounts />
+            </PermissionRoute>
+          }
+        />
+        <Route
+          path="/admindashboard/reconciliacao-pagamentos"
+          element={
+            <PermissionRoute permissions={["manage_payments"]} allowRootAdmins>
+              <AdminManualPaymentReconciliation />
+            </PermissionRoute>
+          }
+        />
+        <Route
+          path="/admindashboard/pagamentos"
+          element={
+            <PermissionRoute permissions={["manage_payments"]} allowRootAdmins>
+              <AdminPaymentOperations />
             </PermissionRoute>
           }
         />

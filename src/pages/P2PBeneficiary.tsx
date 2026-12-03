@@ -12,8 +12,6 @@ import { useAuth } from '../contexts/AuthContext'
 import {
   acceptP2PMatch,
   confirmP2PPaymentReceived,
-  adminCompleteP2POrder,
-  createP2POrder,
   fetchP2PPaymentAccount,
   setP2PBeneficiaryAvailability,
   fetchMyP2PAccounts,
@@ -21,9 +19,11 @@ import {
   fetchMyP2PBeneficiary,
   fetchMyP2PMatches,
   fetchMyP2POrders,
+  fetchP2PManualBankEnabled,
   openP2PDispute,
-  submitP2PPaymentProof,
+  submitP2PPaymentTrace,
   submitP2PBeneficiaryApplication,
+  reviewP2PBeneficiaryApplication,
   type P2PPaymentChannel,
   type P2PApplication,
   type P2PBeneficiary,
@@ -74,19 +74,26 @@ export default function P2PBeneficiaryPage() {
   const [matches, setMatches] = useState<P2PMatch[]>([])
   const [orders, setOrders] = useState<P2POrder[]>([])
   const [adminApplications, setAdminApplications] = useState<P2PApplication[]>([])
+  const [reviewEvidenceReferences, setReviewEvidenceReferences] = useState<Record<string, string>>({})
+  const [reviewLevels, setReviewLevels] = useState<Record<string, 1 | 2 | 3>>({})
   const [adminReviewOrders, setAdminReviewOrders] = useState<P2POrder[]>([])
   const [loading, setLoading] = useState(true)
+  const [gateLoading, setGateLoading] = useState(true)
+  const [p2pEnabled, setP2pEnabled] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [legalName, setLegalName] = useState('')
   const [phone, setPhone] = useState('')
   const [notes, setNotes] = useState('')
   const [selectedChannels, setSelectedChannels] = useState<P2PPaymentChannel[]>(['unitel_money'])
-  const [buyerPreOrders, setBuyerPreOrders] = useState<Array<{ id: string; total_price: number | null; product_id: string; status: string; payment_status: string | null }>>([])
-  const [paymentChannel, setPaymentChannel] = useState<P2PPaymentChannel>('unitel_money')
   const [paymentAccount, setPaymentAccount] = useState<P2PAccount | null>(null)
   const [buyerP2POrders, setBuyerP2POrders] = useState<P2POrder[]>([])
   const [buyerProofOrderId, setBuyerProofOrderId] = useState<string | null>(null)
   const [buyerProofReference, setBuyerProofReference] = useState('')
+  const [buyerSourceBankName, setBuyerSourceBankName] = useState('')
+  const [buyerSourceAccountLast4, setBuyerSourceAccountLast4] = useState('')
+  const [buyerSourceHolder, setBuyerSourceHolder] = useState('')
+  const [buyerSourceTransferAt, setBuyerSourceTransferAt] = useState('')
+  const [buyerProofFile, setBuyerProofFile] = useState<File | null>(null)
   const [disputeOrderId, setDisputeOrderId] = useState<string | null>(null)
   const [disputeReason, setDisputeReason] = useState('')
   const [historyOrderId, setHistoryOrderId] = useState<string | null>(null)
@@ -95,15 +102,12 @@ export default function P2PBeneficiaryPage() {
 
   const refresh = useCallback(async () => {
     const currentUserId = user?.id
-    if (!currentUserId) { setLoading(false); return }
+    if (!currentUserId || !p2pEnabled) { setLoading(false); return }
     setLoading(true)
     try {
       const [app, ben] = await Promise.all([fetchMyP2PApplication(), fetchMyP2PBeneficiary()])
       setApplication(app)
       setBeneficiary(ben)
-      const { data: preOrders, error: preOrderError } = await supabase.from('pre_orders').select('id,total_price,product_id,status,payment_status').eq('user_id', currentUserId).eq('status', 'accepted').eq('payment_status', 'unpaid').is('deleted_at', null).order('created_at', { ascending: false }).limit(20)
-      if (preOrderError) throw preOrderError
-      setBuyerPreOrders((preOrders ?? []) as typeof buyerPreOrders)
       setBuyerP2POrders(await fetchMyP2POrders())
       if (ben) {
         const [acc, m, o] = await Promise.all([
@@ -122,7 +126,7 @@ export default function P2PBeneficiaryPage() {
       if (canReview) {
         const { data, error } = await supabase
           .from('p2p_beneficiary_applications')
-          .select('id,user_id,status,legal_name,phone,requested_channels,notes,rejection_reason,created_at,reviewed_at')
+          .select('id,user_id,status,legal_name,phone,requested_channels,notes,rejection_reason,created_at,reviewed_at,invited_by,user_consent_at')
           .in('status', ['pending', 'under_review'])
           .order('created_at', { ascending: true })
         if (error) throw error
@@ -136,11 +140,21 @@ export default function P2PBeneficiaryPage() {
     } finally {
       setLoading(false)
     }
-  }, [user?.id, canReview])
+  }, [user?.id, canReview, p2pEnabled])
 
   useEffect(() => {
-    if (user?.id) void refresh()
-  }, [user?.id, canReview, refresh])
+    let active = true
+    void fetchP2PManualBankEnabled()
+      .then((enabled) => { if (active) setP2pEnabled(enabled) })
+      .catch(() => { if (active) setP2pEnabled(false) })
+      .finally(() => { if (active) setGateLoading(false) })
+    return () => { active = false }
+  }, [])
+
+  useEffect(() => {
+    if (!gateLoading && user?.id && p2pEnabled) void refresh()
+    else if (!gateLoading) setLoading(false)
+  }, [user?.id, gateLoading, p2pEnabled, refresh])
 
   const activeOrders = useMemo(
     () => orders.filter((order) => !['completed', 'cancelled', 'expired', 'rejected', 'refunded'].includes(order.status)),
@@ -178,34 +192,76 @@ export default function P2PBeneficiaryPage() {
     } finally { setBusy(null) }
   }
 
-  const startBuyerPayment = async (preOrderId: string) => {
-    setBusy(preOrderId)
-    try {
-      const orderId = await createP2POrder(preOrderId, paymentChannel)
-      toast({ title: 'Pagamento P2P criado', description: `Operação ${orderId.slice(0, 8)} criada. A AgriLink está a procurar um beneficiário.` })
-      await refresh()
-    } catch (error: any) {
-      toast({ title: 'Não foi possível iniciar', description: error?.message ?? 'A pré-compra ainda não está pronta para pagamento.', variant: 'destructive' })
-    } finally { setBusy(null) }
-  }
-
   const loadPaymentAccount = async (accountId: string) => {
     try { setPaymentAccount(await fetchP2PPaymentAccount(accountId)) }
     catch (error: any) { toast({ title: 'Dados de pagamento', description: error?.message ?? 'Não foi possível carregar os dados.', variant: 'destructive' }) }
   }
 
   const submitBuyerProof = async () => {
-    if (!buyerProofOrderId || !buyerProofReference.trim()) return
-    setBusy(buyerProofOrderId)
+    const order = buyerP2POrders.find(item => item.id === buyerProofOrderId)
+    if (!order) return
+
+    if (order.payment_channel !== 'bank_transfer' || order.currency !== 'AOA') {
+      toast({
+        title: 'Canal não suportado',
+        description: 'O envio de comprovativos está disponível apenas para transferências bancárias em AOA.',
+        variant: 'destructive',
+      })
+      return
+    }
+
+    if (
+      !buyerProofReference.trim()
+      || !buyerSourceBankName.trim()
+      || !/^[A-Za-z0-9]{4}$/.test(buyerSourceAccountLast4.trim())
+      || !buyerSourceHolder.trim()
+      || !buyerSourceTransferAt
+      || !buyerProofFile
+    ) {
+      toast({
+        title: 'Dados incompletos',
+        description: 'Preencha os dados da transferência e anexe o comprovativo.',
+        variant: 'destructive',
+      })
+      return
+    }
+
+    const transferDate = new Date(buyerSourceTransferAt)
+    if (!Number.isFinite(transferDate.getTime())) {
+      toast({ title: 'Data inválida', description: 'Indique uma data e hora válidas para a transferência.', variant: 'destructive' })
+      return
+    }
+
+    setBusy(order.id)
     try {
-      await submitP2PPaymentProof(buyerProofOrderId, buyerProofReference)
+      await submitP2PPaymentTrace({
+        orderId: order.id,
+        transferReference: buyerProofReference,
+        sourceBankName: buyerSourceBankName,
+        sourceAccountLast4: buyerSourceAccountLast4,
+        sourceHolderDeclared: buyerSourceHolder,
+        sourceTransferAt: transferDate.toISOString(),
+        proofFile: buyerProofFile,
+      })
+
       setBuyerProofOrderId(null)
       setBuyerProofReference('')
-      toast({ title: 'Pagamento comunicado', description: 'A operação foi encaminhada para confirmação do beneficiário.' })
+      setBuyerSourceBankName('')
+      setBuyerSourceAccountLast4('')
+      setBuyerSourceHolder('')
+      setBuyerSourceTransferAt('')
+      setBuyerProofFile(null)
+
+      toast({
+        title: 'Pagamento comunicado',
+        description: 'O comprovativo foi enviado. A operação aguarda confirmação e reconciliação bancária.',
+      })
       await refresh()
     } catch (error: any) {
       toast({ title: 'Não foi possível comunicar o pagamento', description: error?.message ?? 'Tente novamente.', variant: 'destructive' })
-    } finally { setBusy(null) }
+    } finally {
+      setBusy(null)
+    }
   }
 
   const acceptMatch = async (matchId: string) => {
@@ -225,7 +281,7 @@ export default function P2PBeneficiaryPage() {
     setBusy(orderId)
     try {
       await confirmP2PPaymentReceived(orderId)
-      toast({ title: 'Recebimento registado', description: 'O pagamento foi marcado como recebido e segue para validação.' })
+      toast({ title: 'Confirmação registada', description: 'A operação foi encaminhada para revisão independente. Ainda não foi marcada como paga.' })
       await refresh()
     } catch (error: any) {
       toast({ title: 'Confirmação bloqueada', description: error?.message ?? 'A operação já não está disponível.', variant: 'destructive' })
@@ -293,30 +349,25 @@ export default function P2PBeneficiaryPage() {
     }
   }
 
-  const completeAdminOrder = async (orderId: string) => {
-    setBusy(orderId)
-    try {
-      await adminCompleteP2POrder(orderId)
-      toast({ title: 'Pagamento validado', description: 'A operação P2P foi concluída e a pré-compra ficou marcada como paga.' })
-      await refresh()
-    } catch (error: any) {
-      toast({ title: 'Validação falhou', description: error?.message ?? 'A operação não pode ser concluída neste estado.', variant: 'destructive' })
-    } finally { setBusy(null) }
-  }
-
   const reviewApplication = async (item: P2PApplication, decision: 'approved' | 'rejected') => {
+    const evidenceReference = reviewEvidenceReferences[item.id]?.trim()
+    const verificationLevel = reviewLevels[item.id] ?? 1
+    if (decision === 'approved' && item.invited_by && !item.user_consent_at) {
+      toast({ title: 'Consentimento pendente', description: 'O próprio candidato deve confirmar os dados antes da aprovação.', variant: 'destructive' })
+      return
+    }
+    if (decision === 'approved' && !evidenceReference) {
+      toast({ title: 'Evidência obrigatória', description: 'Registe a referência da evidência de verificação antes de aprovar.', variant: 'destructive' })
+      return
+    }
     setBusy(item.id)
     try {
-      const { error } = await supabase.rpc('admin_review_p2p_beneficiary_application', {
-        p_application_id: item.id,
-        p_decision: decision,
-        ...(decision === 'rejected' ? { p_reason: 'Candidatura não aprovada nesta revisão.' } : {}),
-        p_per_transaction: 0,
-        p_daily: 0,
-        p_monthly: 0,
-        p_simultaneous: 3,
+      await reviewP2PBeneficiaryApplication({
+        applicationId: item.id,
+        decision,
+        ...(decision === 'approved' ? { verificationLevel, evidenceReference } : {}),
+        ...(decision === 'rejected' ? { reason: 'Candidatura não aprovada nesta revisão.' } : {}),
       })
-      if (error) throw error
       toast({ title: decision === 'approved' ? 'Beneficiário aprovado' : 'Candidatura rejeitada' })
       await refresh()
     } catch (error: any) {
@@ -325,6 +376,25 @@ export default function P2PBeneficiaryPage() {
       setBusy(null)
     }
   }
+
+  if (gateLoading) return <div className="p-6 text-sm text-muted-foreground">A verificar disponibilidade do serviço…</div>
+
+  if (!p2pEnabled) return (
+    <div className="mx-auto w-full max-w-3xl p-4 md:p-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base"><ShieldCheck className="h-4 w-4" /> Pagamentos P2P indisponíveis</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-muted-foreground">
+            Este serviço permanece desactivado enquanto a AgriLink conclui a integração e validação dos controlos bancários e de custódia. Nenhum comprovativo ou confirmação de beneficiário será tratado como crédito bancário confirmado.
+          </p>
+          <p className="text-sm text-muted-foreground">Para consultar e pagar compras do marketplace, utilize o fluxo oficial em Minhas compras.</p>
+          <a href="/minhas-compras" className="inline-flex h-10 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground">Abrir Minhas compras</a>
+        </CardContent>
+      </Card>
+    </div>
+  )
 
   if (loading) return <div className="p-6 text-sm text-muted-foreground">A carregar operação P2P…</div>
 
@@ -387,18 +457,10 @@ export default function P2PBeneficiaryPage() {
       )}
 
       <Card>
-        <CardHeader><CardTitle className="text-base">Pagar uma pré-compra via P2P</CardTitle></CardHeader>
-        <CardContent className="space-y-4">
-          <p className="text-sm text-muted-foreground">Escolha o canal. A AgriLink só encaminha a operação para beneficiários previamente verificados e activos.</p>
-          <select className="h-10 w-full rounded-md border bg-background px-3 text-sm md:w-80" value={paymentChannel} onChange={(e) => setPaymentChannel(e.target.value as P2PPaymentChannel)}>
-            {channels.map((channel) => <option key={channel.id} value={channel.id}>{channel.label}</option>)}
-          </select>
-          {buyerPreOrders.length === 0 ? <p className="text-sm text-muted-foreground">Não existem pré-compras aceites e ainda não pagas.</p> : buyerPreOrders.map((order) => (
-            <div key={order.id} className="flex flex-col gap-3 rounded-md border p-4 md:flex-row md:items-center md:justify-between">
-              <div><p className="font-medium">{money(Number(order.total_price ?? 0))}</p><p className="text-xs text-muted-foreground">Pré-compra #{order.id.slice(0,8)} · pronta para pagamento</p></div>
-              <Button onClick={() => void startBuyerPayment(order.id)} disabled={busy === order.id}>Iniciar pagamento P2P</Button>
-            </div>
-          ))}
+        <CardHeader><CardTitle className="text-base">Pagamento de compras AgriLink</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-muted-foreground">As compras do marketplace devem ser pagas exclusivamente através das contas oficiais AgriLink apresentadas no checkout. O encaminhamento para contas de beneficiários P2P externos foi desactivado para novas pré-compras.</p>
+          <a href="/minhas-compras" className="inline-flex h-10 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground">Abrir Minhas compras</a>
         </CardContent>
       </Card>
 
@@ -427,7 +489,54 @@ export default function P2PBeneficiaryPage() {
                   <div className="mt-3 rounded-md border p-3 text-sm">
                     <p className="font-medium">Dados oficiais para esta operação</p>
                     {paymentAccount?.id === order.beneficiary_account_id ? <><p>{paymentAccount.account_holder}</p><p>{paymentAccount.account_identifier}</p><p className="text-muted-foreground">{paymentAccount.instructions ?? 'Utilize apenas estes dados para efectuar o pagamento.'}</p></> : <Button variant="outline" className="mt-2" onClick={() => void loadPaymentAccount(order.beneficiary_account_id!)}>Mostrar dados verificados</Button>}
-                    {buyerProofOrderId === order.id ? <div className="mt-3 space-y-2"><Input value={buyerProofReference} onChange={(e)=>setBuyerProofReference(e.target.value)} placeholder="Referência da transferência" /><div className="flex gap-2"><Button onClick={submitBuyerProof} disabled={!buyerProofReference.trim() || busy===order.id}>Comunicar pagamento</Button><Button variant="outline" onClick={()=>setBuyerProofOrderId(null)}>Cancelar</Button></div></div> : <Button className="mt-3" onClick={()=>setBuyerProofOrderId(order.id)}>Já efectuei o pagamento</Button>}
+                    {order.payment_channel === 'bank_transfer' && order.currency === 'AOA' ? (
+                      buyerProofOrderId === order.id ? (
+                        <div className="mt-3 space-y-3">
+                          <div>
+                            <Label htmlFor={`buyer-transfer-reference-${order.id}`}>Referência da transferência</Label>
+                            <Input id={`buyer-transfer-reference-${order.id}`} value={buyerProofReference} onChange={e => setBuyerProofReference(e.target.value)} maxLength={120} required />
+                          </div>
+                          <div>
+                            <Label htmlFor={`buyer-source-bank-${order.id}`}>Banco de origem</Label>
+                            <Input id={`buyer-source-bank-${order.id}`} value={buyerSourceBankName} onChange={e => setBuyerSourceBankName(e.target.value)} maxLength={120} required />
+                          </div>
+                          <div>
+                            <Label htmlFor={`buyer-source-account-${order.id}`}>Últimos quatro caracteres da conta de origem</Label>
+                            <Input id={`buyer-source-account-${order.id}`} value={buyerSourceAccountLast4} onChange={e => setBuyerSourceAccountLast4(e.target.value.toUpperCase().slice(0, 4))} maxLength={4} required />
+                          </div>
+                          <div>
+                            <Label htmlFor={`buyer-source-holder-${order.id}`}>Titular declarado da conta de origem</Label>
+                            <Input id={`buyer-source-holder-${order.id}`} value={buyerSourceHolder} onChange={e => setBuyerSourceHolder(e.target.value)} maxLength={160} required />
+                          </div>
+                          <div>
+                            <Label htmlFor={`buyer-transfer-date-${order.id}`}>Data e hora da transferência</Label>
+                            <Input id={`buyer-transfer-date-${order.id}`} type="datetime-local" value={buyerSourceTransferAt} onChange={e => setBuyerSourceTransferAt(e.target.value)} required />
+                          </div>
+                          <div>
+                            <Label htmlFor={`buyer-payment-proof-${order.id}`}>Comprovativo bancário (PDF, JPG, PNG ou WebP; máximo 10 MB)</Label>
+                            <input
+                              id={`buyer-payment-proof-${order.id}`}
+                              type="file"
+                              accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
+                              className="mt-1 block w-full text-sm"
+                              onChange={e => setBuyerProofFile(e.target.files?.[0] ?? null)}
+                              required
+                            />
+                            {buyerProofFile && <p className="mt-1 text-xs text-muted-foreground">{buyerProofFile.name} · {(buyerProofFile.size / 1024 / 1024).toFixed(2)} MB</p>}
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            <Button onClick={() => void submitBuyerProof()} disabled={busy === order.id}>
+                              {busy === order.id ? 'A enviar…' : 'Enviar comprovativo'}
+                            </Button>
+                            <Button variant="outline" onClick={() => setBuyerProofOrderId(null)} disabled={busy === order.id}>Cancelar</Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <Button className="mt-3" onClick={() => setBuyerProofOrderId(order.id)}>Já efectuei a transferência bancária</Button>
+                      )
+                    ) : (
+                      <p className="mt-3 text-xs text-muted-foreground">O envio de comprovativos ainda não está disponível para este canal de pagamento.</p>
+                    )}
                   </div>
                 )}
               {historyOrderId === order.id && (
@@ -524,12 +633,48 @@ export default function P2PBeneficiaryPage() {
         <Card>
           <CardHeader><CardTitle className="text-base">Revisão administrativa</CardTitle></CardHeader>
           <CardContent className="space-y-3">
-            {adminApplications.length === 0 ? <p className="text-sm text-muted-foreground">Não existem candidaturas pendentes.</p> : adminApplications.map((item) => (
-              <div key={item.id} className="flex flex-col gap-3 rounded-md border p-4 md:flex-row md:items-center md:justify-between">
-                <div><p className="font-medium">{item.legal_name}</p><p className="text-xs text-muted-foreground">{item.phone ?? 'Sem telefone'} · {item.requested_channels.join(', ')}</p></div>
-                <div className="flex gap-2"><Button onClick={() => reviewApplication(item,'approved')} disabled={busy===item.id}>Aprovar</Button><Button variant="outline" onClick={() => reviewApplication(item,'rejected')} disabled={busy===item.id}>Rejeitar</Button></div>
-              </div>
-            ))}          <div className="mt-6 border-t pt-5">
+            {adminApplications.length === 0 ? <p className="text-sm text-muted-foreground">Não existem candidaturas pendentes.</p> : adminApplications.map((item) => {
+              const consentPending = Boolean(item.invited_by && !item.user_consent_at)
+              return (
+                <div key={item.id} className="space-y-3 rounded-md border p-4">
+                  <div>
+                    <p className="font-medium">{item.legal_name}</p>
+                    <p className="text-xs text-muted-foreground">{item.phone ?? 'Sem telefone'} · {item.requested_channels.join(', ')}</p>
+                    {consentPending && <p className="mt-2 text-xs text-amber-700">A aguardar confirmação dos dados pelo próprio candidato.</p>}
+                  </div>
+                  <div className="grid gap-3 md:grid-cols-[180px_minmax(0,1fr)]">
+                    <div className="space-y-1">
+                      <Label htmlFor={`p2p-level-${item.id}`}>Nível de verificação</Label>
+                      <select
+                        id={`p2p-level-${item.id}`}
+                        aria-label={`Nível de verificação de ${item.legal_name}`}
+                        className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                        value={reviewLevels[item.id] ?? 1}
+                        onChange={(event) => setReviewLevels((current) => ({ ...current, [item.id]: Number(event.target.value) as 1 | 2 | 3 }))}
+                      >
+                        <option value={1}>Nível 1</option>
+                        <option value={2}>Nível 2</option>
+                        <option value={3}>Nível 3</option>
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor={`p2p-evidence-${item.id}`}>Referência da evidência</Label>
+                      <Input
+                        id={`p2p-evidence-${item.id}`}
+                        value={reviewEvidenceReferences[item.id] ?? ''}
+                        onChange={(event) => setReviewEvidenceReferences((current) => ({ ...current, [item.id]: event.target.value }))}
+                        placeholder="Referência interna da verificação"
+                        maxLength={255}
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button onClick={() => reviewApplication(item,'approved')} disabled={busy===item.id || consentPending || !reviewEvidenceReferences[item.id]?.trim()}>Aprovar</Button>
+                    <Button variant="outline" onClick={() => reviewApplication(item,'rejected')} disabled={busy===item.id}>Rejeitar</Button>
+                  </div>
+                </div>
+              )
+            })}          <div className="mt-6 border-t pt-5">
             <p className="mb-3 text-sm font-medium">Operações que aguardam validação</p>
             {adminReviewOrders.length === 0 ? <p className="text-sm text-muted-foreground">Nenhuma operação aguarda revisão.</p> : adminReviewOrders.map((order) => (
               <div key={order.id} className="mb-2 flex flex-col gap-3 rounded-md border p-4 md:flex-row md:items-center md:justify-between">
@@ -537,7 +682,7 @@ export default function P2PBeneficiaryPage() {
                 <div className="flex flex-wrap gap-2">
                   <Button variant="outline" onClick={() => void showHistory(order.id)}>{historyOrderId === order.id ? 'Ocultar histórico' : 'Histórico'}</Button>
                   <Button variant="outline" onClick={() => void downloadCompleteReceipt(order.pre_order_id)} disabled={busy === `order-pdf:${order.pre_order_id}`}>{busy === `order-pdf:${order.pre_order_id}` ? 'A gerar…' : 'Comprovante PDF'}</Button>
-                  {order.status !== 'disputed' && <Button onClick={() => void completeAdminOrder(order.id)} disabled={busy === order.id}>Validar e concluir</Button>}
+                  {order.status !== 'disputed' && <p className="max-w-xs text-xs text-amber-700">Conclusão financeira suspensa neste fluxo legado. Não validar sem reconciliação bancária independente.</p>}
                 </div>
                 {historyOrderId === order.id && <div className="mt-3 border-t pt-3 text-sm"><p className="mb-2 text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">Histórico da operação</p>{historyEvents.map((event) => <div key={event.event_id} className="border-b py-2"><div className="flex justify-between"><span>{event.event_type}</span><Badge variant="outline">{event.actor_role}</Badge></div><p className="text-xs text-muted-foreground">{new Date(event.created_at).toLocaleString('pt-AO')}</p></div>)}</div>}
               </div>

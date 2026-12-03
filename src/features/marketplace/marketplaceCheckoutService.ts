@@ -86,7 +86,10 @@ export async function createAuthorizedRecipientPaymentIntent(
   const { data, error } = await supabase.rpc('create_authorized_recipient_payment_intent', {
     p_pre_order_id: preOrderId,
     p_recipient_id: recipientId,
-    p_idempotency_key: crypto.randomUUID(),
+    p_idempotency_key: getMarketplacePaymentIdempotencyKey(
+      preOrderId,
+      `agrilink_authorized_recipient:${recipientId}`,
+    ),
   })
   if (error) throw error
   return (Array.isArray(data) ? data[0] : data) as {
@@ -112,5 +115,14 @@ export async function submitAuthorizedRecipientPaymentProof(
     ...(note !== undefined ? { p_note: note } : {}),
   })
   if (error) throw error
+  if (data !== true) throw new Error('PAYMENT_INTENT_EXPIRED')
   return data as boolean
+}
+
+export async function confirmFreightReceipt(freightLoadId: string) {
+  const { error } = await supabase.rpc('confirm_freight_receipt', {
+    p_freight_load_id: freightLoadId,
+  })
+  if (error) throw error
+  return true
 }

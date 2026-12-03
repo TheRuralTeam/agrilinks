@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { Home, Map, Bell, MessageSquare, User, Plus, LayoutDashboard, Truck, ShoppingBag, Route, Search } from 'lucide-react'
+import { Home, Map, Bell, MessageSquare, User, Plus, LayoutDashboard, Truck, ShoppingBag, Route, Search, WalletCards } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../integrations/supabase/client'
 import { useGuestGate } from '../contexts/GuestGateContext'
@@ -91,6 +91,7 @@ const BottomNavigation = () => {
     { id: 'nav-map', icon: Map, label: t('navigation.map'), path: '/mapa' },
     { id: 'nav-messages', icon: MessageSquare, label: t('navigation.messages'), path: '/listamensagens', badge: unreadMessages },
     publishItem,
+    { id: 'nav-p2p-payments', icon: WalletCards, label: 'P2P', path: '/pagamentos/p2p' },
     ...(isSupplier ? [{ id: 'nav-supplier-orders', icon: ShoppingBag, label: 'Pedidos', path: '/pedidos-fornecedor', isAction: true }] : []),
     { id: 'nav-notifications', icon: Bell, label: t('navigation.notifications'), path: '/notificacoes', badge: unreadNotifications },
     { id: 'nav-profile', icon: User, label: t('navigation.profile'), path: '/perfil' },
@@ -103,6 +104,7 @@ const BottomNavigation = () => {
     }
 
     if (item.id === 'nav-messages') return location.pathname.startsWith('/messages/')
+    if (item.id === 'nav-p2p-payments') return location.pathname.startsWith('/pagamentos/p2p')
     if (item.id === 'nav-profile') return location.pathname.startsWith('/perfil/') || location.pathname.startsWith('/empresa/')
     if (item.id === 'nav-map') return location.pathname === '/mapa-app'
     return path !== '/app' && location.pathname.startsWith(`${path}/`)

@@ -1,0 +1,199 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { AlertTriangle, CheckCircle2, RefreshCw, ShieldCheck } from "lucide-react";
+import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
+import { Textarea } from "../components/ui/textarea";
+import { supabase } from "../integrations/supabase/client";
+import { toast } from "sonner";
+
+type PendingPayment = {
+  payment_intent_id: string;
+  pre_order_id: string;
+  buyer_id: string;
+  amount: number;
+  currency: string;
+  buyer_transfer_reference: string;
+  financial_snapshot: Record<string, any> | null;
+  submitted_at: string;
+};
+
+type ReconciliationForm = {
+  bankCreditReference: string;
+  creditedAmount: string;
+  currency: string;
+  creditedAt: string;
+  evidenceReference: string;
+  reviewerNote: string;
+};
+
+const localDateTime = () => {
+  const date = new Date();
+  date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+  return date.toISOString().slice(0, 16);
+};
+
+const emptyForm = (payment: PendingPayment): ReconciliationForm => ({
+  bankCreditReference: "",
+  creditedAmount: String(Number(payment.amount).toFixed(2)),
+  currency: payment.currency,
+  creditedAt: localDateTime(),
+  evidenceReference: "",
+  reviewerNote: "",
+});
+
+export default function AdminManualPaymentReconciliation() {
+  const [payments, setPayments] = useState<PendingPayment[]>([]);
+  const [forms, setForms] = useState<Record<string, ReconciliationForm>>({});
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [savingId, setSavingId] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const { data, error } = await (supabase as any).rpc("admin_list_pending_manual_payment_reconciliations");
+      if (error) throw error;
+      const rows = (data ?? []) as PendingPayment[];
+      setPayments(rows);
+      setForms((current) => {
+        const next = { ...current };
+        for (const payment of rows) {
+          if (!next[payment.payment_intent_id]) next[payment.payment_intent_id] = emptyForm(payment);
+        }
+        return next;
+      });
+    } catch (error) {
+      console.error("Falha ao carregar reconciliações:", error);
+      toast.error("Não foi possível carregar os pagamentos pendentes. Confirme a permissão manage_payments.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const updateForm = (id: string, patch: Partial<ReconciliationForm>) => {
+    setForms((current) => ({
+      ...current,
+      [id]: { ...(current[id] ?? emptyForm(payments.find((item) => item.payment_intent_id === id)!)), ...patch },
+    }));
+  };
+
+  const reconcile = async (event: FormEvent<HTMLFormElement>, payment: PendingPayment) => {
+    event.preventDefault();
+    const form = forms[payment.payment_intent_id] ?? emptyForm(payment);
+    const recipientId = payment.financial_snapshot?.recipient_id
+      ?? payment.financial_snapshot?.recipient_snapshot?.recipient_id;
+    if (!recipientId) {
+      toast.error("A intenção não contém o destinatário bancário original. Não é possível reconciliar com segurança.");
+      return;
+    }
+    if (!form.bankCreditReference.trim() || !form.evidenceReference.trim() || !form.creditedAt) {
+      toast.error("Indique a referência do crédito, a data e a referência da evidência bancária.");
+      return;
+    }
+    setSavingId(payment.payment_intent_id);
+    try {
+      const { error } = await (supabase as any).rpc("admin_confirm_authorized_recipient_payment", {
+        p_intent_id: payment.payment_intent_id,
+        p_bank_credit_reference: form.bankCreditReference.trim(),
+        p_credited_amount: Number(form.creditedAmount),
+        p_currency: form.currency.trim().toUpperCase(),
+        p_recipient_id: recipientId,
+        p_credited_at: new Date(form.creditedAt).toISOString(),
+        p_evidence_reference: form.evidenceReference.trim(),
+        p_reviewer_note: form.reviewerNote.trim() || null,
+      });
+      if (error) throw error;
+      toast.success("Crédito bancário reconciliado. A pré-compra foi marcada como paga.");
+      setExpandedId(null);
+      await load();
+    } catch (error: any) {
+      console.error("Falha na reconciliação bancária:", error);
+      const message = String(error?.message ?? "");
+      toast.error(message.includes("BANK_CREDIT_DOES_NOT_MATCH_PAYMENT_SNAPSHOT")
+        ? "O montante, moeda ou destinatário não corresponde à intenção original."
+        : message.includes("PAYMENT_ALREADY_RECONCILED")
+          ? "Esta intenção já foi reconciliada."
+          : message.includes("PAYER_CANNOT_RECONCILE_OWN_PAYMENT")
+            ? "O comprador não pode reconciliar o próprio pagamento."
+            : "Reconciliação recusada. Confirme o extracto bancário e os dados introduzidos.");
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  return (
+    <main className="min-h-screen bg-[#F6F8F5] px-4 py-6 text-[#17251B] sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-5xl space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#56805D]">Controlo financeiro · P0</p>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">Reconciliação de pagamentos</h1>
+            <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-600">Confirme o crédito directamente no extracto da conta AgriLink antes de aprovar uma intenção. O comprovativo do comprador não constitui confirmação bancária.</p>
+          </div>
+          <Button variant="outline" onClick={() => void load()} disabled={loading} className="gap-2"><RefreshCw className="h-4 w-4" /> Actualizar</Button>
+        </div>
+
+        <div role="alert" className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
+          <div><strong>Confirmação independente obrigatória.</strong> Consulte o extracto ou canal bancário oficial. Não utilize a referência indicada pelo comprador como referência de crédito do banco. A RPC valida montante, moeda, conta de destino, estado da intenção e permissão financeira.</div>
+        </div>
+
+        {loading ? <p className="py-12 text-center text-sm text-gray-500">A carregar intenções pendentes…</p> : payments.length === 0 ? (
+          <div className="rounded-2xl border border-[#E1E9E1] bg-white p-10 text-center">
+            <CheckCircle2 className="mx-auto h-8 w-8 text-[#397348]" />
+            <h2 className="mt-3 font-semibold">Sem pagamentos pendentes de reconciliação</h2>
+            <p className="mt-1 text-sm text-gray-500">As intenções comunicadas pelos compradores aparecerão aqui quando aguardarem confirmação financeira.</p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {payments.map((payment) => {
+              const snapshot = payment.financial_snapshot?.recipient_snapshot ?? {};
+              const form = forms[payment.payment_intent_id] ?? emptyForm(payment);
+              const expanded = expandedId === payment.payment_intent_id;
+              return (
+                <article key={payment.payment_intent_id} className="rounded-2xl border border-[#E1E9E1] bg-white p-4 shadow-sm sm:p-6">
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-lg font-bold tabular-nums">{new Intl.NumberFormat("pt-AO", { style: "currency", currency: payment.currency }).format(Number(payment.amount))}</p>
+                      <p className="text-sm text-gray-600">Pré-compra #{payment.pre_order_id.slice(0, 8)} · Comprador #{payment.buyer_id.slice(0, 8)}</p>
+                      <p className="break-all font-mono text-xs text-gray-500">Intenção: {payment.payment_intent_id}</p>
+                      <p className="text-xs text-gray-500">Referência comunicada pelo comprador: {payment.buyer_transfer_reference}</p>
+                    </div>
+                    <div className="shrink-0 text-sm sm:text-right">
+                      <p className="font-semibold">{snapshot.display_name ?? "Conta AgriLink"}</p>
+                      <p className="text-gray-500">{snapshot.bank_name ?? "Instituição não identificada"} · {snapshot.account_holder ?? "Titular não indicado"}</p>
+                      <p className="font-mono text-xs text-gray-500">{snapshot.account_identifier ?? "Conta não disponível"}</p>
+                      <p className="mt-1 text-xs text-gray-400">Submetido: {new Date(payment.submitted_at).toLocaleString("pt-AO")}</p>
+                    </div>
+                  </div>
+                  <div className="mt-4 flex justify-end">
+                    <Button variant={expanded ? "outline" : "default"} onClick={() => setExpandedId(expanded ? null : payment.payment_intent_id)}>
+                      {expanded ? "Fechar formulário" : "Registar crédito bancário"}
+                    </Button>
+                  </div>
+                  {expanded && (
+                    <form onSubmit={(event) => void reconcile(event, payment)} className="mt-5 grid gap-3 border-t border-[#E7EDE7] pt-5 sm:grid-cols-2">
+                      <div className="sm:col-span-2 flex items-center gap-2 text-sm font-semibold text-[#246B3A]"><ShieldCheck className="h-4 w-4" /> Dados confirmados no banco</div>
+                      <Input aria-label="Referência do crédito bancário" placeholder="Referência da transacção no banco" value={form.bankCreditReference} onChange={(event) => updateForm(payment.payment_intent_id, { bankCreditReference: event.target.value })} required />
+                      <Input aria-label="Montante creditado" type="number" min="0.01" step="0.01" placeholder="Montante creditado" value={form.creditedAmount} onChange={(event) => updateForm(payment.payment_intent_id, { creditedAmount: event.target.value })} required />
+                      <Input aria-label="Moeda" value={form.currency} onChange={(event) => updateForm(payment.payment_intent_id, { currency: event.target.value })} required />
+                      <Input aria-label="Data e hora do crédito" type="datetime-local" value={form.creditedAt} onChange={(event) => updateForm(payment.payment_intent_id, { creditedAt: event.target.value })} required />
+                      <Input aria-label="Referência da evidência bancária" placeholder="Referência do extracto / documento interno" value={form.evidenceReference} onChange={(event) => updateForm(payment.payment_intent_id, { evidenceReference: event.target.value })} required />
+                      <Textarea aria-label="Nota do revisor" placeholder="Nota interna (opcional)" value={form.reviewerNote} onChange={(event) => updateForm(payment.payment_intent_id, { reviewerNote: event.target.value })} />
+                      <div className="sm:col-span-2 flex flex-wrap justify-end gap-2">
+                        <Button type="button" variant="outline" onClick={() => setExpandedId(null)}>Cancelar</Button>
+                        <Button type="submit" disabled={savingId === payment.payment_intent_id}>{savingId === payment.payment_intent_id ? "A reconciliar…" : "Confirmar crédito recebido"}</Button>
+                      </div>
+                    </form>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </main>
+  );
+}

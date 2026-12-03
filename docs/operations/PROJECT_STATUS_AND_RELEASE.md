@@ -1,5 +1,9 @@
 # Estado operacional e plano de release
 
+## Estado actual do ciclo financeiro/P2P — 02-12-2026
+
+A validação foi feita em clone isolado e a leitura de produção foi read-only. O replay das migrations financeiras/P2P e cinco testes SQL passaram no clone, mas o ledger local/remoto ainda tem quatro divergências de mesmo ID e 87 correspondências candidatas sob timestamps diferentes por reconciliar. Em produção, a tabela/função de configuração do gate manual não existe e o RPC legado de criação de pedido está sem execução para `authenticated`; portanto, o checkout P2P não está operacional. Não houve escrita, `db push`, `migration repair`, transferência ou deployment. Não avançar para produção até cumprir o handoff de [reconciliação P2P](P2P_PRODUCTION_RECONCILIATION_HANDOFF_2026-12-02.md).
+
 > Documento de acompanhamento. Actualizar sempre que uma tarefa muda de estado. O estado abaixo reflecte evidências disponíveis em 27-11-2026; não substitui testes no ambiente real.
 
 ## Estado confirmado / reportado
@@ -13,7 +17,7 @@
 | Compromisso/manutenção motorista | Alterações e migrations no repositório | Confirmar migration aplicada e validação no servidor; não confiar apenas no bloqueio da UI |
 | Distância OSRM/snapped points | Correcções integradas segundo histórico | Repetir cenários rurais e limites |
 | Tracking GPS | Auditoria estática da branch concluída em 27-11-2026; integração bloqueada até isolamento do escopo | Branch `feat/buyer-live-tracking-supplier-handover-receipt` está 113 commits à frente e 19 atrás de `main` e inclui alterações financeiras/checkout. Foram identificados bloqueios no início automático, fim do tracking no mapa e limites da fila offline. Ver [auditoria](TRACKING_BRANCH_AUDIT_2026-11-27.md). Testes Android físicos e E2E continuam pendentes |
-| Vercel Production | Bloqueio de acesso e erro de deployment reportados | O projecto pertence à equipa `agrilink-s-projects`; a sessão actual não tem permissão para publicar ou ler logs |
+| Vercel Production | Deployments recentes da `main` confirmados como `Ready` | A feature desta branch ainda não está visível em produção; falta registar SHA/URL exactos e validar os fluxos no domínio publicado |
 | README/documentação | Índice e runbooks em construção | Este commit adiciona documentação operacional complementar |
 
 ## Dependências externas
@@ -71,3 +75,39 @@ Não usar “resolvido”, “publicado” ou “funcional em produção” apen
 - um check genérico do GitHub está verde.
 
 Exigir a evidência correspondente ao ambiente e ao fluxo em questão.
+
+
+## Auditoria e execução do ciclo completo de compra, pagamentos e entrega — 29-11-2026
+
+Foi criada a branch isolada `feat/complete-purchase-delivery-lifecycle` a partir da `main`. A auditoria inicial read-only identificou: destinatário bancário oficial inactivo/não verificado; registry automática sem adaptadores e provedores desactivados; política `Authenticated can view freight loads` com `USING (true)`; liquidação actual limitada ao frete e dependente de `driver_delivery_confirmed_at`; tabela `payment_allocations` sem registos no snapshot; tracking mobile/web com contratos diferentes. Também foram identificadas PRs abertas #68, #75, #77 e #80 que devem ser revistas e integradas selectivamente, nunca em bloco.
+
+**Decisão confirmada para a primeira fase:** transferência manual para beneficiário AgriLink autorizado, seguida de reconciliação independente do crédito bancário por um revisor que não seja o comprador. Não activar cobranças automáticas de marketplace nesta fase. O comprovativo do comprador não marca o pagamento como concluído. A integração automática fica para fase posterior, após contrato bancário, sandbox e validação.
+
+**Produção:** nenhuma alteração de dados, schema, policies, Edge Functions, configurações ou deployment foi executada nesta etapa. O relatório detalhado, evidências e sequência de implementação estão em [PURCHASE_TO_DELIVERY_AUDIT_2026-11-29.md](PURCHASE_TO_DELIVERY_AUDIT_2026-11-29.md).
+
+**Bloqueios antes de qualquer activação:** validar o beneficiário bancário oficial por processo independente; corrigir a exposição de cargas e provar migrations, alocações e payouts em ambiente isolado. A integração automática depende ainda de contrato/API e sandbox bancário. Acesso Vercel continua dependente da equipa `agrilink-s-projects`.
+
+### Hardening financeiro P0 — 30-11-2026
+
+Nesta branch foi proposta uma migration para comissão fixa de 10% sobre produtos, comissão de frete configurável por operação entre 8% e 10%, snapshot financeiro imutável, reconciliação bancária estruturada e ledger derivado desse snapshot. O checkout de marketplace por gateway automático foi desactivado; o caminho da primeira fase é transferência manual e revisão independente. A migration não foi aplicada nem testada numa base isolada, e não houve alteração de produção.
+
+Validações locais executadas: TypeScript estrito, lint, 107 testes Vitest, auditoria dos nomes das migrations e `git diff --check`. Falta validar SQL e corrida/idempotência numa base que reproduza o schema Supabase; rever/corrigir a RLS ampla de `freight_loads`; validar destinatário e payout em sandbox/ambiente isolado; só depois planear integração e deployment.
+
+
+### Ledger de pagamentos bancários reconciliado — 29-11-2026
+
+As oito migrations de destinatários oficiais já aplicadas no Supabase (`20261125082808` a `20261125085228`) foram repostas no Git nesta branch, sem reexecução no banco. As versões `20261125091000` e `20261125091800` não constam no ledger remoto observado e não foram consideradas aplicadas. O gate de duas pessoas da segunda versão contém falhas de vinculação de identidade e IP e não será implantado como está.
+
+
+### Evidências e alocações importadas para revisão isolada — 29-11-2026
+
+Foram portadas para esta branch, sem aplicação ao Supabase, as migrations `20261123120000_purchase_delivery_evidence.sql` e `20261123160000_marketplace_payment_allocations_and_release.sql`, bem como os respectivos fixtures e testes SQL. O objectivo é rever e corrigir o fluxo de prova de entrega, retenção de parcelas do fornecedor/motorista/comissão e libertação após confirmação do comprador. Ainda não estão validadas contra a produção nem prontas para merge.
+
+A segunda passagem identificou mais bloqueios: nenhuma das seis cargas tem cotação aprovada; o checkout e a criação da intenção não verificam esse estado, embora o trigger de alocação o exija; a moeda logística está em `Kz` e as intenções/alocações em `AOA`; a função de confirmação manual usa `has_role('admin')` em vez da permissão de gestão de pedidos; a expiração do comprovativo tenta actualizar e lançar excepção na mesma transacção; e a app mobile chama uma Edge Function `create-order-payment` inexistente e usa o provider ID `multicaixa_reference`, ausente da tabela de provedores.
+
+A simulação `previewPayment` do mobile foi localizada e o seu botão está protegido por `__DEV__`; ainda assim, o fluxo de produção mobile não pode ser activado até usar o mesmo contrato de checkout web e passar build/teste Android.
+
+
+### Estado da revisão automatizada — PR #90
+
+A branch `feat/complete-purchase-delivery-lifecycle` está 24 commits à frente e 0 atrás de `main`, com 17 ficheiros alterados. A PR [#90](https://github.com/TheRuralTeam/agrilinks/pull/90) permanece **Draft**. O check Vercel associado ao Preview reportou `success`; o workflow CI do GitHub está em execução no momento desta actualização. Isto não representa deployment Production nem validação funcional do ciclo completo.

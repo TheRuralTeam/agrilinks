@@ -1,9 +1,36 @@
 -- Corrigir problemas de segurança: habilitar RLS e criar políticas nas tabelas expostas
 
 -- 1) Tabela audit_logs: apenas admins ou sistema podem ver/inserir
+CREATE TABLE IF NOT EXISTS public.audit_logs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid,
+  user_email text,
+  user_type text,
+  action text NOT NULL,
+  event_type text,
+  details jsonb,
+  ip_address text,
+  log_time timestamptz DEFAULT now()
+);
 ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
 
 -- 2) Tabela fichas_recebimento: usuários veem apenas suas fichas
+CREATE TABLE IF NOT EXISTS public.fichas_recebimento (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL,
+  nome_ficha text NOT NULL,
+  produto text NOT NULL,
+  tipo_negocio text NOT NULL,
+  telefone text,
+  transporte text,
+  embalagem text,
+  qualidade text,
+  descricao_final text,
+  observacoes text,
+  locais_entrega jsonb,
+  created_at timestamptz DEFAULT now(),
+  updated_at timestamptz DEFAULT now()
+);
 ALTER TABLE public.fichas_recebimento ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "Usuários podem ver suas próprias fichas"
@@ -27,6 +54,16 @@ FOR DELETE
 USING (auth.uid() = user_id);
 
 -- 3) Tabela messages: usuários veem mensagens onde são remetente ou destinatário
+CREATE TABLE IF NOT EXISTS public.messages (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  conversation_id uuid,
+  sender_id uuid,
+  receiver_id uuid NOT NULL,
+  content text NOT NULL,
+  files jsonb,
+  read boolean DEFAULT false,
+  created_at timestamptz DEFAULT now()
+);
 ALTER TABLE public.messages ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "Usuários podem ver mensagens enviadas ou recebidas"

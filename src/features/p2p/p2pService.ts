@@ -13,12 +13,15 @@ export interface P2PApplication {
   rejection_reason: string | null
   created_at: string
   reviewed_at: string | null
+  invited_by: string | null
+  user_consent_at: string | null
 }
 
 export interface P2PBeneficiary {
   id: string
   user_id: string
   status: string
+  verification_level: number
   availability_status: 'online' | 'busy' | 'offline'
   per_transaction_limit: number
   daily_limit: number
@@ -44,6 +47,53 @@ export interface P2PAccount {
   verified_at: string | null
 }
 
+export interface PendingP2PBankAccount {
+  account_id: string
+  beneficiary_id: string
+  user_id: string
+  legal_name: string
+  account_holder: string
+  account_identifier: string
+  currency: string
+  max_amount: number
+  submitted_at: string
+}
+
+export async function fetchP2PManualBankEnabled() {
+  const { data, error } = await supabase.rpc('is_p2p_manual_bank_enabled')
+  if (error) throw error
+  return data === true
+}
+
+export async function reviewP2PBeneficiaryApplication(input: {
+  applicationId: string
+  decision: 'approved' | 'rejected'
+  verificationLevel?: 1 | 2 | 3
+  evidenceReference?: string
+  reason?: string
+}) {
+  const { data, error } = await supabase.rpc('admin_review_p2p_beneficiary_application_with_level', {
+    p_application_id: input.applicationId,
+    p_decision: input.decision,
+    ...(input.verificationLevel !== undefined ? { p_verification_level: input.verificationLevel } : {}),
+    ...(input.evidenceReference !== undefined ? { p_evidence_reference: input.evidenceReference.trim() } : {}),
+    ...(input.reason !== undefined ? { p_reason: input.reason.trim() || null } : {}),
+  })
+  if (error) throw error
+  return data as string
+}
+
+export interface P2PPaymentInstructions {
+  id: string
+  beneficiary_id: string
+  beneficiary_legal_name: string
+  channel: P2PPaymentChannel
+  account_identifier: string
+  account_holder: string
+  currency: string
+  instructions: string | null
+}
+
 export interface P2POrder {
   id: string
   buyer_id: string
@@ -55,8 +105,38 @@ export interface P2POrder {
   payment_channel: P2PPaymentChannel
   status: string
   transfer_reference: string | null
+  buyer_payment_proof_path: string | null
+  buyer_payment_proof_uploaded_at: string | null
+  beneficiary_receipt_confirmed_by: string | null
+  beneficiary_receipt_confirmed_at: string | null
   expires_at: string
   created_at: string
+}
+
+export interface P2PFundTrace {
+  p2p_order_id: string
+  payment_intent_id: string
+  buyer_id: string
+  beneficiary_id: string
+  beneficiary_account_id: string
+  source_bank_name: string | null
+  source_account_last4: string | null
+  source_holder_declared: string | null
+  source_transfer_reference: string
+  source_transfer_at: string | null
+  source_verification_status: 'declared' | 'unknown'
+  destination_account_identifier: string
+  destination_account_last4: string
+  destination_holder: string
+  destination_currency: string
+  destination_account_verified_at: string | null
+  credit_verification_status: 'pending' | 'confirmed' | 'unknown'
+  bank_credit_reference: string | null
+  bank_evidence_reference: string | null
+  credited_amount: number | null
+  credited_at: string | null
+  reconciled_by: string | null
+  reconciled_at: string | null
 }
 
 export interface P2PMatch {
@@ -89,7 +169,7 @@ export async function submitP2PBeneficiaryApplication(input: {
 export async function fetchMyP2PApplication() {
   const { data, error } = await supabase
     .from('p2p_beneficiary_applications')
-    .select('id,user_id,status,legal_name,phone,requested_channels,notes,rejection_reason,created_at,reviewed_at')
+    .select('id,user_id,status,legal_name,phone,requested_channels,notes,rejection_reason,created_at,reviewed_at,invited_by,user_consent_at')
     .order('created_at', { ascending: false })
     .limit(1)
   if (error) throw error
@@ -99,7 +179,7 @@ export async function fetchMyP2PApplication() {
 export async function fetchMyP2PBeneficiary() {
   const { data, error } = await supabase
     .from('p2p_beneficiaries')
-    .select('id,user_id,status,availability_status,per_transaction_limit,daily_limit,monthly_limit,simultaneous_limit,completion_rate,completed_count,cancelled_count,dispute_count,average_completion_seconds')
+    .select('id,user_id,status,verification_level,availability_status,per_transaction_limit,daily_limit,monthly_limit,simultaneous_limit,completion_rate,completed_count,cancelled_count,dispute_count,average_completion_seconds')
     .limit(1)
     .maybeSingle()
   if (error) throw error
@@ -130,6 +210,60 @@ export async function fetchP2PPaymentAccount(accountId: string) {
     .maybeSingle()
   if (error) throw error
   return data as P2PAccount | null
+}
+
+export async function fetchP2POrderPaymentInstructions(orderId: string) {
+  const { data, error } = await supabase.rpc('get_p2p_order_payment_instructions', {
+    p_p2p_order_id: orderId,
+  })
+  if (error) throw error
+  return (Array.isArray(data) ? data[0] : data) as P2PPaymentInstructions | null
+}
+
+export async function confirmP2PDestinationMatch(orderId: string) {
+  const { data, error } = await supabase.rpc('confirm_p2p_destination_match', {
+    p_p2p_order_id: orderId,
+  })
+  if (error) throw error
+  if (data !== true) throw new Error('P2P_DESTINATION_MATCH_CONFIRMATION_FAILED')
+  return true
+}
+
+export async function submitP2PBankAccount(input: {
+  accountIdentifier: string
+  accountHolder: string
+  instructions?: string
+  maxAmount?: number
+}) {
+  const { data, error } = await supabase.rpc('submit_p2p_beneficiary_bank_account', {
+    p_account_identifier: input.accountIdentifier.trim(),
+    p_account_holder: input.accountHolder.trim(),
+    ...(input.instructions !== undefined ? { p_instructions: input.instructions.trim() || null } : {}),
+    p_max_amount: input.maxAmount ?? 0,
+  })
+  if (error) throw error
+  return data as string
+}
+
+export async function fetchPendingP2PBankAccounts() {
+  const { data, error } = await supabase.rpc('admin_list_pending_p2p_bank_accounts')
+  if (error) throw error
+  return (data ?? []) as PendingP2PBankAccount[]
+}
+
+export async function verifyP2PBankAccount(
+  accountId: string,
+  evidenceReference: string,
+  reviewerNote?: string,
+) {
+  const { data, error } = await supabase.rpc('admin_verify_p2p_bank_account', {
+    p_account_id: accountId,
+    p_evidence_reference: evidenceReference.trim(),
+    ...(reviewerNote !== undefined ? { p_reviewer_note: reviewerNote.trim() || null } : {}),
+  })
+  if (error) throw error
+  if (data !== true) throw new Error('P2P_BANK_ACCOUNT_VERIFICATION_FAILED')
+  return true
 }
 
 export async function setP2PBeneficiaryAvailability(status: 'online' | 'busy' | 'offline') {
@@ -164,14 +298,83 @@ export async function confirmP2PPaymentReceived(orderId: string, note?: string) 
   return data as string
 }
 
-export async function submitP2PPaymentProof(orderId: string, reference: string, note?: string) {
-  const { data, error } = await supabase.rpc('submit_p2p_payment_proof', {
+export async function submitP2PPaymentTrace(input: {
+  orderId: string
+  transferReference: string
+  sourceBankName: string
+  sourceAccountLast4: string
+  sourceHolderDeclared: string
+  sourceTransferAt: string
+  proofFile: File
+  note?: string
+}) {
+  const sourceTransferAt = new Date(input.sourceTransferAt)
+  const allowedProofTypes: Record<string, string> = {
+    'application/pdf': 'pdf',
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+  }
+  if (
+    !input.transferReference.trim()
+    || !input.sourceBankName.trim()
+    || !/^[A-Za-z0-9]{4}$/.test(input.sourceAccountLast4.trim())
+    || !input.sourceHolderDeclared.trim()
+    || !Number.isFinite(sourceTransferAt.getTime())
+    || !input.proofFile
+    || !allowedProofTypes[input.proofFile.type]
+    || input.proofFile.size <= 0
+    || input.proofFile.size > 10 * 1024 * 1024
+  ) {
+    throw new Error('P2P_SOURCE_TRACE_AND_VALID_PAYMENT_PROOF_REQUIRED')
+  }
+
+  const { data: authData, error: authError } = await supabase.auth.getUser()
+  if (authError) throw authError
+  if (!authData.user) throw new Error('AUTH_REQUIRED')
+
+  const proofPath = `${input.orderId}/${authData.user.id}/${crypto.randomUUID()}.${allowedProofTypes[input.proofFile.type]}`
+  const storage = supabase.storage.from('p2p-payment-proofs')
+  const { error: uploadError } = await storage.upload(proofPath, input.proofFile, {
+    contentType: input.proofFile.type,
+    upsert: false,
+  })
+  if (uploadError) throw uploadError
+
+  const { data, error } = await supabase.rpc('submit_p2p_payment_trace_with_proof', {
+    p_p2p_order_id: input.orderId,
+    p_transfer_reference: input.transferReference.trim(),
+    p_source_bank_name: input.sourceBankName.trim(),
+    p_source_account_last4: input.sourceAccountLast4.trim().toUpperCase(),
+    p_source_holder_declared: input.sourceHolderDeclared.trim(),
+    p_source_transfer_at: sourceTransferAt.toISOString(),
+    p_proof_path: proofPath,
+    ...(input.note !== undefined ? { p_note: input.note.trim() || null } : {}),
+  })
+  if (error) {
+    const { error: cleanupError } = await storage.remove([proofPath])
+    if (cleanupError) {
+      throw new Error(`${error.message}; o comprovativo enviado não pôde ser removido: ${cleanupError.message}`)
+    }
+    throw error
+  }
+  return data as string
+}
+
+export async function createP2PPaymentProofLink(proofPath: string) {
+  const { data, error } = await supabase.storage
+    .from('p2p-payment-proofs')
+    .createSignedUrl(proofPath, 60)
+  if (error) throw error
+  return data.signedUrl
+}
+
+export async function fetchP2PFundTrace(orderId: string) {
+  const { data, error } = await supabase.rpc('get_p2p_fund_trace', {
     p_p2p_order_id: orderId,
-    p_transfer_reference: reference,
-    ...(note !== undefined ? { p_note: note } : {}),
   })
   if (error) throw error
-  return data as string
+  return (Array.isArray(data) ? data[0] : data) as P2PFundTrace | null
 }
 
 export async function openP2PDispute(orderId: string, reason: string) {
@@ -193,10 +396,21 @@ export async function createP2POrder(preOrderId: string, channel: P2PPaymentChan
 }
 
 
-export async function adminCompleteP2POrder(orderId: string, note?: string) {
-  const { data, error } = await supabase.rpc('admin_complete_p2p_order', {
-    p_p2p_order_id: orderId,
-    ...(note !== undefined ? { p_note: note } : {}),
+export async function reconcileAndCompleteP2POrder(input: {
+  orderId: string
+  bankCreditReference: string
+  creditedAmount: number
+  creditedAt: string
+  evidenceReference: string
+  reviewerNote?: string
+}) {
+  const { data, error } = await supabase.rpc('admin_reconcile_complete_p2p_order', {
+    p_p2p_order_id: input.orderId,
+    p_bank_credit_reference: input.bankCreditReference.trim(),
+    p_credited_amount: input.creditedAmount,
+    p_credited_at: input.creditedAt,
+    p_evidence_reference: input.evidenceReference.trim(),
+    ...(input.reviewerNote !== undefined ? { p_reviewer_note: input.reviewerNote.trim() || null } : {}),
   })
   if (error) throw error
   return data as string
