@@ -23,7 +23,7 @@ begin
     raise exception 'Legacy handover alias must remain available for older mobile clients';
   end if;
 
-  if not has_function_privilege('anon', 'public.confirm_freight_handover(uuid)', 'EXECUTE') then
+  if has_function_privilege('anon', 'public.confirm_freight_handover(uuid)', 'EXECUTE') then
     raise exception 'Legacy handover alias must not be executable by anonymous clients';
   end if;
 
