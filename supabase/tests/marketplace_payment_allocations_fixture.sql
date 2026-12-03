@@ -26,7 +26,7 @@ create table if not exists auth.users (
 );
 create or replace function auth.uid()
 returns uuid language sql stable
-as $ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $;
+as $fn$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $fn$;
 
 create table public.payment_authorized_recipients (
   id uuid primary key default gen_random_uuid(),
