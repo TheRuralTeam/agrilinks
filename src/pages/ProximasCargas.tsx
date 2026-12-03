@@ -59,6 +59,7 @@ interface FreightLoad {
   destination_lat: number | null;
   destination_lng: number | null;
   in_transit_at: string | null;
+  supplier_handover_confirmed_at: string | null;
 }
 
 interface DriverVehicle {
@@ -1961,18 +1962,24 @@ const ProximasCargas = () => {
                     </button>
                   </div>
                 ) : isAssignedDriver && load.status === 'at_pickup' ? (
-                  <button
-                    disabled={busyId === load.id}
-                    onClick={() => void advance(load)}
-                    style={{
-                      marginTop: 14, width: '100%', padding: '12px 16px',
-                      borderRadius: 12, border: 'none', background: T.green,
-                      color: T.white, fontFamily: FONT, fontSize: 14,
-                      fontWeight: 800, cursor: 'pointer',
-                    }}
-                  >
-                    {busyId === load.id ? 'A confirmar…' : 'Confirmar que estou com a carga · iniciar GPS'}
-                  </button>
+                  load.supplier_handover_confirmed_at ? (
+                    <button
+                      disabled={busyId === load.id}
+                      onClick={() => void advance(load)}
+                      style={{
+                        marginTop: 14, width: '100%', padding: '12px 16px',
+                        borderRadius: 12, border: 'none', background: T.green,
+                        color: T.white, fontFamily: FONT, fontSize: 14,
+                        fontWeight: 800, cursor: 'pointer',
+                      }}
+                    >
+                      {busyId === load.id ? 'A confirmar…' : 'Confirmar que recebi a carga · iniciar GPS'}
+                    </button>
+                  ) : (
+                    <p role="status" style={{ margin: '14px 0 0', padding: 12, borderRadius: 10, background: T.goldBg, color: T.ink, fontSize: 12, lineHeight: 1.5 }}>
+                      Chegaste ao ponto de recolha. Aguarda a confirmação do fornecedor antes de iniciar a viagem.
+                    </p>
+                  )
                 ) : isAssignedDriver && load.status === 'in_transit' ? (
                   <button
                     disabled={busyId === load.id}
