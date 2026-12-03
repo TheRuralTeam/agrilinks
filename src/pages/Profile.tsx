@@ -574,7 +574,7 @@ const Profile = () => {
           .select('amount, metadata')
           .eq('recipient_user_id', user.id)
           .eq('allocation_type', 'seller')
-          .limit(500),
+          .in('metadata->>pre_order_id', preOrderIds),
       ]) : [{ data: [], error: null }, { data: [], error: null }]
       if (freightResult.error) throw freightResult.error
       if (allocationResult.error) throw allocationResult.error
