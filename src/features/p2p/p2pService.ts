@@ -119,7 +119,8 @@ export async function fetchMyP2PAccounts(beneficiaryId: string) {
 export async function fetchMyP2POrders(beneficiaryId?: string) {
   const { data, error } = await supabase.rpc('get_my_p2p_operations')
   if (error) throw error
-  return (data ?? []) as P2POrder[]
+  const orders = (data ?? []) as P2POrder[]
+  return beneficiaryId ? orders.filter((order) => order.beneficiary_id === beneficiaryId) : orders
 }
 
 export async function fetchMyP2POrdersPage(input?: {
