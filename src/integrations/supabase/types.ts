@@ -5341,6 +5341,28 @@ export type Database = {
           active_bank_accounts: number
         }[]
       }
+      admin_list_p2p_beneficiary_accounts: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          account_id: string
+          beneficiary_id: string
+          user_id: string
+          legal_name: string
+          channel: string
+          account_identifier: string
+          account_holder: string
+          currency: string
+          max_amount: number
+          active: boolean
+          verified_at: string | null
+          archived_at: string | null
+          created_at: string
+        }[]
+      }
+      admin_archive_p2p_beneficiary_account: {
+        Args: { p_account_id: string; p_reason: string }
+        Returns: boolean
+      }
       admin_set_p2p_beneficiary_control: {
         Args: { p_beneficiary_id: string; p_action: string; p_reason: string }
         Returns: boolean
