@@ -941,6 +941,12 @@ begin
   from public.payment_intents pi
   join public.authorized_payment_reconciliations r
     on r.payment_intent_id = pi.id
+   and r.buyer_id = pi.user_id
+   and r.credited_amount = round(pi.amount, 2)
+   and r.currency = pi.currency
+   and r.buyer_transfer_reference = pi.provider_reference
+   and r.recipient_id::text = pi.financial_snapshot->>'recipient_id'
+   and r.credited_at <= now()
   where pi.pre_order_id = v_load.pre_order_id
     and pi.user_id = v_load.buyer_id
     and pi.purpose = 'order_payment'
