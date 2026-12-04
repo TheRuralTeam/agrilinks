@@ -80,6 +80,15 @@ The next replay exposed duplicate RLS policy creation on `public.fichas_recebime
 
 The following replay reached `20251210131755_a3d28d84-9e7c-41af-8982-84e7221b1b9a.sql` and failed because it hard-coded an admin UUID that does not exist in an empty database. A read-only production ledger query confirmed version `20251210131755` is not registered in production. The migration was therefore adjusted on this branch to select the support user's ID by email from `auth.users` joined to `public.users`, and insert no row when that optional account is absent. It no longer embeds a personal UUID.
 
-Latest replay commit: `6c02d17d4b01060a8b39efa28505573eb2b0c7fa`. Run `47244674359` was queued at the time of this update; its outcome must be checked before treating replay as successful.
+The replay for code commit `6c02d17d4b01060a8b39efa28505573eb2b0c7fa` was cancelled. The subsequent run `47244740829` on documentation commit `9a94d3616ab99eda50da5cdc5b002460bc4006d3` completed with failure: migration `20251215032037_a0129d1c-25fd-4ff8-b851-971c24937315.sql` attempted to create an admin SELECT policy on `public.conversations`, which was absent in the empty replay database. A read-only production catalog query confirmed the table exists in production, while version `20251215032037` is not registered in the production migration ledger.
 
 These are local chain corrections only. No production migration was applied. Further replay failures may expose additional historical assumptions. Do not consider the chain validated until the complete replay and application-level tests pass.
+
+
+### Conversations replay dependency
+
+Production catalog inspection identified the existing `public.conversations` schema: UUID primary key; user, participant and peer references; title/message/timestamp/unread/avatar fields; five foreign-key constraints; supporting lookup indexes and a unique participant-pair index; and RLS enabled.
+
+The migration chain had no earlier tracked migration creating this table. Added reconstruction baseline `20251215032036_conversations_baseline.sql` immediately before the admin-policy migration. It uses `CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS` and enables RLS, so it reconstructs the missing clean-database dependency and is a no-op for an already-existing table. This is a local branch correction only; no production DDL was run.
+
+New baseline commit: `72719a1418719bbc4466c23b558bf459ef9ab7fb`. A new clean replay is required. Do not treat the migration chain as validated until that run completes successfully and all later migrations/tests pass.
