@@ -39,7 +39,7 @@ files.sort();
 const byVersion = new Map();
 const invalidNames = [];
 const emptyFiles = [];
-const privilegedUuidSeeds = [];
+const privilegedIdentitySeeds = [];
 
 const uuidLiteral = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const privilegedSeedPatterns = [
@@ -70,7 +70,7 @@ for (const file of files) {
   for (const pattern of privilegedSeedPatterns) {
     const expression = new RegExp(pattern.source, "gi");
     for (const match of contents.matchAll(expression)) {
-      privilegedUuidSeeds.push({
+      privilegedIdentitySeeds.push({
         file: relative(file),
         line: contents.slice(0, match.index).split("\n").length,
         label: pattern.label,
@@ -95,12 +95,12 @@ console.log(`\nNomes fora do padrão YYYYMMDDHHMMSS_nome.sql: ${invalidNames.len
 for (const file of invalidNames) console.log(`  - ${file}`);
 console.log(`\nFicheiros vazios: ${emptyFiles.length}`);
 for (const file of emptyFiles) console.log(`  - ${file}`);
-console.log(`\nSeeds privilegiados com UUID fixo: ${privilegedUuidSeeds.length}`);
-for (const finding of privilegedUuidSeeds) {
+console.log(`\nSeeds de contas privilegiadas com identidade fixa: ${privilegedIdentitySeeds.length}`);
+for (const finding of privilegedIdentitySeeds) {
   console.log(`  - ${finding.file}:${finding.line} — ${finding.label}`);
 }
 
 console.log("\nNota: este relatório analisa apenas nomes/conteúdo local; não compara o ledger remoto nem prova se uma migration já foi aplicada.");
-if (process.argv.includes("--check") && (duplicates.length || invalidNames.length || emptyFiles.length || privilegedUuidSeeds.length)) {
+if (process.argv.includes("--check") && (duplicates.length || invalidNames.length || emptyFiles.length || privilegedIdentitySeeds.length)) {
   process.exitCode = 1;
 }
