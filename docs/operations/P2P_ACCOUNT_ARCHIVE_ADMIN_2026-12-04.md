@@ -4,6 +4,10 @@
 
 Disponibilizar na Administração financeira a remoção operacional de contas bancárias de beneficiários P2P sem apagar registos nem alterar transacções históricas.
 
+## Separação dos catálogos
+
+Esta alteração incide exclusivamente sobre `public.p2p_beneficiary_accounts` (contas bancárias de beneficiários P2P, geridas no módulo de Administração financeira). Não altera `public.payment_authorized_recipients`, que representa os destinos oficiais de recebimento AgriLink e é gerido separadamente em `/admindashboard/contas-agrilink`; esse catálogo já possui a sua própria RPC de arquivo `admin_archive_payment_recipient`.
+
 ## Comportamento implementado
 
 - A página financeira lista contas P2P, incluindo contas arquivadas, e apresenta o estado e motivo do arquivo.
@@ -12,7 +16,7 @@ Disponibilizar na Administração financeira a remoção operacional de contas b
 - O arquivo é soft-delete: `active=false`, `archived_at`, `archived_by`, `archive_reason`.
 - Os dados de identidade e verificação da conta são preservados para recibos e auditoria.
 - O evento `admin.beneficiary_account.archived` é registado em `p2p_audit_logs`.
-- A RPC bloqueia contas referenciadas por qualquer pedido cujo estado não seja terminal (`completed`, `cancelled`, `expired`, `rejected`, `refunded`).
+- A RPC bloqueia contas referenciadas por qualquer pedido cujo estado não seja terminal (`completed`, `cancelled`, `expired`, `rejected`, `refunded`) e contas de beneficiários com matches ainda oferecidos no mesmo canal.
 - Um trigger impede reactivação, remoção dos metadados de arquivo e alteração dos dados bancários de uma conta arquivada.
 - A listagem de revisão, a verificação de novas contas, a consulta de instruções e as leituras de auto-serviço excluem contas arquivadas.
 - A verificação histórica (`verified_at` / `verified_by`) não é apagada; o arquivo é um estado separado.
