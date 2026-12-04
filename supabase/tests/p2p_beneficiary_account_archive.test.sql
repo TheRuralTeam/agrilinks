@@ -6,6 +6,7 @@ DECLARE
   v_verify_function text;
   v_instructions_function text;
   v_order_matching_function text;
+  v_archive_trigger_function text;
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_attribute
@@ -41,6 +42,9 @@ BEGIN
   v_order_matching_function := pg_get_functiondef(
     'public.create_p2p_order(uuid,text)'::regprocedure
   );
+  v_archive_trigger_function := pg_get_functiondef(
+    'public.guard_p2p_beneficiary_account_archive()'::regprocedure
+  );
 
   IF position('PAYMENT_ADMIN_REQUIRED' IN v_archive_function) = 0
     OR position('P2P_ACCOUNT_HAS_OPEN_ORDERS' IN v_archive_function) = 0
@@ -52,6 +56,8 @@ BEGIN
     OR position('if v_account.archived_at is not null then' IN lower(v_archive_function)) = 0
     OR position('admin.beneficiary_account.archived' IN v_archive_function) = 0
     OR position('archive_reason' IN lower(v_list_function)) = 0
+    OR position('verified_at is distinct from old.verified_at' IN lower(v_archive_trigger_function)) = 0
+    OR position('verified_by is distinct from old.verified_by' IN lower(v_archive_trigger_function)) = 0
     OR position('archived_at is null' IN lower(v_pending_function)) = 0
     OR position('archived_at is null' IN lower(v_verify_function)) = 0
     OR position('archived_at is null' IN lower(v_instructions_function)) = 0
