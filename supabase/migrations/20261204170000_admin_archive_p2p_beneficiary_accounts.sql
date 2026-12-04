@@ -33,7 +33,9 @@ BEGIN
       OR NEW.account_holder IS DISTINCT FROM OLD.account_holder
       OR NEW.currency IS DISTINCT FROM OLD.currency
       OR NEW.instructions IS DISTINCT FROM OLD.instructions
-      OR NEW.max_amount IS DISTINCT FROM OLD.max_amount THEN
+      OR NEW.max_amount IS DISTINCT FROM OLD.max_amount
+      OR NEW.verified_at IS DISTINCT FROM OLD.verified_at
+      OR NEW.verified_by IS DISTINCT FROM OLD.verified_by THEN
       RAISE EXCEPTION 'P2P_ARCHIVED_ACCOUNT_IMMUTABLE';
     END IF;
   END IF;
