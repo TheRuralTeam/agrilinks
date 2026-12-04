@@ -2,6 +2,9 @@ DO $test$
 DECLARE
   v_archive_function text;
   v_list_function text;
+  v_pending_function text;
+  v_verify_function text;
+  v_instructions_function text;
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_attribute
@@ -25,19 +28,38 @@ BEGIN
   v_list_function := pg_get_functiondef(
     'public.admin_list_p2p_beneficiary_accounts()'::regprocedure
   );
+  v_pending_function := pg_get_functiondef(
+    'public.admin_list_pending_p2p_bank_accounts()'::regprocedure
+  );
+  v_verify_function := pg_get_functiondef(
+    'public.admin_verify_p2p_bank_account(uuid,text,text)'::regprocedure
+  );
+  v_instructions_function := pg_get_functiondef(
+    'public.get_p2p_order_payment_instructions(uuid)'::regprocedure
+  );
 
   IF position('PAYMENT_ADMIN_REQUIRED' IN v_archive_function) = 0
     OR position('P2P_ACCOUNT_HAS_OPEN_ORDERS' IN v_archive_function) = 0
+    OR position('status NOT IN' IN v_archive_function) = 0
     OR position('archived_at = now()' IN v_archive_function) = 0
-    OR position('verified_at = null' IN v_archive_function) = 0
     OR position('admin.beneficiary_account.archived' IN v_archive_function) = 0
-    OR position('archived_at' IN v_list_function) = 0
+    OR position('archive_reason' IN v_list_function) = 0
+    OR position('archived_at IS NULL' IN v_pending_function) = 0
+    OR position('archived_at IS NULL' IN v_verify_function) = 0
+    OR position('archived_at IS NULL' IN v_instructions_function) = 0
+    OR position('verified_at = null' IN v_archive_function) > 0
+    OR NOT EXISTS (
+      SELECT 1 FROM pg_trigger
+      WHERE tgrelid = 'public.p2p_beneficiary_accounts'::regclass
+        AND tgname = 'trg_guard_p2p_beneficiary_account_archive'
+        AND NOT tgisinternal
+    )
     OR has_function_privilege('anon',
       'public.admin_archive_p2p_beneficiary_account(uuid,text)', 'EXECUTE')
     OR NOT has_function_privilege('authenticated',
       'public.admin_archive_p2p_beneficiary_account(uuid,text)', 'EXECUTE')
   THEN
-    RAISE EXCEPTION 'P2P account archive must be audited, admin-only, and protect in-flight orders';
+    RAISE EXCEPTION 'P2P account archive must be audited, terminal, admin-only, and excluded from live flows';
   END IF;
 END;
 $test$;
