@@ -226,6 +226,8 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261123120000_purchase_delivery_evidence.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261202161442_gate_preorder_completion_on_buyer_receipt.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261204110000_secure_legacy_freight_handover_rpc.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261204150000_separate_financial_release_and_commercial_completion.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/buyer_receipt_gated_preorder_completion.test.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/purchase_delivery_evidence.test.sql
 
       - name: Test centralized payment allocations and payout release gates
