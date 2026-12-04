@@ -4,7 +4,7 @@
 CREATE TABLE IF NOT EXISTS public.freight_tracking_locations (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   freight_load_id uuid NOT NULL REFERENCES public.freight_loads(id) ON DELETE CASCADE,
-  driver_id uuid NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  driver_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   latitude double precision NOT NULL CHECK (latitude BETWEEN -90 AND 90),
   longitude double precision NOT NULL CHECK (longitude BETWEEN -180 AND 180),
   recorded_at timestamptz NOT NULL DEFAULT now()
