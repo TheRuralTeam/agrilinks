@@ -8,6 +8,15 @@ alter table public.p2p_beneficiary_accounts
   add column if not exists archived_by uuid references auth.users(id),
   add column if not exists archive_reason text;
 
+-- Allow the same destination to be registered again after archival,
+-- while preventing duplicate live destinations for the same beneficiary/channel.
+ALTER TABLE public.p2p_beneficiary_accounts
+  DROP CONSTRAINT IF EXISTS p2p_beneficiary_accounts_beneficiary_id_channel_account_ide_key;
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_p2p_beneficiary_accounts_live_destination
+  ON public.p2p_beneficiary_accounts (beneficiary_id, channel, account_identifier)
+  WHERE archived_at IS NULL;
+
 create index if not exists idx_p2p_beneficiary_accounts_live_admin
   on public.p2p_beneficiary_accounts (beneficiary_id, created_at desc)
   where archived_at is null;
