@@ -143,6 +143,14 @@ begin
     from public.p2p_orders order_row
     where order_row.beneficiary_account_id = v_account.id
       and order_row.status not in ('completed', 'cancelled', 'expired', 'rejected', 'refunded')
+  ) or exists (
+    select 1
+    from public.p2p_matches match_row
+    join public.p2p_orders order_row on order_row.id = match_row.p2p_order_id
+    where match_row.beneficiary_id = v_account.beneficiary_id
+      and match_row.status = 'offered'
+      and order_row.status in ('matching', 'offered')
+      and order_row.payment_channel = v_account.channel
   ) then
     raise exception 'P2P_ACCOUNT_HAS_OPEN_ORDERS' using errcode = '23503';
   end if;
