@@ -8,10 +8,10 @@ GRANT EXECUTE ON FUNCTION public.get_agent_id_by_code(text) TO anon, authenticat
 GRANT EXECUTE ON FUNCTION public.validate_agent_code(text) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.verify_email_otp(text, text) TO anon, authenticated;
 
-ALTER FUNCTION public.send_message(uuid, uuid, text, jsonb) SET search_path = public;
-ALTER FUNCTION public.send_message(uuid, uuid, uuid, text) SET search_path = public;
-ALTER FUNCTION public.set_updated_at() SET search_path = public;
-ALTER FUNCTION public.payment_status_transition_allowed(text, text) SET search_path = public;
+ALTER FUNCTION public.send_message(uuid, uuid, text, jsonb) SET search_path = '';
+ALTER FUNCTION public.send_message(uuid, uuid, uuid, text) SET search_path = '';
+ALTER FUNCTION public.set_updated_at() SET search_path = '';
+ALTER FUNCTION public.payment_status_transition_allowed(text, text) SET search_path = '';
 
 -- Confirmed identical indexes.
 DROP INDEX IF EXISTS public.idx_conversations_participant_id;
