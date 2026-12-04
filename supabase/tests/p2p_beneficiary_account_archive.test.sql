@@ -45,7 +45,11 @@ BEGIN
   IF position('PAYMENT_ADMIN_REQUIRED' IN v_archive_function) = 0
     OR position('P2P_ACCOUNT_HAS_OPEN_ORDERS' IN v_archive_function) = 0
     OR position('status not in' IN lower(v_archive_function)) = 0
+    OR position('p2p_matches' IN lower(v_archive_function)) = 0
+    OR position('match_row.status' IN lower(v_archive_function)) = 0
+    OR position('p2p_account_archive_reason_required' IN lower(v_archive_function)) = 0
     OR position('archived_at = now()' IN v_archive_function) = 0
+    OR position('if v_account.archived_at is not null then' IN lower(v_archive_function)) = 0
     OR position('admin.beneficiary_account.archived' IN v_archive_function) = 0
     OR position('archive_reason' IN lower(v_list_function)) = 0
     OR position('archived_at is null' IN lower(v_pending_function)) = 0
