@@ -92,3 +92,19 @@ Production catalog inspection identified the existing `public.conversations` sch
 The migration chain had no earlier tracked migration creating this table. Added reconstruction baseline `20251215032036_conversations_baseline.sql` immediately before the admin-policy migration. It uses `CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS` and enables RLS, so it reconstructs the missing clean-database dependency and is a no-op for an already-existing table. This is a local branch correction only; no production DDL was run.
 
 New baseline commit: `72719a1418719bbc4466c23b558bf459ef9ab7fb`. A new clean replay is required. Do not treat the migration chain as validated until that run completes successfully and all later migrations/tests pass.
+
+
+## Root-account bootstrap replay correction — 2026-12-04
+
+The replay after the conversations baseline passed migrations `20251215032036` and `20251215032037`, then failed at `20251229091713_1618a93c-efd7-4d88-853c-c513f27ba224.sql`. That migration inserted a fixed user UUID into `user_roles` even when the application user did not exist in an empty database.
+
+Read-only production ledger queries confirmed that versions `20251229091713`, `20251229092141` and `20251229092945` are not registered in production. The three unapplied local migrations were made replay-safe:
+- `20251229091713`: update the optional root profile and insert its admin role only by selecting an existing `public.users` row.
+- `20251229092141`: grant the fixed permission set only by selecting the existing root profile as both grantee and grantor.
+- `20251229092945`: optional super-root update remains a no-op if the account is absent; the SECURITY DEFINER function now uses `SET search_path = ''` and schema-qualified references.
+
+The canonical repository's historical clones `agrilinksLast` and `agrilinks-e4e411ee` still contain the original fixed-UUID seed migrations. They were not modified and must not be treated as migration sources.
+
+Latest migration code commit: `ecf4e97fc660f68ccf52bb36fc17c1f057f98dc9`. The clean replay for this commit was in progress at the time of the repository audit. The CI workflow was also expanded to run on `refactor/**` pushes and PRs targeting `audit/**`; this change requires a fresh CI result.
+
+No production migration was applied. The optional root-account seed is local schema-history bootstrap only and must not be interpreted as permission to change any live account. Full replay and SQL behavior tests remain required.
