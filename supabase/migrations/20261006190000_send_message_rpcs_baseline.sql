@@ -41,35 +41,40 @@ BEGIN
     RAISE EXCEPTION 'RECIPIENT_NOT_FOUND' USING ERRCODE = 'P0002';
   END IF;
 
-  SELECT id INTO sender_conversation_id
-  FROM public.conversations
-  WHERE user_id = v_actor AND peer_user_id = p_receiver
-  LIMIT 1;
+  INSERT INTO public.conversations (
+    user_id, peer_user_id, title, last_message, last_timestamp, unread_count
+  )
+  VALUES (
+    v_actor,
+    p_receiver,
+    (SELECT full_name FROM public.users WHERE id = p_receiver),
+    p_content,
+    now(),
+    0
+  )
+  ON CONFLICT (user_id, peer_user_id) WHERE peer_user_id IS NOT NULL
+  DO UPDATE SET
+    last_message = EXCLUDED.last_message,
+    last_timestamp = EXCLUDED.last_timestamp
+  RETURNING id INTO sender_conversation_id;
 
-  IF sender_conversation_id IS NULL THEN
-    INSERT INTO public.conversations (user_id, peer_user_id, last_message, last_timestamp)
-    VALUES (v_actor, p_receiver, p_content, now())
-    RETURNING id INTO sender_conversation_id;
-  ELSE
-    UPDATE public.conversations
-    SET last_message = p_content, last_timestamp = now()
-    WHERE id = sender_conversation_id;
-  END IF;
-
-  SELECT id INTO receiver_conversation_id
-  FROM public.conversations
-  WHERE user_id = p_receiver AND peer_user_id = v_actor
-  LIMIT 1;
-
-  IF receiver_conversation_id IS NULL THEN
-    INSERT INTO public.conversations (user_id, peer_user_id, last_message, last_timestamp)
-    VALUES (p_receiver, v_actor, p_content, now())
-    RETURNING id INTO receiver_conversation_id;
-  ELSE
-    UPDATE public.conversations
-    SET last_message = p_content, last_timestamp = now()
-    WHERE id = receiver_conversation_id;
-  END IF;
+  INSERT INTO public.conversations (
+    user_id, peer_user_id, title, last_message, last_timestamp, unread_count
+  )
+  VALUES (
+    p_receiver,
+    v_actor,
+    (SELECT full_name FROM public.users WHERE id = v_actor),
+    p_content,
+    now(),
+    1
+  )
+  ON CONFLICT (user_id, peer_user_id) WHERE peer_user_id IS NOT NULL
+  DO UPDATE SET
+    last_message = EXCLUDED.last_message,
+    last_timestamp = EXCLUDED.last_timestamp,
+    unread_count = COALESCE(public.conversations.unread_count, 0) + 1
+  RETURNING id INTO receiver_conversation_id;
 
   INSERT INTO public.messages (
     conversation_id, sender_id, receiver_id, content, created_at, read, files
@@ -131,27 +136,23 @@ BEGIN
   INSERT INTO public.messages (conversation_id, sender_id, receiver_id, content, created_at)
   VALUES (p_conversation, v_actor, p_receiver, p_content, now());
 
-  SELECT id INTO recip_conversation
-  FROM public.conversations
-  WHERE user_id = p_receiver AND peer_user_id = v_actor
-  LIMIT 1;
-
-  IF recip_conversation IS NULL THEN
-    INSERT INTO public.conversations (
-      user_id, peer_user_id, title, last_message, last_timestamp, unread_count
-    )
-    VALUES (
-      p_receiver, v_actor,
-      (SELECT full_name FROM public.users WHERE id = v_actor),
-      p_content, now(), 1
-    )
-    RETURNING id INTO recip_conversation;
-  ELSE
-    UPDATE public.conversations
-    SET last_message = p_content, last_timestamp = now(),
-        unread_count = COALESCE(unread_count, 0) + 1
-    WHERE id = recip_conversation;
-  END IF;
+  INSERT INTO public.conversations (
+    user_id, peer_user_id, title, last_message, last_timestamp, unread_count
+  )
+  VALUES (
+    p_receiver,
+    v_actor,
+    (SELECT full_name FROM public.users WHERE id = v_actor),
+    p_content,
+    now(),
+    1
+  )
+  ON CONFLICT (user_id, peer_user_id) WHERE peer_user_id IS NOT NULL
+  DO UPDATE SET
+    last_message = EXCLUDED.last_message,
+    last_timestamp = EXCLUDED.last_timestamp,
+    unread_count = COALESCE(public.conversations.unread_count, 0) + 1
+  RETURNING id INTO recip_conversation;
 
   UPDATE public.conversations
   SET last_message = p_content, last_timestamp = now()
