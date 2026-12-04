@@ -31,3 +31,14 @@ Quando a chave pública muda, as subscrições do navegador associadas à chave 
 5. Não reactivar nem reutilizar o par antigo.
 
 **Limitação operacional:** a conta ligada à integração Vercel não tem actualmente autorização para consultar/alterar o projecto `agrilink` no âmbito `agrilink-s-projects` (resposta 403). Por isso, a rotação real dos secrets tem de ser concluída por uma sessão autorizada do proprietário do projecto; o código já trata a reinscrição após a troca da chave pública.
+
+
+## Incidente adicional confirmado — 2026-12-04
+
+A mesma chave privada VAPID foi encontrada num `.env` versionado no repositório público `TheRuralTeam/agrilinksLast` e no repositório privado `TheRuralTeam/agrilinks-e4e411ee`, ambos apontando para o projecto Supabase de produção. Considerar o par antigo comprometido até concluir a rotação.
+
+PRs de remoção do ficheiro:
+- https://github.com/TheRuralTeam/agrilinksLast/pull/3
+- https://github.com/TheRuralTeam/agrilinks-e4e411ee/pull/1
+
+Estes PRs removem o ficheiro da árvore actual, mas não limpam o histórico Git e não substituem a rotação. A rotação continua pendente porque a ligação actual não tem acesso de escrita aos secrets do Supabase nem ao projecto Vercel de produção. Não marcar o incidente como resolvido até verificar o novo par nos dois serviços, publicar as funções/aplicação, testar uma nova subscrição e purgar o valor antigo do histórico.
