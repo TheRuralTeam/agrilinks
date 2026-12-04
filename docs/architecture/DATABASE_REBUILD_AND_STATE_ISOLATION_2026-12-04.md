@@ -235,3 +235,12 @@ These are a point-in-time production snapshot, not proof that all findings are e
 After the auth RPC migration was replayed successfully, the clean database reached `20260917173000_remove_duplicate_triggers.sql` and failed because nine consecutive `DROP TRIGGER` commands had no semicolon delimiters. The production ledger confirms this version is already registered and stores the same nine commands as separate statements. Added only the missing semicolons; trigger names and intended removals are unchanged.
 
 Correction commit: `2b3619816cd82f5afe028bcb6b8e06a80c2c118d`. The next clean replay must verify this and all subsequent migrations.
+
+
+### Missing freight_loads baseline discovered
+
+After the trigger statement delimiters were corrected, replay advanced through the auth/email migrations and failed at `20260918020000_route_logistics_emails.sql`: `public.freight_loads` did not exist. A read-only production catalog inspection confirmed the table exists with 42 columns, its primary/foreign keys, quote/routing checks, QR and pre-order indexes, and RLS. Repository migration search found no earlier creation migration; later migrations only alter/reference the table. This is a second schema reconstruction gap, not a production table outage.
+
+Confirmed `20260918015000` is not registered in the production migration ledger. Added `20260918015000_freight_loads_baseline.sql` before the first trigger that needs the table. It reconstructs the production columns, constraints and indexes, enables RLS, and intentionally leaves `vehicle_id` to the later driver-vehicle migration (which creates `driver_vehicles` first). On production, `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS` are no-ops because the table and indexes already exist.
+
+Baseline commit: `59407d7cd7165d07fca73bf4b5fef54f4a86cdc3`. Clean replay must now verify the full chain, including later policy/trigger migrations and all SQL tests.
