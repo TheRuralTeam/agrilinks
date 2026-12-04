@@ -50,7 +50,7 @@ Read-only production checks found no payment intents, payment allocations or mar
 
 The production migration ledger and active repository migration filenames contain multiple version/name mismatches. The remote-applied receipt RPC repair migration `20261203195752_repair_production_payment_receipt_rpcs_and_qualify_recipient_id.sql` was missing from `main`; its source has been restored to this branch.
 
-The local migration chain also failed during replay because `pre_orders` was referenced by an RLS migration before a base table definition existed in the active migration directory. An idempotent baseline migration was added before that RLS migration. A complete clean-schema replay has not yet been certified.
+The local migration chain first failed because `pre_orders` was referenced by an RLS migration before its base table existed. After adding `20251105095639_pre_orders_baseline.sql`, the next replay exposed a second missing base table: `orders`, referenced by `20251105095752` before creation. Production schema was inspected read-only (columns, constraints and indexes), and `20251105095751_orders_baseline.sql` was added before that RLS migration. The replay is running again; no full clean-schema replay has passed yet.
 
 The invalid-timestamp finance migration `20261201240000_finance_beneficiary_controls_and_receipts.sql` was not present in the production ledger. It was removed from the active chain and its required objects were separated into valid, scoped migrations.
 
