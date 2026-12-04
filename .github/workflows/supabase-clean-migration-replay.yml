@@ -2,7 +2,7 @@ name: Supabase clean migration replay
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'audit/**']
   push:
     branches:
       - 'audit/**'
