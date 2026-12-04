@@ -244,4 +244,6 @@ jobs:
           DB_URL="postgresql://postgres:postgres@127.0.0.1:5432/auth_signup"
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/auth_signup_login_hardening_fixture.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20260904010000_auth_signup_login_hardening.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/auth_signup_legacy_rpc_override.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261204130000_harden_email_verification_truth_source.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/auth_signup_login_hardening.test.sql
