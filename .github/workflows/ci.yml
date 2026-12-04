@@ -215,6 +215,7 @@ jobs:
         run: |
           createdb -h 127.0.0.1 -U postgres purchase_delivery
           createdb -h 127.0.0.1 -U postgres marketplace_finance
+          createdb -h 127.0.0.1 -U postgres auth_signup
 
       - name: Test supplier handover, delivery evidence and buyer receipt
         run: |
@@ -236,3 +237,11 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261123160000_marketplace_payment_allocations_and_release.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130100000_financial_p0_reconciliation_and_snapshot.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/marketplace_payment_allocations.test.sql
+
+      - name: Test secure signup and email verification
+        run: |
+          set -euo pipefail
+          DB_URL="postgresql://postgres:postgres@127.0.0.1:5432/auth_signup"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/auth_signup_login_hardening_fixture.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20260904010000_auth_signup_login_hardening.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/auth_signup_login_hardening.test.sql
