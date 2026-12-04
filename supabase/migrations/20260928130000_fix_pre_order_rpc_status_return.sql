@@ -1,5 +1,4 @@
-BEGIN;
-
+BEGIN
 CREATE OR REPLACE FUNCTION public.respond_to_pre_order(
   p_order_id UUID,
   p_status TEXT
@@ -64,8 +63,7 @@ BEGIN
 
   RETURN QUERY SELECT v_order.id, v_order.status::TEXT, COALESCE(v_order.updated_at, NOW());
 END;
-$$;
-
+$$
 CREATE OR REPLACE FUNCTION public.admin_update_pre_order_status(
   p_order_id UUID,
   p_status TEXT
@@ -128,6 +126,5 @@ BEGIN
 
   RETURN QUERY SELECT v_order.id, v_order.status::TEXT, COALESCE(v_order.updated_at, NOW());
 END;
-$$;
-
-COMMIT;
+$$
+COMMIT
