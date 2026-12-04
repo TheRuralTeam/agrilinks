@@ -187,3 +187,20 @@ The first full web CI run after enabling `refactor/**` failed at `npm audit --au
 The audit reported one high-severity DOMPurify vulnerability: locked version `3.4.18`, affected by `GHSA-hrxw-jjj6-2g2j`. The package's current release line is `3.5.1`; dependency update and full regression checks are still required. Do not bypass the audit step or mark the build green by lowering the audit threshold.
 
 The latest auth/replay CI runs for the corrected migration are pending. Track the newest run for the current branch head, not earlier runs that were cancelled by subsequent commits.
+
+
+## 12. Verified CI results and remaining replay
+
+Full web CI run `47247134389` on commit `ef758affb36c5ff3d145a5e1a45eacca261fcf8a` completed successfully:
+- strict TypeScript and ESLint passed;
+- 31 Vitest files passed, 138 tests passed, 0 failed;
+- production Vite build passed;
+- npm audit reported 0 vulnerabilities in that run;
+- marketplace PostgreSQL fixture job passed;
+- new isolated auth fixture passed, including anonymous-call rejection and the simulated legacy RPC override.
+
+The earlier one-high DOMPurify audit report did not recur in this later CI run. The compatible remediation workflow found no lockfile changes to apply; no dependency version was changed. Keep the audit gate enabled.
+
+After discovering that the already-applied `20260917170000_auth_rpc_hardening` migration overwrites the stronger email verification function, a new forward migration `20261204130000_harden_email_verification_truth_source.sql` was added. The isolated auth test now simulates the legacy override before applying this forward migration. Its new CI run is pending.
+
+The latest clean replay for the preceding branch head was still running when the forward migration was added. It is not a final green replay. Wait for the new current-head replay and all CI jobs before certification.
