@@ -144,3 +144,16 @@ Added forward migration `20261204130000_harden_email_verification_truth_source.s
 The isolated auth test now simulates the legacy RPC override before applying this forward migration, then tests the final function. This avoids editing any migration already recorded in production.
 
 Forward migration commit: `a0eb82128e3865b380e5eaafbfba3274c9913068`. Test override: `957333a7e36f092d8d1ccce77b76d34308b97848`. CI wiring: `fa3b288cdec5ea392d3f1254a2a645f168d07ac7`. New CI and clean replay results are pending.
+
+
+## Privileged account seeds removed from migrations
+
+A read-only production query confirmed the designated root profile already has `is_root_admin=true`, `is_super_root=true`, an admin role and administrative permission rows. The local migrations `20251229091713` and `20251229092141` no longer seed a fixed UUID; `20251229092945` retains only the `is_super_root` column/function definition. Production account data was not changed.
+
+The account-specific operation is now separate from schema replay:
+- `supabase/scripts/bootstrap-root-admin.psql`
+- `docs/operations/ROOT_ADMIN_BOOTSTRAP.md`
+
+The script validates the supplied ID/email against `auth.users`, requires confirmed email and an existing `public.users` profile, grants the role/permissions transactionally and writes an audit event. It is not run by CI and has not been executed against production.
+
+The read-only migration audit script now detects fixed UUID seeds for privileged roles, permissions and root-flag promotion. CI invokes it with `--check`.
