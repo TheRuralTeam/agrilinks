@@ -1,3 +1,0 @@
--- Administrative identity bootstrap is environment-specific.
--- Do not assign privileged roles to a hard-coded UUID during schema replay.
--- Provision root administrators through the audited operational bootstrap process.
