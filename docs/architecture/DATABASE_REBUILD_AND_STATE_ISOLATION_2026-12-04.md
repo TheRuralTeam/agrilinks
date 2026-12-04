@@ -274,3 +274,22 @@ Branch-only changes:
 The commercial-cancellation-to-logistics trigger `cancel_freight_load_after_pre_order_cancellation` remains as a protective cancellation cascade for now. It is not a payment or delivery completion trigger; a future explicit cancellation orchestration RPC should replace it once the web/mobile cancellation call sites are migrated. This is an acknowledged remaining cross-domain coupling.
 
 These changes are candidate code only. They have not been applied to production. The clean migration replay and isolated PostgreSQL integration tests must pass before review or merge.
+
+
+### Replay blocker: admin pre-order audit migration statement boundaries
+
+The next replay reached `20260928100000_admin_pre_order_status_audit.sql` and failed at the first `DROP POLICY` because the local file concatenated the transaction and SQL commands without semicolon delimiters. The production ledger confirms the version is already applied and stores 12 individual statements. Reconstructed the local file by joining those exact 12 stored statement bodies with semicolon terminators; no function body, policy, grant, or transaction content was changed.
+
+Correction commit: `80e07ed85367da7855acd54bb71c3ab987d5238a`. Replay must continue from this point.
+
+### Mobile-only migration inventory and canonical tracking migration
+
+The mobile repository contains 12 Supabase migration files. None of their version IDs is registered in the production migration ledger, and 11 versions were absent from the web migration tree. Production catalog checks show that most of their tables/columns already exist, but several mobile functions have different signatures or are not present; this is schema-history drift, not proof that all mobile features are deployed correctly.
+
+The tracking subset was reconciled first:
+- Production `freight_tracking_locations` has identity-always primary key, load/driver foreign keys, latitude/longitude checks, load/time and driver indexes, RLS enabled, participant-only SELECT policy, no anon access, and authenticated EXECUTE on the RPC.
+- Production `update_freight_tracking_location(uuid,double precision,double precision)` accepts only the assigned driver while the load is `in_transit`, and the client role cannot directly INSERT/UPDATE the table.
+- The exact production function body matches the mobile migration. The migration version `20261012150000` is not registered in production.
+- Added canonical web migration `20261012150000_freight_tracking_locations_and_rpc.sql`, preserving the production auth-user foreign key and policy/grant boundaries. It creates the tracking table/RPC for clean replay and is idempotent against the existing production objects.
+
+Commit: `a60d8241696fd4541da185ba76983e510a848738`. The other mobile-only migrations (ads, Green Points, user connections, profile cover, product processing/unit fields and map locations) still need object-by-object reconciliation before the mobile migration directory can be retired. Do not run `supabase db push` from the mobile repository.
