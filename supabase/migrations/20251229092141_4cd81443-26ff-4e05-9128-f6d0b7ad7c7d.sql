@@ -1,3 +1,0 @@
--- Administrative permission grants are environment-specific data.
--- Do not seed a fixed account or grant privileged permissions during schema replay.
--- Provision root administrators through the audited operational bootstrap process.
