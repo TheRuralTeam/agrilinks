@@ -39,6 +39,14 @@ files.sort();
 const byVersion = new Map();
 const invalidNames = [];
 const emptyFiles = [];
+const privilegedUuidSeeds = [];
+
+const uuidLiteral = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const privilegedSeedPatterns = [
+  { label: "user_roles fixed UUID VALUES seed", source: `INSERT\\s+INTO\\s+(?:public\\.)?user_roles\\b[\\s\\S]{0,1000}?VALUES\\s*\\(\\s*'${uuidLiteral}'` },
+  { label: "admin_permissions fixed UUID VALUES seed", source: `INSERT\\s+INTO\\s+(?:public\\.)?admin_permissions\\b[\\s\\S]{0,1200}?VALUES\\s*\\(\\s*'${uuidLiteral}'` },
+  { label: "root flag fixed UUID promotion", source: `UPDATE\\s+(?:public\\.)?users\\b[\\s\\S]{0,400}?SET[\\s\\S]{0,300}?(?:is_root_admin|is_super_root)\\s*=\\s*true[\\s\\S]{0,400}?WHERE\\s+id\\s*=\\s*'${uuidLiteral}'` },
+];
 
 for (const file of files) {
   const name = path.basename(file);
@@ -56,6 +64,17 @@ for (const file of files) {
     stat(file),
   ]);
   if (fileStat.size === 0 || contents.trim().length === 0) emptyFiles.push(relative(file));
+
+  for (const pattern of privilegedSeedPatterns) {
+    const expression = new RegExp(pattern.source, "gi");
+    for (const match of contents.matchAll(expression)) {
+      privilegedUuidSeeds.push({
+        file: relative(file),
+        line: contents.slice(0, match.index).split("\\n").length,
+        label: pattern.label,
+      });
+    }
+  }
 }
 
 const duplicates = [...byVersion.entries()]
@@ -76,6 +95,6 @@ console.log(`\nFicheiros vazios: ${emptyFiles.length}`);
 for (const file of emptyFiles) console.log(`  - ${file}`);
 
 console.log("\nNota: este relatório analisa apenas nomes/conteúdo local; não compara o ledger remoto nem prova se uma migration já foi aplicada.");
-if (process.argv.includes("--check") && (duplicates.length || invalidNames.length || emptyFiles.length)) {
+if (process.argv.includes("--check") && (duplicates.length || invalidNames.length || emptyFiles.length || privilegedUuidSeeds.length)) {
   process.exitCode = 1;
 }
