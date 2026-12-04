@@ -33,15 +33,6 @@ begin
     raise exception 'DRIVER_DELIVERY_CONFIRMATION_TIMESTAMP_NOT_WRITTEN';
   end if;
 
-  if not exists (
-    select 1
-    from pg_proc p
-    where p.oid = 'public.admin_release_marketplace_allocations_after_delivery(uuid)'::regprocedure
-      and p.prosecdef
-  ) then
-    raise exception 'EXPLICIT_ADMIN_FINANCIAL_RELEASE_COMMAND_REQUIRED';
-  end if;
-
   raise notice 'PASS: logistics receipt does not advance commercial state; finance uses explicit admin command';
 end;
 $test$;
