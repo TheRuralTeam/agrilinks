@@ -1,6 +1,7 @@
 -- Smart marketplace reservations: atomic stock checks, idempotency, expiry and stock consumption.
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS reserved_quantity numeric NOT NULL DEFAULT 0;
 ALTER TABLE public.pre_orders
+  ADD COLUMN IF NOT EXISTS stock_reserved boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS reservation_expires_at timestamptz,
   ADD COLUMN IF NOT EXISTS unit_price numeric,
   ADD COLUMN IF NOT EXISTS idempotency_key uuid;
@@ -22,7 +23,7 @@ CREATE OR REPLACE FUNCTION public.create_marketplace_pre_order(
   p_idempotency_key uuid DEFAULT NULL
 )
 RETURNS TABLE(id uuid,product_id uuid,quantity numeric,unit_price numeric,total_price numeric,status text,reservation_expires_at timestamptz)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
 AS $$
 DECLARE
   v_user_id uuid := auth.uid();
@@ -32,7 +33,9 @@ DECLARE
   v_total numeric;
 BEGIN
   IF v_user_id IS NULL THEN RAISE EXCEPTION 'AUTH_REQUIRED' USING ERRCODE='42501'; END IF;
-  IF p_quantity IS NULL OR p_quantity <= 0 THEN RAISE EXCEPTION 'INVALID_QUANTITY'; END IF;
+  IF p_quantity IS NULL OR p_quantity <= 0 OR p_quantity <> trunc(p_quantity) THEN
+    RAISE EXCEPTION 'INVALID_QUANTITY' USING ERRCODE='22023';
+  END IF;
   IF p_location IS NULL OR btrim(p_location) = '' THEN RAISE EXCEPTION 'DELIVERY_LOCATION_REQUIRED'; END IF;
 
   IF p_idempotency_key IS NOT NULL THEN
@@ -59,9 +62,9 @@ BEGIN
 
   INSERT INTO public.pre_orders(
     product_id,user_id,quantity,location,total_price,status,payment_status,
-    delivery_lat,delivery_lng,stock_reserved,reservation_expires_at,unit_price,idempotency_key
+    destination_lat,destination_lng,stock_reserved,reservation_expires_at,unit_price,idempotency_key
   ) VALUES(
-    p_product_id,v_user_id,p_quantity,btrim(p_location),v_total,'pending','unpaid',
+    p_product_id,v_user_id,p_quantity::integer,btrim(p_location),v_total,'pending','unpaid',
     p_delivery_lat,p_delivery_lng,true,v_reservation_expires,v_product.price,p_idempotency_key
   ) RETURNING * INTO v_order;
 
@@ -90,7 +93,7 @@ REVOKE ALL ON FUNCTION public.create_marketplace_pre_order(uuid,numeric,text,dou
 GRANT EXECUTE ON FUNCTION public.create_marketplace_pre_order(uuid,numeric,text,double precision,double precision,uuid) TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.release_marketplace_reservation(p_order_id uuid,p_expired boolean DEFAULT false)
-RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE v_order public.pre_orders%ROWTYPE;
 BEGIN
   SELECT * INTO v_order FROM public.pre_orders WHERE id=p_order_id FOR UPDATE;
