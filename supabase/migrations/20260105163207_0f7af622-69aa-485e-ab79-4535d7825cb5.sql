@@ -1,3 +1,0 @@
--- Privileged account promotion is environment-specific data.
--- Do not assign root/admin privileges by email during schema replay.
--- Provision privileged accounts through the audited operational bootstrap process.
