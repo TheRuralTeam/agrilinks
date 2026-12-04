@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: supabase-migration-replay-${{ github.ref }}
+  group: supabase-migration-replay-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
