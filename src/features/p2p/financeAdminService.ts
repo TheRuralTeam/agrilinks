@@ -64,3 +64,39 @@ export async function fetchP2PBeneficiaryControlHistory(beneficiaryId: string) {
   if (error) throw error
   return (data ?? []) as P2PBeneficiaryControlEvent[]
 }
+
+
+export interface AdminP2PBeneficiaryAccount {
+  account_id: string
+  beneficiary_id: string
+  user_id: string
+  legal_name: string
+  channel: string
+  account_identifier: string
+  account_holder: string
+  currency: string
+  max_amount: number
+  active: boolean
+  verified_at: string | null
+  archived_at: string | null
+  created_at: string
+}
+
+export async function fetchAdminP2PBeneficiaryAccounts() {
+  const { data, error } = await supabase.rpc('admin_list_p2p_beneficiary_accounts')
+  if (error) throw error
+  return (data ?? []) as AdminP2PBeneficiaryAccount[]
+}
+
+export async function archiveP2PBeneficiaryAccount(accountId: string, reason: string) {
+  const normalizedReason = reason.trim()
+  if (normalizedReason.length < 4 || normalizedReason.length > 500) {
+    throw new Error('Indique um motivo entre 4 e 500 caracteres.')
+  }
+  const { data, error } = await supabase.rpc('admin_archive_p2p_beneficiary_account', {
+    p_account_id: accountId,
+    p_reason: normalizedReason,
+  })
+  if (error) throw error
+  if (data !== true) throw new Error('O servidor não confirmou o arquivo da conta.')
+}
