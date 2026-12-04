@@ -208,6 +208,9 @@ declare
   v_buyer uuid := '41000000-0000-0000-0000-000000000001';
   v_supplier uuid := '41000000-0000-0000-0000-000000000002';
   v_driver uuid := '41000000-0000-0000-0000-000000000003';
+  v_reviewer uuid := '41000000-0000-0000-0000-000000000004';
+  v_releaser uuid := '41000000-0000-0000-0000-000000000005';
+  v_recipient uuid := '41000000-0000-0000-0000-000000000006';
   v_product uuid := '42000000-0000-0000-0000-000000000001';
   v_pre_order uuid := '43000000-0000-0000-0000-000000000001';
   v_order uuid := '44000000-0000-0000-0000-000000000001';
@@ -220,11 +223,26 @@ declare
   v_blocked_count integer;
   v_available_count integer;
   v_payout_count integer;
+  v_release_count integer;
 begin
-  insert into public.users(id) values (v_buyer),(v_supplier),(v_driver);
+  insert into public.users(id)
+  values (v_buyer),(v_supplier),(v_driver),(v_reviewer),(v_releaser);
+  insert into auth.users(id)
+  values (v_buyer),(v_reviewer)
+  on conflict (id) do nothing;
+
+  insert into public.payment_authorized_recipients(
+    id,display_name,channel,account_identifier,account_holder,currency,
+    active,verified_at,verified_by
+  ) values (
+    v_recipient,'AgriLink Test Treasury','bank_transfer',
+    'vault:test:agrilink-001','AgriLink Test Treasury','AOA',
+    true,now(),v_reviewer
+  );
+
   insert into public.products(id,user_id) values (v_product,v_supplier);
   insert into public.pre_orders(id,product_id,user_id,status,payment_status,total_price)
-  values (v_pre_order,v_product,v_buyer,'accepted','pending',1000);
+  values (v_pre_order,v_product,v_buyer,'accepted','unpaid',1000);
   insert into public.orders(id,pre_order_id) values (v_order,v_pre_order);
   insert into public.freight_loads(
     id,created_by,driver_id,buyer_id,supplier_id,pre_order_id,order_id,
@@ -234,10 +252,11 @@ begin
     'in_transit','approved',100,100,'Kz'
   );
   insert into public.payment_intents(
-    id,user_id,pre_order_id,amount,currency,purpose,status,financial_snapshot
+    id,user_id,pre_order_id,provider_reference,amount,currency,purpose,status,financial_snapshot
   )
   values (
-    v_intent,v_buyer,v_pre_order,1100,'AOA','order_payment','processing',
+    v_intent,v_buyer,v_pre_order,'BUYER-TRANSFER-TEST-001',
+    1100,'AOA','order_payment','processing',
     jsonb_build_object(
       'payment_intent_id',v_intent,
       'pre_order_id',v_pre_order,
@@ -249,6 +268,7 @@ begin
       'supplier_id',v_supplier,
       'driver_id',v_driver,
       'freight_load_id',v_load,
+      'recipient_id',v_recipient,
       'supplier_commission_rate',10,
       'supplier_commission_amount',100,
       'supplier_net_amount',900,
@@ -258,8 +278,21 @@ begin
     )
   );
 
-  -- A verified success creates three reconciled allocations, all blocked.
-  update public.payment_intents set status='succeeded' where id=v_intent;
+  -- Synthetic independent bank-credit reconciliation by reviewer 1.
+  insert into public.authorized_payment_reconciliations(
+    payment_intent_id,buyer_id,reviewer_id,buyer_transfer_reference,
+    bank_credit_reference,credited_amount,currency,recipient_id,
+    credited_at,evidence_reference
+  ) values (
+    v_intent,v_buyer,v_reviewer,'BUYER-TRANSFER-TEST-001',
+    'BANK-CREDIT-TEST-001',1100,'AOA',v_recipient,
+    now(),'synthetic://bank-credit-evidence/001'
+  );
+
+  -- A reconciled success creates three allocations, all initially blocked.
+  update public.payment_intents
+  set status='succeeded',completed_at=now()
+  where id=v_intent;
   update public.pre_orders set payment_status='paid' where id=v_pre_order;
 
   select
@@ -288,11 +321,9 @@ begin
     null;
   end;
 
-  -- The driver POD must exist before the delivered transition is accepted.
   insert into public.freight_delivery_evidence(id,freight_load_id,driver_id)
   values ('47000000-0000-0000-0000-000000000001',v_load,v_driver);
 
-  -- Driver delivery declaration without buyer confirmation must not release any allocation.
   update public.freight_loads
   set status='delivered',
       supplier_handover_confirmed_at=now(),
@@ -304,19 +335,47 @@ begin
     select 1 from public.payment_allocations
     where payment_intent_id=v_intent and status <> 'blocked'
   ) or exists (select 1 from public.marketplace_payouts) then
-    raise exception 'Driver delivery declaration released funds or created payout intents before buyer confirmation';
+    raise exception 'Driver delivery declaration released funds or created payout intents before buyer receipt';
   end if;
 
   update public.freight_loads
   set buyer_receipt_confirmed_at=now()
   where id=v_load;
 
+  select count(*) filter (where status='blocked'),
+         count(*) filter (where status='available')
+  into v_blocked_count,v_available_count
+  from public.payment_allocations
+  where payment_intent_id=v_intent;
+
+  if v_blocked_count <> 3 or v_available_count <> 0 then
+    raise exception 'Buyer receipt must remain logistics-only and keep all allocations blocked';
+  end if;
+
+  if exists (select 1 from public.marketplace_payouts)
+     or exists (select 1 from public.freight_settlements) then
+    raise exception 'Buyer receipt must not create financial payout or settlement records';
+  end if;
+
+  if (select status from public.pre_orders where id=v_pre_order) <> 'accepted' then
+    raise exception 'Buyer receipt must not advance commercial pre-order status';
+  end if;
+
+  -- Reviewer and releaser are distinct administrators (four-eyes control).
+  perform set_config('request.jwt.claim.sub',v_releaser::text,true);
+  perform set_config('test.is_admin','true',true);
+  select public.admin_release_marketplace_allocations_after_delivery(v_load)
+    into v_release_count;
+
+  if v_release_count <> 3 then
+    raise exception 'Explicit admin release must release exactly three reconciled allocations';
+  end if;
+
   select count(*) into v_available_count
   from public.payment_allocations
   where payment_intent_id=v_intent and status='available';
-
   if v_available_count <> 3 then
-    raise exception 'Buyer confirmation did not release all three reconciled allocations';
+    raise exception 'Explicit admin release did not make the three allocations available';
   end if;
 
   select count(*) into v_payout_count
@@ -324,9 +383,24 @@ begin
   where mp.status = 'awaiting_beneficiary_verification'
     and mp.amount in (900,90)
     and mp.recipient_user_id in (v_supplier,v_driver);
-
   if v_payout_count <> 2 then
-    raise exception 'Buyer confirmation must create separate supplier and driver payout intents awaiting beneficiary verification';
+    raise exception 'Explicit release must create separate supplier and driver payout intents';
+  end if;
+
+  if not exists (
+    select 1 from public.freight_settlements
+    where freight_load_id=v_load and gross_amount=100
+      and agrilink_commission=10 and driver_amount=90
+  ) then
+    raise exception 'Freight settlement must use the reconciled immutable snapshot';
+  end if;
+
+  -- Repeated command is idempotent and does not duplicate payouts/audit rows.
+  select public.admin_release_marketplace_allocations_after_delivery(v_load)
+    into v_release_count;
+  if v_release_count <> 0
+     or (select count(*) from public.marketplace_payouts) <> 2 then
+    raise exception 'Repeated financial release must be idempotent';
   end if;
 
   if exists (
@@ -337,15 +411,7 @@ begin
     raise exception 'Payouts cannot be marked paid without timestamp and transfer reference';
   end if;
 
-  if not exists (
-    select 1 from public.freight_settlements
-    where freight_load_id=v_load and gross_amount=100
-      and agrilink_commission=10 and driver_amount=90
-  ) then
-    raise exception 'Legacy driver settlement was not created consistently with the allocation ledger';
-  end if;
-
-  raise notice 'PASS: one AgriLink collection, blocked split, buyer-confirmed release and driver settlement';
+  raise notice 'PASS: bank reconciliation + evidence-backed receipt + explicit four-eyes financial release';
 end;
 $behavior$;
 
