@@ -164,3 +164,16 @@ The read-only migration audit script now detects fixed UUID seeds for privileged
 A read-only production check confirmed the designated support account already exists with the admin role and `is_root_admin=true`. Migration `20260105163207` is not registered in production. Its email-specific privilege promotion was removed from the canonical branch; the UUID-based seed in `20251210131755` was also removed. Equivalent corrections were included in the cleanup PR branches for `agrilinksLast` and `agrilinks-e4e411ee`.
 
 The schema chain now defines the privilege structures but does not create or promote environment-specific admin identities. Use the separate trusted-operator bootstrap procedure.
+
+
+## Production ledger source recovery
+
+A clean replay failed at `20260917170000_auth_rpc_hardening.sql` because `public.request_email_confirmation(text)` was absent. Production catalog inspection confirmed the function exists. A read-only search of the production migration ledger identified the exact applied source versions `20251107143143`, `20251107143222` and `20251114120903`; the three migration files were restored byte-for-byte from their recorded SQL statements. The latter defines the missing function.
+
+The same reconciliation found five local files whose version numbers were already applied remotely but whose contents diverged. The exact production SQL was restored for `20260917170000`, `20260917173000`, `20260927090000`, `20260928100000` and `20260928130000`. Any desired changes from those local variants must be reintroduced as forward migrations, never by editing the applied versions.
+
+The 2025 privileged-account seeds were separated from the schema chain. Production already has the designated root/support identities and grants. The data-only local aliases were removed from active replay; the `is_super_root` column/function was recreated without identity promotion in `20251229092946_super_root_schema_only.sql`. This keeps clean schema replay independent of real account UUIDs/emails.
+
+The preliminary raw-content reconciliation found 242 production ledger rows and 250 local migration files at the inspected commit, with 40 exact same-version matches, 44 same-version divergences, 60 exact-content timestamp aliases and 98 remote rows without a raw local text match. Five divergences have since been restored. Because Supabase stores parsed statement arrays, raw string differences are not proof of semantic divergence; the remaining entries require normalization and classification. No production ledger writes were made.
+
+Current-head clean replay and the remaining reconciliation are still pending. Do not treat the database as certified.
