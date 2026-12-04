@@ -224,7 +224,7 @@ The historical clones `agrilinksLast` and `agrilinks-e4e411ee` still contain the
 A source-only secret scan identified:
 - Public repository `TheRuralTeam/agrilinksLast` has a tracked root `.env` containing a VAPID private key under a `VITE_` variable name.
 - Private repository `TheRuralTeam/agrilinks-e4e411ee` contains the same VAPID pair in a tracked `.env`.
-- Both repositories point to production Supabase project `oqcrfqtlfqwrxxmsjpaf`.
+- Both repositories point to production Supabase project `oqcrfqtlfqwrxxmsjpaf` and the VAPID public/private values match exactly. The public repository's `.env` history includes a commit dated 2025-11-20.
 - Private legacy archive `TheRuralTeam/AG_Global` contains a tracked backend `.env` with a JWT signing secret and a MongoDB connection endpoint. Its tree also contains tens of thousands of tracked dependency paths.
 
 The public VAPID private key must be treated as compromised. Do not reproduce or reuse it. The `VITE_` prefix is never appropriate for a private VAPID key; only the public VAPID key belongs in the browser bundle.
