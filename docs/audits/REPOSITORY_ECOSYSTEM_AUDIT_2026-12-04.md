@@ -149,3 +149,41 @@ This audit and the current branch changes are limited to GitHub source files and
 ### Additional replay finding
 
 The `users_public` view currently exists in production with the restricted field list `id, full_name, avatar_url, user_type, agent_code, province_id, municipality_id, created_at`. The clean-replay migration had drifted from that real shape and referenced non-existent columns. The canonical migration now follows the verified public view shape; this was not applied to production.
+
+
+## 9. Shared Supabase project configuration risk
+
+Read-only inspection of `supabase/config.toml` found four separate web repositories pointing to the same production project ref `oqcrfqtlfqwrxxmsjpaf`:
+- `agrilinks`: 239 migrations on `main` at inventory time.
+- `agrilinksLast`: 44 migrations.
+- `agrilinks-e4e411ee`: 47 migrations.
+- `agrilinker`: 13 migrations.
+
+The historical copies contain partial/outdated migration chains; two still contain hard-coded root-account UUID seed statements. These repositories must be marked read-only/archive candidates for database operations. Do not run `supabase db push`, `migration repair` or deployment scripts from them. A single canonical migration source and one controlled release pipeline are required.
+
+Other inspected repositories use separate Supabase project refs:
+- `agrilink-drive-connect`: `zwwajtzrdmeectgxbctg`.
+- `investor-agro-story`: `dtyvechlpejgjkceocnj`.
+
+These are separate environments and must not be assumed to be the AgriLink production database.
+
+## 10. Additional auth migration finding and test
+
+The clean replay then reached `20260904010000_auth_signup_login_hardening.sql` and failed because it attempted to change `sync_user_email_verified(uuid)` from its existing boolean return type to void. The production ledger does not contain migration version `20260904010000`; production catalog inspection confirms the function returns boolean.
+
+The same unapplied migration trusted a client-supplied `referred_by_agent_id` UUID and reused the full signup handler on email confirmation, which could create duplicate `USER_CREATED` audit events. It was rewritten locally to:
+- preserve the boolean RPC contract;
+- verify `auth.users.email_confirmed_at` before marking the profile verified;
+- derive agent attribution only from a valid referral code, never a client UUID;
+- use a dedicated email-confirmation trigger that only updates the verification flag;
+- revoke direct client execution of trigger-only functions and pin the SECURITY DEFINER search path.
+
+Added isolated SQL fixture and assertions for referral spoofing, duplicate audit prevention, email-confirmation synchronization, RPC signature and grants. Added the test to the PostgreSQL CI job. The new test has not yet completed in CI.
+
+## 11. Current CI security gate
+
+The first full web CI run after enabling `refactor/**` failed at `npm audit --audit-level=low`, before lint, strict TypeScript, Vitest and production build could run. The independent marketplace SQL fixture job passed, but its current assertions still encode the legacy buyer-receipt cross-domain behavior described above.
+
+The audit reported one high-severity DOMPurify vulnerability: locked version `3.4.18`, affected by `GHSA-hrxw-jjj6-2g2j`. The package's current release line is `3.5.1`; dependency update and full regression checks are still required. Do not bypass the audit step or mark the build green by lowering the audit threshold.
+
+The latest auth/replay CI runs for the corrected migration are pending. Track the newest run for the current branch head, not earlier runs that were cancelled by subsequent commits.
