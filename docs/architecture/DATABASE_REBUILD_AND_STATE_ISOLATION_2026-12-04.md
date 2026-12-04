@@ -244,3 +244,12 @@ After the trigger statement delimiters were corrected, replay advanced through t
 Confirmed `20260918015000` is not registered in the production migration ledger. Added `20260918015000_freight_loads_baseline.sql` before the first trigger that needs the table. It reconstructs the production columns, constraints and indexes, enables RLS, and intentionally leaves `vehicle_id` to the later driver-vehicle migration (which creates `driver_vehicles` first). On production, `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS` are no-ops because the table and indexes already exist.
 
 Baseline commit: `59407d7cd7165d07fca73bf4b5fef54f4a86cdc3`. Clean replay must now verify the full chain, including later policy/trigger migrations and all SQL tests.
+
+
+### Replay blocker: PSP wallet migration statement serialization
+
+The clean replay passed the reconstructed `freight_loads` baseline and the logistics-email trigger migration, then stopped at `20260927090000_psp_wallet_foundation.sql` with a syntax error at the first `DROP POLICY`. A read-only production ledger query confirmed this migration is already applied and contains 36 separate statements (from `BEGIN` through `COMMIT`). The local file had concatenated them without delimiters.
+
+Rebuilt the local migration file from the exact 36 statement bodies stored in the production ledger, joined with semicolon terminators. No function body, table definition, policy, privilege, or transaction ordering was changed. This is the same statement-boundary normalization used for the earlier already-applied auth hardening migration.
+
+Correction commit: `99b7169100820de26b5b28c2f9fc0e74a85f42c5`. A new clean replay must verify the full migration chain again.
