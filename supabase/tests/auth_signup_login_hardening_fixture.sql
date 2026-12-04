@@ -1,5 +1,24 @@
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
+DO $roles$
+BEGIN
+  CREATE ROLE anon NOLOGIN;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END;
+$roles$;
+DO $roles$
+BEGIN
+  CREATE ROLE authenticated NOLOGIN;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END;
+$roles$;
+DO $roles$
+BEGIN
+  CREATE ROLE service_role NOLOGIN;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END;
+$roles$;
+
 CREATE SCHEMA IF NOT EXISTS auth;
 CREATE TABLE auth.users (
   id uuid PRIMARY KEY,
