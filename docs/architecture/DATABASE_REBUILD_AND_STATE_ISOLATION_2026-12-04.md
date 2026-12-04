@@ -133,3 +133,14 @@ Added:
 - A CI step to run those tests against an isolated PostgreSQL database.
 
 Migration correction commit: `73af9757ca1a5ce94e52e58e1324650a0848af62`. Test/CI wiring commits: `6bd1f6f37e41a6c7facc42ac8d385ee2d3ec316b`, `645e8316c1d838bd1dd85bfc6e281880787e4048`, `2b3769df52dc998ed659fe5f22dcb10bfc3eb80e`, `d4b10a4b68e6ac97b7174054c72f3b7e33ae9b48`. A new clean replay and auth SQL test result are still required.
+
+
+### Follow-up: preserve the final email verification invariant
+
+A subsequent production ledger query showed that `20260917170000_auth_rpc_hardening` and `20261009112404_secure_agent_referrals_and_code_validation` are already registered in production. They must not be rewritten. The former redefines `sync_user_email_verified(uuid)` with the older boolean contract but without checking `auth.users.email_confirmed_at`; it would overwrite the stronger function from the earlier unapplied migration during a clean replay.
+
+Added forward migration `20261204130000_harden_email_verification_truth_source.sql` to reassert the source-of-truth check after all existing auth hardening migrations. It preserves the boolean RPC signature, rejects missing/anonymous identity using `COALESCE(auth.role(), '')`, checks the Auth confirmation timestamp, pins an empty search path and restricts grants.
+
+The isolated auth test now simulates the legacy RPC override before applying this forward migration, then tests the final function. This avoids editing any migration already recorded in production.
+
+Forward migration commit: `a0eb82128e3865b380e5eaafbfba3274c9913068`. Test override: `957333a7e36f092d8d1ccce77b76d34308b97848`. CI wiring: `fa3b288cdec5ea392d3f1254a2a645f168d07ac7`. New CI and clean replay results are pending.
