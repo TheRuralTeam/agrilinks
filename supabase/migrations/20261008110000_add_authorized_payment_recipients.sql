@@ -2,6 +2,18 @@
 -- O beneficiário nunca é escolhido por texto livre no checkout.
 -- A marcação como pago só ocorre após verificação administrativa.
 
+-- The PSP foundation migration creates intents/webhooks but the provider
+-- catalogue is a prerequisite of this migration. Define it explicitly so
+-- clean database replay does not rely on production-only schema drift.
+CREATE TABLE IF NOT EXISTS public.payment_providers (
+  id text PRIMARY KEY CHECK (id ~ '^[a-z][a-z0-9_-]{1,49}$'),
+  display_name text NOT NULL CHECK (length(trim(display_name)) BETWEEN 2 AND 160),
+  enabled boolean NOT NULL DEFAULT false,
+  test_mode boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
 create table if not exists public.payment_authorized_recipients (
   id uuid primary key default gen_random_uuid(),
   display_name text not null check (length(trim(display_name)) between 2 and 160),
