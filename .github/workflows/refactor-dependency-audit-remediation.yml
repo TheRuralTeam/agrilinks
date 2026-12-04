@@ -1,0 +1,52 @@
+name: Refactor dependency audit remediation
+
+on:
+  push:
+    branches:
+      - 'refactor/**'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dependency-remediation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  update-lockfile:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref_name }}
+          persist-credentials: true
+
+      - name: Use Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Update only compatible vulnerable dependency resolutions
+        run: npm audit fix --package-lock-only
+
+      - name: Verify clean install and audit
+        run: |
+          npm ci
+          npm audit --audit-level=low
+
+      - name: Commit reviewed lockfile remediation candidate
+        run: |
+          if git diff --quiet -- package.json package-lock.json; then
+            echo "No compatible dependency updates are available."
+            exit 0
+          fi
+          git diff --stat -- package.json package-lock.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          git commit -m "fix(deps): remediate compatible npm audit findings"
+          git push
