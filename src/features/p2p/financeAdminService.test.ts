@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { supabase } from '../../integrations/supabase/client'
 import {
+  archiveP2PBeneficiaryAccount,
   createP2PBeneficiaryApplicationForUser,
   fetchAdminP2PBeneficiaries,
+  fetchAdminP2PBeneficiaryAccounts,
   fetchP2PBeneficiaryControlHistory,
   setP2PBeneficiaryControl,
 } from './financeAdminService'
