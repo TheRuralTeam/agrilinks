@@ -216,7 +216,8 @@ RETURNS TABLE (
   account_identifier text,
   account_holder text,
   currency text,
-  instructions text
+  instructions text,
+  beneficiary_legal_name text
 )
 LANGUAGE plpgsql
 STABLE
@@ -239,7 +240,7 @@ BEGIN
   RETURN QUERY
   SELECT account.id, account.beneficiary_id, account.channel,
     account.account_identifier, account.account_holder, account.currency,
-    account.instructions
+    account.instructions, application.legal_name
   FROM public.p2p_orders AS order_row
   JOIN public.p2p_beneficiary_accounts AS account
     ON account.id = order_row.beneficiary_account_id
@@ -248,6 +249,11 @@ BEGIN
     AND account.currency = 'AOA'
     AND account.verified_at IS NOT NULL
     AND account.archived_at IS NULL
+  JOIN public.p2p_beneficiaries AS beneficiary
+    ON beneficiary.id = account.beneficiary_id
+    AND beneficiary.status = 'active'
+  JOIN public.p2p_beneficiary_applications AS application
+    ON application.id = beneficiary.application_id
   WHERE order_row.id = p_p2p_order_id
     AND order_row.buyer_id = auth.uid()
     AND order_row.status = 'payment_pending';
