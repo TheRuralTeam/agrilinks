@@ -68,3 +68,13 @@ The existing buyer receipt RPC already checks buyer identity, delivered state an
 - No production migrations or payment actions were executed.
 - Cross-domain trigger replacements and P2P E2E are not yet complete.
 - Do not merge this branch or run production migration push until all validation gates pass.
+
+
+## Clean replay validation update — 2026-12-04
+
+The first clean replay reached migration `20251203044748_466a806e-bdbb-47d8-a3ec-424c1692b1ae.sql` and failed because `public.notifications` did not exist. Production catalog inspection confirmed that this table exists remotely with columns `id, user_id, type, title, message, read, metadata, created_at`, references to both `auth.users(id)` and `public.users(id)`, RLS enabled, and five supporting indexes.
+
+A reconstruction baseline was added immediately before the failing policy migration:
+`20251203044747_notifications_baseline.sql`.
+
+This is a local migration-chain repair only. It has not been applied to production. The replay must be rerun and may expose additional missing historical baselines. Do not consider the chain validated until the complete replay and application-level tests pass.
