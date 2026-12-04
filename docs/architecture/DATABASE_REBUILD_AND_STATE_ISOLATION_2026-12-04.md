@@ -253,3 +253,24 @@ The clean replay passed the reconstructed `freight_loads` baseline and the logis
 Rebuilt the local migration file from the exact 36 statement bodies stored in the production ledger, joined with semicolon terminators. No function body, table definition, policy, privilege, or transaction ordering was changed. This is the same statement-boundary normalization used for the earlier already-applied auth hardening migration.
 
 Correction commit: `99b7169100820de26b5b28c2f9fc0e74a85f42c5`. A new clean replay must verify the full migration chain again.
+
+
+### State-isolation hardening — implementation candidate
+
+Production read-only catalog inspection confirmed three cross-domain freight triggers:
+- `trg_complete_pre_order_after_buyer_receipt` changed commercial `pre_orders.status` to `completed` on a logistics receipt event.
+- `trg_release_marketplace_allocations_after_buyer_receipt` changed financial `payment_allocations.status` to `available` and created settlement records on the same logistics event.
+- `sync_pre_order_after_freight_load_status` changed commercial order status to `cancelled` when a freight load was cancelled.
+
+A separate production trigger inspection found two triggers invoking the same idempotent `create_freight_load_for_accepted_pre_order()` function. The duplicate legacy trigger was removed; the guarded trigger remains.
+
+Branch-only changes:
+- Removed the automatic receipt-to-allocation-release trigger from the not-yet-applied `20261123160000_marketplace_payment_allocations_and_release.sql`.
+- Added `admin_release_marketplace_allocations_after_delivery(uuid)` in `20261130100000_financial_p0_reconciliation_and_snapshot.sql`. It requires `assert_payment_admin()`, a succeeded payment intent, matching immutable snapshot, matching independent `authorized_payment_reconciliations` row and bank-credit evidence, delivered load, supplier handover, driver pickup/delivery evidence, buyer receipt, exact three-allocation reconciliation, and a different administrator from the bank-credit reviewer (four-eyes control). It is idempotent, creates supplier/driver payout intents only after release, writes payout and audit logs, and calls a strict settlement helper.
+- Removed the legacy fallback that created freight settlement from an offered price and hard-coded 8% commission when no bank-credit snapshot existed.
+- Added `20261204150000_separate_financial_release_and_commercial_completion.sql` to remove the production triggers/functions that let logistics receipt/cancellation mutate commercial status or release financial allocations, and to remove the duplicate freight-load creation trigger.
+- Updated SQL regression tests: buyer receipt must leave the commercial pre-order accepted; allocations remain blocked after delivery and buyer receipt; only a separate admin command after bank reconciliation and delivery evidence releases the three allocations; a second release is a no-op. CI now runs these tests.
+
+The commercial-cancellation-to-logistics trigger `cancel_freight_load_after_pre_order_cancellation` remains as a protective cancellation cascade for now. It is not a payment or delivery completion trigger; a future explicit cancellation orchestration RPC should replace it once the web/mobile cancellation call sites are migrated. This is an acknowledged remaining cross-domain coupling.
+
+These changes are candidate code only. They have not been applied to production. The clean migration replay and isolated PostgreSQL integration tests must pass before review or merge.
