@@ -49,6 +49,9 @@ jobs:
           supabase migration list
           supabase status
 
+      - name: Verify user connection privacy contract
+        run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/user_connection_privacy.test.sql
+
       - name: Stop isolated stack
         if: always()
         run: supabase stop --no-backup
