@@ -228,3 +228,10 @@ Performance:
 - 161 multiple permissive policy findings (WARN); inspect OR semantics and redundant policies before consolidation.
 
 These are a point-in-time production snapshot, not proof that all findings are exploitable. Remediation must be table/function-specific and regression-tested; no advisor remediation or production setting was changed in this audit.
+
+
+### Replay blocker: duplicate-trigger cleanup statement boundaries
+
+After the auth RPC migration was replayed successfully, the clean database reached `20260917173000_remove_duplicate_triggers.sql` and failed because nine consecutive `DROP TRIGGER` commands had no semicolon delimiters. The production ledger confirms this version is already registered and stores the same nine commands as separate statements. Added only the missing semicolons; trigger names and intended removals are unchanged.
+
+Correction commit: `2b3619816cd82f5afe028bcb6b8e06a80c2c118d`. The next clean replay must verify this and all subsequent migrations.
