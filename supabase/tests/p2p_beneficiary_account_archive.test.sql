@@ -5,6 +5,7 @@ DECLARE
   v_pending_function text;
   v_verify_function text;
   v_instructions_function text;
+  v_order_guard_function text;
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_attribute
@@ -37,6 +38,9 @@ BEGIN
   v_instructions_function := pg_get_functiondef(
     'public.get_p2p_order_payment_instructions(uuid)'::regprocedure
   );
+  v_order_guard_function := pg_get_functiondef(
+    'public.enforce_p2p_manual_bank_order()'::regprocedure
+  );
 
   IF position('PAYMENT_ADMIN_REQUIRED' IN v_archive_function) = 0
     OR position('P2P_ACCOUNT_HAS_OPEN_ORDERS' IN v_archive_function) = 0
@@ -47,6 +51,9 @@ BEGIN
     OR position('archived_at is null' IN lower(v_pending_function)) = 0
     OR position('archived_at is null' IN lower(v_verify_function)) = 0
     OR position('archived_at is null' IN lower(v_instructions_function)) = 0
+    OR position('for update' IN lower(v_archive_function)) = 0
+    OR position('for share' IN lower(v_order_guard_function)) = 0
+    OR position('account.active is true' IN lower(v_order_guard_function)) = 0
     OR position('verified_at = null' IN v_archive_function) > 0
     OR NOT EXISTS (
       SELECT 1 FROM pg_trigger
