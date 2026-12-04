@@ -22,6 +22,7 @@ import { getWalletBalance } from '../features/wallet/walletService'
 import type { WalletBalance } from '../features/wallet/walletDomain'
 import { WalletSummaryCard } from '../features/wallet/WalletSummaryCard'
 import { respondToPreOrder } from '../features/orders/adminPreOrderService'
+import { confirmSupplierHandover } from '../features/freight/freightDeliveryService'
 import agrilinkLogo from '../assets/agrilink-logo.png'
 import { downloadMarketplaceTransactionReceipt } from '../features/orders/transactionReceipts'
 import { angolaProvinces } from '../data/angola-locations'
@@ -51,6 +52,8 @@ interface ReceivedOrder {
   reservation_expires_at: string | null; stockFullyRequested: boolean
   product?: { product_type: string; price: number }
   buyer?: { full_name: string; phone: string; email?: string }
+  freightLoad?: { id: string; status: string; supplier_handover_confirmed_at: string | null }
+  supplierAllocation?: { netAmount: number; commissionAmount: number; commissionRate: number } | null
 }
 interface BuyerPreOrder {
   id: string; product_id: string; quantity: number; location: string
@@ -424,6 +427,7 @@ const Profile = () => {
   const [supplierFreightProposals, setSupplierFreightProposals] = useState<SupplierFreightProposal[]>([])
   const [freightQuoteBusyId, setFreightQuoteBusyId] = useState<string | null>(null)
   const [receiptBusyId, setReceiptBusyId] = useState<string | null>(null)
+  const [handoverBusyId, setHandoverBusyId] = useState<string | null>(null)
   const [walletBalance, setWalletBalance] = useState<WalletBalance | null>(null)
   const [walletBalanceOwnerId, setWalletBalanceOwnerId] = useState<string | null>(null)
   const [walletLoading, setWalletLoading] = useState(false)
@@ -558,13 +562,54 @@ const Profile = () => {
       const productIds = userProductIds.map(p => p.id)
       const { data: orders, error: ordersError } = await supabase.from('pre_orders').select('id, product_id, user_id, quantity, location, status, stock_fully_requested, created_at, updated_at, unit_price, total_price, reservation_expires_at, payment_status').in('product_id', productIds).is('deleted_at', null).order('created_at', { ascending: false })
       if (ordersError) throw ordersError
+
+      const preOrderIds = (orders || []).map(order => order.id)
+      const [freightResult, allocationResult] = preOrderIds.length ? await Promise.all([
+        (supabase as any).from('freight_loads')
+          .select('id, pre_order_id, status, supplier_handover_confirmed_at, created_at')
+          .eq('supplier_id', user.id)
+          .in('pre_order_id', preOrderIds)
+          .order('created_at', { ascending: false }),
+        (supabase as any).from('payment_allocations')
+          .select('amount, metadata')
+          .eq('recipient_user_id', user.id)
+          .eq('allocation_type', 'seller')
+          .in('metadata->>pre_order_id', preOrderIds),
+      ]) : [{ data: [], error: null }, { data: [], error: null }]
+      if (freightResult.error) throw freightResult.error
+      if (allocationResult.error) throw allocationResult.error
+
+      const freightLoadByPreOrder = new Map<string, { id: string; status: string; supplier_handover_confirmed_at: string | null }>()
+      for (const load of freightResult.data || []) {
+        if (load.pre_order_id && !freightLoadByPreOrder.has(load.pre_order_id)) {
+          freightLoadByPreOrder.set(load.pre_order_id, load)
+        }
+      }
+      const allocationByPreOrder = new Map<string, { netAmount: number; commissionAmount: number; commissionRate: number }>()
+      for (const allocation of allocationResult.data || []) {
+        const preOrderId = allocation.metadata?.pre_order_id
+        if (!preOrderId || !preOrderIds.includes(preOrderId)) continue
+        allocationByPreOrder.set(preOrderId, {
+          netAmount: Number(allocation.amount),
+          commissionAmount: Number(allocation.metadata?.commission_amount),
+          commissionRate: Number(allocation.metadata?.commission_rate),
+        })
+      }
+
       const ordersWithDetails = await Promise.all((orders || []).map(async (order) => {
         const { data: product, error: productError } = await supabase.from('products').select('product_type, price').eq('id', order.product_id).single()
         if (productError) throw productError
         const { data: buyerContact, error: buyerContactError } = await supabase.rpc('get_order_buyer_contact', { p_pre_order_id: order.id })
         if (buyerContactError) throw buyerContactError
         const buyer = buyerContact?.[0] || null
-        return { ...order, product: product || undefined, buyer: buyer || undefined, stockFullyRequested: Boolean((order as any).stock_fully_requested) } as ReceivedOrder
+        return {
+          ...order,
+          product: product || undefined,
+          buyer: buyer || undefined,
+          freightLoad: freightLoadByPreOrder.get(order.id),
+          supplierAllocation: allocationByPreOrder.get(order.id) || null,
+          stockFullyRequested: Boolean((order as any).stock_fully_requested),
+        } as ReceivedOrder
       }))
       setReceivedOrders(ordersWithDetails)
       clearProfileLoadError('receivedOrders')
@@ -582,6 +627,11 @@ const Profile = () => {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'pre_orders' },
+        () => { void fetchReceivedOrders(); },
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'freight_loads', filter: `supplier_id=eq.${user.id}` },
         () => { void fetchReceivedOrders(); },
       )
       .subscribe();
@@ -1141,6 +1191,33 @@ const Profile = () => {
       await fetchReceivedOrders()
       toast({ title: 'Pedido aceite.' })
     } catch (error: any) { toast({ title: 'Erro ao aceitar pedido', description: error.message, variant: 'destructive' } as any) }
+  }
+
+  const confirmSupplierHandoverForOrder = async (order: ReceivedOrder) => {
+    if (!user?.id) {
+      requireAuth('confirmar a entrega dos produtos ao motorista')
+      return
+    }
+    const load = order.freightLoad
+    if (!load || load.status !== 'at_pickup' || load.supplier_handover_confirmed_at) {
+      toast({ title: 'Recolha ainda não está pronta', description: 'A confirmação só fica disponível quando o motorista atribuído chegar ao ponto de recolha.', variant: 'destructive' })
+      return
+    }
+    if (order.payment_status !== 'paid') {
+      toast({ title: 'Pagamento ainda não confirmado', description: 'Não entregues os produtos ao motorista antes da confirmação financeira da AgriLink.', variant: 'destructive' })
+      return
+    }
+
+    setHandoverBusyId(order.id)
+    try {
+      await confirmSupplierHandover(load.id)
+      await fetchReceivedOrders()
+      toast({ title: 'Entrega ao motorista confirmada', description: 'A recolha ficou registada no histórico da operação.' })
+    } catch (error: any) {
+      toast({ title: 'Não foi possível confirmar a entrega', description: error?.message || 'Verifica o pagamento e o estado da carga.', variant: 'destructive' })
+    } finally {
+      setHandoverBusyId(null)
+    }
   }
 
   const rejectOrder = async (orderId: string) => {
@@ -1728,7 +1805,7 @@ const Profile = () => {
               { value: receivedOrders.length, label: 'Pedidos recebidos', color: T.ink },
               { value: receivedOrders.filter(order => order.status === 'accepted').length, label: 'Pedidos aceites', color: T.g600 },
               { value: receivedOrders.filter(order => order.payment_status === 'paid').length, label: 'Pagamentos confirmados', color: T.g600 },
-              { value: `${receivedOrders.filter(order => order.payment_status === 'paid').reduce((sum, order) => sum + Number(order.total_price || 0) * 0.92, 0).toLocaleString('pt-AO')} Kz`, label: 'Entradas líquidas (após 8%)', color: T.g600 },
+              { value: `${receivedOrders.filter(order => order.payment_status === 'paid' && order.supplierAllocation).reduce((sum, order) => sum + Number(order.supplierAllocation?.netAmount || 0), 0).toLocaleString('pt-AO')} Kz`, label: 'Líquido registado no ledger', color: T.g600 },
             ]} />
             {supplierFreightProposals.length > 0 && (
               <div style={{ display: 'grid', gap: 10, marginTop: 14, marginBottom: 14 }}>
@@ -1751,7 +1828,7 @@ const Profile = () => {
                         </div>
                       </div>
                     </div>
-                    <p style={{ margin: '10px 0 0', fontSize: 11, color: T.muted }}>O preço de transporte é aprovado pelo comprador. Após a confirmação do pagamento, a AgriLink retém 8% do produto e contabiliza o teu valor líquido.</p>
+                    <p style={{ margin: '10px 0 0', fontSize: 11, color: T.muted }}>O valor líquido e a comissão aplicável são os registados no ledger financeiro da operação. Consulta o detalhe antes de qualquer liquidação.</p>
                   </section>
                 ))}
               </div>
@@ -1778,8 +1855,8 @@ const Profile = () => {
                 { key: 'local', label: 'Localização', render: r => r.location },
                 { key: 'qtd', label: 'Quantidade', align: 'right', render: r => <span style={{ fontWeight: 700, color: T.g600 }}>{r.quantity.toLocaleString()} kg</span> },
                 { key: 'valor', label: 'Valor do produto', align: 'right', render: r => `${Number(r.total_price || 0).toLocaleString('pt-AO')} Kz` },
-                { key: 'comissao', label: 'Comissão (8%)', align: 'right', render: r => r.payment_status === 'paid' ? `${(Number(r.total_price || 0) * 0.08).toLocaleString('pt-AO')} Kz` : 'Após pagamento' },
-                { key: 'liquido', label: 'Líquido', align: 'right', render: r => r.payment_status === 'paid' ? `${(Number(r.total_price || 0) * 0.92).toLocaleString('pt-AO')} Kz` : 'A liquidar' },
+                { key: 'comissao', label: 'Comissão aplicada', align: 'right', render: r => r.supplierAllocation ? `${Number(r.supplierAllocation.commissionAmount).toLocaleString('pt-AO')} Kz · ${Number(r.supplierAllocation.commissionRate).toLocaleString('pt-AO')}%` : r.payment_status === 'paid' ? 'Sem alocação no ledger' : 'Após pagamento' },
+                { key: 'liquido', label: 'Líquido no ledger', align: 'right', render: r => r.supplierAllocation ? `${Number(r.supplierAllocation.netAmount).toLocaleString('pt-AO')} Kz` : 'Não registado' },
                 { key: 'pagamento', label: 'Pagamento', render: r => <span style={{ fontSize: 11, fontWeight: 700, color: r.payment_status === 'paid' ? T.g600 : T.faint }}>{r.payment_status === 'paid' ? 'Confirmado' : r.payment_status === 'pending' || r.payment_status === 'processing' ? 'Em validação' : 'Não iniciado'}</span> },
                 { key: 'data', label: 'Data', render: r => formatDate(r.created_at) },
               ]}
@@ -1790,6 +1867,17 @@ const Profile = () => {
                 <>
                   {r.status === 'pending' && <IconBtn icon={<CheckCircle size={13} strokeWidth={1.75}/>} title={t('profile.accept')} onClick={() => acceptOrder(r.id)} />}
                   {r.status === 'pending' && <IconBtn icon={<Trash2 size={13} strokeWidth={1.75}/>} title={t('profile.reject')} danger onClick={() => rejectOrder(r.id)} />}
+                  {r.payment_status === 'paid' && r.freightLoad?.status === 'at_pickup' && !r.freightLoad.supplier_handover_confirmed_at && (
+                    <button
+                      type="button"
+                      disabled={handoverBusyId === r.id}
+                      onClick={() => void confirmSupplierHandoverForOrder(r)}
+                      style={{ border: 0, borderRadius: 8, padding: '7px 9px', background: T.g50, color: T.g700, fontSize: 11, fontWeight: 800, cursor: handoverBusyId === r.id ? 'not-allowed' : 'pointer', opacity: handoverBusyId === r.id ? .6 : 1 }}
+                    >
+                      {handoverBusyId === r.id ? 'A confirmar…' : 'Confirmar entrega ao motorista'}
+                    </button>
+                  )}
+                  {r.freightLoad?.supplier_handover_confirmed_at && <span style={{ color: T.g600, fontSize: 11, fontWeight: 800 }}>Recolha confirmada</span>}
                   <IconBtn icon={<Phone size={13} strokeWidth={1.75}/>} title={t('profile.contact')} onClick={() => contactBuyer(r)} />
                   <IconBtn icon={<FileSignature size={13} strokeWidth={1.75}/>} title={receiptBusyId === r.id ? 'A gerar comprovante…' : 'Histórico e comprovante PDF'} onClick={() => { if (receiptBusyId !== r.id) void downloadTransactionReceipt(r.id) }} />
                 </>

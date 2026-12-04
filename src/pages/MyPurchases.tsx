@@ -49,6 +49,15 @@ type FreightReceiptState = {
   driver_delivery_confirmed_at: string | null
   buyer_receipt_confirmed_at: string | null
   evidence_submitted: boolean
+  evidence: null | {
+    recipient_name: string
+    photo_url: string | null
+    signature_url: string | null
+    latitude: number
+    longitude: number
+    accuracy_m: number | null
+    delivered_at: string
+  }
 }
 type PaymentDraft = { intentId: string; recipientName: string; accountIdentifier: string; channel: string; accountHolder: string; instructions: string | null }
 
@@ -151,14 +160,34 @@ export default function MyPurchases() {
 
         const loadRows = freightLoads ?? []
         const loadIds = loadRows.map((load) => load.id)
-        let evidenceLoadIds = new Set<string>()
+        let evidenceByLoad = new Map<string, FreightReceiptState['evidence']>()
         if (loadIds.length) {
           const { data: evidenceRows, error: evidenceError } = await supabase
             .from('freight_delivery_evidence')
-            .select('freight_load_id')
+            .select('freight_load_id,recipient_name,photo_path,signature_path,latitude,longitude,accuracy_m,delivered_at')
             .in('freight_load_id', loadIds)
           if (evidenceError) throw evidenceError
-          evidenceLoadIds = new Set((evidenceRows ?? []).map((row) => row.freight_load_id))
+
+          const evidencePaths = (evidenceRows ?? []).flatMap((row) => [row.photo_path, row.signature_path])
+          const signedUrlByPath = new Map<string, string>()
+          if (evidencePaths.length) {
+            const { data: signedFiles } = await supabase.storage
+              .from('freight-delivery-evidence')
+              .createSignedUrls(evidencePaths, 60 * 60)
+            for (const file of signedFiles ?? []) {
+              if (file.path && file.signedUrl) signedUrlByPath.set(file.path, file.signedUrl)
+            }
+          }
+
+          evidenceByLoad = new Map((evidenceRows ?? []).map((row) => [row.freight_load_id, {
+            recipient_name: row.recipient_name,
+            photo_url: signedUrlByPath.get(row.photo_path) ?? null,
+            signature_url: signedUrlByPath.get(row.signature_path) ?? null,
+            latitude: Number(row.latitude),
+            longitude: Number(row.longitude),
+            accuracy_m: row.accuracy_m == null ? null : Number(row.accuracy_m),
+            delivered_at: row.delivered_at,
+          }]))
         }
         setReceiptStates(Object.fromEntries(loadRows.map((load) => [
           load.pre_order_id,
@@ -167,7 +196,8 @@ export default function MyPurchases() {
             status: load.status,
             driver_delivery_confirmed_at: load.driver_delivery_confirmed_at,
             buyer_receipt_confirmed_at: load.buyer_receipt_confirmed_at,
-            evidence_submitted: evidenceLoadIds.has(load.id),
+            evidence_submitted: evidenceByLoad.has(load.id),
+            evidence: evidenceByLoad.get(load.id) ?? null,
           },
         ])))
       } else {
@@ -195,6 +225,14 @@ export default function MyPurchases() {
   }, [purchaseId, user?.id])
 
   useEffect(() => { void loadPurchases() }, [loadPurchases])
+
+  useEffect(() => {
+    if (!user?.id) return
+    const channel = supabase.channel(`buyer-freight-receipts-${user.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_loads', filter: `buyer_id=eq.${user.id}` }, () => void loadPurchases(true))
+      .subscribe()
+    return () => { void supabase.removeChannel(channel) }
+  }, [user?.id, loadPurchases])
 
   useEffect(() => {
     let refreshTimer: number | undefined
@@ -457,8 +495,23 @@ export default function MyPurchases() {
                       <div className="rounded-lg border p-4">
                         <p className="font-semibold">Confirmar recepção do produto</p>
                         <p className="mt-1 text-sm text-muted-foreground">
-                          O motorista informou a entrega e apresentou a prova. Confirma apenas depois de receberes os produtos.
+                          O motorista informou a entrega. Revê a prova abaixo e confirma apenas depois de receberes os produtos.
                         </p>
+                        {receipt.evidence && (
+                          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                            <div className="space-y-1">
+                              <p className="text-xs font-medium text-muted-foreground">Fotografia da entrega</p>
+                              {receipt.evidence.photo_url ? <a href={receipt.evidence.photo_url} target="_blank" rel="noreferrer"><img src={receipt.evidence.photo_url} alt="Fotografia dos produtos entregues" className="h-36 w-full rounded-md border object-cover" /></a> : <p className="rounded-md border p-3 text-xs text-muted-foreground">Imagem temporariamente indisponível. Actualiza para gerar um novo acesso.</p>}
+                            </div>
+                            <div className="space-y-1">
+                              <p className="text-xs font-medium text-muted-foreground">Assinatura do destinatário</p>
+                              {receipt.evidence.signature_url ? <a href={receipt.evidence.signature_url} target="_blank" rel="noreferrer"><img src={receipt.evidence.signature_url} alt="Assinatura do destinatário" className="h-36 w-full rounded-md border object-contain" /></a> : <p className="rounded-md border p-3 text-xs text-muted-foreground">Imagem temporariamente indisponível. Actualiza para gerar um novo acesso.</p>}
+                            </div>
+                            <div className="text-xs text-muted-foreground sm:col-span-2">
+                              Destinatário: <strong>{receipt.evidence.recipient_name}</strong> · GPS: {receipt.evidence.latitude.toFixed(5)}, {receipt.evidence.longitude.toFixed(5)} · Registado: {new Date(receipt.evidence.delivered_at).toLocaleString('pt-AO')}
+                            </div>
+                          </div>
+                        )}
                         <Button
                           className="mt-3"
                           onClick={() => void confirmReceipt(purchase.id, receipt.id)}
