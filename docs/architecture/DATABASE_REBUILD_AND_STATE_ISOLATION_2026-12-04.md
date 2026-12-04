@@ -293,3 +293,26 @@ The tracking subset was reconciled first:
 - Added canonical web migration `20261012150000_freight_tracking_locations_and_rpc.sql`, preserving the production auth-user foreign key and policy/grant boundaries. It creates the tracking table/RPC for clean replay and is idempotent against the existing production objects.
 
 Commit: `a60d8241696fd4541da185ba76983e510a848738`. The other mobile-only migrations (ads, Green Points, user connections, profile cover, product processing/unit fields and map locations) still need object-by-object reconciliation before the mobile migration directory can be retired. Do not run `supabase db push` from the mobile repository.
+
+
+### Replay blocker: identity guard function missing from clean chain — 2026-12-04
+
+The latest clean replay (47254133562, commit 79cdee2f307b146e882655a1f64484d5fc107313) successfully started the local Supabase stack and applied migrations through 20261007103000_notification_push_queue.sql. It then failed at 20261007110000_identity_gates_for_legal_operations.sql because the migration attaches triggers to freight_loads and futures_contracts that call public.enforce_identity_for_market_action(), but the function had no earlier tracked creation in the clean chain.
+
+A read-only production query confirmed:
+- 20261007110000 is not registered in the production migration ledger.
+- public.enforce_identity_for_market_action() exists in production.
+- Its production definition is SECURITY DEFINER with search_path TO public, pg_temp, requires an authenticated actor, allows root/super-root administrators, and otherwise requires the current user's identity_document.
+- Direct EXECUTE is not granted to anon or authenticated; the function is intended for trigger invocation.
+
+The original definition was recovered from the repository's archived source migration and compared with the live function. Added 20261007105000_restore_identity_guard_function.sql immediately before the trigger migration, using the live production function definition and revoking direct client execution. This restores the missing schema dependency without editing an applied migration or granting clients direct function access.
+
+Correction commit: 08338d21c480b72564ecf17f02a3bb8a2c95fd64. A new clean replay is required. The previous run's job was initially labelled as stack startup failure by the workflow summary, but its detailed log confirms that Docker/Supabase started correctly and SQL replay failed at the identity guard dependency.
+
+### Current validation snapshot
+
+- Web CI run 47354133490: passed lint, npm audit gate, Deno type checks, TypeScript, tests, build and isolated marketplace SQL integration tests.
+- Clean replay run 47354133562: failed at the missing identity guard function described above; corrected on the branch, not yet replayed.
+- Mobile targeted workflow 47352627470: TypeScript, Expo compatibility, Android static bundle and targeted lint passed. Full-repository ESLint failed with 153 errors and 41 warnings; do not label the whole mobile repository lint-clean.
+- Branch comparisons against main: web refactor branch 198 commits ahead/0 behind; mobile freight parity branch 55 commits ahead/0 behind. These are large integration deltas and require PR-level review, not automatic merge.
+- No production migration, account activation, payment, payout or deployment was performed.
