@@ -16,6 +16,7 @@ Esta alteração incide exclusivamente sobre `public.p2p_beneficiary_accounts` (
 - O arquivo é soft-delete: `active=false`, `archived_at`, `archived_by`, `archive_reason`.
 - Os dados de identidade e verificação da conta são preservados para recibos e auditoria.
 - O evento `admin.beneficiary_account.archived` é registado em `p2p_audit_logs`.
+- A unicidade do destino bancário é parcial: não permite duplicados activos, mas permite voltar a registar o mesmo destino depois de arquivado, preservando a linha antiga para auditoria.
 - A RPC bloqueia contas referenciadas por qualquer pedido cujo estado não seja terminal (`completed`, `cancelled`, `expired`, `rejected`, `refunded`) e contas de beneficiários com matches ainda oferecidos no mesmo canal.
 - Um trigger impede reactivação, remoção dos metadados de arquivo e alteração dos dados bancários de uma conta arquivada.
 - A listagem de revisão, a verificação de novas contas, a consulta de instruções e as leituras de auto-serviço excluem contas arquivadas.
@@ -46,6 +47,7 @@ A revisão do branch móvel `fix/freight-state-machine-parity-20261204` encontro
 2. Replay Supabase desde base vazia, incluindo as migrations antigas e as três migrations acima.
 3. Testes de autorização (anon, utilizador autenticado sem permissão, admin financeiro e root admin).
 4. Testes de arquivo com conta activa, inactiva, verificada, não verificada, já arquivada e conta inexistente.
+5. Re-registo do mesmo identificador bancário após arquivo, confirmando que a nova linha fica independente e a antiga permanece imutável.
 5. Testes com pedidos em estados não terminais e terminais.
 6. Teste concorrente de atribuição de conta versus arquivo.
 7. Confirmar que recibos, comprovativos e reconciliação históricos continuam acessíveis depois do arquivo.
