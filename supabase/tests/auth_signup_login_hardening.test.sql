@@ -71,7 +71,21 @@ BEGIN
     RAISE EXCEPTION 'verified email sync RPC should return true for the owner';
   END IF;
 
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  PERFORM set_config('request.jwt.claim.role', '', true);
+  BEGIN
+    PERFORM public.sync_user_email_verified(v_user_id);
+    RAISE EXCEPTION 'anonymous email sync unexpectedly succeeded';
+  EXCEPTION
+    WHEN SQLSTATE '42501' THEN
+      GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
+      IF v_message <> 'not authorized' THEN
+        RAISE EXCEPTION 'expected not authorized for anonymous caller, got %', v_message;
+      END IF;
+  END;
+
   PERFORM set_config('request.jwt.claim.sub', v_unconfirmed_id::text, true);
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
   BEGIN
     PERFORM public.sync_user_email_verified(v_unconfirmed_id);
     RAISE EXCEPTION 'unconfirmed email sync unexpectedly succeeded';
