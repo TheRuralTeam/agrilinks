@@ -6,6 +6,7 @@ DECLARE
   v_unconfirmed_id uuid := gen_random_uuid();
   v_audit_count integer;
   v_result boolean;
+  v_message text;
 BEGIN
   INSERT INTO auth.users (id, email, raw_user_meta_data)
   VALUES (v_agent_id, 'agent@example.test', '{"user_type":"agente","full_name":"Agente de teste"}');
@@ -70,12 +71,16 @@ BEGIN
     RAISE EXCEPTION 'verified email sync RPC should return true for the owner';
   END IF;
 
+  PERFORM set_config('request.jwt.claim.sub', v_unconfirmed_id::text, true);
   BEGIN
     PERFORM public.sync_user_email_verified(v_unconfirmed_id);
     RAISE EXCEPTION 'unconfirmed email sync unexpectedly succeeded';
   EXCEPTION
     WHEN SQLSTATE '42501' THEN
-      NULL;
+      GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
+      IF v_message <> 'EMAIL_NOT_CONFIRMED' THEN
+        RAISE EXCEPTION 'expected EMAIL_NOT_CONFIRMED, got %', v_message;
+      END IF;
   END;
 
   IF pg_get_function_result('public.sync_user_email_verified(uuid)'::regprocedure) <> 'boolean' THEN
