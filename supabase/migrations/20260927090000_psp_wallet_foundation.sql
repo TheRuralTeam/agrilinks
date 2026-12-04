@@ -1,22 +1,18 @@
-BEGIN;
-
+BEGIN
 -- Clients may read their own balances and history, but only trusted server code
 -- may change any financial record.
-DROP POLICY IF EXISTS "Sistema pode criar carteiras" ON public.wallets;
-DROP POLICY IF EXISTS "Sistema pode atualizar carteiras" ON public.wallets;
-DROP POLICY IF EXISTS "Usuários podem criar transações" ON public.transactions;
-
-REVOKE ALL ON TABLE public.wallets, public.transactions, public.commissions FROM anon, authenticated;
-GRANT SELECT ON TABLE public.wallets, public.transactions, public.commissions TO authenticated;
-
+DROP POLICY IF EXISTS "Sistema pode criar carteiras" ON public.wallets
+DROP POLICY IF EXISTS "Sistema pode atualizar carteiras" ON public.wallets
+DROP POLICY IF EXISTS "Usuários podem criar transações" ON public.transactions
+REVOKE ALL ON TABLE public.wallets, public.transactions, public.commissions FROM anon, authenticated
+GRANT SELECT ON TABLE public.wallets, public.transactions, public.commissions TO authenticated
 -- Disable legacy client-callable financial operations. Deposits must only be
 -- credited after a provider-confirmed payment event.
-REVOKE ALL ON FUNCTION public.process_deposit(uuid, numeric, text) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.block_funds(uuid, numeric, uuid, text) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.release_blocked_funds(uuid, uuid, numeric) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.process_internal_transfer(uuid, uuid, numeric, text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.process_internal_transfer(uuid, uuid, numeric, text) TO authenticated;
-
+REVOKE ALL ON FUNCTION public.process_deposit(uuid, numeric, text) FROM PUBLIC, anon, authenticated
+REVOKE ALL ON FUNCTION public.block_funds(uuid, numeric, uuid, text) FROM PUBLIC, anon, authenticated
+REVOKE ALL ON FUNCTION public.release_blocked_funds(uuid, uuid, numeric) FROM PUBLIC, anon, authenticated
+REVOKE ALL ON FUNCTION public.process_internal_transfer(uuid, uuid, numeric, text) FROM PUBLIC, anon
+GRANT EXECUTE ON FUNCTION public.process_internal_transfer(uuid, uuid, numeric, text) TO authenticated
 -- Preserve internal wallet transfers while preventing NULL-auth bypasses and
 -- concurrent double-spends. Lock both wallets in a stable order.
 CREATE OR REPLACE FUNCTION public.process_internal_transfer(
@@ -85,8 +81,7 @@ BEGIN
 
   RETURN v_transaction_id;
 END;
-$$;
-
+$$
 CREATE TABLE public.payment_intents (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE RESTRICT,
@@ -104,24 +99,21 @@ CREATE TABLE public.payment_intents (
   completed_at TIMESTAMPTZ,
   expires_at TIMESTAMPTZ,
   UNIQUE (user_id, idempotency_key)
-);
-
+)
 CREATE UNIQUE INDEX payment_intents_provider_reference_key
   ON public.payment_intents (provider_id, provider_reference)
-  WHERE provider_reference IS NOT NULL;
+  WHERE provider_reference IS NOT NULL
 CREATE INDEX payment_intents_user_created_idx
-  ON public.payment_intents (user_id, created_at DESC);
-
+  ON public.payment_intents (user_id, created_at DESC)
 CREATE TABLE public.payment_intent_rate_limits (
   user_id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   window_started_at TIMESTAMPTZ NOT NULL,
   request_count INTEGER NOT NULL CHECK (request_count > 0),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-ALTER TABLE public.payment_intent_rate_limits ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON TABLE public.payment_intent_rate_limits FROM PUBLIC, anon, authenticated;
-GRANT ALL ON TABLE public.payment_intent_rate_limits TO service_role;
-
+)
+ALTER TABLE public.payment_intent_rate_limits ENABLE ROW LEVEL SECURITY
+REVOKE ALL ON TABLE public.payment_intent_rate_limits FROM PUBLIC, anon, authenticated
+GRANT ALL ON TABLE public.payment_intent_rate_limits TO service_role
 CREATE OR REPLACE FUNCTION public.consume_payment_intent_rate_limit(
   p_user_id UUID,
   p_max_requests INTEGER,
@@ -162,11 +154,9 @@ BEGIN
 
   RETURN v_request_count <= p_max_requests;
 END;
-$$;
-
-REVOKE ALL ON FUNCTION public.consume_payment_intent_rate_limit(uuid, integer, integer) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.consume_payment_intent_rate_limit(uuid, integer, integer) TO service_role;
-
+$$
+REVOKE ALL ON FUNCTION public.consume_payment_intent_rate_limit(uuid, integer, integer) FROM PUBLIC, anon, authenticated
+GRANT EXECUTE ON FUNCTION public.consume_payment_intent_rate_limit(uuid, integer, integer) TO service_role
 CREATE TABLE public.payment_webhook_events (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   provider_id TEXT NOT NULL CHECK (provider_id ~ '^[a-z][a-z0-9_-]{1,49}$'),
@@ -179,26 +169,21 @@ CREATE TABLE public.payment_webhook_events (
   received_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   processed_at TIMESTAMPTZ,
   UNIQUE (provider_id, provider_event_id)
-);
-
+)
 ALTER TABLE public.transactions
-  ADD COLUMN payment_intent_id UUID REFERENCES public.payment_intents(id) ON DELETE RESTRICT;
+  ADD COLUMN payment_intent_id UUID REFERENCES public.payment_intents(id) ON DELETE RESTRICT
 CREATE UNIQUE INDEX transactions_payment_intent_key
   ON public.transactions (payment_intent_id)
-  WHERE payment_intent_id IS NOT NULL;
-
-ALTER TABLE public.payment_intents ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.payment_webhook_events ENABLE ROW LEVEL SECURITY;
-
+  WHERE payment_intent_id IS NOT NULL
+ALTER TABLE public.payment_intents ENABLE ROW LEVEL SECURITY
+ALTER TABLE public.payment_webhook_events ENABLE ROW LEVEL SECURITY
 CREATE POLICY "Users can view their payment intents"
   ON public.payment_intents FOR SELECT TO authenticated
-  USING (auth.uid() = user_id);
-
-REVOKE ALL ON TABLE public.payment_intents, public.payment_webhook_events FROM anon, authenticated;
-GRANT SELECT ON TABLE public.payment_intents TO authenticated;
-GRANT ALL ON TABLE public.payment_intents, public.payment_webhook_events TO service_role;
-GRANT SELECT ON TABLE public.payment_webhook_events TO service_role;
-
+  USING (auth.uid() = user_id)
+REVOKE ALL ON TABLE public.payment_intents, public.payment_webhook_events FROM anon, authenticated
+GRANT SELECT ON TABLE public.payment_intents TO authenticated
+GRANT ALL ON TABLE public.payment_intents, public.payment_webhook_events TO service_role
+GRANT SELECT ON TABLE public.payment_webhook_events TO service_role
 CREATE OR REPLACE FUNCTION public.apply_wallet_payment_webhook(
   p_provider_id TEXT,
   p_provider_event_id TEXT,
@@ -365,9 +350,7 @@ BEGIN
   WHERE id = v_event_id;
   RETURN 'rejected';
 END;
-$$;
-
-REVOKE ALL ON FUNCTION public.apply_wallet_payment_webhook(text, text, text, text, text, text, numeric, char) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.apply_wallet_payment_webhook(text, text, text, text, text, text, numeric, char) TO service_role;
-
-COMMIT;
+$$
+REVOKE ALL ON FUNCTION public.apply_wallet_payment_webhook(text, text, text, text, text, text, numeric, char) FROM PUBLIC, anon, authenticated
+GRANT EXECUTE ON FUNCTION public.apply_wallet_payment_webhook(text, text, text, text, text, text, numeric, char) TO service_role
+COMMIT
