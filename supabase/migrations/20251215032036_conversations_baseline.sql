@@ -2,7 +2,7 @@
 -- admin-policy migration. IF NOT EXISTS keeps this safe when the table is
 -- already present in an existing environment.
 CREATE TABLE IF NOT EXISTS public.conversations (
-  id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL,
   title text NOT NULL,
   last_message text,
