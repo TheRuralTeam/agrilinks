@@ -177,3 +177,26 @@ The 2025 privileged-account seeds were separated from the schema chain. Producti
 The preliminary raw-content reconciliation found 242 production ledger rows and 250 local migration files at the inspected commit, with 40 exact same-version matches, 44 same-version divergences, 60 exact-content timestamp aliases and 98 remote rows without a raw local text match. Five divergences have since been restored. Because Supabase stores parsed statement arrays, raw string differences are not proof of semantic divergence; the remaining entries require normalization and classification. No production ledger writes were made.
 
 Current-head clean replay and the remaining reconciliation are still pending. Do not treat the database as certified.
+
+
+### Replay blocker: legacy CHECK on users.user_type
+
+The clean replay reached `20251106120747_users_user_type_enum_column.sql` and failed with SQLSTATE `42883`: `operator does not exist: user_type_enum = text`. The root cause is now identified from the original baseline: `public.users.user_type` starts as `text` with a generated `users_user_type_check` constraint, while the later migration converts the column to `public.user_type_enum`. PostgreSQL cannot revalidate that text-bound CHECK expression after the column type changes.
+
+A read-only production ledger query confirmed version `20251106120747` is not registered remotely. The migration was corrected on this validation branch to drop only the known legacy constraint before casting the column; the enum itself enforces the allowed values. If the production column is already the enum, the migration remains a no-op.
+
+Correction commit: `694bc159b3b06887201d1530141e2aac2da09e20`. A new clean replay is required before considering this fixed.
+
+### Two-repository scope and initial mobile findings
+
+The code audit is restricted to `TheRuralTeam/agrilinks` and `TheRuralTeam/mobileagri`.
+
+- Web repository inventory: 707 tracked files; main contains CI, Vitest, strict TypeScript, ESLint, npm audit, SQL fixtures and a clean Supabase replay workflow.
+- Mobile repository inventory: 191 tracked files; main contains 152 files under app/source/config/migrations, Expo Router, TypeScript and EAS configuration. Its current PR #1 adds a mobile CI workflow and delivery-evidence UI; the PR checks on commit `8b149792215645b4bec57f89228fe89f81a1a728` completed successfully.
+- Mobile `.env` is tracked, but the inspected file contains only `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY`; no service-role/private/token/password variable was found. The mobile repository also tracks local Supabase CLI metadata under `supabase/.temp/`, including project reference and a pooler hostname (no password in the inspected pooler URL). These are configuration hygiene findings, not evidence that a privileged key was exposed. Recommend removing local-only files from version control, adding an `.env.example`, and keeping publishable client configuration in managed build environments.
+- Mobile payment code still calls `create-order-payment` and sends `multicaixa_reference`; a repository-wide search found no matching Edge Function in the web repository. The existing web operations audit already records that this function is absent, the provider ID does not match the current provider catalogue, and mobile checkout does not share the web `pre_orders`/AgriLink recipient/intent contract. Do not enable mobile production checkout until the shared contract is implemented and tested.
+- Mobile tracking uses Expo background location and calls `update_freight_tracking_location`. This requires real device testing and platform-specific permission handling; Expo documents that background location stops when the app is terminated on Android and that removing the app from recents varies by device vendor. Do not promise continuous GPS while offline or after force-stop; queue-and-retry/offline telemetry and explicit stale-location UI are required.
+- Mobile Supabase auth currently persists native sessions through AsyncStorage. Expo/Supabase docs distinguish AsyncStorage from secure storage; evaluate a platform-specific SecureStore adapter for native session material while retaining a supported web adapter. This is a hardening recommendation, not a confirmed session theft vulnerability.
+- Latest replay run `47251831773` failed at the enum conversion; separate marketplace SQL integration fixtures and frontend build/type/lint job `47251831686` passed. The latter does not validate the full migration chain.
+
+External reference baselines consulted: Supabase Expo/React Native quickstart and Auth guidance; Expo Location and TaskManager versioned docs; OWASP MASVS Storage controls. References are implementation guidance, not certification of this product.
