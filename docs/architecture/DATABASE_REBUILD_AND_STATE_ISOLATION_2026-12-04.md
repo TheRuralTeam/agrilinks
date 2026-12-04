@@ -161,7 +161,7 @@ The read-only migration audit script now detects fixed UUID seeds for privileged
 
 ### Support administrator seed removed
 
-A read-only production check confirmed the designated support account already exists with the admin role and `is_root_admin=true`. Migration `20260105163207` is not registered in production. Its email-specific privilege promotion was removed from the canonical branch; the UUID-based seed in `20251210131755` was also removed. Equivalent corrections were included in the cleanup PR branches for `agrilinksLast` and `agrilinks-e4e411ee`.
+A read-only production check confirmed the designated support account already exists with the admin role and `is_root_admin=true`. Migration `20260105163207` is not registered in production. Its email-specific privilege promotion was removed from the canonical branch; the UUID-based seed in `20251210131755` was also removed. The historical clone PR branches retain their original SQL for these timestamp aliases because the versions map to applied production migrations; changing those files would break ledger content reconciliation.
 
 The schema chain now defines the privilege structures but does not create or promote environment-specific admin identities. Use the separate trusted-operator bootstrap procedure.
 
