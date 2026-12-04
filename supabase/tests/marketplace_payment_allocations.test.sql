@@ -197,7 +197,7 @@ begin
     raise exception 'Clients must not be able to mutate financial allocations directly';
   end if;
 
-  raise notice 'PASS: centralized allocations, unique platform fee, and buyer-confirmed release gates';
+  raise notice 'PASS: centralized allocations, unique platform fee, and explicit four-eyes admin release';
 end;
 $test$;
 
