@@ -159,8 +159,8 @@ begin
     from public.p2p_matches match_row
     join public.p2p_orders order_row on order_row.id = match_row.p2p_order_id
     where match_row.beneficiary_id = v_account.beneficiary_id
-      and match_row.status = 'offered'
-      and order_row.status in ('matching', 'offered')
+      and match_row.status in ('offered', 'accepted')
+      and order_row.status in ('matching', 'offered', 'accepted')
       and order_row.payment_channel = v_account.channel
   ) then
     raise exception 'P2P_ACCOUNT_HAS_OPEN_ORDERS' using errcode = '23503';
