@@ -119,7 +119,7 @@ begin
         'pre_order_id', v_order.id,
         'freight_load_id', v_load.id,
         'allocation_basis', 'product_total',
-        'release_gate', 'buyer_receipt_confirmation',
+        'release_gate', 'admin_release_after_reconciled_delivery',
         'allocation_version', 1
       )
     ),
@@ -303,72 +303,9 @@ $$;
 revoke all on function public.create_freight_settlement_if_ready(uuid) from public, anon, authenticated;
 grant execute on function public.create_freight_settlement_if_ready(uuid) to service_role;
 
--- A delivery declaration alone is not enough. The allocations are released only
--- when the buyer confirms receipt after the evidence-backed delivery transition.
-create or replace function public.release_marketplace_allocations_after_buyer_receipt()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_order_payment_status text;
-begin
-  if old.buyer_receipt_confirmed_at is not null
-     or new.buyer_receipt_confirmed_at is null then
-    return new;
-  end if;
-
-  if new.status <> 'delivered'
-     or new.driver_id is null
-     or new.supplier_handover_confirmed_at is null
-     or new.driver_pickup_confirmed_at is null
-     or new.driver_delivery_confirmed_at is null
-     or not exists (
-       select 1
-       from public.freight_delivery_evidence de
-       where de.freight_load_id = new.id
-         and de.driver_id = new.driver_id
-     ) then
-    raise exception 'EVIDENCE_BACKED_DELIVERY_REQUIRED_BEFORE_RELEASE' using errcode = '23514';
-  end if;
-
-  if new.pre_order_id is not null then
-    select po.payment_status into v_order_payment_status
-    from public.pre_orders po
-    where po.id = new.pre_order_id
-    for update;
-
-    if v_order_payment_status is distinct from 'paid' then
-      raise exception 'PAID_ORDER_REQUIRED_BEFORE_RELEASE' using errcode = '23514';
-    end if;
-  end if;
-
-  update public.payment_allocations pa
-  set status = 'available',
-      released_at = coalesce(pa.released_at, now()),
-      metadata = pa.metadata || jsonb_build_object(
-        'released_by_gate', 'buyer_receipt_confirmation',
-        'buyer_receipt_confirmed_at', new.buyer_receipt_confirmed_at
-      )
-  where pa.status = 'blocked'
-    and pa.metadata->>'freight_load_id' = new.id::text;
-
-  -- Preserve the existing driver settlement record even for legacy paid orders
-  -- that predate allocation creation. The function is idempotent by freight_load_id.
-  perform public.create_freight_settlement_if_ready(new.id);
-
-  return new;
-end;
-$$;
-
-drop trigger if exists trg_release_marketplace_allocations_after_buyer_receipt on public.freight_loads;
-create trigger trg_release_marketplace_allocations_after_buyer_receipt
-after update of buyer_receipt_confirmed_at on public.freight_loads
-for each row
-execute function public.release_marketplace_allocations_after_buyer_receipt();
-
-revoke all on function public.release_marketplace_allocations_after_buyer_receipt() from public, anon, authenticated;
+-- Do not release financial allocations from a logistics trigger.
+-- The explicit admin release command is defined after independent bank-credit
+-- reconciliation in 20261130100000_financial_p0_reconciliation_and_snapshot.sql.
 
 alter table public.payment_allocations enable row level security;
 revoke all on public.payment_allocations from anon, authenticated;
@@ -392,10 +329,6 @@ using (
 
 comment on function public.create_marketplace_payment_allocations() is
   'Creates idempotent blocked supplier, driver and platform-fee allocations after verified marketplace payment success.';
-comment on function public.release_marketplace_allocations_after_buyer_receipt() is
-  'Makes blocked marketplace allocations available only after evidence-backed delivery and buyer receipt confirmation.';
-
-
 -- Verified payout destinations are provider/vault references only. Raw bank
 -- account numbers and IBANs must never be stored in this application table.
 
