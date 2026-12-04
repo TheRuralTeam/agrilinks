@@ -7,6 +7,7 @@ DECLARE
   v_instructions_function text;
   v_order_matching_function text;
   v_archive_trigger_function text;
+  v_live_destination_index text;
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM pg_attribute
@@ -45,6 +46,10 @@ BEGIN
   v_archive_trigger_function := pg_get_functiondef(
     'public.guard_p2p_beneficiary_account_archive()'::regprocedure
   );
+  SELECT indexdef INTO v_live_destination_index
+  FROM pg_indexes
+  WHERE schemaname='public' AND tablename='p2p_beneficiary_accounts'
+    AND indexname='ux_p2p_beneficiary_accounts_live_destination';
 
   IF position('PAYMENT_ADMIN_REQUIRED' IN v_archive_function) = 0
     OR position('P2P_ACCOUNT_HAS_OPEN_ORDERS' IN v_archive_function) = 0
@@ -58,6 +63,8 @@ BEGIN
     OR position('archive_reason' IN lower(v_list_function)) = 0
     OR position('verified_at is distinct from old.verified_at' IN lower(v_archive_trigger_function)) = 0
     OR position('verified_by is distinct from old.verified_by' IN lower(v_archive_trigger_function)) = 0
+    OR v_live_destination_index IS NULL
+    OR position('where (archived_at is null)' IN lower(v_live_destination_index)) = 0
     OR position('archived_at is null' IN lower(v_pending_function)) = 0
     OR position('archived_at is null' IN lower(v_verify_function)) = 0
     OR position('archived_at is null' IN lower(v_instructions_function)) = 0
