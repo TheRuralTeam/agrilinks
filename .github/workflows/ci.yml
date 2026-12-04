@@ -166,7 +166,7 @@ jobs:
           SQL
 
       - name: Auditar nomes das migrations (informativo)
-        run: npm run audit:migrations
+        run: npm run audit:migrations -- --check
 
       - name: Run lint
         run: npm run lint
