@@ -108,3 +108,12 @@ The canonical repository's historical clones `agrilinksLast` and `agrilinks-e4e4
 Latest migration code commit: `ecf4e97fc660f68ccf52bb36fc17c1f057f98dc9`. The clean replay for this commit was in progress at the time of the repository audit. The CI workflow was also expanded to run on `refactor/**` pushes and PRs targeting `audit/**`; this change requires a fresh CI result.
 
 No production migration was applied. The optional root-account seed is local schema-history bootstrap only and must not be interpreted as permission to change any live account. Full replay and SQL behavior tests remain required.
+
+
+## Public-view schema correction — 2026-12-04
+
+The replay after the root-account seed correction advanced through `20260207230007` and `20260805004210`, then failed at `20260904000000_public_views_neutral_policy.sql` because the view referenced `public.users.display_name`, which does not exist in production or in the clean baseline. The same local view also referenced `bio` and `description` on `users`, which are not present in the production users table.
+
+Read-only production ledger query confirmed version `20260904000000` is not registered. Read-only catalog inspection confirmed the production `users_public` view exposes only `id, full_name, avatar_url, user_type, agent_code, province_id, municipality_id, created_at`. The local migration was corrected to match those verified public-safe fields and to exclude contact/authentication fields. The local `products_public` view now uses `security_invoker = true` so base-table grants and RLS are enforced; later migrations continue to own the active-catalogue shape and security hardening.
+
+Correction commit: `87df08d5e5e7dc62a0b2be148c9af86ccb172765`. This remains a local replay correction only; no production view or table was changed. A fresh clean replay is required.
