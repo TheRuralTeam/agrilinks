@@ -1,3 +1,0 @@
--- Administrative account grants are environment-specific data.
--- Do not assign privileged roles by hard-coded UUID or email during schema replay.
--- Provision support/root administrators through the audited operational bootstrap process.
