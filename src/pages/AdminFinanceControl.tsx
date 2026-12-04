@@ -69,16 +69,10 @@ export default function AdminFinanceControl() {
     try {
       const transfersEnabled = await fetchP2PManualBankEnabled().catch(() => false)
       setManualBankEnabled(transfersEnabled)
-      if (!transfersEnabled) {
-        setRecords([])
-        setPendingAccounts([])
-        setAllAccounts([])
-        return
-      }
-      const [beneficiaries, accounts, allBeneficiaryAccounts] = await Promise.all([
+      const [beneficiaries, allBeneficiaryAccounts, accounts] = await Promise.all([
         fetchAdminP2PBeneficiaries(),
-        fetchPendingP2PBankAccounts(),
         fetchAdminP2PBeneficiaryAccounts(),
+        transfersEnabled ? fetchPendingP2PBankAccounts() : Promise.resolve([]),
       ])
       setRecords(beneficiaries)
       setPendingAccounts(accounts)
@@ -252,10 +246,31 @@ export default function AdminFinanceControl() {
 
       {!manualBankEnabled && (
         <div role="status" className="rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-          O serviço P2P está desactivado ou ainda não foi disponibilizado no backend. Esta área não consulta nem altera registos P2P enquanto o gate não confirmar activação; nenhuma aprovação ou verificação é permitida.
+          O serviço P2P está desactivado ou ainda não foi disponibilizado no backend. A gestão e o arquivo auditado de contas continuam disponíveis. Aprovações e verificações de novas contas permanecem bloqueadas enquanto o gate estiver desactivado.
         </div>
       )}
       {errorMessage && <div role="alert" className="rounded-md border border-destructive/40 p-4 text-sm text-destructive">{errorMessage}</div>}
+
+      <Card>
+        <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Archive className="h-4 w-4" />Contas bancárias P2P registadas</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-muted-foreground">A remoção arquiva a conta no backend, desactiva-a e invalida a verificação. O registo e as referências históricas nunca são apagados. Contas associadas a operações em curso ficam protegidas.</p>
+          {allAccounts.length === 0 ? <p className="text-sm text-muted-foreground">Não existem contas P2P registadas.</p> : allAccounts.map((account) => (
+            <article key={account.account_id} className="flex flex-col gap-3 rounded-lg border p-4 md:flex-row md:items-center md:justify-between">
+              <div className="min-w-0 text-sm">
+                <p className="font-medium">{account.legal_name} · {account.channel}</p>
+                <p>{account.account_holder} · <span className="break-all font-mono">{account.account_identifier}</span></p>
+                <p className="text-xs text-muted-foreground">{account.currency} · {account.max_amount ? account.max_amount.toLocaleString('pt-AO') : 'Sem limite individual'} · {account.verified_at ? 'Verificada' : 'Não verificada'}</p>
+                {account.archived_at && <p className="mt-1 text-xs text-muted-foreground">Arquivada em {new Date(account.archived_at).toLocaleString('pt-AO')}</p>}
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <Badge variant={account.archived_at ? 'secondary' : account.active ? 'default' : 'outline'}>{account.archived_at ? 'Removida' : account.active ? 'Activa' : 'Inactiva'}</Badge>
+                {!account.archived_at && <Button size="sm" variant="destructive" onClick={() => void archiveAccount(account)} disabled={busyId === account.account_id}><Archive className="mr-2 h-4 w-4" />{busyId === account.account_id ? 'A remover…' : 'Remover conta'}</Button>}
+              </div>
+            </article>
+          ))}
+        </CardContent>
+      </Card>
 
       {manualBankEnabled && (
       <>
@@ -313,26 +328,6 @@ export default function AdminFinanceControl() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Archive className="h-4 w-4" />Contas bancárias P2P registadas</CardTitle></CardHeader>
-        <CardContent className="space-y-3">
-          <p className="text-sm text-muted-foreground">A remoção arquiva a conta no backend, desactiva-a e invalida a verificação. O registo e as referências históricas nunca são apagados. Contas associadas a operações em curso ficam protegidas.</p>
-          {allAccounts.length === 0 ? <p className="text-sm text-muted-foreground">Não existem contas P2P registadas.</p> : allAccounts.map((account) => (
-            <article key={account.account_id} className="flex flex-col gap-3 rounded-lg border p-4 md:flex-row md:items-center md:justify-between">
-              <div className="min-w-0 text-sm">
-                <p className="font-medium">{account.legal_name} · {account.channel}</p>
-                <p>{account.account_holder} · <span className="break-all font-mono">{account.account_identifier}</span></p>
-                <p className="text-xs text-muted-foreground">{account.currency} · {account.max_amount ? account.max_amount.toLocaleString('pt-AO') : 'Sem limite individual'} · {account.verified_at ? 'Verificada' : 'Não verificada'}</p>
-                {account.archived_at && <p className="mt-1 text-xs text-muted-foreground">Arquivada em {new Date(account.archived_at).toLocaleString('pt-AO')}</p>}
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <Badge variant={account.archived_at ? 'secondary' : account.active ? 'default' : 'outline'}>{account.archived_at ? 'Removida' : account.active ? 'Activa' : 'Inactiva'}</Badge>
-                {!account.archived_at && <Button size="sm" variant="destructive" onClick={() => void archiveAccount(account)} disabled={busyId === account.account_id}><Archive className="mr-2 h-4 w-4" />{busyId === account.account_id ? 'A remover…' : 'Remover conta'}</Button>}
-              </div>
-            </article>
-          ))}
-        </CardContent>
-      </Card>
       <Card>
         <CardHeader><CardTitle className="flex items-center gap-2 text-base"><ShieldAlert className="h-4 w-4" />Contas bancárias P2P pendentes de validação</CardTitle></CardHeader>
         <CardContent className="space-y-4">
