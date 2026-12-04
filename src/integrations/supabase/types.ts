@@ -2259,6 +2259,9 @@ export type Database = {
           account_holder: string
           account_identifier: string
           active: boolean
+          archive_reason: string | null
+          archived_at: string | null
+          archived_by: string | null
           beneficiary_id: string
           channel: string
           created_at: string
@@ -2274,6 +2277,9 @@ export type Database = {
           account_holder: string
           account_identifier: string
           active?: boolean
+          archive_reason?: string | null
+          archived_at?: string | null
+          archived_by?: string | null
           beneficiary_id: string
           channel: string
           created_at?: string
@@ -2289,6 +2295,9 @@ export type Database = {
           account_holder?: string
           account_identifier?: string
           active?: boolean
+          archive_reason?: string | null
+          archived_at?: string | null
+          archived_by?: string | null
           beneficiary_id?: string
           channel?: string
           created_at?: string
