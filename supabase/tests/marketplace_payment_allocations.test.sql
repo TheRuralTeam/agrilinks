@@ -11,6 +11,7 @@ declare
   v_platform_fee_index boolean;
   v_payment_trigger boolean;
   v_release_trigger boolean;
+  v_release_function boolean;
   v_function_security_definer boolean;
   v_policy_exists boolean;
   v_snapshot_column boolean;
@@ -106,8 +107,27 @@ begin
       and not tgisinternal
   ) into v_release_trigger;
 
-  if not v_release_trigger then
-    raise exception 'Buyer receipt confirmation must release blocked allocations';
+  if v_release_trigger then
+    raise exception 'Buyer receipt must not release financial allocations automatically';
+  end if;
+
+  select (
+    position('assert_payment_admin' in pg_get_functiondef(
+      'public.admin_release_marketplace_allocations_after_delivery(uuid)'::regprocedure
+    )) > 0
+    and position('authorized_payment_reconciliations' in pg_get_functiondef(
+      'public.admin_release_marketplace_allocations_after_delivery(uuid)'::regprocedure
+    )) > 0
+    and position('freight_delivery_evidence' in pg_get_functiondef(
+      'public.admin_release_marketplace_allocations_after_delivery(uuid)'::regprocedure
+    )) > 0
+    and position('SEPARATION_OF_DUTIES_REQUIRED_FOR_RELEASE' in pg_get_functiondef(
+      'public.admin_release_marketplace_allocations_after_delivery(uuid)'::regprocedure
+    )) > 0
+  ) into v_release_function;
+
+  if v_release_function is distinct from true then
+    raise exception 'Financial release must require admin authorization, bank reconciliation, delivery evidence and four-eyes separation';
   end if;
 
   select p.prosecdef
