@@ -134,7 +134,7 @@ BEGIN
     EXECUTE $ddl$CREATE POLICY "P2P reputation view authenticated" ON public.p2p_reputation FOR SELECT TO authenticated USING (true)$ddl$;
     EXECUTE $ddl$DROP POLICY IF EXISTS "P2P limits owner or admin" ON public.p2p_limits$ddl$;
     EXECUTE $ddl$CREATE POLICY "P2P limits owner or admin" ON public.p2p_limits FOR SELECT TO authenticated USING (
-  EXISTS(SELECT 1 FROM public.p2p_beneficiaries b WHERE b.id=beneficiary_id AND (b.user_id=(SELECT auth.uid()) OR public.is_root_admin((SELECT auth.uid())) OR public.has_role((SELECT auth.uid()),'admin'::public.app_role))
+  EXISTS(SELECT 1 FROM public.p2p_beneficiaries b WHERE b.id=beneficiary_id AND (b.user_id=(SELECT auth.uid()) OR public.is_root_admin((SELECT auth.uid())) OR public.has_role((SELECT auth.uid()),'admin'::public.app_role)))
 )$ddl$;
     EXECUTE $ddl$DROP POLICY IF EXISTS "P2P audit view admin" ON public.p2p_audit_logs$ddl$;
     EXECUTE $ddl$CREATE POLICY "P2P audit view admin" ON public.p2p_audit_logs FOR SELECT TO authenticated USING (public.is_root_admin((SELECT auth.uid())) OR public.has_role((SELECT auth.uid()),'admin'::public.app_role))$ddl$;
