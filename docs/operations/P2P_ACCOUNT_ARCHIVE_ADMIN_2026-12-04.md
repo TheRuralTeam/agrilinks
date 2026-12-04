@@ -28,6 +28,7 @@ O trigger de atribuição financeira continua a exigir conta activa e verificada
 ## Migrations
 
 - `20261008124444_restore_api_rate_limit_function.sql`: recupera a função de rate-limit que existia em produção mas não estava representada no histórico local, antes da migration de ACL `20261008124445`.
+- `20261008130000_restore_p2p_marketplace_schema_baseline.sql`: repõe o baseline P2P que estava arquivado e era necessário para a reconstrução limpa. É estritamente condicional: se `p2p_beneficiary_accounts` já existir (como em produção), não altera tabelas, permissões nem políticas.
 - `20261204170000_admin_archive_p2p_beneficiary_accounts.sql`: metadados, RPCs administrativas, bloqueio de operações em curso e trigger terminal.
 - `20261204170100_p2p_archived_account_selection_guards.sql`: remove contas arquivadas das filas de revisão, verificação e instruções de pagamento.
 
