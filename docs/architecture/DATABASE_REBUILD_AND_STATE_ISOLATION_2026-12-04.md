@@ -200,3 +200,31 @@ The code audit is restricted to `TheRuralTeam/agrilinks` and `TheRuralTeam/mobil
 - Latest replay run `47251831773` failed at the enum conversion; separate marketplace SQL integration fixtures and frontend build/type/lint job `47251831686` passed. The latter does not validate the full migration chain.
 
 External reference baselines consulted: Supabase Expo/React Native quickstart and Auth guidance; Expo Location and TaskManager versioned docs; OWASP MASVS Storage controls. References are implementation guidance, not certification of this product.
+
+
+### Replay blocker: historical auth RPC migration statement boundaries
+
+The clean replay now passes the `user_type_enum` conversion, notifications baseline, duplicate-policy handling, and conversations baseline. It then stopped at `20260917170000_auth_rpc_hardening.sql` with a syntax error because the local file concatenated five dollar-quoted function definitions and fourteen REVOKE/GRANT commands without statement terminators.
+
+This version is already registered in the production migration ledger. A read-only query retrieved its 19 stored statements; their SQL bodies match the local file in the same order. The repair adds only the missing semicolon delimiters between those same statements (five `$$;` function terminators and fourteen command terminators); it does not change function bodies, signatures, grants, or privileges. This is a serialization correction to reproduce the already-recorded statements, not a new production migration or a change to production history.
+
+Commits: `8e715871add44fd05db9d136841c99974ffc2ba2` (initial delimiter correction) and `95f41168e99d0c193cdd8e6782f9c8800218581c` (restore the exact two-character dollar quote delimiters). A new replay is required.
+
+### Production Supabase Advisor snapshot — 2026-12-04
+
+Read-only Supabase Advisor results returned the following findings:
+
+Security:
+- 27 tables have RLS enabled but no policies (INFO). Confirm each is intentionally inaccessible to `anon`/`authenticated`; do not add permissive policies simply to clear the warning.
+- 1 extension (`pg_net`) is installed in `public` (WARN).
+- 2 `SECURITY DEFINER` functions are executable by `anon` (WARN): `submit_public_contact` and `validate_agent_code`. These may be intentional public endpoints; review input validation, rate limiting and exact grants.
+- 118 `SECURITY DEFINER` functions are executable by `authenticated` (WARN). This is not automatically a vulnerability; review each function's actor checks, role/permission checks, search_path, exposed schema and minimum EXECUTE grants.
+- Leaked-password protection is disabled (WARN); enable in Auth settings after operational review.
+
+Performance:
+- 72 foreign keys lack covering indexes (INFO).
+- 137 RLS policies re-evaluate auth/current-setting calls per row (WARN); review conversion to `(select auth.uid())` / `(select auth.jwt())` where semantically equivalent.
+- 66 indexes are currently unused (INFO); do not drop without workload/retention analysis.
+- 161 multiple permissive policy findings (WARN); inspect OR semantics and redundant policies before consolidation.
+
+These are a point-in-time production snapshot, not proof that all findings are exploitable. Remediation must be table/function-specific and regression-tested; no advisor remediation or production setting was changed in this audit.
