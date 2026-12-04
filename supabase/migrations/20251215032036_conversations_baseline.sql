@@ -32,6 +32,9 @@ CREATE INDEX IF NOT EXISTS idx_conversations_user_peer
   ON public.conversations (user_id, peer_user_id);
 CREATE INDEX IF NOT EXISTS idx_conversations_user_timestamp
   ON public.conversations (user_id, last_timestamp DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS conversations_unique_user_peer
+  ON public.conversations (user_id, peer_user_id)
+  WHERE peer_user_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS conversations_unique_pair
   ON public.conversations (LEAST(user_id, participant_id), GREATEST(user_id, participant_id))
   WHERE participant_id IS NOT NULL;
