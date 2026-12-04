@@ -47,7 +47,7 @@ BEGIN
   VALUES (
     v_actor,
     p_receiver,
-    (SELECT full_name FROM public.users WHERE id = p_receiver),
+    COALESCE((SELECT full_name FROM public.users WHERE id = p_receiver), 'Utilizador'),
     p_content,
     now(),
     0
@@ -64,7 +64,7 @@ BEGIN
   VALUES (
     p_receiver,
     v_actor,
-    (SELECT full_name FROM public.users WHERE id = v_actor),
+    COALESCE((SELECT full_name FROM public.users WHERE id = v_actor), 'Utilizador'),
     p_content,
     now(),
     1
