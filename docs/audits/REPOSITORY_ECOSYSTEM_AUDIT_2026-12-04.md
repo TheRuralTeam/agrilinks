@@ -243,3 +243,10 @@ These PRs only remove current-tree files; Git history still contains the old val
 6. If the legacy `AG_Global` backend is still active, rotate its JWT signing secret and verify/rotate the database credential; if inactive, formally archive it.
 
 No production secrets were read or changed, no VAPID key was generated, and no PR was merged. The Vercel project is not accessible through the current connected account; Supabase secret-management actions are not available through the current connector.
+
+
+### Support-account seed removed
+
+A further read-only production check confirmed the designated support account already exists, is an admin and has `is_root_admin=true`. Migration version `20260105163207` is not registered in production. Its email-specific root/admin promotion was removed from the canonical branch and from both historical clone PR branches. The earlier `20251210131755` UUID-based support role seed was also removed. Privileged account data is now provisioned only through the separate trusted-operator procedure.
+
+The migration audit now detects both fixed-UUID and email-specific privileged seeds. CI enforces the scan with `--check`.
