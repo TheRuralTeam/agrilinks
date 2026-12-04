@@ -204,3 +204,16 @@ The earlier one-high DOMPurify audit report did not recur in this later CI run. 
 After discovering that the already-applied `20260917170000_auth_rpc_hardening` migration overwrites the stronger email verification function, a new forward migration `20261204130000_harden_email_verification_truth_source.sql` was added. The isolated auth test now simulates the legacy override before applying this forward migration. Its new CI run is pending.
 
 The latest clean replay for the preceding branch head was still running when the forward migration was added. It is not a final green replay. Wait for the new current-head replay and all CI jobs before certification.
+
+
+## 13. Remove privileged identity data from schema migrations
+
+A read-only production check confirmed the designated root account already has `is_root_admin=true`, `is_super_root=true`, the `admin` role and administrative permission rows. Therefore the three unapplied local migrations no longer need to assign those privileges to a fixed UUID.
+
+Removed account-specific grants from `20251229091713` and `20251229092141`; retained only the `is_super_root` schema/function definition in `20251229092945`. The canonical migration chain no longer seeds a real root identity. The existing production account was not modified.
+
+Added `supabase/scripts/bootstrap-root-admin.psql` and `docs/operations/ROOT_ADMIN_BOOTSTRAP.md`. This trusted-operator-only script accepts an explicit user ID and email, checks that the Auth email matches and is confirmed, requires the application profile, then grants role/permissions and writes an audit event in one transaction. It has not been executed.
+
+Extended `scripts/audit-migrations.mjs` to detect fixed UUID seeds in privileged role/permission inserts and root-flag promotions. CI now runs the migration audit with `--check`, so these patterns fail the build instead of being merely informational.
+
+The historical clones `agrilinksLast` and `agrilinks-e4e411ee` still contain their old root UUID seed statements; only the canonical validation branch was changed.
