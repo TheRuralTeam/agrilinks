@@ -22,7 +22,7 @@ SECURITY DEFINER
 SET search_path = ''
 AS $function$
 BEGIN
-  IF OLD.archived_at IS NOT NULL THEN
+  IF TG_OP = 'UPDATE' AND OLD.archived_at IS NOT NULL THEN
     IF NEW.archived_at IS DISTINCT FROM OLD.archived_at
       OR NEW.archived_by IS DISTINCT FROM OLD.archived_by
       OR NEW.archive_reason IS DISTINCT FROM OLD.archive_reason
@@ -38,8 +38,12 @@ BEGIN
     END IF;
   END IF;
 
-  IF NEW.archived_at IS NOT NULL AND NEW.active IS TRUE THEN
-    RAISE EXCEPTION 'P2P_ARCHIVED_ACCOUNT_CANNOT_BE_ACTIVE';
+  IF NEW.archived_at IS NOT NULL AND (
+    NEW.active IS TRUE
+    OR NEW.archived_by IS NULL
+    OR nullif(btrim(NEW.archive_reason), '') IS NULL
+  ) THEN
+    RAISE EXCEPTION 'P2P_ARCHIVED_ACCOUNT_METADATA_REQUIRED';
   END IF;
 
   RETURN NEW;
@@ -52,7 +56,7 @@ REVOKE ALL ON FUNCTION public.guard_p2p_beneficiary_account_archive()
 DROP TRIGGER IF EXISTS trg_guard_p2p_beneficiary_account_archive
   ON public.p2p_beneficiary_accounts;
 CREATE TRIGGER trg_guard_p2p_beneficiary_account_archive
-  BEFORE UPDATE ON public.p2p_beneficiary_accounts
+  BEFORE INSERT OR UPDATE ON public.p2p_beneficiary_accounts
   FOR EACH ROW
   EXECUTE FUNCTION public.guard_p2p_beneficiary_account_archive();
 
