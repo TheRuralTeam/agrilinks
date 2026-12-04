@@ -117,3 +117,19 @@ The replay after the root-account seed correction advanced through `202602072300
 Read-only production ledger query confirmed version `20260904000000` is not registered. Read-only catalog inspection confirmed the production `users_public` view exposes only `id, full_name, avatar_url, user_type, agent_code, province_id, municipality_id, created_at`. The local migration was corrected to match those verified public-safe fields and to exclude contact/authentication fields. The local `products_public` view now uses `security_invoker = true` so base-table grants and RLS are enforced; later migrations continue to own the active-catalogue shape and security hardening.
 
 Correction commit: `87df08d5e5e7dc62a0b2be148c9af86ccb172765`. This remains a local replay correction only; no production view or table was changed. A fresh clean replay is required.
+
+
+## Authentication migration correction — 2026-12-04
+
+The clean replay passed `20260904000000_public_views_neutral_policy.sql` and failed at `20260904010000_auth_signup_login_hardening.sql`: PostgreSQL rejected `CREATE OR REPLACE FUNCTION public.sync_user_email_verified(uuid) RETURNS void` because the existing function signature returns boolean.
+
+Read-only production ledger query confirmed version `20260904010000` is not registered. Production catalog inspection confirmed `sync_user_email_verified(uuid)` returns boolean. The same local migration also accepted a client-provided `referred_by_agent_id` and reused the full signup trigger during email confirmation.
+
+The unapplied local migration was rewritten to preserve the boolean contract, require the authenticated user (or service role), check `auth.users.email_confirmed_at` before synchronising the profile flag, resolve referrals only from a validated agent code, and use a dedicated email-confirmation trigger that does not replay signup/audit logic. Trigger-only functions have client EXECUTE revoked and SECURITY DEFINER functions pin an empty search path.
+
+Added:
+- `supabase/tests/auth_signup_login_hardening_fixture.sql`
+- `supabase/tests/auth_signup_login_hardening.test.sql`
+- A CI step to run those tests against an isolated PostgreSQL database.
+
+Migration correction commit: `73af9757ca1a5ce94e52e58e1324650a0848af62`. Test/CI wiring commits: `6bd1f6f37e41a6c7facc42ac8d385ee2d3ec316b`, `645e8316c1d838bd1dd85bfc6e281880787e4048`, `2b3769df52dc998ed659fe5f22dcb10bfc3eb80e`, `d4b10a4b68e6ac97b7174054c72f3b7e33ae9b48`. A new clean replay and auth SQL test result are still required.
