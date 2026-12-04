@@ -6,6 +6,14 @@ CREATE TABLE IF NOT EXISTS public.map_geocoding_cache (
   cached_at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE public.map_geocoding_cache ENABLE ROW LEVEL SECURITY;
+CREATE TABLE IF NOT EXISTS public.map_geocoding_state (
+  singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+  last_requested_at timestamptz
+);
+ALTER TABLE public.map_geocoding_state ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.map_geocoding_state FROM PUBLIC, anon, authenticated;
+GRANT ALL ON TABLE public.map_geocoding_state TO service_role;
+
 REVOKE ALL ON TABLE public.map_geocoding_cache FROM PUBLIC, anon, authenticated;
 GRANT ALL ON TABLE public.map_geocoding_cache TO service_role;
 
