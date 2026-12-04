@@ -2,11 +2,12 @@ name: CI
 
 on:
   pull_request:
-    branches: [ main ]
+    branches: [ main, 'audit/**' ]
   push:
     branches:
       - main
       - 'audit/**'
+      - 'refactor/**'
 jobs:
   build:
     runs-on: ubuntu-24.04
