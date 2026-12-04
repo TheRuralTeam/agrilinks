@@ -217,3 +217,29 @@ Added `supabase/scripts/bootstrap-root-admin.psql` and `docs/operations/ROOT_ADM
 Extended `scripts/audit-migrations.mjs` to detect fixed UUID seeds in privileged role/permission inserts and root-flag promotions. CI now runs the migration audit with `--check`, so these patterns fail the build instead of being merely informational.
 
 The historical clones `agrilinksLast` and `agrilinks-e4e411ee` still contain their old root UUID seed statements; only the canonical validation branch was changed.
+
+
+## 14. Critical tracked-secret incident
+
+A source-only secret scan identified:
+- Public repository `TheRuralTeam/agrilinksLast` has a tracked root `.env` containing a VAPID private key under a `VITE_` variable name.
+- Private repository `TheRuralTeam/agrilinks-e4e411ee` contains the same VAPID pair in a tracked `.env`.
+- Both repositories point to production Supabase project `oqcrfqtlfqwrxxmsjpaf`.
+- Private legacy archive `TheRuralTeam/AG_Global` contains a tracked backend `.env` with a JWT signing secret and a MongoDB connection endpoint. Its tree also contains tens of thousands of tracked dependency paths.
+
+The public VAPID private key must be treated as compromised. Do not reproduce or reuse it. The `VITE_` prefix is never appropriate for a private VAPID key; only the public VAPID key belongs in the browser bundle.
+
+Created cleanup PRs (all draft; not merged):
+- `agrilinksLast` PR #3: https://github.com/TheRuralTeam/agrilinksLast/pull/3 — removes tracked `.env`, adds a client-safe `.env.example`.
+- `agrilinks-e4e411ee` PR #1: https://github.com/TheRuralTeam/agrilinks-e4e411ee/pull/1 — removes tracked `.env`, adds ignore rules and a client-safe `.env.example`.
+- `AG_Global` PR #2: https://github.com/TheRuralTeam/AG_Global/pull/2 — removes legacy backend `.env`, adds placeholders and a local ignore file.
+
+These PRs only remove current-tree files; Git history still contains the old values. Required out-of-band actions:
+1. Generate a fresh VAPID key pair in a trusted environment.
+2. Update Supabase Edge Function secrets `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`.
+3. Update Vercel `VITE_VAPID_PUBLIC_KEY` for the production web app and redeploy both web and Edge Functions.
+4. Have users re-subscribe to push notifications after the public key changes.
+5. After rotation, purge the compromised key from Git history in both clones and coordinate collaborator re-clones.
+6. If the legacy `AG_Global` backend is still active, rotate its JWT signing secret and verify/rotate the database credential; if inactive, formally archive it.
+
+No production secrets were read or changed, no VAPID key was generated, and no PR was merged. The Vercel project is not accessible through the current connected account; Supabase secret-management actions are not available through the current connector.
