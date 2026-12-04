@@ -1,8 +1,13 @@
-BEGIN
-DROP POLICY IF EXISTS "Usuários podem atualizar seus próprios pre-orders" ON public.pre_orders
-DROP POLICY IF EXISTS "Assistentes podem atualizar status dos pre-orders" ON public.pre_orders
-REVOKE UPDATE ON TABLE public.pre_orders FROM PUBLIC, anon, authenticated
-REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLE public.pre_orders FROM PUBLIC, anon, authenticated
+BEGIN;
+
+DROP POLICY IF EXISTS "Usuários podem atualizar seus próprios pre-orders" ON public.pre_orders;
+
+DROP POLICY IF EXISTS "Assistentes podem atualizar status dos pre-orders" ON public.pre_orders;
+
+REVOKE UPDATE ON TABLE public.pre_orders FROM PUBLIC, anon, authenticated;
+
+REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLE public.pre_orders FROM PUBLIC, anon, authenticated;
+
 CREATE OR REPLACE FUNCTION public.respond_to_pre_order(
   p_order_id UUID,
   p_status TEXT
@@ -70,9 +75,12 @@ BEGIN
 
   RETURN QUERY SELECT v_order.id, v_order.status, COALESCE(v_order.updated_at, NOW());
 END;
-$$
-REVOKE ALL ON FUNCTION public.respond_to_pre_order(uuid, text) FROM PUBLIC, anon
-GRANT EXECUTE ON FUNCTION public.respond_to_pre_order(uuid, text) TO authenticated
+$$;
+
+REVOKE ALL ON FUNCTION public.respond_to_pre_order(uuid, text) FROM PUBLIC, anon;
+
+GRANT EXECUTE ON FUNCTION public.respond_to_pre_order(uuid, text) TO authenticated;
+
 CREATE OR REPLACE FUNCTION public.admin_update_pre_order_status(
   p_order_id UUID,
   p_status TEXT
@@ -139,7 +147,10 @@ BEGIN
 
   RETURN QUERY SELECT v_order.id, v_order.status, COALESCE(v_order.updated_at, NOW());
 END;
-$$
-REVOKE ALL ON FUNCTION public.admin_update_pre_order_status(uuid, text) FROM PUBLIC, anon
-GRANT EXECUTE ON FUNCTION public.admin_update_pre_order_status(uuid, text) TO authenticated
-COMMIT
+$$;
+
+REVOKE ALL ON FUNCTION public.admin_update_pre_order_status(uuid, text) FROM PUBLIC, anon;
+
+GRANT EXECUTE ON FUNCTION public.admin_update_pre_order_status(uuid, text) TO authenticated;
+
+COMMIT;
