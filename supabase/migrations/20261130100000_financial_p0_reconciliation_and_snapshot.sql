@@ -871,7 +871,7 @@ begin
         'commission_amount', v_supplier_fee,
         'commission_rate', 10.00,
         'allocation_basis', 'immutable_financial_snapshot',
-        'release_gate', 'buyer_receipt_confirmation')),
+        'release_gate', 'admin_release_after_reconciled_delivery')),
     (new.id, v_order_id, v_driver_id, 'driver', v_driver_net, 'AOA', 'blocked',
       jsonb_build_object('pre_order_id', new.pre_order_id,
         'freight_load_id', v_snapshot->>'freight_load_id',
@@ -879,7 +879,7 @@ begin
         'commission_amount', v_freight_fee,
         'commission_rate', (v_snapshot->>'freight_commission_rate')::numeric,
         'allocation_basis', 'immutable_financial_snapshot',
-        'release_gate', 'buyer_receipt_confirmation')),
+        'release_gate', 'admin_release_after_reconciled_delivery')),
     (new.id, v_order_id, null, 'platform_fee',
       round(v_supplier_fee + v_freight_fee, 2), 'AOA', 'blocked',
       jsonb_build_object('pre_order_id', new.pre_order_id,
@@ -907,14 +907,15 @@ set search_path = ''
 as $function$
 declare
   v_load record;
+  v_intent public.payment_intents%rowtype;
   v_snapshot jsonb;
   v_gross_amount numeric(15,2);
   v_commission numeric(15,2);
   v_driver_amount numeric(15,2);
   v_currency text;
 begin
-  select l.id, l.pre_order_id, l.driver_id, l.currency,
-         l.offered_price, l.driver_offered_price
+  select l.id, l.pre_order_id, l.driver_id, l.supplier_id, l.buyer_id,
+         l.currency, l.driver_offered_price
   into v_load
   from public.freight_loads l
   where l.id = p_freight_load_id
@@ -923,50 +924,61 @@ begin
     and l.driver_pickup_confirmed_at is not null
     and l.driver_delivery_confirmed_at is not null
     and l.buyer_receipt_confirmed_at is not null;
-  if not found or v_load.driver_id is null then return; end if;
+  if not found or v_load.driver_id is null or v_load.pre_order_id is null then
+    raise exception 'EVIDENCE_BACKED_DELIVERY_REQUIRED' using errcode = '23514';
+  end if;
 
-  select pi.financial_snapshot into v_snapshot
+  if not exists (
+    select 1
+    from public.freight_delivery_evidence de
+    where de.freight_load_id = v_load.id
+      and de.driver_id = v_load.driver_id
+  ) then
+    raise exception 'DRIVER_DELIVERY_EVIDENCE_REQUIRED' using errcode = '23514';
+  end if;
+
+  select pi.* into v_intent
   from public.payment_intents pi
+  join public.authorized_payment_reconciliations r
+    on r.payment_intent_id = pi.id
   where pi.pre_order_id = v_load.pre_order_id
+    and pi.user_id = v_load.buyer_id
     and pi.purpose = 'order_payment'
     and pi.status = 'succeeded'
     and pi.financial_snapshot->>'freight_load_id' = v_load.id::text
   order by pi.completed_at desc nulls last, pi.created_at desc
   limit 1;
 
-  if v_snapshot is not null then
-    if v_snapshot->>'freight_gross' is null
-       or v_snapshot->>'freight_commission_amount' is null
-       or v_snapshot->>'driver_net_amount' is null
-       or v_snapshot->>'freight_commission_rate' is null
-       or v_snapshot->>'driver_id' is null
-       or v_snapshot->>'currency' is distinct from 'AOA' then
-      raise exception 'INCOMPLETE_FREIGHT_SETTLEMENT_SNAPSHOT' using errcode = '23514';
-    end if;
-    v_gross_amount := round((v_snapshot->>'freight_gross')::numeric, 2);
-    v_commission := round((v_snapshot->>'freight_commission_amount')::numeric, 2);
-    v_driver_amount := round((v_snapshot->>'driver_net_amount')::numeric, 2);
-    v_currency := v_snapshot->>'currency';
-    if (v_snapshot->>'driver_id')::uuid is distinct from v_load.driver_id
-       or round(v_load.driver_offered_price, 2) is distinct from v_gross_amount
-       or v_commission + v_driver_amount <> v_gross_amount
-       or (v_snapshot->>'freight_commission_rate')::numeric not between 8.00 and 10.00
-       or v_commission is distinct from round(
-         v_gross_amount * (v_snapshot->>'freight_commission_rate')::numeric / 100, 2
-       )
-       or v_currency is distinct from 'AOA' then
-      raise exception 'FREIGHT_SETTLEMENT_SNAPSHOT_MISMATCH' using errcode = '23514';
-    end if;
-  else
-    v_gross_amount := round(coalesce(v_load.offered_price, v_load.driver_offered_price, 0), 2);
-    if v_gross_amount <= 0 then return; end if;
-    v_commission := round(v_gross_amount * 0.08, 2);
-    v_driver_amount := round(v_gross_amount - v_commission, 2);
-    v_currency := coalesce(nullif(v_load.currency, ''), 'Kz');
+  if not found or v_intent.financial_snapshot is null then
+    raise exception 'INDEPENDENT_BANK_CREDIT_RECONCILIATION_REQUIRED' using errcode = '23514';
   end if;
 
-  if v_gross_amount <= 0 or v_commission < 0 or v_driver_amount < 0 then
-    raise exception 'INVALID_FREIGHT_SETTLEMENT_TOTALS' using errcode = '23514';
+  v_snapshot := v_intent.financial_snapshot;
+  if v_snapshot->>'freight_gross' is null
+     or v_snapshot->>'freight_commission_amount' is null
+     or v_snapshot->>'driver_net_amount' is null
+     or v_snapshot->>'freight_commission_rate' is null
+     or v_snapshot->>'driver_id' is null
+     or v_snapshot->>'supplier_id' is null
+     or v_snapshot->>'currency' is distinct from 'AOA' then
+    raise exception 'INCOMPLETE_FREIGHT_SETTLEMENT_SNAPSHOT' using errcode = '23514';
+  end if;
+
+  v_gross_amount := round((v_snapshot->>'freight_gross')::numeric, 2);
+  v_commission := round((v_snapshot->>'freight_commission_amount')::numeric, 2);
+  v_driver_amount := round((v_snapshot->>'driver_net_amount')::numeric, 2);
+  v_currency := v_snapshot->>'currency';
+
+  if (v_snapshot->>'driver_id')::uuid is distinct from v_load.driver_id
+     or (v_snapshot->>'supplier_id')::uuid is distinct from v_load.supplier_id
+     or round(v_load.driver_offered_price, 2) is distinct from v_gross_amount
+     or v_commission + v_driver_amount <> v_gross_amount
+     or (v_snapshot->>'freight_commission_rate')::numeric not between 8.00 and 10.00
+     or v_commission is distinct from round(
+       v_gross_amount * (v_snapshot->>'freight_commission_rate')::numeric / 100, 2
+     )
+     or v_currency is distinct from 'AOA' then
+    raise exception 'FREIGHT_SETTLEMENT_SNAPSHOT_MISMATCH' using errcode = '23514';
   end if;
 
   insert into public.freight_settlements (
@@ -980,8 +992,197 @@ begin
   on conflict (freight_load_id) do nothing;
 end;
 $function$;
+
 revoke all on function public.create_freight_settlement_if_ready(uuid) from public, anon, authenticated;
 grant execute on function public.create_freight_settlement_if_ready(uuid) to service_role;
+
+-- Financial release is an explicit, separately authorized command. A logistics
+-- receipt event cannot release allocations or create payout intents by itself.
+create or replace function public.admin_release_marketplace_allocations_after_delivery(
+  p_freight_load_id uuid
+)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_load public.freight_loads%rowtype;
+  v_intent public.payment_intents%rowtype;
+  v_reviewer_id uuid;
+  v_allocation_count integer;
+  v_blocked_count integer;
+  v_available_count integer;
+  v_total numeric(15,2);
+  v_released integer;
+  v_supplier_count integer;
+  v_driver_count integer;
+  v_fee_count integer;
+begin
+  perform public.assert_payment_admin();
+
+  if p_freight_load_id is null then
+    raise exception 'FREIGHT_LOAD_REQUIRED' using errcode = '22023';
+  end if;
+
+  select * into v_load
+  from public.freight_loads
+  where id = p_freight_load_id
+  for update;
+  if not found then
+    raise exception 'FREIGHT_LOAD_NOT_FOUND' using errcode = 'P0002';
+  end if;
+
+  if v_load.status <> 'delivered'
+     or v_load.pre_order_id is null
+     or v_load.driver_id is null
+     or v_load.buyer_id is null
+     or v_load.supplier_id is null
+     or v_load.supplier_handover_confirmed_at is null
+     or v_load.driver_pickup_confirmed_at is null
+     or v_load.driver_delivery_confirmed_at is null
+     or v_load.buyer_receipt_confirmed_at is null
+     or not exists (
+       select 1 from public.freight_delivery_evidence de
+       where de.freight_load_id = v_load.id
+         and de.driver_id = v_load.driver_id
+     ) then
+    raise exception 'EVIDENCE_BACKED_BUYER_RECEIPT_REQUIRED' using errcode = '23514';
+  end if;
+
+  if not exists (
+    select 1 from public.pre_orders po
+    where po.id = v_load.pre_order_id
+      and po.user_id = v_load.buyer_id
+      and po.payment_status = 'paid'
+      and po.status in ('accepted','completed')
+  ) then
+    raise exception 'PAID_LINKED_PRE_ORDER_REQUIRED' using errcode = '23514';
+  end if;
+
+  select pi.* into v_intent
+  from public.payment_intents pi
+  join public.authorized_payment_reconciliations r
+    on r.payment_intent_id = pi.id
+  where pi.pre_order_id = v_load.pre_order_id
+    and pi.user_id = v_load.buyer_id
+    and pi.purpose = 'order_payment'
+    and pi.status = 'succeeded'
+    and pi.financial_snapshot is not null
+    and pi.financial_snapshot->>'freight_load_id' = v_load.id::text
+  order by pi.completed_at desc nulls last, pi.created_at desc
+  limit 1
+  for update of pi;
+
+  if not found then
+    raise exception 'INDEPENDENT_BANK_CREDIT_RECONCILIATION_REQUIRED' using errcode = '23514';
+  end if;
+
+  select reviewer_id into v_reviewer_id
+  from public.authorized_payment_reconciliations
+  where payment_intent_id = v_intent.id;
+
+  if v_reviewer_id is null or v_reviewer_id = auth.uid() then
+    raise exception 'SEPARATION_OF_DUTIES_REQUIRED_FOR_RELEASE' using errcode = '42501';
+  end if;
+
+  if (v_intent.financial_snapshot->>'supplier_id')::uuid is distinct from v_load.supplier_id
+     or (v_intent.financial_snapshot->>'driver_id')::uuid is distinct from v_load.driver_id
+     or round(v_intent.amount, 2) is distinct from round(
+       (v_intent.financial_snapshot->>'product_gross')::numeric
+       + (v_intent.financial_snapshot->>'freight_gross')::numeric, 2
+     )
+     or v_intent.currency::text is distinct from 'AOA' then
+    raise exception 'FINANCIAL_SNAPSHOT_DOES_NOT_MATCH_DELIVERY' using errcode = '23514';
+  end if;
+
+  select count(*),
+         round(coalesce(sum(pa.amount), 0), 2),
+         count(*) filter (where pa.status = 'blocked'),
+         count(*) filter (where pa.status = 'available'),
+         count(*) filter (where pa.allocation_type = 'seller'),
+         count(*) filter (where pa.allocation_type = 'driver'),
+         count(*) filter (where pa.allocation_type = 'platform_fee')
+  into v_allocation_count, v_total, v_blocked_count, v_available_count,
+       v_supplier_count, v_driver_count, v_fee_count
+  from public.payment_allocations pa
+  where pa.payment_intent_id = v_intent.id
+    and pa.metadata->>'freight_load_id' = v_load.id::text;
+
+  if v_allocation_count <> 3
+     or v_total <> round(v_intent.amount, 2)
+     or v_supplier_count <> 1
+     or v_driver_count <> 1
+     or v_fee_count <> 1 then
+    raise exception 'RECONCILED_ALLOCATION_SET_INVALID' using errcode = '23514';
+  end if;
+
+  -- Idempotent retry after a successful release.
+  if v_blocked_count = 0 and v_available_count = 3 then
+    return 0;
+  end if;
+
+  if v_blocked_count <> 3 or v_available_count <> 0 then
+    raise exception 'PARTIAL_ALLOCATION_RELEASE_REQUIRES_REVIEW' using errcode = '23514';
+  end if;
+
+  update public.payment_allocations pa
+  set status = 'available',
+      released_at = coalesce(pa.released_at, now()),
+      metadata = pa.metadata || jsonb_build_object(
+        'released_by_gate', 'admin_release_after_reconciled_delivery',
+        'released_by', auth.uid(),
+        'released_at', now(),
+        'bank_reconciliation_required', true
+      )
+  where pa.payment_intent_id = v_intent.id
+    and pa.metadata->>'freight_load_id' = v_load.id::text
+    and pa.status = 'blocked';
+
+  get diagnostics v_released = row_count;
+  if v_released <> 3 then
+    raise exception 'ALLOCATION_RELEASE_COUNT_MISMATCH' using errcode = '23514';
+  end if;
+
+  perform public.create_freight_settlement_if_ready(v_load.id);
+
+  insert into public.marketplace_payout_audit(payout_id, actor_id, action, metadata)
+  select mp.id, auth.uid(), 'payout.released_to_manual_queue',
+         jsonb_build_object(
+           'freight_load_id', v_load.id,
+           'payment_intent_id', v_intent.id,
+           'payment_allocation_id', mp.payment_allocation_id,
+           'released_at', now(),
+           'bank_reconciliation_reviewer_id', v_reviewer_id
+         )
+  from public.marketplace_payouts mp
+  join public.payment_allocations pa on pa.id = mp.payment_allocation_id
+  where pa.payment_intent_id = v_intent.id
+    and pa.allocation_type in ('seller','driver');
+
+  insert into public.audit_logs(user_id, action, event_type, details)
+  values (
+    auth.uid(),
+    'marketplace.allocations.released',
+    'BANK_RECONCILIATION_AND_DELIVERY_GATES_PASSED',
+    jsonb_build_object(
+      'freight_load_id', v_load.id,
+      'pre_order_id', v_load.pre_order_id,
+      'payment_intent_id', v_intent.id,
+      'released_allocation_count', v_released,
+      'bank_reconciliation_reviewer_id', v_reviewer_id
+    )
+  );
+
+  return v_released;
+end;
+$function$;
+
+revoke all on function public.admin_release_marketplace_allocations_after_delivery(uuid) from public, anon;
+grant execute on function public.admin_release_marketplace_allocations_after_delivery(uuid) to authenticated;
+
+comment on function public.admin_release_marketplace_allocations_after_delivery(uuid) is
+  'Admin-only, four-eyes release: requires independent bank-credit reconciliation plus evidence-backed buyer receipt; idempotent and append-audited.';
 
 create or replace function public.record_marketplace_commissions_after_payment()
 returns trigger
