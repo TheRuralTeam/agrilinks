@@ -191,6 +191,7 @@ export async function fetchMyP2PAccounts(beneficiaryId: string) {
     .from('p2p_beneficiary_accounts')
     .select('id,beneficiary_id,channel,account_identifier,account_holder,currency,instructions,max_amount,active,verified_at')
     .eq('beneficiary_id', beneficiaryId)
+    .is('archived_at', null)
     .order('created_at', { ascending: false })
   if (error) throw error
   return (data ?? []) as P2PAccount[]
@@ -207,6 +208,7 @@ export async function fetchP2PPaymentAccount(accountId: string) {
     .from('p2p_beneficiary_accounts')
     .select('id,beneficiary_id,channel,account_identifier,account_holder,currency,instructions,max_amount,active,verified_at')
     .eq('id', accountId)
+    .is('archived_at', null)
     .maybeSingle()
   if (error) throw error
   return data as P2PAccount | null
