@@ -250,3 +250,26 @@ No production secrets were read or changed, no VAPID key was generated, and no P
 A further read-only production check confirmed the designated support account already exists, is an admin and has `is_root_admin=true`. Migration version `20260105163207` is not registered in production. Its email-specific root/admin promotion was removed from the canonical branch and from both historical clone PR branches. The earlier `20251210131755` UUID-based support role seed was also removed. Privileged account data is now provisioned only through the separate trusted-operator procedure.
 
 The migration audit now detects both fixed-UUID and email-specific privileged seeds. CI enforces the scan with `--check`.
+
+
+## 15. Migration ledger reconciliation — preliminary raw-content pass
+
+A full inventory compared the production ledger with the canonical validation branch at commit `38ef654c4ce24b9a61e07008bddcdd37cf67de22`:
+- 242 production ledger rows;
+- 250 local migration files at that commit;
+- 84 versions with the same timestamp;
+- 40 exact same-version SQL text matches;
+- 44 same-version content divergences;
+- 60 additional local/remote pairs with exact SQL text but different timestamps;
+- 98 remote rows with no raw-text match in the local migration directory;
+- 106 local files with no raw-text match in the remote ledger.
+
+This is a **raw text comparison**, not a semantic SQL equivalence proof. Supabase stores parsed statement arrays, so comments, statement splitting and formatting may produce false divergence/missing-source classifications. The result is a reconciliation backlog, not permission to repair the ledger.
+
+Five confirmed same-version divergences were restored byte-for-byte from the production ledger: `20260917170000`, `20260917173000`, `20260927090000`, `20260928100000` and `20260928130000`. This preserves the applied production versions; local forward improvements must be expressed as new migrations.
+
+Three missing applied migrations were recovered byte-for-byte from the production ledger: `20251107143143`, `20251107143222` and `20251114120903`. This restored the missing `request_email_confirmation(text)` definition required by the later auth hardening migration.
+
+Several timestamp aliases were found around the November/December 2025 baseline. Account-specific seed migrations whose production SQL only assigns privileges to known identities are intentionally excluded from clean replay; their operational state is already present in production. The `is_super_root` schema/function was split into safe schema-only migration `20251229092946_super_root_schema_only.sql`. No production ledger entry was changed.
+
+A semantic content-normalization pass and a complete classification of the remaining 39 same-version divergences / 98 raw unmatched remote entries are still required. Do not merge or push until that work and the current-head clean replay are complete.
