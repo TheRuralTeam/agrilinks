@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Read-only audit of local Supabase migration filenames.
+ * Read-only audit of local Supabase migration names and privileged identity seeds.
  * This script never applies, renames, or edits migrations.
  */
 import { readdir, readFile, stat } from "node:fs/promises";
