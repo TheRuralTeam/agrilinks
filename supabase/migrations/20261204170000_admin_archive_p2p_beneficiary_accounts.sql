@@ -12,6 +12,50 @@ create index if not exists idx_p2p_beneficiary_accounts_live_admin
   on public.p2p_beneficiary_accounts (beneficiary_id, created_at desc)
   where archived_at is null;
 
+
+-- An archived account is terminal: it cannot be reactivated or have its
+-- identity/financial destination rewritten. A replacement must be a new row.
+CREATE OR REPLACE FUNCTION public.guard_p2p_beneficiary_account_archive()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+BEGIN
+  IF OLD.archived_at IS NOT NULL THEN
+    IF NEW.archived_at IS DISTINCT FROM OLD.archived_at
+      OR NEW.archived_by IS DISTINCT FROM OLD.archived_by
+      OR NEW.archive_reason IS DISTINCT FROM OLD.archive_reason
+      OR NEW.active IS DISTINCT FROM false
+      OR NEW.beneficiary_id IS DISTINCT FROM OLD.beneficiary_id
+      OR NEW.channel IS DISTINCT FROM OLD.channel
+      OR NEW.account_identifier IS DISTINCT FROM OLD.account_identifier
+      OR NEW.account_holder IS DISTINCT FROM OLD.account_holder
+      OR NEW.currency IS DISTINCT FROM OLD.currency
+      OR NEW.instructions IS DISTINCT FROM OLD.instructions
+      OR NEW.max_amount IS DISTINCT FROM OLD.max_amount THEN
+      RAISE EXCEPTION 'P2P_ARCHIVED_ACCOUNT_IMMUTABLE';
+    END IF;
+  END IF;
+
+  IF NEW.archived_at IS NOT NULL AND NEW.active IS TRUE THEN
+    RAISE EXCEPTION 'P2P_ARCHIVED_ACCOUNT_CANNOT_BE_ACTIVE';
+  END IF;
+
+  RETURN NEW;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.guard_p2p_beneficiary_account_archive()
+  FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS trg_guard_p2p_beneficiary_account_archive
+  ON public.p2p_beneficiary_accounts;
+CREATE TRIGGER trg_guard_p2p_beneficiary_account_archive
+  BEFORE UPDATE ON public.p2p_beneficiary_accounts
+  FOR EACH ROW
+  EXECUTE FUNCTION public.guard_p2p_beneficiary_account_archive();
+
 create or replace function public.admin_list_p2p_beneficiary_accounts()
 returns table (
   account_id uuid,
@@ -26,6 +70,7 @@ returns table (
   active boolean,
   verified_at timestamptz,
   archived_at timestamptz,
+  archive_reason text,
   created_at timestamptz
 )
 language plpgsql
@@ -46,7 +91,7 @@ begin
     coalesce(application.legal_name, account.account_holder),
     account.channel, account.account_identifier, account.account_holder,
     account.currency, account.max_amount, account.active, account.verified_at,
-    account.archived_at, account.created_at
+    account.archived_at, account.archive_reason, account.created_at
   from public.p2p_beneficiary_accounts account
   join public.p2p_beneficiaries beneficiary on beneficiary.id = account.beneficiary_id
   left join public.p2p_beneficiary_applications application on application.id = beneficiary.application_id
@@ -93,18 +138,13 @@ begin
     select 1
     from public.p2p_orders order_row
     where order_row.beneficiary_account_id = v_account.id
-      and order_row.status in (
-        'offered', 'accepted', 'payment_pending', 'payment_submitted',
-        'payment_detected', 'under_review', 'disputed'
-      )
+      and order_row.status not in ('completed', 'cancelled', 'expired', 'rejected', 'refunded')
   ) then
     raise exception 'P2P_ACCOUNT_HAS_OPEN_ORDERS' using errcode = '23503';
   end if;
 
   update public.p2p_beneficiary_accounts
   set active = false,
-      verified_at = null,
-      verified_by = null,
       archived_at = now(),
       archived_by = auth.uid(),
       archive_reason = v_reason,
