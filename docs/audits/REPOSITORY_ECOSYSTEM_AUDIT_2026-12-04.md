@@ -59,7 +59,7 @@ Therefore these unapplied local migrations were made replay-safe on this branch:
 
 The same hard-coded root UUID still appears in the historical clones `agrilinksLast` and `agrilinks-e4e411ee`. Those copies were not modified. Their migration histories must not be merged into the canonical chain without content reconciliation.
 
-The replay after these fixes is still pending. Latest known code run before the CI trigger update: `47245971712`. Check its outcome and the newer run created by the CI workflow change before claiming replay success.
+The next replay passed those three migrations and then failed at `20260904000000_public_views_neutral_policy.sql`: it referenced `users.display_name`, `users.bio` and `users.description`, which do not exist in the production schema. The production ledger does not contain version `20260904000000`. The migration was corrected to match the verified production `users_public` columns and to mark the `products_public` view `security_invoker = true`. Correction commit: `87df08d5e5e7dc62a0b2be148c9af86ccb172765`. A new clean replay is required; do not claim replay success until the complete chain passes.
 
 ## 4. Cross-platform contract findings
 
@@ -144,3 +144,8 @@ References:
 ## 8. Safety boundary
 
 This audit and the current branch changes are limited to GitHub source files and read-only production catalog/ledger queries. No production schema/data was changed, no real payment was initiated, no beneficiary/provider was activated, and no deployment or merge to `main` was performed.
+
+
+### Additional replay finding
+
+The `users_public` view currently exists in production with the restricted field list `id, full_name, avatar_url, user_type, agent_code, province_id, municipality_id, created_at`. The clean-replay migration had drifted from that real shape and referenced non-existent columns. The canonical migration now follows the verified public view shape; this was not applied to production.
