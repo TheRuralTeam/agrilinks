@@ -157,3 +157,10 @@ The account-specific operation is now separate from schema replay:
 The script validates the supplied ID/email against `auth.users`, requires confirmed email and an existing `public.users` profile, grants the role/permissions transactionally and writes an audit event. It is not run by CI and has not been executed against production.
 
 The read-only migration audit script now detects fixed UUID seeds for privileged roles, permissions and root-flag promotion. CI invokes it with `--check`.
+
+
+### Support administrator seed removed
+
+A read-only production check confirmed the designated support account already exists with the admin role and `is_root_admin=true`. Migration `20260105163207` is not registered in production. Its email-specific privilege promotion was removed from the canonical branch; the UUID-based seed in `20251210131755` was also removed. Equivalent corrections were included in the cleanup PR branches for `agrilinksLast` and `agrilinks-e4e411ee`.
+
+The schema chain now defines the privilege structures but does not create or promote environment-specific admin identities. Use the separate trusted-operator bootstrap procedure.
