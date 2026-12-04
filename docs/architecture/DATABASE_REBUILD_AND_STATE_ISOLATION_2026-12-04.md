@@ -1,0 +1,70 @@
+# AgriLink database rebuild and state isolation
+
+Date: 2026-12-04
+Branch: `refactor/database-state-isolation-20261204`
+
+## Objective
+
+Rebuild the migration chain reproducibly while preserving the live production ledger and enforcing three independent domains:
+
+- Commercial: pre-order acceptance, rejection and cancellation.
+- Financial: payment intent, bank/provider confirmation, allocation, reconciliation and payout.
+- Logistics: freight assignment, pickup, transit, evidence and buyer receipt.
+
+A transition in one domain must not silently mutate another domain. Cross-domain work must be an explicit, authorised, idempotent application command or orchestration transaction with an audit record.
+
+## Migration history policy
+
+1. Never delete or rewrite a migration version already recorded in the production ledger.
+2. An unapplied local migration may be replaced, consolidated or removed only after proving it is not needed by an applied remote migration and after a clean replay.
+3. Do not use `migration repair` to make the ledger appear green without matching SQL.
+4. Do not use `db push` against production until every local/remote version is classified by content, not filename alone.
+5. Preserve a machine-readable reconciliation report: exact match, timestamp/name alias, applied remotely but source missing, local-only/unapplied, and same-version content divergence.
+6. Keep production read-only during this rebuild. No data migrations, account activation, provider activation or payment/payout calls.
+
+## Bootstrap correction
+
+Production has `pre_orders` and `orders` before the tracked migration chain. The historical migration `20251105095640` enables RLS on `orders`; therefore both base tables must exist before it runs.
+
+The original attempt placed the orders baseline at `20251105095641`, after the RLS migration. This branch consolidates the verified `pre_orders` and `orders` base definitions into `20251105095639_pre_orders_baseline.sql`, before `20251105095640`, and removes the late baseline. The schema was inspected through read-only catalog queries. A full replay is still required to validate every later dependency.
+
+## Cross-domain coupling confirmed in production
+
+The following trigger paths were inspected:
+
+| Trigger | Current effect | Required design |
+|---|---|---|
+| `sync_pre_order_after_freight_load_status` | Freight cancellation writes `pre_orders.status='cancelled'` | Remove implicit commercial mutation; cancellation is a separate commercial command |
+| `trg_complete_pre_order_after_buyer_receipt` | Buyer receipt writes `pre_orders.status='completed'` | Receipt completes logistics only; commercial state remains independent |
+| `trg_release_marketplace_allocations_after_buyer_receipt` | Buyer receipt releases blocked financial allocations and creates driver settlement | Replace with explicit settlement command after bank/payment confirmation and delivery gates |
+| `cancel_freight_load_after_pre_order_cancellation` | Commercial cancellation cancels freight and payment intents | Separate cancellation/refund orchestration; never silently mutate finance/logistics |
+| `create_freight_load_after_pre_order_acceptance` and `trg_create_freight_load_for_accepted_pre_order` | Acceptance creates a freight load | Replace with explicit logistics creation/assignment command; inspect application callers before removing |
+
+The existing buyer receipt RPC already checks buyer identity, delivered state and delivery evidence, and records the receipt event. It should remain a logistics command. Its side-effect triggers are the coupling to remove.
+
+## Required command boundaries
+
+- Commercial commands: accept/reject/cancel a pre-order; require role/ownership and commercial invariants.
+- Logistics commands: create freight load, assign driver, confirm supplier handover, pickup, transit, delivery evidence and buyer receipt.
+- Financial commands: confirm actual bank/provider credit, reconcile payment, create immutable allocations, release eligible allocations, create payout intents and record payout proof.
+- Each command must use row locks where needed, idempotency, least-privilege grants and append-only audit/outbox events.
+- A buyer-uploaded payment proof is evidence only; it is not bank confirmation.
+- Supplier/driver payout remains blocked until verified incoming funds and evidence-backed buyer receipt.
+
+## Validation gates
+
+1. Clean local replay from an empty Supabase database.
+2. Content-based remote ledger reconciliation; no remote ledger writes.
+3. SQL tests proving commercial, financial and logistics state independence.
+4. P2P tests for beneficiary setup, bank proof, admin confirmation, reconciliation, receipt archive and duplicate/idempotency handling.
+5. Browser E2E with synthetic users only.
+6. Review security grants/RLS and generated types.
+7. Only then prepare a controlled production migration/deployment plan.
+
+## Current status
+
+- Corrected bootstrap ordering committed on this branch.
+- Production was queried read-only.
+- No production migrations or payment actions were executed.
+- Cross-domain trigger replacements and P2P E2E are not yet complete.
+- Do not merge this branch or run production migration push until all validation gates pass.
