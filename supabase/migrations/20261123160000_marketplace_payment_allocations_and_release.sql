@@ -133,7 +133,7 @@ begin
         'platform_fee_amount', v_platform_fee,
         'platform_fee_rate', 0.08,
         'allocation_basis', 'approved_freight_net_of_existing_platform_fee',
-        'release_gate', 'buyer_receipt_confirmation',
+        'release_gate', 'admin_release_after_reconciled_delivery',
         'allocation_version', 1
       )
     ),
