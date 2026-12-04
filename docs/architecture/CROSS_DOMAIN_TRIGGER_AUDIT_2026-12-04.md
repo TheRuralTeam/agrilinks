@@ -40,3 +40,13 @@ The release trigger also performs both allocation release and freight settlement
 ## Production safety status
 
 Only catalog reads were performed for this audit. No production rows, schema objects, migration ledger entries, payment providers, beneficiaries or payout records were changed.
+
+## Existing regression tests that encode the old coupling
+
+The current test suite is not yet aligned with the target domain separation:
+
+- `supabase/tests/buyer_receipt_gated_preorder_completion.test.sql` explicitly requires the receipt trigger to complete the pre-order.
+- `supabase/tests/purchase_delivery_evidence.test.sql` asserts that buyer receipt changes the pre-order status to `completed`.
+- `supabase/tests/marketplace_payment_allocations.test.sql` requires the buyer-receipt trigger to release blocked allocations.
+
+These tests currently validate the legacy coupling rather than the required three-domain contract. Replace their assertions with independent-domain invariants before removing those triggers. Keep the existing delivery evidence, authorization, idempotency, and event-history assertions; only the cross-domain side effects should change.
