@@ -9,7 +9,7 @@ AS $$
 DECLARE
   v_confirmed boolean;
 BEGIN
-  IF auth.role() <> 'service_role'
+  IF COALESCE(auth.role(), '') <> 'service_role'
      AND auth.uid() IS DISTINCT FROM p_user_id THEN
     RAISE EXCEPTION 'not authorized' USING ERRCODE = '42501';
   END IF;
