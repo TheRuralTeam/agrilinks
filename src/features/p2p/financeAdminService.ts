@@ -79,6 +79,7 @@ export interface AdminP2PBeneficiaryAccount {
   active: boolean
   verified_at: string | null
   archived_at: string | null
+  archive_reason: string | null
   created_at: string
 }
 
