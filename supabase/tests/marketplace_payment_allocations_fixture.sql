@@ -65,6 +65,30 @@ returns boolean language sql stable as $role$
   select auth.uid() = _user_id and current_setting('test.is_admin', true) = 'true'
 $role$;
 
+do $types$
+begin
+  create type public.admin_permission as enum ('manage_payments');
+exception when duplicate_object then null;
+end
+$types$;
+
+create or replace function public.has_admin_permission(p_user_id uuid, p_permission public.admin_permission)
+returns boolean language sql stable as $permission$
+  select auth.uid() = p_user_id
+    and p_permission = 'manage_payments'::public.admin_permission
+    and current_setting('test.is_admin', true) = 'true'
+$permission$;
+
+create or replace function public.assert_payment_admin()
+returns void language plpgsql stable as $assert$
+begin
+  if auth.uid() is null
+     or not public.has_admin_permission(auth.uid(), 'manage_payments'::public.admin_permission) then
+    raise exception 'PAYMENT_ADMIN_REQUIRED' using errcode = '42501';
+  end if;
+end;
+$assert$;
+
 create or replace function public.is_root_admin(p_user_id uuid)
 returns boolean language sql stable as $root$
   select false
@@ -127,6 +151,7 @@ create table public.payment_intents (
   user_id uuid not null references public.users(id),
   pre_order_id uuid references public.pre_orders(id),
   provider_id text not null default 'agrilink_authorized_recipient',
+  provider_reference text,
   amount numeric(15,2) not null,
   currency char(3) not null,
   purpose text not null,
@@ -134,6 +159,23 @@ create table public.payment_intents (
   financial_snapshot jsonb,
   created_at timestamptz not null default now(),
   completed_at timestamptz
+);
+
+create table public.authorized_payment_reconciliations (
+  id uuid primary key default gen_random_uuid(),
+  payment_intent_id uuid not null unique references public.payment_intents(id) on delete restrict,
+  buyer_id uuid not null references auth.users(id) on delete restrict,
+  reviewer_id uuid not null references auth.users(id) on delete restrict,
+  buyer_transfer_reference text not null,
+  bank_credit_reference text not null unique,
+  credited_amount numeric(15,2) not null check (credited_amount > 0),
+  currency char(3) not null check (currency = 'AOA'),
+  recipient_id uuid not null references public.payment_authorized_recipients(id) on delete restrict,
+  credited_at timestamptz not null,
+  evidence_reference text not null,
+  reviewer_note text,
+  reconciled_at timestamptz not null default now(),
+  check (buyer_id <> reviewer_id)
 );
 
 create table public.payment_allocations (
@@ -219,4 +261,25 @@ create table public.marketplace_payouts (
   updated_at timestamptz not null default now(),
   constraint marketplace_payouts_paid_reference_check
     check (status <> 'paid' or (paid_at is not null and payout_reference is not null))
+);
+
+create table public.marketplace_payout_audit (
+  id uuid primary key default gen_random_uuid(),
+  payout_id uuid references public.marketplace_payouts(id) on delete restrict,
+  beneficiary_id uuid,
+  actor_id uuid not null references public.users(id) on delete restrict,
+  action text not null,
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  constraint marketplace_payout_audit_target_check
+    check (num_nonnulls(payout_id, beneficiary_id) = 1)
+);
+
+create table public.audit_logs (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references public.users(id),
+  action text,
+  event_type text,
+  details jsonb,
+  created_at timestamptz not null default now()
 );
