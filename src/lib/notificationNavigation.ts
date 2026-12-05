@@ -43,17 +43,19 @@ export function getNotificationTargetPath(notification: AgriLinkNotificationTarg
   };
 
   const type = notification.type.toLowerCase();
-  const conversationId = value("conversation_id", "conversationId");
-  const productId = value("product_id", "productId");
+  const conversationId = value("conversation_id", "conversationId", "chat_id", "chatId");
+  const productId = value("product_id", "productId")
+    ?? (type.includes("product") ? value("entity_id", "entityId") : null);
 
-  if (type === "message" && conversationId) return `/messages/${encodeURIComponent(conversationId)}`;
-  if (type === "message" || type === "chat") return "/listamensagens";
+  const isMessage = type === "chat" || type.includes("message");
+  if (isMessage && conversationId) return `/messages/${encodeURIComponent(conversationId)}`;
+  if (isMessage) return "/listamensagens";
   if (type === "product_approval") return "/admindashboard?tab=products";
   if (type === "verification_admin") return "/admindashboard?tab=users";
   if (type.startsWith("pre_order") || type.includes("order")) {
     return "/perfil?tab=orders";
   }
-  if (productId && (type.includes("comment") || type.includes("reaction") || type.includes("interest") || type.includes("like") || type === "product")) {
+  if (productId && (type.includes("comment") || type.includes("reaction") || type.includes("interest") || type.includes("like") || type.includes("product"))) {
     const commentQuery = type.includes("comment") ? "?comments=1#comments" : "";
     return `/produto/${encodeURIComponent(productId)}${commentQuery}`;
   }

@@ -53,7 +53,7 @@ const ProductDetail = () => {
     <main className="min-h-screen pb-20" style={{ background: T.canvas }}>
       <header className="sticky top-0 z-30 border-b" style={{ background: 'rgba(247,249,247,0.94)', borderColor: T.rule, backdropFilter: 'blur(16px)' }}>
         <div className="mx-auto flex h-14 max-w-3xl items-center gap-3 px-4">
-          <button type="button" aria-label="Voltar" onClick={() => window.history.length > 1 ? navigate(-1) : navigate('/app')} className="flex h-9 w-9 items-center justify-center rounded-full" style={{ background: T.g50, color: T.g600 }}>
+          <button type="button" aria-label="Voltar" onClick={() => navigate('/app')} className="flex h-9 w-9 items-center justify-center rounded-full" style={{ background: T.g50, color: T.g600 }}>
             <ArrowLeft size={17} />
           </button>
           <h1 className="text-sm font-bold" style={{ color: T.ink }}>Produto</h1>

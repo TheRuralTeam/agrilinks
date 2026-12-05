@@ -341,7 +341,7 @@ const PublishProduct = () => {
       <div className="min-h-screen bg-[#F7F9F7] p-4">
       <div className="max-w-2xl mx-auto">
        <div className="fixed top-0 left-0 right-0 z-50 flex items-center justify-between border-b border-[#C8E6CA] bg-white/95 px-3 py-2 backdrop-blur-md shadow-sm sm:px-4">
-        <button type="button" aria-label="Voltar" title="Voltar" onClick={() => navigate(-1)} className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#C8E6CA] text-[#2c863b] hover:bg-[#F1F7F2]">
+        <button type="button" aria-label="Voltar" title="Voltar" onClick={() => navigate('/app')} className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#C8E6CA] text-[#2c863b] hover:bg-[#F1F7F2]">
           <ArrowLeft size={18} />
         </button>
         <div className="flex min-w-0 items-center gap-2">

@@ -84,7 +84,7 @@ const MeusContratos = () => {
         borderBottom: `1px solid ${T.rule}`, padding: '14px 18px',
         display: 'flex', alignItems: 'center', gap: 12,
       }}>
-        <button type="button" aria-label="Voltar" onClick={() => navigate(-1)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: T.mid, display: 'flex' }}>
+        <button type="button" aria-label="Voltar" onClick={() => navigate('/app')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: T.mid, display: 'flex' }}>
           <ArrowLeft size={20} />
         </button>
         <h1 style={{ fontFamily: FONT, fontSize: 17, fontWeight: 800, color: T.ink, margin: 0 }}>Meus contratos</h1>

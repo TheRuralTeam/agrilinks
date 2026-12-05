@@ -101,7 +101,7 @@ const ContratosFuturos = () => {
         borderBottom: `1px solid ${T.rule}`, padding: '12px 16px',
         display: 'flex', alignItems: 'center', gap: 12,
       }}>
-        <button onClick={() => navigate(-1)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: T.ink }}>
+        <button onClick={() => navigate('/app')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: T.ink }}>
           <ArrowLeft size={20} />
         </button>
         <div style={{ flex: 1 }}>

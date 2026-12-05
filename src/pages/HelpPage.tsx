@@ -62,7 +62,7 @@ export default function HelpPage() {
     >
       <div style={{ width: 'min(760px, 100%)', margin: '0 auto' }}>
         <Link
-          to="/"
+          to="/app"
           style={{
             display: 'inline-flex',
             alignItems: 'center',

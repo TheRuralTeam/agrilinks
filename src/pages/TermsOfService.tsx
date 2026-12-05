@@ -57,7 +57,7 @@ const TermsOfService = () => {
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => navigate(-1)}
+              onClick={() => navigate('/app')}
               className="text-emerald-700 hover:bg-emerald-100"
             >
               <ArrowLeft className="mr-2 h-4 w-4" />

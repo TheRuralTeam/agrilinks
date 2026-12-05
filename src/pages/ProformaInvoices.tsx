@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { jsPDF } from "jspdf";
 import { ArrowLeft, Plus, Trash2, Receipt, Download, Loader2, PackageCheck, FileText } from "lucide-react";
 import { Button } from "../components/ui/button";
@@ -27,6 +27,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 const makeKey = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 const ProformaInvoices = () => {
+  const navigate = useNavigate();
   const { user, isAdmin, isRootAdmin, isSuperRoot, loading: authLoading } = useAuth();
   const canManageProformas = isAdmin || isRootAdmin || isSuperRoot;
   const [searchParams] = useSearchParams();
@@ -200,7 +201,7 @@ const ProformaInvoices = () => {
 
   if (authLoading) return <div className="mx-auto flex min-h-64 max-w-5xl items-center justify-center gap-2 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /> A verificar permissões…</div>;
 
-  if (!canManageProformas) return <main className="mx-auto max-w-2xl px-4 py-12"><Card><CardHeader><CardTitle>Acesso reservado a administradores</CardTitle></CardHeader><CardContent className="space-y-3 text-sm text-muted-foreground"><p>A emissão de facturas proforma é uma função administrativa da AgriLink.</p><Button variant="outline" onClick={() => window.history.back()}><ArrowLeft className="mr-2 h-4 w-4" /> Voltar</Button></CardContent></Card></main>;
+  if (!canManageProformas) return <main className="mx-auto max-w-2xl px-4 py-12"><Card><CardHeader><CardTitle>Acesso reservado a administradores</CardTitle></CardHeader><CardContent className="space-y-3 text-sm text-muted-foreground"><p>A emissão de facturas proforma é uma função administrativa da AgriLink.</p><Button variant="outline" onClick={() => navigate('/app')}><ArrowLeft className="mr-2 h-4 w-4" /> Voltar</Button></CardContent></Card></main>;
 
   if (loading) return <div className="mx-auto flex min-h-64 max-w-5xl items-center justify-center gap-2 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /> A carregar facturas e produtos…</div>;
 
@@ -210,7 +211,7 @@ const ProformaInvoices = () => {
         <div className="rounded-xl bg-primary/10 p-3 text-primary"><Receipt className="h-6 w-6" /></div>
         <div><h1 className="text-2xl font-semibold tracking-tight">Facturas proforma</h1><p className="mt-1 text-sm text-muted-foreground">Propostas comerciais para sourcing, produtos e fichas técnicas.</p></div>
       </div>
-      <Button variant="outline" onClick={() => window.history.back()}><ArrowLeft className="mr-2 h-4 w-4" /> Voltar</Button>
+      <Button variant="outline" onClick={() => navigate('/app')}><ArrowLeft className="mr-2 h-4 w-4" /> Voltar</Button>
     </header>
 
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">

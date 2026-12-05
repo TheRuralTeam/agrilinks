@@ -252,7 +252,7 @@ const SearchPage = () => {
         <div className="max-w-7xl mx-auto px-4 py-3">
           <div className="flex items-center gap-3">
             <button
-              onClick={() => navigate(-1)}
+              onClick={() => navigate('/app')}
               className="flex h-11 w-11 items-center justify-center transition-colors"
               style={{ background: T.g50, color: T.g600, borderRadius: R.sm }}
               onMouseEnter={e => { e.currentTarget.style.background = T.g100 }}

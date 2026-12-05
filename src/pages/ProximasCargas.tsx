@@ -1100,7 +1100,7 @@ const ProximasCargas = () => {
       >
         <button
           aria-label="Voltar"
-          onClick={() => navigate(-1)}
+          onClick={() => navigate('/app')}
           style={{
             background: 'none',
             border: 'none',

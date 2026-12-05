@@ -329,8 +329,8 @@ export default function MyPurchases() {
       <div className="mx-auto w-full max-w-5xl space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-4 border-b pb-5">
         <div>
-          <Button variant="ghost" size="sm" onClick={() => navigate(purchaseId ? purchaseHistoryPath : '/perfil')} className="mb-2 -ml-2 min-h-11">
-            <ArrowLeft className="mr-2 h-4 w-4" /> {purchaseId ? (purchaseHistoryPath === '/minhas-compras' ? 'Voltar às minhas compras' : 'Voltar ao marketplace') : 'Voltar ao perfil'}
+          <Button variant="ghost" size="sm" onClick={() => navigate('/app')} className="mb-2 -ml-2 min-h-11">
+            <ArrowLeft className="mr-2 h-4 w-4" /> Voltar ao início
           </Button>
           <p className="text-sm font-semibold text-muted-foreground">AgriLink · Área do comprador</p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">{purchaseId ? 'Finalizar compra' : 'As minhas compras'}</h1>

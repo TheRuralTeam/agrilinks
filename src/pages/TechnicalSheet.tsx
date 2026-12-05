@@ -156,7 +156,7 @@ const TechnicalSheet = () => {
       <header className="sticky top-0 z-40 border-b border-[#E5EDE6] bg-white/90 backdrop-blur-md">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
-            <Button variant="ghost" size="icon" onClick={() => navigate(-1)} className="shrink-0 rounded-full hover:bg-[#F2FAF3]">
+            <Button variant="ghost" size="icon" onClick={() => navigate('/app')} className="shrink-0 rounded-full hover:bg-[#F2FAF3]">
               <ArrowLeft className="h-4 w-4" />
             </Button>
             <div className="min-w-0">

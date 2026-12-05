@@ -73,14 +73,16 @@ describe('BottomNavigation', () => {
     for (const label of [/Mensagens/, 'Compras', /Notificações|Alertas/, 'Perfil']) {
       expect(screen.getByRole('button', { name: label })).toBeVisible()
     }
-    expect(screen.getByRole('button', { name: 'P2P' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'P2P' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Mercado' })).not.toBeInTheDocument()
     const navigation = screen.getByRole('navigation', { name: 'Navegação principal' })
+    expect(navigation).toHaveClass('inset-x-0', 'bottom-0', 'w-full', 'max-w-none')
     const profileButton = screen.getByRole('button', { name: 'Perfil' })
     expect(profileButton).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Criar ficha de recebimento' })).not.toBeInTheDocument()
-    expect(navigation.querySelectorAll('button')).toHaveLength(7)
-    expect(navigation.querySelectorAll('button').item(6)).toBe(profileButton)
+    expect(navigation.querySelectorAll('button')).toHaveLength(6)
+    expect(navigation.querySelectorAll('button').item(0)).toHaveClass('min-w-0', 'items-center', 'justify-center')
+    expect(navigation.querySelectorAll('button').item(5)).toBe(profileButton)
     expect(navigation.querySelectorAll('[aria-current="page"]')).toHaveLength(1)
     expect(homeButton).toHaveAttribute('aria-current', 'page')
     expect(homeButton).toHaveClass('bg-primary/10', 'text-primary')
@@ -97,10 +99,10 @@ describe('BottomNavigation', () => {
     expect(screen.getAllByRole('button').filter((button) => button.getAttribute('aria-current') === 'page')).toHaveLength(1)
   })
 
-  it('marks the P2P payments section as current', () => {
+  it('keeps the P2P section out of navigation', () => {
     mockLocation.pathname = '/pagamentos/p2p'
     render(<BottomNavigation />)
 
-    expect(screen.getByRole('button', { name: 'P2P' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.queryByRole('button', { name: 'P2P' })).not.toBeInTheDocument()
   })
 })

@@ -27,7 +27,7 @@ const Credits = () => {
         </section>
 
         <div className="mt-6">
-          <Link to="/" className="text-sm text-accent font-medium">Voltar ao início</Link>
+          <Link to="/app" className="text-sm text-accent font-medium">Voltar ao início</Link>
         </div>
       </div>
     </main>

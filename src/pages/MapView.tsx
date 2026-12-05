@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
-import { useLocation as useRouterLocation } from 'react-router-dom';
+import { useLocation as useRouterLocation, useNavigate } from 'react-router-dom';
 import {
   MapContainer,
   TileLayer,
@@ -46,41 +46,9 @@ import { supabase } from '../integrations/supabase/client';
 import axios from 'axios';
 import agrilinkLogoMark from '../assets/LogoAgriLinkOfficiallNoBackground.png';
 
-// Mesma fonte de verdade de cor usada na Landing e no Cadastro — o mapa deixa
-// de ter a sua própria paleta paralela. Os tokens abaixo que NÃO existem em
-// ../lib/brand (mid, faint, soft, blue, danger, shadows, escala g50-g700)
-// são um complemento local; idealmente migre-os para lib/brand.ts para
-// ficarem partilhados também pelas outras páginas que precisem deles.
-import { T as Brand } from '../lib/brand';
+import { FONT, T as Brand } from '../lib/brand';
 
-const T = {
-  ...Brand,
-  g700: Brand.g600,
-  g500: Brand.g600,
-  g100: 'rgba(45,125,58,0.12)',
-  g50: 'rgba(45,125,58,0.06)',
-  ink: Brand.ink,
-  mid: Brand.muted,
-  muted: Brand.muted,
-  faint: 'rgba(17,23,20,0.38)',
-  canvas: Brand.canvas,
-  white: Brand.white,
-  rule: Brand.rule,
-  soft: 'rgba(118,118,128,0.08)',
-  softHv: 'rgba(118,118,128,0.13)',
-  gold: Brand.green,
-  goldL: Brand.green,
-  goldBg: 'rgba(44, 134, 59, 0.08)',
-  danger: '#DC2626',
-  dangerBg: 'rgba(220,38,38,0.08)',
-  blue: '#2c863b',
-  blueBg: 'rgba(44, 134, 59, 0.08)',
-  shadow: 'rgba(0,0,0,0.06)',
-  shadowMd: 'rgba(0,0,0,0.10)',
-  shadowLg: 'rgba(0,0,0,0.16)',
-};
-
-const FONT = "'Plus Jakarta Sans', system-ui, -apple-system, sans-serif";
+const T = { ...Brand, mid: Brand.muted };
 
 // Fix defensivo do bug clássico de bundlers com os ícones default do Leaflet
 // (não usamos ícones default em lado nenhum — todos os markers abaixo levam
@@ -227,7 +195,7 @@ const productIcon = L.divIcon({
     background:${T.g600};
     border:2.5px solid white;border-radius:50% 50% 50% 0;
     transform:rotate(-45deg);display:flex;align-items:center;
-    justify-content:center;box-shadow:0 4px 12px rgba(44,134,59,0.35);
+    justify-content:center;box-shadow:0 4px 12px rgba(8,128,60,0.35);
   "><span style="width:24px;height:28px;position:relative;display:block;overflow:hidden;transform:rotate(45deg);"><img src="${agrilinkLogoMark}" alt="" style="position:absolute;width:92px;max-width:none;left:-33px;top:-20px;filter:brightness(0) invert(1);" /></span></div>`,
   className: '',
   iconSize: [36, 36],
@@ -235,21 +203,21 @@ const productIcon = L.divIcon({
 });
 
 const userIcon = L.divIcon({
-  html: `<div style="width:18px;height:18px;background:${T.blue};border:3px solid white;border-radius:50%;box-shadow:0 0 0 8px rgba(37,99,235,0.16);"></div>`,
+  html: `<div style="width:18px;height:18px;background:${T.g600};border:3px solid white;border-radius:50%;box-shadow:0 0 0 8px rgba(8,128,60,0.16);"></div>`,
   className: '',
   iconSize: [18, 18],
   iconAnchor: [9, 9],
 });
 
 const destIcon = L.divIcon({
-  html: `<div style="width:14px;height:14px;background:${T.blue};border:2.5px solid white;border-radius:50%;box-shadow:0 0 0 5px rgba(37,99,235,0.18);"></div>`,
+  html: `<div style="width:14px;height:14px;background:${T.g600};border:2.5px solid white;border-radius:50%;box-shadow:0 0 0 5px rgba(8,128,60,0.18);"></div>`,
   className: '',
   iconSize: [14, 14],
   iconAnchor: [7, 7],
 });
 
 const trackDestIcon = L.divIcon({
-  html: `<div style="width:16px;height:16px;background:${T.blue};border:3px solid white;border-radius:50%;box-shadow:0 0 0 6px rgba(37,99,235,0.18);"></div>`,
+  html: `<div style="width:16px;height:16px;background:${T.g600};border:3px solid white;border-radius:50%;box-shadow:0 0 0 6px rgba(8,128,60,0.18);"></div>`,
   className: '',
   iconSize: [16, 16],
   iconAnchor: [8, 8],
@@ -259,11 +227,9 @@ const trackDestIcon = L.divIcon({
 const Label = ({ children }: { children: React.ReactNode }) => (
   <span
     style={{
-      fontSize: 10,
+      fontSize: 12,
       fontWeight: 700,
       color: T.muted,
-      textTransform: 'uppercase',
-      letterSpacing: '0.08em',
       fontFamily: FONT,
     }}
   >
@@ -282,7 +248,11 @@ const MapController: React.FC<{
   }, [map, onReady]);
   useEffect(() => {
     if (flyToTarget) {
-      map.flyTo([flyToTarget.lat, flyToTarget.lng], flyToTarget.zoom, { duration: 1 });
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        map.setView([flyToTarget.lat, flyToTarget.lng], flyToTarget.zoom);
+      } else {
+        map.flyTo([flyToTarget.lat, flyToTarget.lng], flyToTarget.zoom, { duration: 1 });
+      }
     }
   }, [flyToTarget, map]);
   return null;
@@ -318,6 +288,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
         right: 24,
         zIndex: 40,
         width: 340,
+        maxWidth: 'calc(100vw - 24px)',
         fontFamily: FONT,
         animation: 'slideInRight 0.25s cubic-bezier(0.22,1,0.36,1)',
       }}
@@ -332,13 +303,15 @@ const ProductCard: React.FC<ProductCardProps> = ({
       >
         <div style={{ position: 'relative', padding: '16px 16px 0' }}>
           <button
+            type="button"
+            aria-label="Fechar detalhes do produto"
             onClick={onClose}
             style={{
               position: 'absolute',
               top: 14,
               right: 14,
-              width: 28,
-              height: 28,
+              width: 44,
+              height: 44,
               borderRadius: '50%',
               background: T.soft,
               border: 'none',
@@ -381,13 +354,13 @@ const ProductCard: React.FC<ProductCardProps> = ({
               </h3>
               <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
                 <User size={10} color={T.faint} />
-                <span style={{ fontSize: 11, color: T.muted, fontWeight: 600, fontFamily: FONT }}>
+                <span style={{ fontSize: 12, color: T.muted, fontWeight: 600, fontFamily: FONT }}>
                   {product.farmer_name}
                 </span>
                 {product.farmer_rating && (
                   <span style={{ display: 'flex', alignItems: 'center', gap: 2, marginLeft: 4 }}>
-                    <Star size={10} color={T.goldL} fill={T.goldL} />
-                    <span style={{ fontSize: 10, color: T.muted, fontFamily: FONT, fontWeight: 700 }}>
+                    <Star size={12} color={T.goldL} fill={T.goldL} />
+                    <span style={{ fontSize: 12, color: T.muted, fontFamily: FONT, fontWeight: 700 }}>
                       {product.farmer_rating.toFixed(1)}
                     </span>
                   </span>
@@ -401,7 +374,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
           <div style={{ padding: '12px 14px', borderRadius: 12, background: T.g50, marginBottom: 10 }}>
             <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
               <div>
-                <Label>Preço Total</Label>
+                <Label>Preço total</Label>
                 <div
                   style={{
                     fontFamily: FONT,
@@ -415,7 +388,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
                   {product.price.toLocaleString()}{' '}
                   <span style={{ fontSize: 11, fontWeight: 600, color: T.faint }}>Kz</span>
                 </div>
-                <div style={{ fontSize: 10, color: T.muted, fontFamily: FONT, marginTop: 2 }}>
+                <div style={{ fontSize: 12, color: T.muted, fontFamily: FONT, marginTop: 2 }}>
                   {product.price.toLocaleString('pt-AO')} Kz/{displayUnit}
                 </div>
               </div>
@@ -433,7 +406,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
                 >
                   {product.quantity}
                 </div>
-                <div style={{ fontSize: 10, color: T.muted, fontFamily: FONT, marginTop: 2 }}>{product.sale_unit || 'kg'}</div>
+                <div style={{ fontSize: 12, color: T.muted, fontFamily: FONT, marginTop: 2 }}>{product.sale_unit || 'kg'}</div>
               </div>
             </div>
           </div>
@@ -482,6 +455,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
                     style={{
                       display: 'flex',
                       alignItems: 'center',
+                      minHeight: 44,
                       gap: 7,
                       fontSize: 12,
                       fontWeight: 700,
@@ -499,6 +473,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
                     style={{
                       display: 'flex',
                       alignItems: 'center',
+                      minHeight: 44,
                       gap: 7,
                       fontSize: 12,
                       fontWeight: 700,
@@ -522,23 +497,25 @@ const ProductCard: React.FC<ProductCardProps> = ({
                     flex: 1,
                     padding: '8px 11px',
                     borderRadius: 12,
-                    background: T.blueBg,
+                    background: T.g50,
                     display: 'flex',
                     alignItems: 'center',
                     gap: 6,
                   }}
                 >
-                  <Navigation size={12} color={T.blue} />
-                  <span style={{ fontSize: 11, fontWeight: 700, color: T.blue, fontFamily: FONT }}>
+                  <Navigation size={14} color={T.g600} />
+                  <span style={{ fontSize: 12, fontWeight: 700, color: T.g600, fontFamily: FONT }}>
                     {distanceLabel}
                   </span>
                 </div>
               )}
               {onTrack && (
                 <button
+                  type="button"
+                  aria-label="Rastrear este produto"
                   onClick={() => onTrack(product)}
                   style={{
-                    height: 34,
+                    minHeight: 44,
                     padding: '0 14px',
                     borderRadius: 999,
                     border: 'none',
@@ -561,10 +538,11 @@ const ProductCard: React.FC<ProductCardProps> = ({
 
           <div style={{ display: 'flex', gap: 8 }}>
             <button
+              type="button"
               onClick={() => onContact(product)}
               style={{
                 flex: 1,
-                height: 42,
+                minHeight: 44,
                 borderRadius: 999,
                 border: 'none',
                 background: T.g700,
@@ -582,13 +560,15 @@ const ProductCard: React.FC<ProductCardProps> = ({
               <MessageSquare size={14} /> Contactar
             </button>
             <button
+              type="button"
+              aria-label={isFavorited ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
               onClick={() => {
                 setIsFavorited(!isFavorited);
                 onFavorite(product.id);
               }}
               style={{
-                width: 42,
-                height: 42,
+                width: 44,
+                height: 44,
                 borderRadius: '50%',
                 cursor: 'pointer',
                 background: isFavorited ? T.dangerBg : T.soft,
@@ -616,19 +596,17 @@ const StatsPanel: React.FC<{ count: number; avgPrice: number; unitTypes: number 
   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
     {[
       { label: 'Produtos', value: count, color: T.g700 },
-      { label: 'Preço Médio', value: `${avgPrice.toLocaleString()}`, color: T.blue },
+      { label: 'Preço médio', value: `${avgPrice.toLocaleString()}`, color: T.g600 },
       { label: 'Unidades comerciais', value: unitTypes.toLocaleString(), color: T.gold },
     ].map((s) => (
       <div key={s.label} style={{ padding: '10px 9px', borderRadius: 12, background: T.canvas, textAlign: 'center' }}>
         <div
           style={{
-            fontSize: 9,
             color: T.faint,
             fontWeight: 700,
-            textTransform: 'uppercase',
-            letterSpacing: '0.06em',
             fontFamily: FONT,
             marginBottom: 4,
+            fontSize: 12,
           }}
         >
           {s.label}
@@ -655,6 +633,7 @@ const StatsPanel: React.FC<{ count: number; avgPrice: number; unitTypes: number 
    ════════════════════════════════════════════════════════════════════════════ */
 const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
   const routerLocation = useRouterLocation();
+  const navigate = useNavigate();
   const mapInstanceRef = useRef<L.Map | null>(null);
 
   const [products, setProducts] = useState<Product[]>([]);
@@ -1028,7 +1007,11 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
         ? [trackedProduct.location_lat, trackedProduct.location_lng] as [number, number]
         : null;
     if (target && mapInstanceRef.current) {
-      mapInstanceRef.current.flyTo(target, 13, { duration: 0.8 });
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        mapInstanceRef.current.setView(target, 13);
+      } else {
+        mapInstanceRef.current.flyTo(target, 13, { duration: 0.8 });
+      }
     }
   }, [trackedProduct, freightLoads, freightLocations]);
 
@@ -1084,10 +1067,11 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
             <AlertCircle size={24} color={T.danger} />
           </div>
           <h3 style={{ fontFamily: FONT, fontSize: 16, fontWeight: 700, color: T.ink, margin: '0 0 8px' }}>
-            Erro ao Carregar Mapa
+            Erro ao carregar o mapa
           </h3>
-          <p style={{ fontSize: 13, color: T.muted, marginBottom: 20, fontFamily: FONT }}>{mapError}</p>
+          <p style={{ fontSize: 14, color: T.muted, marginBottom: 20, fontFamily: FONT }}>{mapError}</p>
           <button
+            type="button"
             onClick={() => fetchProducts()}
             style={{
               width: '100%',
@@ -1097,12 +1081,12 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
               background: T.g700,
               color: T.white,
               cursor: 'pointer',
-              fontSize: 13,
+              fontSize: 14,
               fontWeight: 700,
               fontFamily: FONT,
             }}
           >
-            Tentar Novamente
+            Tentar novamente
           </button>
         </div>
       </div>
@@ -1111,17 +1095,22 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
   /* ── Render ─────────────────────────────────────────────────────────────── */
   return (
     <div
-      className="relative w-full h-screen overflow-hidden"
+      className="al-map-root relative w-full h-screen overflow-hidden"
+      role="region"
+      aria-label="Mapa de produtos agrícolas"
       aria-disabled={readOnly || undefined}
       ref={(element) => element?.toggleAttribute('inert', readOnly)}
-      style={{ background: T.white, fontFamily: FONT, pointerEvents: readOnly ? 'none' : undefined }}
+      style={{ background: T.white, fontFamily: FONT, height: '100dvh', minHeight: '100svh', pointerEvents: readOnly ? 'none' : undefined }}
     >
       <div className="absolute inset-0 w-full h-full z-0">
         <MapContainer
           center={[-10.5, 15.0]}
           zoom={5}
+          minZoom={5}
           zoomControl={false}
           attributionControl={false}
+          maxBounds={[[-18.1, 11.6], [-4.3, 24.1]]}
+          maxBoundsViscosity={1}
           style={{ width: '100%', height: '100%' }}
         >
           <MapController
@@ -1183,10 +1172,10 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
           {/* Rota destacada: produto seleccionado */}
           {selectedRoute && selectedProduct?.location_lat && selectedProduct?.location_lng && (
             <>
-              <Polyline positions={selectedRoute} pathOptions={{ color: T.blue, weight: 8, opacity: 0.1 }} />
+              <Polyline positions={selectedRoute} pathOptions={{ color: T.g600, weight: 8, opacity: 0.1 }} />
               <Polyline
                 positions={selectedRoute}
-                pathOptions={{ color: T.blue, weight: 2.5, opacity: 0.75, dashArray: '7 5' }}
+                pathOptions={{ color: T.g600, weight: 2.5, opacity: 0.75, dashArray: '7 5' }}
               />
               <Marker position={[selectedProduct.location_lat, selectedProduct.location_lng]} icon={destIcon} />
             </>
@@ -1221,7 +1210,7 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
             textAlign: 'center',
           }}
         >
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 700, color: T.danger, fontFamily: FONT }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: T.danger, fontFamily: FONT }}>
             <WifiOff size={12} /> Sem ligação à internet — a mostrar dados em cache
           </span>
         </div>
@@ -1241,10 +1230,12 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
           <div className="h-full flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <button
-                onClick={() => window.history.back()}
+                type="button"
+                aria-label="Voltar"
+                onClick={() => navigate('/app')}
                 style={{
-                  width: 32,
-                  height: 32,
+                  width: 44,
+                  height: 44,
                   borderRadius: '50%',
                   background: T.soft,
                   border: 'none',
@@ -1256,7 +1247,7 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
                   flexShrink: 0,
                 }}
               >
-                <ArrowLeft size={15} />
+                <ArrowLeft size={18} />
               </button>
               <div style={{ minWidth: 0 }}>
                 <p
@@ -1272,9 +1263,9 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  Mapa de Produtos
+                  Mapa de produtos
                 </p>
-                <p style={{ fontSize: 10, color: T.faint, margin: 0, fontWeight: 600, fontFamily: FONT }}>
+                <p style={{ fontSize: 12, color: T.faint, margin: 0, fontWeight: 600, fontFamily: FONT }}>
                   AgriLink
                 </p>
               </div>
@@ -1306,10 +1297,12 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
               ].map((btn, i) => (
                 <button
                   key={i}
+                  type="button"
                   title={btn.title}
+                  aria-label={btn.title}
                   onClick={btn.onClick}
                   disabled={btn.disabled}
-                  className="w-8 h-8 rounded-full flex items-center justify-center"
+                  className="h-11 w-11 rounded-full flex items-center justify-center"
                   style={{
                     background: btn.active ? T.g700 : T.soft,
                     color: btn.active ? T.white : T.mid,
@@ -1334,6 +1327,7 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
               type="text"
               value={searchText}
               onChange={(e) => handleSearch(e.target.value)}
+              aria-label="Pesquisar localização em Angola"
               placeholder="Pesquisar localização em Angola..."
               className="flex-1 bg-transparent border-none outline-none text-sm"
               style={{ color: T.ink, fontFamily: FONT, fontWeight: 500, padding: '10px 0' }}
@@ -1348,16 +1342,18 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
                   borderTopColor: T.g600,
                   animation: 'spin 0.8s linear infinite',
                 }}
-                className="flex-shrink-0"
+                className="al-search-spinner flex-shrink-0"
               />
             )}
             {searchText && (
               <button
+                type="button"
+                aria-label="Limpar pesquisa"
                 onClick={() => {
                   setSearchText('');
                   setSearchResults([]);
                 }}
-                className="w-6 h-6 rounded-full flex items-center justify-center"
+                className="min-h-11 min-w-11 rounded-full flex items-center justify-center"
                 style={{ background: T.soft }}
               >
                 <X size={12} color={T.muted} />
@@ -1368,8 +1364,9 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
             {['Milho', 'Feijão', 'Banana', 'Mandioca'].map((item) => (
               <button
                 key={item}
+                type="button"
                 onClick={() => setFilters({ ...filters, productType: filters.productType === item ? '' : item })}
-                className="px-3 py-1.5 rounded-full whitespace-nowrap font-semibold text-sm"
+                className="min-h-11 px-4 rounded-full whitespace-nowrap font-semibold text-sm"
                 style={{ background: filters.productType === item ? T.g700 : T.soft, color: filters.productType === item ? T.white : T.mid }}
               >
                 {item}
@@ -1377,8 +1374,9 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
             ))}
             {filters.productType && !['Milho', 'Feijão', 'Banana', 'Mandioca'].includes(filters.productType) && (
               <button
+                type="button"
                 onClick={() => setFilters({ ...filters, productType: '' })}
-                className="px-3 py-1.5 rounded-full flex items-center gap-1 font-bold text-sm"
+                className="min-h-11 px-4 rounded-full flex items-center gap-1 font-bold text-sm"
                 style={{ background: T.dangerBg, color: T.danger }}
               >
                 <X size={10} /> Limpar
@@ -1404,6 +1402,7 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
             {searchResults.map((r, i) => (
               <button
                 key={r.place_id || i}
+                type="button"
                 onClick={() => selectSearchResult(r)}
                 style={{
                   width: '100%',
@@ -1448,7 +1447,7 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
                   </div>
                   <div
                     style={{
-                      fontSize: 11,
+                      fontSize: 12,
                       color: T.muted,
                       fontFamily: FONT,
                       overflow: 'hidden',
@@ -1477,7 +1476,7 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
             }}
           >
             <AlertCircle size={12} color={T.goldL} />
-            <span style={{ fontSize: 11, color: T.ink, fontFamily: FONT, fontWeight: 600 }}>{locationError}</span>
+            <span style={{ fontSize: 12, color: T.ink, fontFamily: FONT, fontWeight: 600 }}>{locationError}</span>
           </div>
         )}
       </div>
@@ -1503,10 +1502,12 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
               <span style={{ fontSize: 14, fontWeight: 700, color: T.ink, fontFamily: FONT }}>Filtros</span>
             </div>
             <button
+              type="button"
+              aria-label="Fechar filtros"
               onClick={() => setShowFilters(false)}
               style={{
-                width: 26,
-                height: 26,
+                width: 44,
+                height: 44,
                 borderRadius: '50%',
                 background: T.soft,
                 border: 'none',
@@ -1527,10 +1528,11 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
               </div>
               <input
                 type="text"
+                aria-label="Tipo de produto"
                 placeholder="Ex: Milho, Feijão..."
                 value={filters.productType}
                 onChange={(e) => setFilters({ ...filters, productType: e.target.value })}
-                className="w-full h-10 rounded-full px-4 text-sm outline-none"
+                className="w-full h-11 rounded-full px-4 text-sm outline-none"
                 style={{ background: T.soft, color: T.ink, fontFamily: FONT }}
               />
             </div>
@@ -1548,6 +1550,7 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
                 </div>
                 <input
                   type="range"
+                  aria-label="Raio de pesquisa em quilómetros"
                   min="5"
                   max="2000"
                   step="5"
@@ -1556,13 +1559,14 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
                   style={{ width: '100%', accentColor: T.g600 }}
                 />
                 {!userLocation && (
-                  <p style={{ fontSize: 10, color: T.faint, fontFamily: FONT, marginTop: 8 }}>
+                  <p style={{ fontSize: 12, color: T.faint, fontFamily: FONT, marginTop: 8 }}>
                     Ativa a localização para usar o raio.
                   </p>
                 )}
               </div>
             </div>
             <button
+              type="button"
               onClick={() => setShowFilters(false)}
               style={{
                 width: '100%',
@@ -1572,7 +1576,7 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
                 background: T.g700,
                 color: T.white,
                 cursor: 'pointer',
-                fontSize: 13,
+                fontSize: 14,
                 fontWeight: 700,
                 fontFamily: FONT,
                 display: 'flex',
@@ -1590,7 +1594,7 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
       {/* ══ PRODUCTS LIST ════════════════════════════════════════════════════ */}
       {showProductsList && (
         <div
-          className="al-products-list absolute bottom-4 left-4 z-30 w-[320px] max-h-[400px]"
+          className={`al-products-list absolute bottom-4 left-4 z-30 w-[320px] max-h-[400px]${selectedProduct ? ' al-products-list-detail-open' : ''}`}
           style={{ animation: 'slideInBottom 0.25s cubic-bezier(0.22,1,0.36,1)' }}
         >
           <div className="bg-white rounded-[12px] overflow-hidden" style={{ boxShadow: `0 20px 48px ${T.shadowLg}` }}>
@@ -1613,12 +1617,13 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
                   <p style={{ fontFamily: FONT, fontSize: 13, fontWeight: 700, color: T.ink, margin: '0 0 4px' }}>
                     Sem resultados
                   </p>
-                  <p style={{ fontSize: 11, color: T.faint, fontFamily: FONT }}>Ajuste os filtros e tente novamente</p>
+                  <p style={{ fontSize: 12, color: T.faint, fontFamily: FONT }}>Ajusta os filtros e tenta novamente.</p>
                 </div>
               ) : (
                 filteredProducts.slice(0, 8).map((p, i) => (
                   <button
                     key={p.id}
+                    type="button"
                     onClick={() => clickProductInList(p)}
                     style={{
                       width: '100%',
@@ -1679,7 +1684,7 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
                         <User size={9} color={T.faint} />
                         <span
                           style={{
-                            fontSize: 10,
+                            fontSize: 12,
                             color: T.muted,
                             fontFamily: FONT,
                             overflow: 'hidden',
@@ -1720,7 +1725,7 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
             const r = allRoutes[selectedProduct.id];
             const km = r?.km ?? distanceKm(userLocation, [selectedProduct.location_lng, selectedProduct.location_lat]);
             const timeTxt = r?.mins ? ` · ${formatDuration(r.mins * 60)}` : '';
-            return `A ${km} km de si${timeTxt}`;
+            return `A ${km} km de ti${timeTxt}`;
           })()}
         />
       )}
@@ -1748,16 +1753,18 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
               <Navigation size={15} color={T.g600} />
               <div>
                 <div style={{ fontSize: 13, fontWeight: 700, color: T.ink, fontFamily: FONT }}>Rastreabilidade</div>
-                <div style={{ fontSize: 10, color: T.faint, fontFamily: FONT, fontWeight: 600 }}>
+                <div style={{ fontSize: 12, color: T.faint, fontFamily: FONT, fontWeight: 600 }}>
                   {trackedProduct.product_type}
                 </div>
               </div>
             </div>
             <button
+              type="button"
+              aria-label="Fechar rastreabilidade"
               onClick={() => setTrackedProduct(null)}
               style={{
-                width: 26,
-                height: 26,
+                width: 44,
+                height: 44,
                 borderRadius: '50%',
                 background: T.soft,
                 border: 'none',
@@ -1781,8 +1788,8 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
               const eta = freight?.route_duration_minutes != null ? formatDuration(freight.route_duration_minutes * 60) : null;
               const steps = [
                 { state: 'done', icon: <Leaf size={13} />, color: T.g600, title: 'Colhido', date: new Date(trackedProduct.harvest_date).toLocaleDateString('pt-AO'), sub: `Machamba · ${trackedProduct.farmer_name}` },
-                { state: freight ? 'done' : 'pending', icon: <User size={13} />, color: freight ? T.g600 : T.faint, title: 'Recolhido pelo Agente', date: freight ? 'Operação registada' : 'Ainda não registado', sub: freight?.origin_label || 'Sem frete associado a este produto' },
-                { state: isDelivered ? 'done' : isInTransit ? 'active' : 'pending', icon: <Package size={13} />, color: isDelivered || isInTransit ? T.goldL : T.faint, title: 'Em Trânsito', date: isInTransit ? (eta ? `Duração prevista da rota: ${eta}` : 'Duração da rota indisponível') : isDelivered ? 'Concluído' : 'Aguardando transporte', sub: hasLiveLocation ? 'Localização GPS do motorista recebida' : 'Sem localização GPS registada' },
+                { state: freight ? 'done' : 'pending', icon: <User size={13} />, color: freight ? T.g600 : T.faint, title: 'Recolhido pelo agente', date: freight ? 'Operação registada' : 'Ainda não registado', sub: freight?.origin_label || 'Sem frete associado a este produto' },
+                { state: isDelivered ? 'done' : isInTransit ? 'active' : 'pending', icon: <Package size={13} />, color: isDelivered || isInTransit ? T.goldL : T.faint, title: 'Em trânsito', date: isInTransit ? (eta ? `Duração prevista da rota: ${eta}` : 'Duração da rota indisponível') : isDelivered ? 'Concluído' : 'A aguardar transporte', sub: hasLiveLocation ? 'Localização GPS do motorista recebida' : 'Sem localização GPS registada' },
                 { state: isDelivered ? 'done' : 'pending', icon: <CheckCircle size={13} />, color: isDelivered ? T.g600 : T.faint, title: 'Entrega', date: isDelivered && freight?.delivered_at ? new Date(freight.delivered_at).toLocaleString('pt-AO') : 'Ainda não concluída', sub: freight?.destination_label || 'Destino não registado' },
               ];
               return steps.map((s, i) => (
@@ -1817,8 +1824,8 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 12, fontWeight: 700, color: T.ink, fontFamily: FONT }}>{s.title}</div>
-                    <div style={{ fontSize: 11, color: T.muted, fontFamily: FONT, marginTop: 3 }}>{s.date}</div>
-                    <div style={{ fontSize: 10, color: T.faint, fontFamily: FONT, marginTop: 2 }}>{s.sub}</div>
+                    <div style={{ fontSize: 12, color: T.muted, fontFamily: FONT, marginTop: 3 }}>{s.date}</div>
+                    <div style={{ fontSize: 12, color: T.faint, fontFamily: FONT, marginTop: 2 }}>{s.sub}</div>
                   </div>
                 </div>
               ));
@@ -1836,11 +1843,11 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
                 <div style={{ marginTop: 14, padding: 12, borderRadius: 12, background: T.g50 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                     <span style={{ fontSize: 12, fontWeight: 700, color: T.g700, fontFamily: FONT }}>Estado da rota</span>
-                    <span style={{ fontSize: 11, fontWeight: 700, color: T.g700, fontFamily: FONT }}>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: T.g700, fontFamily: FONT }}>
                       {isDelivered ? '100%' : hasLiveLocation ? 'GPS actualizado' : 'Sem GPS'}
                     </span>
                   </div>
-                  <div style={{ fontSize: 10, color: T.muted, fontFamily: FONT }}>
+                  <div style={{ fontSize: 12, color: T.muted, fontFamily: FONT }}>
                     {freight.route_distance_km != null ? `Rota prevista: ${Number(freight.route_distance_km).toFixed(1)} km` : 'Distância da rota indisponível'}
                     {location ? ` · Última posição: ${new Date(location.recorded_at).toLocaleString('pt-AO')}` : ''}
                   </div>
@@ -1864,15 +1871,15 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
               color: T.g700,
               icon: <Leaf size={12} />,
             },
-            { label: 'Produtos', value: filteredProducts.length, color: T.blue, icon: <Package size={12} /> },
+            { label: 'Produtos', value: filteredProducts.length, color: T.g600, icon: <Package size={12} /> },
             {
-              label: 'Em Trânsito',
+              label: 'Em trânsito',
               value: freightLoads.filter((load) => ['in_transit', 'em_transito'].includes(load.status)).length,
               color: T.goldL,
               icon: <TrendingUp size={12} />,
             },
             {
-              label: 'Mais Próximo',
+              label: 'Mais próximo',
               value: (() => {
                 if (!userLocation) return '—';
                 const dists = filteredProducts
@@ -1889,11 +1896,9 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
                 <span style={{ color: s.color }}>{s.icon}</span>
                 <span
                   style={{
-                    fontSize: 8,
+                    fontSize: 12,
                     fontWeight: 700,
                     color: T.muted,
-                    letterSpacing: '0.04em',
-                    textTransform: 'uppercase',
                     fontFamily: FONT,
                   }}
                 >
@@ -1929,6 +1934,7 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
         @keyframes slideInLeft   { from { opacity:0; transform:translateX(-24px) } to { opacity:1; transform:translateX(0) } }
         @keyframes slideInBottom { from { opacity:0; transform:translateY(16px) } to { opacity:1; transform:translateY(0) } }
         * { box-sizing: border-box; }
+        .al-map-root { min-height:100svh; }
         html, body, #root { height: 100%; margin: 0; padding: 0; }
         ::-webkit-scrollbar { width: 4px; }
         ::-webkit-scrollbar-track { background: transparent; }
@@ -1936,21 +1942,36 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
         .hide-scrollbar::-webkit-scrollbar { display: none; }
         .leaflet-top, .leaflet-bottom { z-index: 20 !important; }
         .leaflet-control-zoom { margin-top: 60px !important; border: none !important; box-shadow: 0 4px 16px rgba(0,0,0,0.12) !important; }
-        .leaflet-control-zoom a { border-radius: 12px !important; }
+        .leaflet-control-zoom a { width:44px !important; height:44px !important; line-height:44px !important; border-radius:12px !important; }
         .leaflet-container { font-family: ${FONT} !important; }
+        .al-map-attribution { position:absolute; right:12px; bottom:8px; z-index:25; padding:4px 8px; border-radius:8px; background:rgba(255,255,255,0.86); line-height:1.35; }
+        .al-map-attribution a { color:${T.g700}; }
         .al-route-tip { background:${T.ink} !important; color:#fff !important; border:none !important; font-weight:700 !important; font-size:11px !important; padding:5px 9px !important; border-radius:12px !important; box-shadow:0 4px 12px rgba(0,0,0,0.2) !important; }
         .al-route-tip::before { border-top-color:${T.ink} !important; }
+        .al-search input:focus-visible, .al-filters-panel input:focus-visible { outline:3px solid ${T.g600}; outline-offset:2px; }
+        .al-header button:focus-visible, .al-search button:focus-visible, .al-filters-panel button:focus-visible, .al-products-list button:focus-visible, .al-product-card button:focus-visible, .al-sidebar-track button:focus-visible {
+          outline:3px solid ${T.g600}; outline-offset:2px;
+        }
 
         @media (max-width: 680px) {
           .al-filters-panel { left: 12px !important; right: 12px !important; width: auto !important; top: auto !important; bottom: 90px !important; max-height: 60vh !important; }
-          .al-products-list { left: 12px !important; right: 12px !important; width: auto !important; bottom: 12px !important; }
-          .al-product-card { left: 12px !important; right: 12px !important; width: auto !important; bottom: 12px !important; }
-          .al-sidebar-track { left: 12px !important; right: 12px !important; width: auto !important; top: auto !important; bottom: 12px !important; max-height: 65vh !important; }
+          .al-products-list { left: 12px !important; right: 12px !important; width: auto !important; bottom: calc(12px + env(safe-area-inset-bottom)) !important; max-height: min(400px, 42vh) !important; }
+          .al-products-list > div { display:flex; flex-direction:column; max-height:inherit; }
+          .al-products-list > div > div:nth-child(3) { min-height:0; max-height:none !important; flex:1; }
+          .al-products-list-detail-open { display:none; }
+          .al-product-card { left: 12px !important; right: 12px !important; width: auto !important; bottom: calc(12px + env(safe-area-inset-bottom)) !important; max-height: calc(100vh - 88px - env(safe-area-inset-bottom)) !important; overflow-y:auto; }
+          .al-sidebar-track { left: 12px !important; right: 12px !important; width: auto !important; top: auto !important; bottom: calc(12px + env(safe-area-inset-bottom)) !important; max-height: 65vh !important; }
           .al-footer-stats { display: none; }
           .al-search { top: 64px !important; }
         }
+        @media (prefers-reduced-motion: reduce) {
+          .al-products-list, .al-product-card, .al-sidebar-track, .al-filters-panel,
+          .leaflet-container, .al-header button, .al-search button, .al-search-spinner {
+            animation:none !important; transition:none !important;
+          }
+        }
       `}</style>
-      <div className="text-center mt-2" style={{ fontSize: 11, color: T.faint, marginTop: 8 }}>
+      <div className="al-map-attribution" style={{ fontSize: 12, color: T.faint }}>
         Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> · Tiles © <a href="https://carto.com/attributions" target="_blank" rel="noreferrer">CARTO</a>
       </div>
       <SatelliteMonitor />

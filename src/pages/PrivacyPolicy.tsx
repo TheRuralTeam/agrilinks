@@ -9,7 +9,7 @@ const PrivacyPolicy = () => {
     <main className="min-h-screen bg-white px-4 py-8 text-slate-800">
       <article className="mx-auto max-w-3xl space-y-8">
         <header className="flex items-center gap-4">
-          <Button type="button" variant="ghost" size="sm" onClick={() => navigate(-1)}>
+          <Button type="button" variant="ghost" size="sm" onClick={() => navigate('/app')}>
             <ArrowLeft className="mr-2 h-4 w-4" />
             Voltar
           </Button>

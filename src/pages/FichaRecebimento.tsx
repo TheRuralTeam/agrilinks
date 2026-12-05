@@ -584,7 +584,7 @@ const FichaRecebimento = () => {
         <Button
           variant="ghost"
           size="icon"
-          onClick={() => navigate(-1)}
+          onClick={() => navigate('/app')}
           style={{ color: T.charcoal }}
         >
           <ArrowLeft size={20} />

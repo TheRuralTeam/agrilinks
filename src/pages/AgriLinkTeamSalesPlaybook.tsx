@@ -138,7 +138,7 @@ const SalesPlaybook = () => {
       <header className="sticky top-0 z-40 border-b border-emerald-100 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
-            <Button variant="ghost" size="icon" onClick={() => navigate(-1)} aria-label="Voltar"><ArrowLeft className="h-4 w-4" /></Button>
+            <Button variant="ghost" size="icon" onClick={() => navigate('/app')} aria-label="Voltar"><ArrowLeft className="h-4 w-4" /></Button>
             <div className="min-w-0">
               <p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-emerald-700">AgriLink · Formação interna</p>
               <p className="truncate text-sm font-bold sm:text-base">Manual de vendas e prospecção</p>

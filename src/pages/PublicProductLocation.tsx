@@ -38,7 +38,7 @@ const PublicProductLocation = () => {
   return (
     <div className="min-h-screen bg-white flex flex-col">
       <header className="flex items-center gap-3 p-4 border-b border-[#E5EDE6] bg-white">
-        <Button variant="ghost" size="sm" onClick={() => navigate(-1)}>
+        <Button variant="ghost" size="sm" onClick={() => navigate('/app')}>
           <ArrowLeft className="h-4 w-4 mr-1" /> Voltar
         </Button>
         <div className="flex items-center gap-2">

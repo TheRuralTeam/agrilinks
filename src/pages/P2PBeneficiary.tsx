@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { CheckCircle2, Clock3, ShieldCheck, AlertTriangle, ArrowRight, WalletCards } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, Clock3, ShieldCheck, AlertTriangle, ArrowRight, WalletCards } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { Input } from '../components/ui/input'
@@ -67,6 +68,8 @@ const money = (value: number, currency = 'AOA') =>
   new Intl.NumberFormat('pt-AO', { style: 'currency', currency, maximumFractionDigits: 2 }).format(value)
 
 export default function P2PBeneficiaryPage() {
+  const navigate = useNavigate()
+  const goBack = () => navigate('/app')
   const { user, isAdmin, isRootAdmin } = useAuth()
   const canReview = Boolean(isAdmin || isRootAdmin)
   const [application, setApplication] = useState<P2PApplication | null>(null)
@@ -378,11 +381,17 @@ export default function P2PBeneficiaryPage() {
     }
   }
 
-  if (gateLoading) return <div role="status" className="min-h-screen p-6 text-sm text-muted-foreground" style={{ background: T.canvas, fontFamily: FONT }}>A verificar disponibilidade do serviço…</div>
+  if (gateLoading) return (
+    <div role="status" className="min-h-screen p-6 text-sm text-muted-foreground" style={{ background: T.canvas, fontFamily: FONT }}>
+      <Button variant="ghost" size="icon" aria-label="Voltar" onClick={goBack} className="mb-4 min-h-11 min-w-11"><ArrowLeft className="h-5 w-5" /></Button>
+      A verificar disponibilidade do serviço…
+    </div>
+  )
 
   if (!p2pEnabled) return (
     <div className="min-h-screen p-4 md:p-6" style={{ background: T.canvas, fontFamily: FONT }}>
       <div className="mx-auto w-full max-w-3xl">
+      <Button variant="ghost" size="icon" aria-label="Voltar" onClick={goBack} className="mb-4 min-h-11 min-w-11"><ArrowLeft className="h-5 w-5" /></Button>
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base"><ShieldCheck className="h-4 w-4" /> Pagamentos P2P indisponíveis</CardTitle>
@@ -399,7 +408,12 @@ export default function P2PBeneficiaryPage() {
     </div>
   )
 
-  if (loading) return <div role="status" className="min-h-screen p-6 text-sm text-muted-foreground" style={{ background: T.canvas, fontFamily: FONT }}>A carregar operação P2P…</div>
+  if (loading) return (
+    <div role="status" className="min-h-screen p-6 text-sm text-muted-foreground" style={{ background: T.canvas, fontFamily: FONT }}>
+      <Button variant="ghost" size="icon" aria-label="Voltar" onClick={goBack} className="mb-4 min-h-11 min-w-11"><ArrowLeft className="h-5 w-5" /></Button>
+      A carregar operação P2P…
+    </div>
+  )
 
   return (
     <main className="min-h-screen space-y-6 p-4 md:p-6 [&_button]:min-h-11 [&_button]:min-w-11 [&_input]:min-h-11 [&_select]:min-h-11 [&_textarea]:min-h-11" style={{ background: T.canvas, fontFamily: FONT }}>
@@ -407,6 +421,7 @@ export default function P2PBeneficiaryPage() {
       <header className="border-b pb-5">
         <div className="flex items-start justify-between gap-4">
           <div>
+            <Button variant="ghost" size="icon" aria-label="Voltar" onClick={goBack} className="mb-2 min-h-11 min-w-11"><ArrowLeft className="h-5 w-5" /></Button>
             <p className="text-sm font-medium text-muted-foreground">AgriLink · Pagamentos</p>
             <h1 className="mt-1 text-2xl font-semibold tracking-tight">P2P AgriLink</h1>
             <p className="mt-2 max-w-2xl text-sm text-muted-foreground">

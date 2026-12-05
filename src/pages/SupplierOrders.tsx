@@ -185,7 +185,7 @@ export default function SupplierOrders() {
       <header className="sticky top-0 z-30 border-b" style={{ background: T.white, borderColor: T.rule }}>
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6">
           <div className="flex items-center gap-3">
-            <button type="button" aria-label="Voltar" onClick={() => navigate(-1)} className="flex h-11 w-11 items-center justify-center rounded-lg" style={{ background: T.g50, color: T.g600 }}><ArrowLeft size={17} /></button>
+            <button type="button" aria-label="Voltar" onClick={() => navigate('/app')} className="flex h-11 w-11 items-center justify-center rounded-lg" style={{ background: T.g50, color: T.g600 }}><ArrowLeft size={17} /></button>
             <div>
               <p className="text-sm font-semibold" style={{ color: T.g600 }}>AgriLink fornecedor</p>
               <h1 className="text-xl font-bold" style={{ color: T.ink }}>Pedidos de compra</h1>

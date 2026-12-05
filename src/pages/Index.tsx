@@ -10,6 +10,7 @@ import {
   ShoppingBasket,
   Sprout,
   Truck,
+  UserCheck,
   X,
 } from 'lucide-react';
 import DailyProductPriceTicker from '../components/DailyProductPriceTicker';
@@ -18,6 +19,8 @@ import { getProvincesForCountry } from '../data/country-locations';
 import { supabase } from '../integrations/supabase/client';
 import { AMBER, FONT, TOMATO } from '../lib/brand';
 import agrilinkLogo from '../assets/agrilink-logo.png';
+import totalEnergies from '../assets/Parceiros Institucionais/total energies.png';
+import totalEnergies100 from '../assets/Parceiros Institucionais/Total Energies 100 anos 100 empreendedores.png';
 
 type LiveProduct = {
   id: string;
@@ -57,7 +60,46 @@ const roles = [
     profile: 'motorista',
     icon: Truck,
   },
+  {
+    name: 'Agente de campo',
+    description: 'Apoia produtores no terreno e nas operações.',
+    profile: 'agente',
+    icon: UserCheck,
+  },
 ];
+
+/* Logotipos de parceiros: lê automaticamente todas as imagens de src/assets/parceiros (e subpastas). */
+const partnerFiles = import.meta.glob('../assets/parceiros/**/*.{png,jpg,jpeg,webp,svg}', {
+  eager: true,
+  import: 'default',
+  query: '?url',
+}) as Record<string, string>;
+
+const partnerList = [
+  ...Object.entries(partnerFiles).map(([path, src]) => ({ path, src })),
+  { path: 'total energies.png', src: totalEnergies },
+  { path: 'Total Energies 100 anos 100 empreendedores.png', src: totalEnergies100 },
+].filter((item, index, all) => all.findIndex((other) => other.src === item.src) === index);
+
+const partners = partnerList
+  .map(({ path, src }) => ({
+    src,
+    name: (path.split('/').pop() ?? 'Parceiro')
+      .replace(/\.[^.]+$/, '')
+      .replace(/[-_]?(removebg-preview|no-bg)/gi, '')
+      .replace(/WhatsApp.*$/i, 'Parceiro')
+      .replace(/[_-]+/g, ' ')
+      .trim(),
+  }))
+  .sort((a, b) => a.name.localeCompare(b.name));
+
+// repete a lista até a faixa ficar larga o suficiente para o loop contínuo
+const partnerLoop = (() => {
+  if (!partners.length) return [];
+  const half = [...partners];
+  while (half.length < 8) half.push(...partners);
+  return [...half, ...half];
+})();
 
 const steps = [
   { title: 'Publica', description: 'Mostra o que tens.', icon: Sprout },
@@ -356,12 +398,22 @@ export default function AgriLinkLanding() {
         .how-step p { grid-column:2; margin:5px 0 0; color:rgba(255,255,255,.84); font-size:12px; line-height:1.5; }
         .roles-section { padding:54px 0 62px; }
         .roles-heading { margin:0 0 20px; font-size:clamp(24px,3vw,34px); letter-spacing:-.035em; }
-        .roles-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
+        .roles-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }
         .role-card { display:flex; flex-direction:column; align-items:flex-start; min-height:210px; padding:22px; border:1px solid var(--line); border-radius:14px; background:rgba(255,255,255,.56); }
         .role-icon { display:grid; place-items:center; width:42px; height:42px; border-radius:11px; color:var(--green); background:rgba(108,194,74,.16); }
         .role-card h3 { margin:15px 0 0; font-size:18px; }
         .role-card p { margin:8px 0 18px; color:rgba(30,42,36,.78); font-size:14px; line-height:1.5; }
         .role-card .landing-btn { margin-top:auto; }
+        .partners-section { padding:8px 0 64px; }
+        .partners-heading { margin:0 0 6px; font-size:clamp(22px,2.6vw,30px); letter-spacing:-.035em; }
+        .partners-sub { margin:0 0 22px; color:rgba(30,42,36,.72); font-size:14px; }
+        .partners-marquee { position:relative; overflow:hidden; padding:6px 0; -webkit-mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent); mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent); }
+        .partners-track { display:flex; align-items:center; gap:56px; width:max-content; animation:partners-scroll 38s linear infinite; }
+        .partners-marquee:hover .partners-track { animation-play-state:paused; }
+        .partner-logo { display:flex; align-items:center; justify-content:center; flex:0 0 auto; height:56px; }
+        .partner-logo img { display:block; height:44px; width:auto; max-width:150px; object-fit:contain; transition:transform .2s ease; }
+        .partner-logo:hover img { transform:scale(1.06); }
+        @keyframes partners-scroll { from { transform:translateX(0); } to { transform:translateX(-50%); } }
         .site-footer { color:#fff; background:var(--ink); }
         .footer-content { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px 24px; min-height:74px; padding:12px 0; }
         .footer-brand { display:flex; align-items:center; gap:14px; }
@@ -369,6 +421,7 @@ export default function AgriLinkLanding() {
         .footer-brand span { color:rgba(255,255,255,.9); font-size:13px; }
         .footer-links { display:flex; flex-wrap:wrap; align-items:center; gap:4px 16px; }
         .footer-links a { min-height:44px; color:rgba(255,255,255,.9); font-size:12px; }
+        .footer-location { display:inline-flex; align-items:center; gap:6px; color:rgba(255,255,255,.9); font-size:12px; }
         .footer-copy { color:rgba(255,255,255,.72); font-size:11px; }
         @media (max-width:900px) {
           .site-nav { gap:18px; }
@@ -378,6 +431,7 @@ export default function AgriLinkLanding() {
           .hero-description { font-size:15px; }
           .hero-visual { min-height:390px; }
           .how-grid { gap:14px; }
+          .roles-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
         }
         @media (max-width:680px) {
           .landing-wrap { width:min(100% - 32px, 1160px); }
@@ -418,6 +472,9 @@ export default function AgriLinkLanding() {
           .how-step p { margin-top:2px; }
           .roles-section { padding:34px 0 40px; }
           .roles-grid { grid-template-columns:1fr; gap:10px; }
+          .partners-section { padding:0 0 44px; }
+          .partners-track { gap:40px; animation-duration:30s; }
+          .partner-logo img { height:36px; max-width:120px; }
           .role-card { min-height:unset; display:grid; grid-template-columns:42px 1fr; column-gap:12px; padding:16px; }
           .role-icon { grid-row:span 2; }
           .role-card h3 { margin:0; }
@@ -436,6 +493,8 @@ export default function AgriLinkLanding() {
           .offer-details { gap:6px 10px; }
         }
         @media (prefers-reduced-motion:reduce) {
+          .partners-marquee { overflow-x:auto; -webkit-mask-image:none; mask-image:none; }
+          .partners-track { animation:none; }
           .landing *, .landing *::before, .landing *::after { scroll-behavior:auto !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; }
         }
       `}</style>
@@ -637,6 +696,35 @@ export default function AgriLinkLanding() {
         </div>
       </section>
 
+      {partnerLoop.length > 0 && (
+        <section className="partners-section" aria-labelledby="partners-title">
+          <div className="landing-wrap">
+            <h2 className="partners-heading" id="partners-title">
+              Parceiros
+            </h2>
+            <p className="partners-sub">Quem caminha connosco no agro angolano.</p>
+            <div className="partners-marquee">
+              <div className="partners-track">
+                {partnerLoop.map((partner, index) => (
+                  <div
+                    className="partner-logo"
+                    key={`${partner.name}-${index}`}
+                    aria-hidden={index >= partnerLoop.length / 2}
+                  >
+                    <img
+                      src={partner.src}
+                      alt={index >= partnerLoop.length / 2 ? '' : partner.name}
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
       <footer className="site-footer">
         <div className="landing-wrap footer-content">
           <div className="footer-brand">
@@ -645,11 +733,14 @@ export default function AgriLinkLanding() {
           </div>
           <nav className="footer-links" aria-label="Informações">
             <a href="mailto:contacto@agrilink.ao">contacto@agrilink.ao</a>
-            <a href="tel:+244922717574">+244 922 717 574</a>
+            <a href="mailto:daf@agrilink.ao">daf@agrilink.ao</a>
             <Link to="/ajuda">Ajuda</Link>
             <Link to="/termos-publicidade">Termos de publicação</Link>
             <Link to="/privacidade">Privacidade</Link>
           </nav>
+          <span className="footer-location">
+            <MapPin size={14} aria-hidden="true" /> Luanda, Talatona, Centro Logístico
+          </span>
           <span className="footer-copy">© {new Date().getFullYear()} AgriLink</span>
         </div>
       </footer>

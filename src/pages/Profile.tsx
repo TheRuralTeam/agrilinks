@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import {
   User, Edit, Package, MapPin, Phone, Mail, Calendar, BarChart3, CreditCard,
   Settings, LogOut, Trash2, Camera, CheckCircle, Share2, Star, Users,
-  ClipboardList, Bell, ShoppingCart, Search, BadgeCheck, Globe,
+  ClipboardList, Bell, ShoppingCart, Search, BadgeCheck, Globe, ArrowLeft,
   TrendingUp, MessageCircle, Heart, Sparkles, LogIn, Plus
 } from 'lucide-react'
 import { FileSignature } from 'lucide-react'
@@ -1259,9 +1259,31 @@ const Profile = () => {
         borderBottom: `1px solid ${T.rule}`,
       }}>
         <div className="ag-profile-toolbar" style={{ maxWidth: 1200, margin: '0 auto', padding: '0 20px', height: 60, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <h1 style={{ fontFamily: FONT, fontSize: 17, fontWeight: 700, color: T.ink, margin: 0, letterSpacing: '-0.01em' }}>
-            {t('profile.title')}
-          </h1>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <button
+              type="button"
+              aria-label="Voltar"
+              title="Voltar"
+              onClick={() => navigate('/app')}
+              style={{
+                display: 'flex',
+                width: 44,
+                height: 44,
+                alignItems: 'center',
+                justifyContent: 'center',
+                border: `1px solid ${T.rule}`,
+                borderRadius: R.md,
+                background: T.white,
+                color: T.g600,
+                cursor: 'pointer',
+              }}
+            >
+              <ArrowLeft size={18} aria-hidden="true" />
+            </button>
+            <h1 style={{ fontFamily: FONT, fontSize: 17, fontWeight: 700, color: T.ink, margin: 0, letterSpacing: '-0.01em' }}>
+              {t('profile.title')}
+            </h1>
+          </div>
           <div className="ag-profile-actions" style={{ display: 'flex', gap: 8 }}>
             <Btn variant="outline" size="sm" onClick={() => navigate('/contratos')}>
               <FileSignature size={14}/> <span className="hidden sm:inline">Contratos</span>

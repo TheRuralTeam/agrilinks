@@ -104,7 +104,7 @@ const FreightLoadScan = () => {
           <AlertTriangle size={34} color={T.gold} />
           <h1 style={{ color: T.ink, fontSize: 20, margin: '14px 0 8px' }}>Acesso não autorizado</h1>
           <p style={{ color: T.mid, lineHeight: 1.6, fontSize: 13 }}>{message || 'Carga não encontrada.'}</p>
-          <button onClick={() => navigate(-1)} style={{ marginTop: 14, minHeight: 42, padding: '0 16px', border: 'none', borderRadius: 12, background: T.green, color: T.white, fontFamily: FONT, fontWeight: 800 }}>
+          <button onClick={() => navigate('/app')} style={{ marginTop: 14, minHeight: 42, padding: '0 16px', border: 'none', borderRadius: 12, background: T.green, color: T.white, fontFamily: FONT, fontWeight: 800 }}>
             Voltar
           </button>
         </div>
@@ -115,7 +115,7 @@ const FreightLoadScan = () => {
   return (
     <div style={{ minHeight: '100vh', background: T.canvas, padding: 16, fontFamily: FONT }}>
       <div style={{ maxWidth: 680, margin: '0 auto' }}>
-        <button onClick={() => navigate(-1)} style={{ display: 'inline-flex', alignItems: 'center', gap: 7, border: 'none', background: 'transparent', color: T.mid, fontFamily: FONT, fontWeight: 700, cursor: 'pointer', marginBottom: 12 }}>
+        <button onClick={() => navigate('/app')} style={{ display: 'inline-flex', alignItems: 'center', gap: 7, border: 'none', background: 'transparent', color: T.mid, fontFamily: FONT, fontWeight: 700, cursor: 'pointer', marginBottom: 12 }}>
           <ArrowLeft size={16} /> Voltar
         </button>
 

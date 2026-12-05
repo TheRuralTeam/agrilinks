@@ -21,9 +21,17 @@ describe('getNotificationTargetPath', () => {
   it('opens the specific product instead of the profile product list', () => {
     expect(getNotificationTargetPath({
       id: 'notification-4',
-      type: 'product',
+      type: 'product_published',
       metadata: { product_id: 'product-4' },
     })).toBe('/produto/product-4');
+  });
+
+  it('opens the related conversation for a sent-message notification', () => {
+    expect(getNotificationTargetPath({
+      id: 'notification-5',
+      type: 'message_sent',
+      metadata: { conversation_id: 'conversation-5' },
+    })).toBe('/messages/conversation-5');
   });
 
   it('encodes product identifiers before adding them to a route', () => {
