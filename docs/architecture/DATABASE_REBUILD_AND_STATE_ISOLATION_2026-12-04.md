@@ -316,3 +316,51 @@ Correction commit: 08338d21c480b72564ecf17f02a3bb8a2c95fd64. A new clean replay 
 - Mobile targeted workflow 47352627470: TypeScript, Expo compatibility, Android static bundle and targeted lint passed. Full-repository ESLint failed with 153 errors and 41 warnings; do not label the whole mobile repository lint-clean.
 - Branch comparisons against main: web refactor branch 198 commits ahead/0 behind; mobile freight parity branch 55 commits ahead/0 behind. These are large integration deltas and require PR-level review, not automatic merge.
 - No production migration, account activation, payment, payout or deployment was performed.
+
+
+## Production ledger reconciliation checkpoint — 2026-12-05
+
+This checkpoint compares the live Supabase migration ledger with the current candidate branch at commit `210b990a6a49e7b24a83cb7ba4a7ff87dcd85366`. All production queries in this checkpoint were read-only.
+
+### Version inventory
+
+| Inventory | Count |
+|---|---:|
+| Versions recorded in production | 242 |
+| Migration files in candidate branch | 278 |
+| Production versions with no same-version file in candidate branch | 104 |
+| Candidate migration versions not recorded in production | 140 |
+| Changed/renamed migration files whose version is already recorded in production | 51 |
+
+The 104 production versions missing from the candidate branch are also absent from the current `main` migration tree. This is pre-existing source/ledger divergence; it cannot be repaired by blindly restoring files from `main`. The 140 local-only versions include reconstruction baselines, historical aliases and forward changes; they must be classified by their SQL contents and dependencies, not treated as a single set of migrations to push.
+
+The 51 changed/renamed applied versions are especially important: Supabase will not replay an already-recorded version merely because its local SQL changed. Any intended behavioral changes in those files must be represented by new forward migrations, with explicit validation against the production catalog.
+
+### Live schema and workflow observations
+
+- Production contains `p2p_beneficiary_accounts` and `payment_authorized_recipients`; the former currently has zero account rows. The latter has two records, neither active. No account identifiers or holder details are included in this report.
+- Production does not yet have the P2P archive columns or the `admin_list_p2p_beneficiary_accounts()` / `admin_archive_p2p_beneficiary_account(uuid,text)` RPCs. Those are candidate forward-migration changes only.
+- Production currently exposes the legacy `release_marketplace_allocations_after_buyer_receipt()` trigger function. The candidate migration `20261204150000_separate_financial_release_and_commercial_completion.sql` removes that trigger/function, while the explicit release command is defined in a separate candidate migration. This change has not been applied to production.
+- The production freight schema already has supplier handover, driver pickup/delivery and buyer receipt timestamps. This confirms the evidence columns exist; it does not prove every state transition or authorization path works end-to-end.
+- The production ledger's latest version is `20261203195752`. No production migration push, migration repair, DDL, account activation, payment or payout was performed.
+
+### Required reconciliation method
+
+1. Export the exact 242 production migration entries and normalize each stored statement without changing statement order or transaction boundaries.
+2. Compare statement arrays with candidate SQL, classifying each version as exact, formatting-only, same-version semantic divergence, remote-only, local-only reconstruction baseline, or local-only forward migration.
+3. For remote-only versions, recover the exact source SQL from the authoritative migration ledger/API or a verified backup. Do not synthesize a replacement from the current schema and label it as the historical source.
+4. For same-version semantic divergences, restore the exact applied source file in the canonical history and move desired changes into a new, later forward migration.
+5. For timestamp aliases, preserve the actual remote version and map the local file only after proving statement equivalence; never rename an applied migration to a different version as a shortcut.
+6. Generate a production forward-migration plan from the live catalog diff, then validate it against an isolated copy/staging project with production-like schema (without production customer data).
+7. Require a backup/restore rehearsal, lock and runtime-impact review, idempotency checks, post-migration assertions and rollback/forward-repair instructions before any production window.
+
+### Current candidate CI evidence
+
+On commit `210b990a6a49e7b24a83cb7ba4a7ff87dcd85366`, GitHub Actions completed successfully:
+- Build: success.
+- Isolated marketplace SQL integration tests: success.
+- Full clean Supabase migration replay from zero: success.
+
+These checks certify the candidate's empty-database replay and the covered isolated tests. They do not reconcile the 242-row production ledger, validate the production upgrade path, prove all application workflows, or authorize production deployment.
+
+**Gate:** keep PR #102 draft and do not merge, run `db push`, repair the production ledger, or deploy until the content-based ledger reconciliation and production upgrade rehearsal are complete.
