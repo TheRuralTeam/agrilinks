@@ -88,6 +88,51 @@ describe('marketplace checkout contract', () => {
     expect(secondKey).toBe(firstKey)
   })
 
+  it('rotates the idempotency key when the previous intent is terminal', async () => {
+    const intent = {
+      intent_id: 'intent-1',
+      pre_order_id: 'pre-order-1',
+      amount: 1100,
+      currency: 'AOA',
+      status: 'expired',
+      recipient_id: 'recipient-1',
+      recipient_name: 'AgriLink',
+      account_identifier: 'AO06 0000 0000',
+    }
+
+    rpc
+      .mockResolvedValueOnce({ data: [intent], error: null } as never)
+      .mockResolvedValueOnce({ data: [{ ...intent, intent_id: 'intent-2', status: 'pending' }], error: null } as never)
+
+    await expect(createAuthorizedRecipientPaymentIntent('pre-order-1', 'recipient-1'))
+      .resolves.toMatchObject({ intent_id: 'intent-2', status: 'pending' })
+
+    expect(rpc).toHaveBeenCalledTimes(2)
+    const firstKey = (rpc.mock.calls[0][1] as { p_idempotency_key: string }).p_idempotency_key
+    const retryKey = (rpc.mock.calls[1][1] as { p_idempotency_key: string }).p_idempotency_key
+    expect(retryKey).not.toBe(firstKey)
+  })
+
+  it('does not create a second intent while the previous intent is processing', async () => {
+    rpc.mockResolvedValueOnce({
+      data: [{
+        intent_id: 'intent-processing',
+        pre_order_id: 'pre-order-1',
+        amount: 1100,
+        currency: 'AOA',
+        status: 'processing',
+        recipient_id: 'recipient-1',
+        recipient_name: 'AgriLink',
+        account_identifier: 'AO06 0000 0000',
+      }],
+      error: null,
+    } as never)
+
+    await expect(createAuthorizedRecipientPaymentIntent('pre-order-1', 'recipient-1'))
+      .resolves.toMatchObject({ intent_id: 'intent-processing', status: 'processing' })
+    expect(rpc).toHaveBeenCalledTimes(1)
+  })
+
   it('submits proof but treats false as an expired intent instead of success', async () => {
     rpc.mockResolvedValueOnce({ data: true, error: null } as never)
     await expect(submitAuthorizedRecipientPaymentProof('intent-1', 'BANK-123', 'Transferência integral'))

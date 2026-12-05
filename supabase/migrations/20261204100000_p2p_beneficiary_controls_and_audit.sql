@@ -269,141 +269,17 @@ begin
 end;
 $function$;
 
-create or replace function public.get_confirmed_authorized_payment_receipt(
-  p_pre_order_id uuid
-)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $function$
-declare
-  v_uid uuid := auth.uid();
-  v_intent public.payment_intents%rowtype;
-  v_reconciliation public.authorized_payment_reconciliations%rowtype;
-  v_recipient public.payment_authorized_recipients%rowtype;
-  v_receipt_number text;
-  v_validation_hash text;
-  v_material text;
-  v_last_four text;
-begin
-  if v_uid is null then
-    raise exception 'TRANSACTION_RECEIPT_FORBIDDEN' using errcode = '42501';
-  end if;
-
-  select intent.* into v_intent
-  from public.payment_intents intent
-  join public.pre_orders pre_order on pre_order.id = intent.pre_order_id
-  join public.authorized_payment_reconciliations reconciliation
-    on reconciliation.payment_intent_id = intent.id
-  where intent.pre_order_id = p_pre_order_id
-    and intent.user_id = v_uid
-    and pre_order.user_id = v_uid
-    and pre_order.payment_status = 'paid'
-    and intent.provider_id = 'agrilink_authorized_recipient'
-    and intent.purpose = 'order_payment'
-    and intent.status = 'succeeded'
-    and reconciliation.buyer_id = v_uid
-    and reconciliation.credited_amount = intent.amount
-    and reconciliation.currency = intent.currency
-  order by reconciliation.reconciled_at desc
-  limit 1;
-  if not found then
-    raise exception 'PAYMENT_NOT_RECONCILED' using errcode = '22023';
-  end if;
-
-  select * into v_reconciliation
-  from public.authorized_payment_reconciliations reconciliation
-  where reconciliation.payment_intent_id = v_intent.id;
-  if not found
-     or v_reconciliation.buyer_id <> v_uid
-     or v_reconciliation.credited_amount <> v_intent.amount
-     or v_reconciliation.currency <> v_intent.currency then
-    raise exception 'PAYMENT_NOT_RECONCILED' using errcode = '22023';
-  end if;
-
-  select * into v_recipient
-  from public.payment_authorized_recipients recipient
-  where recipient.id = v_reconciliation.recipient_id;
-  if not found then
-    raise exception 'AUTHORIZED_PAYMENT_RECIPIENT_NOT_FOUND' using errcode = 'P0002';
-  end if;
-
-  v_receipt_number := 'AGR-PAY-' || upper(substr(replace(v_intent.id::text, '-', ''), 1, 12));
-  v_last_four := right(regexp_replace(coalesce(v_recipient.account_identifier, ''), '[^0-9]', '', 'g'), 4);
-  v_material := concat_ws(
-    '|', v_receipt_number, v_intent.id, v_intent.pre_order_id,
-    v_reconciliation.id, v_reconciliation.bank_credit_reference,
-    v_reconciliation.credited_amount, v_reconciliation.currency,
-    v_reconciliation.credited_at, v_reconciliation.reconciled_at
-  );
-  v_validation_hash := upper(encode(public.digest(v_material, 'sha256'), 'hex'));
-
-  return jsonb_build_object(
-    'receipt_number', v_receipt_number,
-    'validation_hash', v_validation_hash,
-    'generated_at', now(),
-    'payment_intent_id', v_intent.id,
-    'pre_order_id', v_intent.pre_order_id,
-    'amount', v_reconciliation.credited_amount,
-    'currency', v_reconciliation.currency,
-    'transfer_reference', v_reconciliation.buyer_transfer_reference,
-    'bank_credit_reference', v_reconciliation.bank_credit_reference,
-    'credited_at', v_reconciliation.credited_at,
-    'reconciled_at', v_reconciliation.reconciled_at,
-    'recipient', jsonb_build_object(
-      'name', v_recipient.display_name,
-      'bank_name', v_recipient.bank_name,
-      'account_last_four', nullif(v_last_four, '')
-    )
-  );
-end;
-$function$;
-
-create or replace function public.get_my_confirmed_authorized_payment_receipt_ids()
-returns uuid[]
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $function$
-declare
-  v_uid uuid := auth.uid();
-  v_pre_order_ids uuid[];
-begin
-  if v_uid is null then
-    raise exception 'AUTH_REQUIRED' using errcode = '42501';
-  end if;
-  select coalesce(array_agg(intent.pre_order_id order by intent.created_at desc), array[]::uuid[])
-  into v_pre_order_ids
-  from public.payment_intents intent
-  join public.pre_orders pre_order
-    on pre_order.id = intent.pre_order_id and pre_order.user_id = v_uid
-  join public.authorized_payment_reconciliations reconciliation
-    on reconciliation.payment_intent_id = intent.id
-  where intent.user_id = v_uid
-    and pre_order.payment_status = 'paid'
-    and intent.provider_id = 'agrilink_authorized_recipient'
-    and intent.purpose = 'order_payment'
-    and intent.status = 'succeeded'
-    and reconciliation.buyer_id = v_uid
-    and reconciliation.credited_amount = intent.amount
-    and reconciliation.currency = intent.currency;
-  return v_pre_order_ids;
-end;
-$function$;
-
-revoke all on function public.admin_list_p2p_beneficiaries() from public, anon;
-revoke all on function public.admin_set_p2p_beneficiary_control(uuid, text, text) from public, anon;
-revoke all on function public.admin_list_p2p_beneficiary_control_events(uuid) from public, anon;
-revoke all on function public.get_confirmed_authorized_payment_receipt(uuid) from public, anon;
-revoke all on function public.get_my_confirmed_authorized_payment_receipt_ids() from public, anon;
+-- The original migration used a non-calendar timestamp and was never applied
+-- to production. Reintroduce only the missing beneficiary-control objects under
+-- a valid version; receipt RPCs are repaired separately in 20261203195752.
+revoke all on function public.admin_list_p2p_beneficiaries() from public, anon, authenticated;
+revoke all on function public.admin_set_p2p_beneficiary_control(uuid, text, text) from public, anon, authenticated;
+revoke all on function public.admin_list_p2p_beneficiary_control_events(uuid) from public, anon, authenticated;
 
 grant execute on function public.admin_list_p2p_beneficiaries() to authenticated;
 grant execute on function public.admin_set_p2p_beneficiary_control(uuid, text, text) to authenticated;
 grant execute on function public.admin_list_p2p_beneficiary_control_events(uuid) to authenticated;
-grant execute on function public.get_confirmed_authorized_payment_receipt(uuid) to authenticated;
-grant execute on function public.get_my_confirmed_authorized_payment_receipt_ids() to authenticated;
+
+notify pgrst, 'reload schema';
 
 commit;

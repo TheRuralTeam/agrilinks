@@ -40,50 +40,172 @@ export const FINANCE_IS_DEMO = false;
 
 export async function fetchFinanceOverview(days: FinanceRange): Promise<FinanceOverview> {
   const start = new Date(Date.now() - (days - 1) * 864e5).toISOString();
-  const { data, error } = await (supabase as any)
-    .from('commissions')
-    .select('id,pre_order_id,user_id,commission_role,amount,gross_amount,net_amount,settlement_status,created_at,settled_at')
-    .not('pre_order_id', 'is', null)
-    .not('commission_role', 'is', null)
-    .gte('created_at', start)
-    .order('created_at', { ascending: false })
-    .limit(1500);
-  if (error) throw error;
+  const [commissionResult, intentResult, allocationResult, payoutResult, freightResult] = await Promise.all([
+    (supabase as any)
+      .from('commissions')
+      .select('id,pre_order_id,user_id,commission_role,amount,gross_amount,net_amount,settlement_status,created_at,settled_at')
+      .not('pre_order_id', 'is', null)
+      .not('commission_role', 'is', null)
+      .gte('created_at', start)
+      .order('created_at', { ascending: false })
+      .limit(1500),
+    (supabase as any)
+      .from('payment_intents')
+      .select('id,pre_order_id,user_id,amount,currency,status,purpose,created_at,completed_at')
+      .eq('status', 'succeeded')
+      .eq('purpose', 'order_payment')
+      .not('pre_order_id', 'is', null)
+      .limit(5000),
+    (supabase as any)
+      .from('payment_allocations')
+      .select('id,payment_intent_id,recipient_user_id,allocation_type,amount,currency,status,metadata,created_at')
+      .limit(5000),
+    (supabase as any)
+      .from('marketplace_payouts')
+      .select('id,payment_allocation_id,recipient_user_id,payout_type,amount,currency,status,payout_reference,paid_at,created_at')
+      .limit(5000),
+    (supabase as any)
+      .from('freight_loads')
+      .select('id,pre_order_id,status,buyer_receipt_confirmed_at')
+      .in('status', ['accepted', 'at_pickup', 'in_transit', 'delivered'])
+      .is('buyer_receipt_confirmed_at', null)
+      .limit(5000),
+  ]);
 
-  const records = (data || []) as Array<{
+  for (const result of [commissionResult, intentResult, allocationResult, payoutResult, freightResult]) {
+    if (result.error) throw result.error;
+  }
+
+  const records = (commissionResult.data || []) as Array<{
     id: string; pre_order_id: string; user_id: string; commission_role: 'supplier' | 'driver';
     amount: number; gross_amount: number; net_amount: number; settlement_status: string;
     created_at: string; settled_at: string | null;
   }>;
-  const userIds = [...new Set(records.map((record) => record.user_id).filter(Boolean))];
+  const intents = (intentResult.data || []) as Array<{
+    id: string; pre_order_id: string; user_id: string; amount: number; currency: string;
+    status: string; purpose: string; created_at: string; completed_at: string | null;
+  }>;
+  const allocations = (allocationResult.data || []) as Array<{
+    id: string; payment_intent_id: string; recipient_user_id: string | null; allocation_type: string;
+    amount: number; currency: string; status: string; metadata: Record<string, any> | null; created_at: string;
+  }>;
+  const payouts = (payoutResult.data || []) as Array<{
+    id: string; payment_allocation_id: string; recipient_user_id: string; payout_type: string;
+    amount: number; currency: string; status: string; payout_reference: string | null;
+    paid_at: string | null; created_at: string;
+  }>;
+  const activeLoads = (freightResult.data || []) as Array<{
+    id: string; pre_order_id: string | null; status: string; buyer_receipt_confirmed_at: string | null;
+  }>;
+
+  const occurredAt = (intent: typeof intents[number]) => intent.completed_at || intent.created_at;
+  const intentsInRange = intents.filter((intent) => occurredAt(intent) >= start);
+  const intentById = new Map(intents.map((intent) => [intent.id, intent]));
+  const allocationsInRange = allocations.filter((allocation) => {
+    const intent = intentById.get(allocation.payment_intent_id);
+    return Boolean(intent && occurredAt(intent) >= start);
+  });
+  const payoutsInRange = payouts.filter((payout) =>
+    (payout.paid_at || payout.created_at) >= start || payout.created_at >= start
+  );
+
+  const userIds = [...new Set([
+    ...records.map((record) => record.user_id),
+    ...intents.map((intent) => intent.user_id),
+    ...allocations.map((allocation) => allocation.recipient_user_id || ''),
+    ...payouts.map((payout) => payout.recipient_user_id),
+  ].filter(Boolean))];
   let userNames = new Map<string, string>();
   if (userIds.length > 0) {
-    const { data: users } = await supabase.from('users').select('id,full_name').in('id', userIds);
+    const { data: users, error: usersError } = await supabase.from('users').select('id,full_name').in('id', userIds);
+    if (usersError) throw usersError;
     userNames = new Map((users || []).map((user) => [user.id, user.full_name]));
   }
 
-  const sum = (pick: (record: typeof records[number]) => number) => records.reduce((total, record) => total + pick(record), 0);
-  const supplierNet = sum((record) => record.commission_role === 'supplier' ? Number(record.net_amount) : 0);
-  const driverNet = sum((record) => record.commission_role === 'driver' ? Number(record.net_amount) : 0);
-  const platformCommission = sum((record) => Number(record.amount));
-  const gmv = sum((record) => Number(record.gross_amount));
-  const pendingPayouts = sum((record) => record.settlement_status === 'pending_payout' ? Number(record.net_amount) : 0);
+  const sum = (rows: Array<{ amount: number }>) => rows.reduce((total, row) => total + Number(row.amount || 0), 0);
+  const useAllocationLedger = intents.length > 0 || allocations.length > 0 || payouts.length > 0;
+  const legacySum = (pick: (record: typeof records[number]) => number) =>
+    records.reduce((total, record) => total + pick(record), 0);
+
+  const supplierAllocations = allocationsInRange.filter((row) => row.allocation_type === 'seller');
+  const driverAllocations = allocationsInRange.filter((row) => row.allocation_type === 'driver');
+  const platformFeeAllocations = allocationsInRange.filter((row) => row.allocation_type === 'platform_fee');
+  const blockedAllocations = allocations.filter((row) => row.status === 'blocked');
+  const pendingPayoutRows = payouts.filter((row) =>
+    ['awaiting_beneficiary_verification', 'awaiting_manual_payout', 'processing', 'blocked'].includes(row.status)
+  );
+  const payoutAllocationIds = new Set(payouts.map((row) => row.payment_allocation_id));
+  const availableAllocationsWithoutPayout = allocations.filter((row) =>
+    ['seller', 'driver'].includes(row.allocation_type) &&
+    row.status === 'available' &&
+    !payoutAllocationIds.has(row.id)
+  );
+  const allocatedIntentIds = new Set(allocations.map((row) => row.payment_intent_id));
+  const intentsWithoutAllocations = intentsInRange.filter((intent) => !allocatedIntentIds.has(intent.id));
+  const reconciliationAmount = sum(intentsWithoutAllocations) + sum(availableAllocationsWithoutPayout);
+  const reconciliationCount = intentsWithoutAllocations.length + availableAllocationsWithoutPayout.length;
+
+  const supplierNet = useAllocationLedger
+    ? sum(supplierAllocations)
+    : legacySum((record) => record.commission_role === 'supplier' ? Number(record.net_amount) : 0);
+  const driverNet = useAllocationLedger
+    ? sum(driverAllocations)
+    : legacySum((record) => record.commission_role === 'driver' ? Number(record.net_amount) : 0);
+  const platformCommission = useAllocationLedger
+    ? sum(platformFeeAllocations)
+    : legacySum((record) => Number(record.amount));
+  const gmv = useAllocationLedger
+    ? sum(intentsInRange)
+    : legacySum((record) => Number(record.gross_amount));
+  const escrowHeld = useAllocationLedger ? sum(blockedAllocations) : 0;
+  const pendingPayouts = useAllocationLedger
+    ? sum(pendingPayoutRows) + sum(availableAllocationsWithoutPayout)
+    : legacySum((record) => record.settlement_status === 'pending_payout' ? Number(record.net_amount) : 0);
+
+  const activeOrderIds = new Set(activeLoads.map((load) => load.pre_order_id).filter((id): id is string => Boolean(id)));
+  const activeOrderPayments = intents.filter((intent) => activeOrderIds.has(intent.pre_order_id));
+  const activePaymentByOrder = new Map<string, typeof intents[number]>();
+  for (const intent of activeOrderPayments) {
+    const current = activePaymentByOrder.get(intent.pre_order_id);
+    if (!current || occurredAt(intent) > occurredAt(current)) activePaymentByOrder.set(intent.pre_order_id, intent);
+  }
+  const transitValue = sum([...activePaymentByOrder.values()]);
+  const escrowOrderCount = new Set(blockedAllocations.map((row) => row.metadata?.pre_order_id).filter(Boolean)).size;
+  const orderCount = useAllocationLedger
+    ? new Set(intentsInRange.map((intent) => intent.pre_order_id)).size
+    : new Set(records.map((record) => record.pre_order_id)).size;
+  const pendingCount = useAllocationLedger
+    ? pendingPayoutRows.length + availableAllocationsWithoutPayout.length
+    : records.filter((record) => record.settlement_status === 'pending_payout').length;
 
   const daily = new Map<string, { inflow: number; outflow: number }>();
   for (let offset = 0; offset < days; offset += 1) {
     const date = new Date(Date.now() - (days - 1 - offset) * 864e5).toISOString().slice(0, 10);
     daily.set(date, { inflow: 0, outflow: 0 });
   }
-  for (const record of records) {
-    const incoming = daily.get(record.created_at.slice(0, 10));
-    if (incoming) incoming.inflow += Number(record.gross_amount);
-    if (record.settlement_status === 'paid' && record.settled_at) {
-      const outgoing = daily.get(record.settled_at.slice(0, 10));
-      if (outgoing) outgoing.outflow += Number(record.net_amount);
+
+  if (useAllocationLedger) {
+    for (const intent of intentsInRange) {
+      const incoming = daily.get(occurredAt(intent).slice(0, 10));
+      if (incoming) incoming.inflow += Number(intent.amount);
+    }
+    for (const payout of payoutsInRange) {
+      if (payout.status !== 'paid' || !payout.paid_at) continue;
+      const outgoing = daily.get(payout.paid_at.slice(0, 10));
+      if (outgoing) outgoing.outflow += Number(payout.amount);
+    }
+  } else {
+    for (const record of records) {
+      const incoming = daily.get(record.created_at.slice(0, 10));
+      if (incoming) incoming.inflow += Number(record.gross_amount);
+      if (record.settlement_status === 'paid' && record.settled_at) {
+        const outgoing = daily.get(record.settled_at.slice(0, 10));
+        if (outgoing) outgoing.outflow += Number(record.net_amount);
+      }
     }
   }
 
-  const ledger: LedgerEntry[] = records.flatMap((record) => {
+  const legacyLedger: LedgerEntry[] = records.flatMap((record) => {
     const partyName = userNames.get(record.user_id) || (record.commission_role === 'supplier' ? 'Fornecedor' : 'Motorista');
     const reference = `PC-${record.pre_order_id.slice(0, 8)}`;
     const settled = record.settlement_status === 'paid';
@@ -99,26 +221,66 @@ export async function fetchFinanceOverview(days: FinanceRange): Promise<FinanceO
     return [feeEntry, payoutEntry];
   }).sort((a, b) => +new Date(b.date) - +new Date(a.date));
 
-  const orderCount = new Set(records.map((record) => record.pre_order_id)).size;
-  const pendingCount = records.filter((record) => record.settlement_status === 'pending_payout').length;
+  const currentLedger: LedgerEntry[] = [
+    ...intentsInRange.map((intent) => ({
+      id: intent.id,
+      date: occurredAt(intent),
+      kind: 'sale' as const,
+      status: 'settled' as const,
+      direction: 'in' as const,
+      amount: Number(intent.amount),
+      counterparty: `Comprador · ${userNames.get(intent.user_id) || 'Comprador'}`,
+      reference: `PC-${intent.pre_order_id.slice(0, 8)}`,
+    })),
+    ...platformFeeAllocations.map((allocation) => ({
+      id: allocation.id,
+      date: allocation.created_at,
+      kind: 'commission' as const,
+      status: allocation.status === 'blocked' ? 'escrow' as const : 'settled' as const,
+      direction: 'in' as const,
+      amount: Number(allocation.amount),
+      counterparty: 'AgriLink',
+      reference: `PC-${String(allocation.metadata?.pre_order_id || '').slice(0, 8)}`,
+    })),
+    ...payoutsInRange.map((payout) => {
+      const allocation = allocations.find((row) => row.id === payout.payment_allocation_id);
+      const preOrderId = String(allocation?.metadata?.pre_order_id || '');
+      return {
+        id: payout.id,
+        date: payout.paid_at || payout.created_at,
+        kind: 'payout' as const,
+        status: payout.status === 'paid' ? 'settled' as const : ['failed', 'cancelled'].includes(payout.status) ? 'failed' as const : payout.status === 'blocked' ? 'escrow' as const : 'pending' as const,
+        direction: 'out' as const,
+        amount: Number(payout.amount),
+        counterparty: userNames.get(payout.recipient_user_id) || (payout.payout_type === 'seller' ? 'Fornecedor' : 'Motorista'),
+        reference: preOrderId ? `PC-${preOrderId.slice(0, 8)}` : payout.payout_reference || payout.id.slice(0, 8),
+      };
+    }),
+  ].sort((a, b) => +new Date(b.date) - +new Date(a.date));
+
+  const ledger = useAllocationLedger ? currentLedger : legacyLedger;
+  const pipeline = [
+    { key: 'paid', label: 'Pago pelo comprador', value: gmv, count: orderCount },
+    { key: 'held', label: 'Retido em escrow', value: escrowHeld, count: escrowOrderCount },
+    { key: 'transit', label: 'Em entrega', value: transitValue, count: activeOrderIds.size },
+    { key: 'release', label: 'Repasses pendentes', value: pendingPayouts, count: pendingCount },
+  ];
+  if (reconciliationCount > 0) {
+    pipeline.push({ key: 'reconciliation', label: 'A reconciliar', value: reconciliationAmount, count: reconciliationCount });
+  }
+
   return {
     gmv,
     netRevenue: platformCommission,
-    escrowHeld: 0,
+    escrowHeld,
     pendingPayouts,
     cashflow: [...daily.entries()].map(([date, value]) => ({ date: new Date(`${date}T00:00:00`).toISOString(), ...value })),
     split: [
       { key: 'suppliers', label: 'Líquido fornecedor', value: supplierNet },
       { key: 'freight', label: 'Líquido motorista', value: driverNet },
       { key: 'commission', label: 'Comissões AgriLink', value: platformCommission },
-      { key: 'fees', label: 'Taxas de processamento', value: 0 },
     ],
-    pipeline: [
-      { key: 'paid', label: 'Pago pelo comprador', value: gmv, count: orderCount },
-      { key: 'held', label: 'Retido em escrow', value: 0, count: 0 },
-      { key: 'transit', label: 'Em entrega', value: 0, count: 0 },
-      { key: 'release', label: 'Repasses pendentes', value: pendingPayouts, count: pendingCount },
-    ],
+    pipeline,
     ledger,
   };
 }

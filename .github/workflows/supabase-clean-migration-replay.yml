@@ -1,0 +1,53 @@
+name: Supabase clean migration replay
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches:
+      - 'audit/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-migration-replay-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  clean-replay:
+    name: Rebuild Supabase database from zero
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.head_ref || github.ref }}
+
+      - name: Install pinned Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 3.5.0
+
+      - name: Verify CLI and Docker
+        run: |
+          supabase --version
+          docker version
+          docker compose version
+
+      - name: Start isolated local Supabase stack
+        run: supabase start -x studio,imgproxy,logflare,vector,supavisor
+
+      - name: Replay every migration against an empty database
+        run: supabase db reset
+
+      - name: Verify migration ledger after replay
+        run: |
+          supabase migration list
+          supabase status
+
+      - name: Stop isolated stack
+        if: always()
+        run: supabase stop --no-backup

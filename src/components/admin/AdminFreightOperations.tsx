@@ -58,6 +58,7 @@ type LoadEvent = { id: number; freight_load_id: string; actor_id: string; event_
 type Location = { freight_load_id: string; latitude: number; longitude: number; recorded_at: string; accuracy_m: number | null; speed_mps: number | null; heading_deg: number | null };
 type PreOrder = { id: string; payment_status: string | null; requested_delivery_date: string | null; location: string | null };
 type Settlement = { id: string; freight_load_id: string; gross_amount: number; agrilink_commission: number; driver_amount: number; status: string; paid_at: string | null };
+type DeliveryEvidence = { recipient_name: string; photo_url: string | null; signature_url: string | null; latitude: number; longitude: number; accuracy_m: number | null; delivered_at: string };
 
 const STATUS: Record<string, string> = {
   available: "Disponível", open: "Disponível", agendado: "Agendado",
@@ -94,6 +95,7 @@ const AdminFreightOperations: React.FC = () => {
   const [locations, setLocations] = useState<Location[]>([]);
   const [preOrders, setPreOrders] = useState<PreOrder[]>([]);
   const [settlements, setSettlements] = useState<Settlement[]>([]);
+  const [deliveryEvidenceByLoad, setDeliveryEvidenceByLoad] = useState<Map<string, DeliveryEvidence>>(new Map());
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState("");
@@ -113,13 +115,14 @@ const AdminFreightOperations: React.FC = () => {
       const vehicleIds = [...new Set(rows.map(row => row.vehicle_id).filter(Boolean))] as string[];
       const preOrderIds = [...new Set(rows.map(row => row.pre_order_id).filter(Boolean))] as string[];
       const loadIds = rows.map(row => row.id);
-      const [peopleResult, vehicleResult, eventResult, locationResult, orderResult, settlementResult] = await Promise.all([
+      const [peopleResult, vehicleResult, eventResult, locationResult, orderResult, settlementResult, evidenceResult] = await Promise.all([
         userIds.length ? (supabase as any).from("users").select("id,full_name,phone,email").in("id", userIds) : Promise.resolve({ data: [], error: null }),
         vehicleIds.length ? (supabase as any).from("driver_vehicles").select("id,driver_id,vehicle_type,make,model,plate_number,capacity_kg,brakes_ok,tires_ok,lights_ok,body_condition,verification_status,is_active,inspection_valid_until,insurance_valid_until,maintenance_valid_until").in("id", vehicleIds) : Promise.resolve({ data: [], error: null }),
         loadIds.length ? (supabase as any).from("freight_load_events").select("id,freight_load_id,actor_id,event_type,created_at").in("freight_load_id", loadIds).order("created_at", { ascending: false }) : Promise.resolve({ data: [], error: null }),
         loadIds.length ? (supabase as any).from("freight_load_locations").select("freight_load_id,latitude,longitude,recorded_at,accuracy_m,speed_mps,heading_deg").in("freight_load_id", loadIds).order("recorded_at", { ascending: false }) : Promise.resolve({ data: [], error: null }),
         preOrderIds.length ? (supabase as any).from("pre_orders").select("id,payment_status,requested_delivery_date,location").in("id", preOrderIds) : Promise.resolve({ data: [], error: null }),
         loadIds.length ? (supabase as any).from("freight_settlements").select("id,freight_load_id,gross_amount,agrilink_commission,driver_amount,status,paid_at").in("freight_load_id", loadIds) : Promise.resolve({ data: [], error: null }),
+        loadIds.length ? (supabase as any).from("freight_delivery_evidence").select("freight_load_id,recipient_name,photo_path,signature_path,latitude,longitude,accuracy_m,delivered_at").in("freight_load_id", loadIds) : Promise.resolve({ data: [], error: null }),
       ]);
       if (peopleResult.error) throw peopleResult.error;
       if (vehicleResult.error) throw vehicleResult.error;
@@ -133,6 +136,29 @@ const AdminFreightOperations: React.FC = () => {
       setSettlements((settlementResult.data || []) as Settlement[]);
       if (orderResult.error) console.warn("[AdminFreightOperations] Não foi possível carregar os estados de pagamento.", orderResult.error);
       if (settlementResult.error) console.warn("[AdminFreightOperations] Não foi possível carregar as liquidações.", settlementResult.error);
+      if (evidenceResult.error) throw evidenceResult.error;
+
+      const evidenceRows = evidenceResult.data || [];
+      const evidencePaths = evidenceRows.flatMap((row: any) => [row.photo_path, row.signature_path]);
+      const signedUrlByPath = new Map<string, string>();
+      if (evidencePaths.length) {
+        const { data: signedFiles, error: signedFilesError } = await supabase.storage
+          .from("freight-delivery-evidence")
+          .createSignedUrls(evidencePaths, 60 * 60);
+        if (signedFilesError) throw signedFilesError;
+        for (const file of signedFiles || []) {
+          if (file.path && file.signedUrl) signedUrlByPath.set(file.path, file.signedUrl);
+        }
+      }
+      setDeliveryEvidenceByLoad(new Map(evidenceRows.map((row: any) => [row.freight_load_id, {
+        recipient_name: row.recipient_name,
+        photo_url: signedUrlByPath.get(row.photo_path) || null,
+        signature_url: signedUrlByPath.get(row.signature_path) || null,
+        latitude: Number(row.latitude),
+        longitude: Number(row.longitude),
+        accuracy_m: row.accuracy_m == null ? null : Number(row.accuracy_m),
+        delivered_at: row.delivered_at,
+      }])));
     } catch (error: any) {
       console.error("[AdminFreightOperations] Falha ao carregar operações de frete:", error);
       toast.error(error?.message || "Não foi possível carregar o controlo de entregas.");
@@ -146,6 +172,8 @@ const AdminFreightOperations: React.FC = () => {
 
   useEffect(() => {
     const channel = supabase.channel("admin-freight-operations")
+      .on("postgres_changes", { event: "*", schema: "public", table: "freight_loads" }, () => void fetchData(true))
+      .on("postgres_changes", { event: "*", schema: "public", table: "freight_delivery_evidence" }, () => void fetchData(true))
       .on("postgres_changes", { event: "*", schema: "public", table: "freight_load_events" }, () => void fetchData(true))
       .on("postgres_changes", { event: "*", schema: "public", table: "freight_load_locations" }, () => void fetchData(true))
       .subscribe();
@@ -190,6 +218,7 @@ const AdminFreightOperations: React.FC = () => {
   const selectedBuyer = selected?.buyer_id ? personById.get(selected.buyer_id) : null;
   const selectedOrder = selected ? relatedOrder(selected) : null;
   const selectedSettlement = selected ? settlementByLoad.get(selected.id) : null;
+  const selectedEvidence = selected ? deliveryEvidenceByLoad.get(selected.id) : null;
   const selectedLocation = selected ? currentLocation(selected.id) : null;
 
   return (
@@ -316,6 +345,19 @@ const AdminFreightOperations: React.FC = () => {
                 <span>{label}</span><span className="text-right text-xs text-muted-foreground">{value ? dateTime(String(value)) : "Pendente"}</span>
               </div>)}
               <div className="pt-1 text-sm font-semibold">{getCompletion(selected) ? <span className="inline-flex items-center gap-2 text-green-700"><CheckCircle2 className="h-4 w-4" /> Entrega com confirmações completas</span> : <span className="inline-flex items-center gap-2 text-amber-700"><AlertTriangle className="h-4 w-4" /> Aguardando confirmações das partes</span>}</div>
+            </section>
+            <section className="space-y-2 rounded-lg border p-3">
+              <h3 className="font-semibold text-sm">Prova documental da entrega</h3>
+              {selectedEvidence ? (
+                <>
+                  <p className="text-sm">Destinatário: <strong>{selectedEvidence.recipient_name}</strong></p>
+                  <p className="text-xs text-muted-foreground">Registada em {dateTime(selectedEvidence.delivered_at)} · GPS {selectedEvidence.latitude.toFixed(5)}, {selectedEvidence.longitude.toFixed(5)}{selectedEvidence.accuracy_m != null ? ` · precisão ±${Math.round(selectedEvidence.accuracy_m)} m` : ""}</p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-1"><p className="text-xs text-muted-foreground">Fotografia dos produtos</p>{selectedEvidence.photo_url ? <a href={selectedEvidence.photo_url} target="_blank" rel="noreferrer"><img src={selectedEvidence.photo_url} alt="Fotografia da entrega" className="h-40 w-full rounded-md border object-cover" /></a> : <p className="text-xs text-muted-foreground">Imagem indisponível</p>}</div>
+                    <div className="space-y-1"><p className="text-xs text-muted-foreground">Assinatura do destinatário</p>{selectedEvidence.signature_url ? <a href={selectedEvidence.signature_url} target="_blank" rel="noreferrer"><img src={selectedEvidence.signature_url} alt="Assinatura do destinatário" className="h-40 w-full rounded-md border object-contain" /></a> : <p className="text-xs text-muted-foreground">Imagem indisponível</p>}</div>
+                  </div>
+                </>
+              ) : <p className="text-sm text-muted-foreground">Ainda não existe prova documental de entrega registada.</p>}
             </section>
             <section className="space-y-2 rounded-lg border p-3">
               <h3 className="font-semibold text-sm">Localização GPS</h3>
