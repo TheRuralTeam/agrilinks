@@ -1,753 +1,656 @@
-import React from "react";
-import { useNavigate } from "react-router-dom";
-import { ArrowRight, Check, CreditCard, MapPin, Menu, Navigation, Play, ShieldCheck, Smartphone, Sprout, Truck, X } from "lucide-react";
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  ArrowRight,
+  Handshake,
+  MapPin,
+  Menu,
+  PackageCheck,
+  ShieldCheck,
+  ShoppingBasket,
+  Sprout,
+  Truck,
+  X,
+} from 'lucide-react';
+import DailyProductPriceTicker from '../components/DailyProductPriceTicker';
+import { useAuth } from '../contexts/AuthContext';
+import { getProvincesForCountry } from '../data/country-locations';
+import { supabase } from '../integrations/supabase/client';
+import { AMBER, FONT, TOMATO } from '../lib/brand';
+import agrilinkLogo from '../assets/agrilink-logo.png';
 
-import { FONT, R, T } from "../lib/brand";
-import DailyProductPriceTicker from "../components/DailyProductPriceTicker";
+type LiveProduct = {
+  id: string;
+  name: string;
+  price: number;
+  unit: string;
+  quantity: number;
+  provinceId: string;
+  municipalityId: string;
+  harvestDate: string | null;
+};
 
-import agrilinkLogo from "../assets/agrilink-logo.png";
-import casaLettoLogo from "../assets/parceiros/Grupo_CasaLetto-no-bg.png";
-import liveTrackingImage from "../assets/agrilink-live-tracking.jpg";
-import appPreviewImage from "../assets/supply-chain-hero.jpg";
-import operationPhoto1 from "../assets/operacoes/agrilink-operacao-01.jpg";
-import operationPhoto2 from "../assets/operacoes/agrilink-operacao-02.jpg";
-import operationPhoto3 from "../assets/operacoes/agrilink-operacao-03.jpg";
-import operationPhoto4 from "../assets/operacoes/agrilink-operacao-04.jpg";
-import operationPhoto5 from "../assets/operacoes/agrilink-operacao-05.jpg";
-import { supabase } from "../integrations/supabase/client";
-import { ProductCard, type Product as ProductCardProduct } from "../components/ProductCard";
+type ParticipantMetric = {
+  label: string;
+  count: number;
+};
 
-// Preencha com os links reais das lojas. Enquanto estiverem vazios,
-// os botões aparecem como "Brevemente" (sem links mortos).
-const PLAY_STORE_URL = "";
-const APP_STORE_URL = "";
+const MINIMUM_PUBLIC_COUNT = 5;
+const highPriorityImage = { fetchpriority: 'high' };
 
-const FEED_CACHE_KEY = "agrilink:marketplace:feed";
-
-const NAV_LINKS = [
-  { href: "#como-funciona", label: "Como funciona" },
-  { href: "#mercado", label: "Mercado" },
-  { href: "#operacoes", label: "Operações" },
-  { href: "#rastreio", label: "Rastreio" },
-  { href: "#parceiros", label: "Parceiros" },
-  { href: "#faq", label: "Perguntas" },
+const roles = [
+  {
+    name: 'Produtor',
+    description: 'Vende ao comprador certo, antes da colheita.',
+    profile: 'produtor',
+    icon: Sprout,
+  },
+  {
+    name: 'Comprador',
+    description: 'Compra directo, com preço e prazo claros.',
+    profile: 'comprador',
+    icon: ShoppingBasket,
+  },
+  {
+    name: 'Motorista',
+    description: 'Mais cargas, com pagamento organizado.',
+    profile: 'motorista',
+    icon: Truck,
+  },
 ];
 
-const HOW_STEPS = [
-  { icon: Sprout, title: "Encontre e negoceie", text: "Explore publicações de fornecedores para entrega imediata ou reserve uma colheita futura." },
-  { icon: ShieldCheck, title: "Pague em garantia", text: "O valor fica retido e só é libertado ao fornecedor depois de a entrega ser confirmada." },
-  { icon: Truck, title: "Acompanhe a entrega", text: "Veja localização, estado da rota e previsão de chegada num único lugar." },
+const steps = [
+  { title: 'Publica', description: 'Mostra o que tens.', icon: Sprout },
+  { title: 'Negoceia', description: 'Combina preço e quantidade.', icon: Handshake },
+  { title: 'Paga em garantia', description: 'O dinheiro só sai na entrega.', icon: ShieldCheck },
+  { title: 'Entrega', description: 'Acompanha a carga no mapa.', icon: PackageCheck },
 ];
 
-const OPERATIONS_GALLERY = [
-  { src: operationPhoto1, alt: "Representantes da AgriLink visitam uma exploração agrícola", caption: "Visita a produtores no campo" },
-  { src: operationPhoto2, alt: "Equipa AgriLink percorre uma plantação com produtores", caption: "Acompanhamento das explorações" },
-  { src: operationPhoto3, alt: "Equipa AgriLink numa estrada rural durante uma visita de campo", caption: "Operações nas comunidades rurais" },
-  { src: operationPhoto4, alt: "Equipa AgriLink junto de um produtor agrícola", caption: "Ligação directa aos produtores" },
-  { src: operationPhoto5, alt: "Equipa AgriLink visita uma plantação de hortícolas", caption: "Produção agrícola local" },
-];
+const formatPrice = (price: number) =>
+  `${new Intl.NumberFormat('pt-AO', { maximumFractionDigits: 2 }).format(price)} Kz`;
 
-const FAQ_ITEMS = [
-  { question: "Como posso criar uma conta na AgriLink?", answer: "Selecione “Começar” ou “Criar conta grátis”, escolha o seu perfil e complete o cadastro com os dados solicitados." },
-  { question: "Posso usar a plataforma como visitante?", answer: "Sim. Visitantes podem explorar publicações, pesquisar produtos e consultar perfis públicos. Compras, mensagens e publicação exigem uma conta." },
-  { question: "Como funciona o pagamento em garantia?", answer: "O valor é retido até que a entrega seja confirmada. Só depois a plataforma libera o pagamento ao fornecedor." },
-  { question: "Como acompanho uma entrega?", answer: "Pode consultar localização, estado da rota e previsão da entrega na área de rastreio." },
-  { question: "Posso comprar produtos para entrega imediata?", answer: "Quando um produto está disponível e qualifica para compra imediata, pode iniciar o pedido após criar uma conta." },
-  { question: "Como funciona uma compra futura?", answer: "Permite reservar uma colheita prevista. Quantidade, data e condições são confirmadas com o fornecedor." },
-  { question: "Quem pode publicar produtos?", answer: "Contas de fornecedor podem publicar produtos com preço, quantidade, unidade, origem e data de colheita." },
-  { question: "Como é calculado o frete?", answer: "O frete considera origem, destino, peso ou quantidade e a rota disponível. O valor é confirmado pela equipa logística." },
-  { question: "A minha informação está protegida?", answer: "Dados públicos são separados dos dados privados da conta, pagamentos e contactos administrativos." },
-];
+const formatUnit = (unit: string | null) => unit || 'unidade';
 
-// Atraso escalonado para as animações de entrada.
-const delay = (seconds: number) => ({ "--d": `${seconds}s` } as React.CSSProperties);
+const formatLocation = (provinceId: string, municipalityId: string) => {
+  const provinces = getProvincesForCountry('AO');
+  const province = provinces.find((item) => item.id === provinceId);
+  const municipality = province?.municipalities.find((item) => item.id === municipalityId);
+  return [municipality?.name || municipalityId, province?.name || provinceId].join(', ');
+};
 
-function StoreButton({ href, icon, small, name }: { href: string; icon: React.ReactNode; small: string; name: string }) {
-  const inner = (
-    <>
-      <span className="store-ico" aria-hidden="true">{icon}</span>
-      <span className="store-txt">
-        <small>{href ? small : "Brevemente na"}</small>
-        <strong>{name}</strong>
-      </span>
-    </>
+const getAvailability = (date: string | null) => {
+  if (!date) return { label: 'Disponibilidade por confirmar', future: false };
+  const [year, month, day] = date.split('-').map(Number);
+  if (!year || !month || !day) return { label: 'Disponibilidade por confirmar', future: false };
+  const harvestDate = new Date(year, month - 1, day);
+  if (harvestDate <= new Date(new Date().setHours(0, 0, 0, 0)))
+    return { label: 'Disponível agora', future: false };
+  return {
+    label: `Colheita ${new Intl.DateTimeFormat('pt-AO', { day: '2-digit', month: '2-digit' }).format(harvestDate)}`,
+    future: true,
+  };
+};
+
+function GoogleMark() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+      <path
+        fill="#FFC107"
+        d="M43.6 20.5H42V20H24v8h11.3c-1.6 4.6-6 8-11.3 8-6.6 0-12-5.4-12-12s5.4-12 12-12c3 0 5.7 1.1 7.8 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.2-.1-2.4-.4-3.5z"
+      />
+      <path
+        fill="#FF3D00"
+        d="M6.3 14.7l6.6 4.8C14.7 16.1 19 13 24 13c3 0 5.7 1.1 7.8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.4 6.3 14.7z"
+      />
+      <path
+        fill="#4CAF50"
+        d="M24 44c5.2 0 9.9-2 13.5-5.2l-6.2-5.2c-2 1.4-4.5 2.4-7.3 2.4-5.3 0-9.7-3.4-11.3-8l-6.5 5C9.6 39.5 16.2 44 24 44z"
+      />
+      <path
+        fill="#1976D2"
+        d="M43.6 20.5H42V20H24v8h11.3c-.8 2.3-2.3 4.3-4.2 5.6l6.2 5.2c-.4.4 6.7-4.9 6.7-14.8 0-1.2-.1-2.4-.4-3.5z"
+      />
+    </svg>
   );
-  return href ? (
-    <a className="store" href={href} target="_blank" rel="noreferrer">{inner}</a>
-  ) : (
-    <span className="store off" aria-disabled="true">{inner}</span>
-  );
-}
-
-function readCachedFeed(): ProductCardProduct[] {
-  try {
-    const cached = JSON.parse(sessionStorage.getItem(FEED_CACHE_KEY) || "null");
-    return cached?.expiresAt > Date.now() && Array.isArray(cached.products)
-      ? (cached.products as ProductCardProduct[]).slice(0, 3)
-      : [];
-  } catch {
-    return [];
-  }
 }
 
 export default function AgriLinkLanding() {
   const navigate = useNavigate();
-  const rootRef = React.useRef<HTMLElement>(null);
-  const [ready, setReady] = React.useState(false);
-  const [menuOpen, setMenuOpen] = React.useState(false);
-  const [scrolled, setScrolled] = React.useState(false);
-  const [featuredProducts, setFeaturedProducts] = React.useState<ProductCardProduct[]>(readCachedFeed);
-  const [feedLoaded, setFeedLoaded] = React.useState(() => readCachedFeed().length > 0);
-  const goToRegister = () => navigate("/cadastro");
+  const { signInWithGoogle } = useAuth();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [contact, setContact] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [products, setProducts] = useState<LiveProduct[]>([]);
+  const [productError, setProductError] = useState(false);
+  const [activeProductIndex, setActiveProductIndex] = useState(0);
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const [metrics, setMetrics] = useState<ParticipantMetric[]>([]);
+  const [metricsError, setMetricsError] = useState(false);
 
-  React.useEffect(() => {
+  useEffect(() => {
     let active = true;
-    void supabase
-      .from("products_public")
-      .select("id, user_id, product_type, price, quantity, harvest_date, sale_unit, province_id, municipality_id, farmer_name, photos, status, created_at, description")
-      .gt("quantity", 0)
-      .order("created_at", { ascending: false })
-      .limit(3)
-      .then(({ data, error }) => {
+    const loadProducts = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('products_public')
+          .select(
+            'id, product_type, price, quantity, harvest_date, sale_unit, province_id, municipality_id, status'
+          )
+          .eq('status', 'active')
+          .gt('quantity', 0)
+          .order('created_at', { ascending: false })
+          .limit(3);
         if (!active) return;
-        setFeedLoaded(true);
-        if (error || !data) return;
-        const realProducts = (data as unknown as Array<Record<string, unknown>>).map((row) => ({
-          id: String(row.id),
-          user_id: String(row.user_id || ""),
-          product_type: String(row.product_type || "Produto"),
-          description: row.description == null ? null : String(row.description),
-          quantity: Number(row.quantity || 0),
-          harvest_date: String(row.harvest_date || ""),
-          price: Number(row.price || 0),
-          province_id: String(row.province_id || ""),
-          municipality_id: String(row.municipality_id || ""),
-          farmer_name: String(row.farmer_name || "Fornecedor"),
-          photos: Array.isArray(row.photos) ? (row.photos as string[]) : null,
-          status: String(row.status || "active"),
-          created_at: row.created_at == null ? null : String(row.created_at),
-          sale_unit: row.sale_unit == null ? "kg" : String(row.sale_unit),
-          min_order_quantity: 1,
-          comments_count: 0,
-          is_liked: false,
-          likes_count: 0,
-        }));
-        setFeaturedProducts(realProducts);
-        try {
-          sessionStorage.setItem(FEED_CACHE_KEY, JSON.stringify({
-            expiresAt: Date.now() + 5 * 60_000,
-            products: realProducts,
-          }));
-        } catch {}
-      });
-    return () => { active = false; };
-  }, []);
-
-  // Revelação suave ao fazer scroll (desativada com prefers-reduced-motion via CSS).
-  React.useEffect(() => {
-    setReady(true);
-    const els = Array.from(rootRef.current?.querySelectorAll(".rv:not(.in)") ?? []);
-    if (!("IntersectionObserver" in window)) {
-      els.forEach((e) => e.classList.add("in"));
-      return undefined;
-    }
-    const io = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((en) => {
-          if (en.isIntersecting) {
-            en.target.classList.add("in");
-            io.unobserve(en.target);
-          }
+        if (error) {
+          console.error('[AgriLink] Não foi possível carregar as ofertas públicas:', error);
+          setProductError(true);
+          return;
+        }
+        const validProducts = (data ?? []).flatMap((row) => {
+          const price = Number(row.price);
+          const quantity = Number(row.quantity);
+          if (
+            !row.id ||
+            !row.product_type?.trim() ||
+            !row.province_id ||
+            !row.municipality_id ||
+            !Number.isFinite(price) ||
+            price <= 0 ||
+            !Number.isFinite(quantity) ||
+            quantity <= 0
+          )
+            return [];
+          return [
+            {
+              id: row.id,
+              name: row.product_type.trim(),
+              price,
+              unit: formatUnit(row.sale_unit),
+              quantity,
+              provinceId: row.province_id,
+              municipalityId: row.municipality_id,
+              harvestDate: row.harvest_date,
+            },
+          ];
         });
-      },
-      { threshold: 0.12, rootMargin: "0px 0px -6% 0px" }
-    );
-    els.forEach((e) => io.observe(e));
-    return () => io.disconnect();
-  }, [featuredProducts.length, feedLoaded]);
+        setProducts(validProducts);
+      } catch (error) {
+        if (!active) return;
+        console.error('[AgriLink] Não foi possível carregar as ofertas públicas:', error);
+        setProductError(true);
+      }
+    };
+    void loadProducts();
 
-  // Sombra subtil no menu depois de sair do topo.
-  React.useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 24);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    return () => {
+      active = false;
+    };
   }, []);
 
-  // Menu móvel: fecha com a tecla Esc.
-  React.useEffect(() => {
-    if (!menuOpen) return undefined;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [menuOpen]);
+  useEffect(() => {
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const updatePreference = () => setReducedMotion(preference.matches);
+    updatePreference();
+    preference.addEventListener('change', updatePreference);
+    return () => preference.removeEventListener('change', updatePreference);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const rolesToCount = [
+      { type: 'agricultor' as const, label: 'produtores' },
+      { type: 'comprador' as const, label: 'compradores' },
+      { type: 'motorista' as const, label: 'motoristas' },
+    ];
+    let failedCount = false;
+
+    void Promise.all(
+      rolesToCount.map(async ({ type, label }) => {
+        const { count, error } = await supabase
+          .from('public_user_profiles')
+          .select('id', { count: 'exact', head: true })
+          .eq('user_type', type);
+        if (error) {
+          failedCount = true;
+          console.error(`[AgriLink] Não foi possível contar ${label}:`, error);
+          return null;
+        }
+        return count !== null && count >= MINIMUM_PUBLIC_COUNT ? { label, count } : null;
+      })
+    )
+      .then((results) => {
+        if (!active) return;
+        const availableMetrics = results.filter((item): item is ParticipantMetric => item !== null);
+        setMetrics(availableMetrics);
+        setMetricsError(failedCount);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        console.error('[AgriLink] Não foi possível carregar as contagens públicas:', error);
+        setMetricsError(true);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (products.length < 2) return undefined;
+    if (reducedMotion) return undefined;
+    const intervalId = window.setInterval(() => {
+      setActiveProductIndex((index) => (index + 1) % products.length);
+    }, 6_000);
+    return () => window.clearInterval(intervalId);
+  }, [products.length, reducedMotion]);
+
+  const continueRegistration = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const params = new URLSearchParams({ contact: contact.trim() });
+    navigate(`/cadastro?${params.toString()}`);
+  };
+
+  const handleGoogleSignIn = async () => {
+    setGoogleLoading(true);
+    setAuthError('');
+    try {
+      const { error } = await signInWithGoogle('/app');
+      if (error) {
+        console.error('[AgriLink] Não foi possível iniciar sessão com Google:', error);
+        setAuthError('Não foi possível continuar com o Google. Tenta novamente.');
+      }
+    } catch (error) {
+      console.error('[AgriLink] Não foi possível iniciar sessão com Google:', error);
+      setAuthError('Não foi possível continuar com o Google. Tenta novamente.');
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
+
+  const activeProduct = products[activeProductIndex % Math.max(products.length, 1)];
+  const availability = activeProduct ? getAvailability(activeProduct.harvestDate) : null;
+  const registrationHref = (profile: string) => `/cadastro?perfil=${profile}`;
 
   return (
-    <main
-      ref={rootRef}
-      className={`al ${ready ? "js" : ""}`}
-      style={
-        {
-          "--ink": T.ink,
-          "--muted": T.mid,
-          "--line": T.rule,
-          "--canvas": T.canvas,
-          "--white": T.white,
-          "--green": T.g600,
-          "--green-dark": T.g900,
-          "--green-light": T.g400,
-          "--green-50": T.g50,
-          "--green-700": T.g700,
-          "--radius-card": `${R.md}px`,
-        } as React.CSSProperties
-      }
-    >
+    <main className="landing" style={{ fontFamily: FONT }}>
       <style>{`
-        .al, .al *, .al *::before, .al *::after { box-sizing: border-box; }
-        @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
-        :where(.al) a { color: inherit; text-decoration: none; }
-        :where(.al) button { font: inherit; cursor: pointer; }
-        .al { --shadow-sm: 0 1px 2px rgba(17,24,20,.05); --shadow-md: 0 1px 2px rgba(17,24,20,.04), 0 12px 28px -8px rgba(17,24,20,.12); margin: 0; font-family: ${FONT}; color: var(--ink); background: var(--canvas); overflow-x: clip; -webkit-font-smoothing: antialiased; }
-        .al :focus-visible { outline: 3px solid var(--green); outline-offset: 3px; }
-        .app-panel :focus-visible, footer :focus-visible { outline-color: #fff; }
-        .al section[id] { scroll-margin-top: 128px; }
-
-        .wrap { width: min(1160px, calc(100% - 48px)); margin: 0 auto; }
-        .disp { font-weight: 800; letter-spacing: -.04em; }
-        .kick { display: inline-flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--green-700); }
-        .idx { display: inline-grid; place-items: center; min-width: 28px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--green-50); color: var(--green-700); font-size: 11px; font-weight: 800; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
-
-        /* Botões */
-        .btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 0 22px; border: 1px solid transparent; border-radius: var(--radius-card); font-size: 15px; font-weight: 700; white-space: nowrap; transition: background .18s ease, border-color .18s ease, color .18s ease, transform .18s ease, box-shadow .18s ease; }
-        .btn svg { transition: transform .18s ease; }
-        .btn:hover svg:last-child { transform: translateX(3px); }
-        .btn:active { transform: scale(.98); }
-        .btn-primary { background: var(--green); color: #fff; box-shadow: var(--shadow-sm); }
-        .btn-primary:hover { background: var(--green-dark); box-shadow: var(--shadow-md); transform: translateY(-1px); }
-        .btn-ghost { background: var(--white); color: var(--ink); border-color: var(--line); }
-        .btn-ghost:hover { border-color: var(--ink); transform: translateY(-1px); }
-        .btn-sm { min-height: 42px; padding: 0 18px; font-size: 14px; }
-
-        /* Topo: ticker + menu num único bloco fixo */
-        .chrome { position: sticky; top: 0; z-index: 30; }
-        .live-ticker-bar { height: 44px; background: var(--green-dark); color: #fff; }
-        .live-ticker-bar .wrap { display: flex; align-items: center; height: 44px; }
-        .live-ticker-bar .daily-price-ticker { color: #fff; }
-        .live-ticker-bar .daily-price-heading { color: #fff; }
-        .live-ticker-bar .daily-price-heading > svg,
-        .live-ticker-bar .daily-price-item strong,
-        .live-ticker-bar .daily-price-item b { color: #fff; }
-        .live-ticker-bar .daily-price-item { color: rgba(255,255,255,.85); }
-        .live-ticker-bar .daily-price-refresh { color: rgba(255,255,255,.75); }
-        .live-ticker-bar .daily-price-live { background: rgba(255,255,255,.16); color: #fff; }
-        .live-ticker-bar .daily-price-live i { background: #fff; }
-        .live-ticker-bar .daily-price-fallback { background: rgba(255,255,255,.16); color: #fff; }
-
-        .top { position: relative; background: rgba(255,255,255,.88); -webkit-backdrop-filter: saturate(180%) blur(14px); backdrop-filter: saturate(180%) blur(14px); transition: box-shadow .25s ease; }
-        .top.scrolled { box-shadow: 0 10px 24px -12px rgba(17,24,20,.14); }
-        .top-in { height: 68px; display: flex; align-items: center; gap: 28px; }
-        .top-logo { display: flex; align-items: center; }
-        .top-logo img { display: block; width: 124px; height: auto; }
-        .top-links { margin-left: auto; display: flex; gap: 2px; }
-        .top-links a { position: relative; display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: var(--radius-card); font-size: 14px; font-weight: 600; color: var(--muted); transition: color .15s ease, background .15s ease; }
-        .top-links a:hover { color: var(--ink); background: var(--canvas); }
-        .top-actions { display: flex; align-items: center; gap: 8px; }
-        .burger { display: none; width: 42px; height: 42px; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--white); color: var(--ink); }
-
-        /* Secções */
-        .sec { padding: 112px 0; }
-        .sec-white { background: var(--white); }
-        .sec-head { max-width: 640px; margin-bottom: 48px; }
-        .h2 { margin: 14px 0 0; font-size: clamp(30px, 3.6vw, 44px); line-height: 1.1; letter-spacing: -.04em; color: var(--ink); }
-        .lead { margin: 16px 0 0; font-size: 17px; line-height: 1.65; font-weight: 500; color: var(--muted); }
-
-        /* Hero */
-        .hero { position: relative; overflow: hidden; padding: 88px 0 112px; background: var(--white); }
-        .hero::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; background-image: radial-gradient(circle, var(--line) 1.2px, transparent 1.2px); background-size: 26px 26px; -webkit-mask-image: radial-gradient(ellipse 70% 80% at 78% 40%, #000 0%, transparent 72%); mask-image: radial-gradient(ellipse 70% 80% at 78% 40%, #000 0%, transparent 72%); }
-        .hero-grid { position: relative; z-index: 1; display: grid; grid-template-columns: 1.1fr .9fr; gap: 72px; align-items: center; }
-        .hero h1 { margin: 0; font-size: clamp(42px, 5.4vw, 68px); line-height: 1.04; letter-spacing: -.05em; color: var(--ink); }
-        .hero h1 .accent { color: var(--green); }
-        .hero-copy { max-width: 520px; margin: 24px 0 0; font-size: 18px; line-height: 1.65; font-weight: 500; color: var(--muted); }
-        .hero-actions { margin-top: 34px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-        .hero .btn { min-height: 52px; padding: 0 26px; }
-
-        .proof { margin: 28px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px 22px; list-style: none; }
-        .proof li { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
-        .proof li span { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--green-50); color: var(--green-700); }
-
-        .payment-options { margin-top: 36px; padding-top: 24px; border-top: 1px solid var(--line); max-width: 520px; }
-        .payment-label { display: block; margin-bottom: 12px; color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
-        .payment-brands { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-        .payment-brand { display: inline-flex; align-items: center; gap: 9px; min-height: 42px; padding: 7px 14px 7px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--white); color: var(--ink); transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease; }
-        .payment-brand:hover { transform: translateY(-2px); border-color: var(--green); box-shadow: var(--shadow-md); }
-        .payment-brand-mark { display: grid; width: 26px; height: 26px; place-items: center; border-radius: 50%; color: #fff; }
-        .payment-brand-mark.emis { background: #d33b32; }
-        .payment-brand-mark.unitel { background: #e85c25; }
-        .payment-brand strong { font-size: 12px; font-weight: 800; }
-        .payment-note { margin: 10px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
-
-        .shape { position: absolute; pointer-events: none; z-index: 0; border-radius: 50%; }
-        .shape.s1 { top: -120px; right: -90px; width: 380px; height: 380px; background: var(--green-50); }
-        .shape.s2 { bottom: -50px; left: -40px; width: 140px; height: 140px; background: var(--green-light); opacity: .16; }
-
-        .hero-visual { position: relative; display: flex; justify-content: center; padding: 24px 0; }
-        .hero-visual::before { content: ""; position: absolute; top: 50%; left: 50%; width: min(100%, 360px); aspect-ratio: 1; border-radius: 50%; background: var(--green-50); transform: translate(-50%, -50%); }
-        .hero-visual .phone-frame { position: relative; }
-        .chip { position: absolute; z-index: 2; display: inline-flex; align-items: center; gap: 9px; padding: 10px 16px 10px 10px; background: var(--white); border: 1px solid var(--line); border-radius: 999px; box-shadow: var(--shadow-md); font-size: 13px; font-weight: 700; color: var(--ink); white-space: nowrap; }
-        .chip i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--green-50); color: var(--green-700); }
-        .chip.a { top: 14%; left: -8%; }
-        .chip.b { bottom: 12%; right: -6%; }
-        .dot { position: relative; width: 8px; height: 8px; border-radius: 50%; background: var(--green); flex-shrink: 0; }
-
-        .phone-frame { margin: 0 auto; width: min(100%, 300px); padding: 10px; background: var(--white); border: 1px solid var(--line); border-radius: 36px; box-shadow: var(--shadow-md); }
-        .phone-frame img { display: block; width: 100%; height: auto; border-radius: 26px; }
-
-        /* Como funciona */
-        .how { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; counter-reset: step; }
-        .how-card { position: relative; padding: 32px 28px 30px; background: var(--white); border: 1px solid var(--line); border-radius: var(--radius-card); transition: transform .22s ease, box-shadow .22s ease, border-color .22s ease; }
-        .how-card:hover { transform: translateY(-4px); box-shadow: var(--shadow-md); border-color: var(--green); }
-        .how-ico { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; background: var(--green-50); color: var(--green-700); transition: background .2s ease, color .2s ease; }
-        .how-card:hover .how-ico { background: var(--green); color: #fff; }
-        .how-n { position: absolute; top: 28px; right: 28px; font-size: 13px; font-weight: 800; letter-spacing: .06em; color: var(--muted); opacity: .5; font-variant-numeric: tabular-nums; }
-        .how-card h3 { margin: 22px 0 0; font-size: 19px; font-weight: 800; letter-spacing: -.02em; color: var(--ink); }
-        .how-card p { margin: 10px 0 0; font-size: 15px; line-height: 1.65; font-weight: 500; color: var(--muted); }
-
-        /* Mercado */
-        .featured-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 40px; }
-        .featured-heading .sec-head { margin-bottom: 0; }
-        .featured-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
-        .featured-product-card { min-width: 0; transition: transform .22s ease; }
-        .featured-product-card:hover { transform: translateY(-6px); }
-        .featured-empty { padding: 48px 24px; text-align: center; border: 1px dashed var(--line); border-radius: var(--radius-card); background: var(--canvas); color: var(--muted); font-size: 15px; font-weight: 500; }
-
-        /* Operações: fotos quadradas a deslizar na horizontal, com esbatido nas pontas */
-        .strip { --count: 3; --gap: 20px; --tile: calc((100cqw - var(--gap) * (var(--count) - 1)) / var(--count)); container-type: inline-size; width: 100%; padding: 14px 0; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 56px, #000 calc(100% - 56px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 56px, #000 calc(100% - 56px), transparent 100%); }
-        .strip-track { display: flex; width: max-content; animation: strip-move 40s linear infinite; }
-        .strip:hover .strip-track { animation-play-state: paused; }
-        .tile { position: relative; flex: 0 0 var(--tile); width: var(--tile); aspect-ratio: 1; margin-right: var(--gap); overflow: hidden; border-radius: var(--radius-card); background: #17231b; transition: scale .25s ease; }
-        .tile img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .45s ease; }
-        .tile:hover { scale: 1.03; }
-        .tile:hover img { transform: scale(1.07); }
-        .tile::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 55%, rgba(14,22,17,.78) 100%); pointer-events: none; }
-        .tile span { position: absolute; z-index: 1; right: 0; bottom: 0; left: 0; padding: 14px 14px; color: #fff; font-size: 13px; line-height: 1.3; font-weight: 700; }
-        @keyframes strip-move { to { transform: translateX(-50%); } }
-        @media (prefers-reduced-motion: reduce) {
-          .strip { overflow-x: auto; -webkit-mask-image: none; mask-image: none; }
-          .strip-track { animation: none; }
-          .tile[aria-hidden="true"] { display: none; }
+        .landing, .landing *, .landing *::before, .landing *::after { box-sizing: border-box; }
+        .landing { --field:#06582C; --green:#08803C; --sprout:#6CC24A; --amber:${AMBER}; --tomato:${TOMATO}; --ink:#1E2A24; --linen:#FAF8F3; --line:rgba(30,42,36,.16); color:var(--ink); background:var(--linen); overflow:hidden; }
+        .landing a { color:inherit; text-decoration:none; }
+        .landing button, .landing input { font:inherit; }
+        .landing :focus-visible { outline:3px solid var(--green); outline-offset:3px; }
+        .landing [id] { scroll-margin-top:128px; }
+        .landing-wrap { width:min(1160px, calc(100% - 48px)); margin:0 auto; }
+        .ticker-bar { height:46px; color:#fff; background:var(--field); }
+        .ticker-bar .landing-wrap { display:flex; align-items:center; height:100%; }
+        .ticker-bar .daily-price-ticker { color:#fff; }
+        .ticker-bar .daily-price-heading,
+        .ticker-bar .daily-price-heading > svg,
+        .ticker-bar .daily-price-item,
+        .ticker-bar .daily-price-item strong,
+        .ticker-bar .daily-price-item b,
+        .ticker-bar .daily-price-message,
+        .ticker-bar .daily-price-refresh { color:#fff; }
+        .ticker-bar .daily-price-heading > svg { color:var(--sprout); }
+        .ticker-bar .daily-price-live { color:#fff; background:rgba(255,255,255,.14); }
+        .site-header { position:sticky; top:0; z-index:20; background:rgba(250,248,243,.96); border-bottom:1px solid var(--line); backdrop-filter:blur(12px); }
+        .site-nav { display:flex; align-items:center; gap:30px; min-height:72px; }
+        .brand-logo { display:flex; align-items:center; flex:0 0 auto; }
+        .brand-logo img { display:block; width:124px; height:auto; }
+        .nav-links { display:flex; align-items:center; gap:24px; margin-left:auto; }
+        .nav-links a, .footer-links a { min-height:44px; display:inline-flex; align-items:center; font-size:14px; font-weight:600; color:var(--ink); }
+        .nav-links a:hover, .footer-links a:hover { color:var(--green); }
+        .nav-actions { display:flex; align-items:center; gap:10px; }
+        .menu-toggle { display:none; }
+        .landing-btn { min-height:46px; display:inline-flex; justify-content:center; align-items:center; gap:9px; padding:0 18px; border:1px solid transparent; border-radius:10px; font-size:14px; font-weight:700; cursor:pointer; transition:background .18s ease, transform .18s ease; }
+        .landing-btn:hover { transform:translateY(-1px); }
+        .landing-btn:disabled { cursor:wait; opacity:.7; }
+        .landing-btn-primary { background:var(--green); color:#fff !important; }
+        .landing-btn-primary:hover { background:var(--field); }
+        .landing-btn-outline { border-color:var(--line); background:transparent; color:var(--ink); }
+        .landing-btn-outline:hover { background:rgba(30,42,36,.05); }
+        .hero { min-height:calc(100svh - 118px); display:flex; align-items:center; padding:48px 0 56px; }
+        .hero-grid { display:grid; grid-template-columns:minmax(0,1.04fr) minmax(0,.96fr); grid-template-rows:auto auto auto; align-items:center; column-gap:56px; row-gap:12px; }
+        .hero-copy { grid-column:1; grid-row:1; max-width:540px; }
+        .hero h1 { max-width:540px; margin:0; font-size:clamp(48px,6.1vw,76px); line-height:1.04; letter-spacing:-.055em; font-weight:800; }
+        .hero h1 span { display:block; color:var(--green); }
+        .hero-description { max-width:530px; margin:22px 0 0; color:rgba(30,42,36,.78); font-size:17px; line-height:1.55; }
+        .signup-card { max-width:460px; margin-top:30px; }
+        .contact-label { display:block; margin-bottom:8px; font-size:13px; font-weight:700; }
+        .contact-input { width:100%; min-height:52px; padding:0 15px; border:1px solid var(--line); border-radius:10px; color:var(--ink); background:#fff; }
+        .contact-input::placeholder { color:rgba(30,42,36,.58); }
+        .continue-btn { width:100%; margin-top:10px; min-height:52px; }
+        .divider { display:flex; align-items:center; gap:12px; margin:14px 0; color:rgba(30,42,36,.68); font-size:13px; }
+        .divider::before, .divider::after { content:""; height:1px; flex:1; background:var(--line); }
+        .google-btn { width:100%; min-height:52px; gap:10px; border-color:var(--line); background:#fff; color:var(--ink); }
+        .google-btn:hover { background:rgba(30,42,36,.04); }
+        .login-note { margin:13px 0 0; color:rgba(30,42,36,.76); font-size:13px; }
+        .login-note a { color:var(--green); font-weight:700; text-decoration:underline !important; text-underline-offset:3px; }
+        .hero-error { margin:12px 0 0; padding-left:9px; border-left:3px solid var(--tomato); color:var(--ink); font-size:13px; line-height:1.5; }
+        .social-proof { grid-column:1; grid-row:2; display:flex; flex-wrap:wrap; gap:7px 16px; margin:0; padding:0; list-style:none; color:rgba(30,42,36,.78); font-size:13px; font-weight:600; }
+        .legal-note { grid-column:1; grid-row:3; margin:0; color:rgba(30,42,36,.68); font-size:11px; line-height:1.5; }
+        .legal-note a { display:inline-flex; min-height:44px; align-items:center; text-decoration:underline; text-underline-offset:2px; }
+        .hero-visual { position:relative; grid-column:2; grid-row:1 / span 3; min-width:0; height:min(590px, calc(100svh - 180px)); min-height:430px; overflow:hidden; border-radius:22px; background:var(--field); }
+        .hero-photo { display:block; width:100%; height:100%; object-fit:cover; }
+        .hero-visual::after { content:""; position:absolute; inset:0; background:linear-gradient(145deg,rgba(6,88,44,.24),rgba(8,128,60,.06) 48%,rgba(6,88,44,.48)); pointer-events:none; }
+        .offer-card { position:absolute; z-index:1; right:22px; bottom:22px; left:22px; padding:19px; border:1px solid rgba(255,255,255,.72); border-radius:16px; background:rgba(250,248,243,.96); box-shadow:0 16px 40px rgba(30,42,36,.18); }
+        .offer-heading { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:14px; }
+        .live-badge, .available-badge { display:inline-flex; align-items:center; gap:7px; color:var(--field); font-size:12px; font-weight:700; }
+        .live-dot { width:8px; height:8px; border-radius:50%; background:var(--sprout); }
+        .available-badge { padding:6px 9px; border-radius:999px; background:rgba(108,194,74,.18); }
+        .available-badge.is-future { color:var(--ink); background:var(--amber); }
+        .offer-name { margin:0; font-size:22px; line-height:1.25; letter-spacing:-.02em; }
+        .offer-price { margin:7px 0 0; color:var(--green); font-size:18px; font-weight:800; }
+        .offer-details { display:flex; flex-wrap:wrap; gap:8px 16px; margin-top:13px; color:rgba(30,42,36,.76); font-size:12px; }
+        .offer-details span { display:inline-flex; align-items:center; gap:5px; }
+        .offer-empty { position:relative; z-index:1; display:flex; flex-direction:column; justify-content:center; height:100%; padding:28px; color:#fff; }
+        .offer-empty[role="alert"] { border-left:3px solid var(--tomato); }
+        .offer-empty p { max-width:300px; margin:8px 0 0; line-height:1.55; }
+        .how-section { padding:34px 0; color:#fff; background:var(--field); }
+        .how-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:20px; }
+        .how-step { display:grid; grid-template-columns:38px 1fr; align-items:start; column-gap:12px; }
+        .how-icon { grid-row:span 2; display:grid; place-items:center; width:38px; height:38px; border:1px solid rgba(255,255,255,.3); border-radius:10px; color:var(--sprout); }
+        .how-number { color:rgba(255,255,255,.68); font-size:11px; font-weight:700; }
+        .how-step h2 { margin:3px 0 0; font-size:15px; line-height:1.3; }
+        .how-step p { grid-column:2; margin:5px 0 0; color:rgba(255,255,255,.84); font-size:12px; line-height:1.5; }
+        .roles-section { padding:54px 0 62px; }
+        .roles-heading { margin:0 0 20px; font-size:clamp(24px,3vw,34px); letter-spacing:-.035em; }
+        .roles-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
+        .role-card { display:flex; flex-direction:column; align-items:flex-start; min-height:210px; padding:22px; border:1px solid var(--line); border-radius:14px; background:rgba(255,255,255,.56); }
+        .role-icon { display:grid; place-items:center; width:42px; height:42px; border-radius:11px; color:var(--green); background:rgba(108,194,74,.16); }
+        .role-card h3 { margin:15px 0 0; font-size:18px; }
+        .role-card p { margin:8px 0 18px; color:rgba(30,42,36,.78); font-size:14px; line-height:1.5; }
+        .role-card .landing-btn { margin-top:auto; }
+        .site-footer { color:#fff; background:var(--ink); }
+        .footer-content { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px 24px; min-height:74px; padding:12px 0; }
+        .footer-brand { display:flex; align-items:center; gap:14px; }
+        .footer-brand img { display:block; width:100px; height:auto; filter:brightness(0) invert(1); }
+        .footer-brand span { color:rgba(255,255,255,.9); font-size:13px; }
+        .footer-links { display:flex; flex-wrap:wrap; align-items:center; gap:4px 16px; }
+        .footer-links a { min-height:44px; color:rgba(255,255,255,.9); font-size:12px; }
+        .footer-copy { color:rgba(255,255,255,.72); font-size:11px; }
+        @media (max-width:900px) {
+          .site-nav { gap:18px; }
+          .nav-links { gap:12px; }
+          .hero-grid { grid-template-columns:minmax(0,1fr) minmax(0,.9fr); gap:28px; }
+          .hero h1 { font-size:clamp(46px,6vw,64px); }
+          .hero-description { font-size:15px; }
+          .hero-visual { min-height:390px; }
+          .how-grid { gap:14px; }
         }
-
-        /* Rastreio */
-        .track { display: grid; grid-template-columns: 1.1fr .9fr; gap: 72px; align-items: center; }
-        .track-visual { position: relative; display: flex; justify-content: center; }
-        .track-visual::before { content: ""; position: absolute; top: 50%; left: 50%; width: min(100%, 360px); aspect-ratio: 1; border-radius: 50%; background: var(--green-50); transform: translate(-50%, -50%); }
-        .pin { position: absolute; z-index: 2; top: 8%; right: 8%; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--green); color: #fff; box-shadow: var(--shadow-md); }
-        .track-points { margin: 32px 0 0; padding: 0; max-width: 500px; list-style: none; display: grid; gap: 12px; }
-        .track-points li { display: flex; align-items: center; gap: 16px; padding: 14px 18px; background: var(--canvas); border: 1px solid var(--line); border-radius: var(--radius-card); font-size: 15px; font-weight: 600; transition: transform .2s ease, border-color .2s ease, background .2s ease; }
-        .track-points li:hover { transform: translateX(6px); border-color: var(--green); background: var(--white); }
-        .track-points li span { display: grid; place-items: center; width: 38px; height: 38px; flex-shrink: 0; border-radius: 10px; background: var(--green-50); color: var(--green-700); }
-
-        /* Parceiros */
-        .partners { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 24px 72px; padding: 44px 32px; background: var(--white); border: 1px solid var(--line); border-radius: var(--radius-card); }
-        .partners img { display: block; height: 52px; width: auto; max-width: 220px; object-fit: contain; transition: transform .2s ease; }
-        .partners img:hover { transform: scale(1.06); }
-
-        /* App */
-        .app-panel { position: relative; overflow: hidden; display: grid; grid-template-columns: 1.1fr .9fr; gap: 40px; align-items: center; padding: 64px; background: var(--green-dark); color: #fff; border-radius: calc(var(--radius-card) + 6px); }
-        .app-panel > * { position: relative; z-index: 1; }
-        .app-panel::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; background-image: radial-gradient(circle, rgba(255,255,255,.16) 1.2px, transparent 1.2px); background-size: 26px 26px; -webkit-mask-image: radial-gradient(ellipse 60% 90% at 100% 0%, #000, transparent 75%); mask-image: radial-gradient(ellipse 60% 90% at 100% 0%, #000, transparent 75%); }
-        .app-panel::after { content: ""; position: absolute; z-index: 0; bottom: -120px; left: 34%; width: 280px; height: 280px; border-radius: 50%; background: var(--green); opacity: .35; pointer-events: none; }
-        .app-panel .kick { color: #fff; opacity: .9; }
-        .app-panel .idx { background: rgba(255,255,255,.14); color: #fff; }
-        .app-panel h2 { margin: 14px 0 0; font-size: clamp(30px, 3.6vw, 44px); line-height: 1.1; }
-        .app-panel p { margin: 16px 0 0; max-width: 460px; font-size: 17px; line-height: 1.65; font-weight: 500; color: rgba(255,255,255,.88); }
-        .stores { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; justify-self: end; width: min(100%, 300px); }
-        .store { display: inline-flex; align-items: center; gap: 14px; width: 100%; min-height: 64px; padding: 8px 22px 8px 14px; background: #fff; color: var(--ink); border-radius: var(--radius-card); transition: transform .15s ease; }
-        a.store:hover { transform: translateY(-2px); }
-        .store-ico { width: 40px; height: 40px; display: grid; place-items: center; flex-shrink: 0; border-radius: var(--radius-card); background: var(--green-50); color: var(--green-700); }
-        .store-txt { display: flex; flex-direction: column; line-height: 1.15; }
-        .store-txt small { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
-        .store-txt strong { font-size: 20px; font-weight: 800; letter-spacing: -.02em; }
-        .store.off { cursor: default; background: transparent; color: #fff; border: 1px dashed rgba(255,255,255,.55); }
-        .store.off .store-ico { background: #fff; color: var(--ink); }
-        .store.off .store-txt small { color: rgba(255,255,255,.85); }
-
-        /* FAQ */
-        .faq-layout { display: grid; grid-template-columns: .8fr 1.2fr; gap: 72px; align-items: start; }
-        .faq-layout .sec-head { position: sticky; top: 160px; margin-bottom: 0; }
-        .faq-list { display: grid; gap: 10px; }
-        .faq-item { background: var(--canvas); border: 1px solid var(--line); border-radius: var(--radius-card); overflow: hidden; transition: border-color .2s ease, background .2s ease; }
-        .faq-item:hover { border-color: var(--green-light); }
-        .faq-item[open] { background: var(--white); border-color: var(--ink); }
-        .faq-item summary { position: relative; min-height: 64px; display: flex; align-items: center; padding: 18px 60px 18px 22px; color: var(--ink); font-size: 15px; font-weight: 700; cursor: pointer; list-style: none; }
-        .faq-item summary::-webkit-details-marker { display: none; }
-        .faq-item summary::after { content: '+'; position: absolute; right: 18px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--white); border: 1px solid var(--line); color: var(--ink); font-size: 18px; line-height: 1; transition: background .2s ease, color .2s ease, transform .25s ease; }
-        .faq-item[open] summary::after { content: '−'; background: var(--green); border-color: var(--green); color: #fff; transform: translateY(-50%) rotate(180deg); }
-        .faq-item p { margin: 0; padding: 0 22px 22px; color: var(--muted); font-size: 15px; line-height: 1.7; font-weight: 500; }
-
-        /* Rodapé */
-        footer { padding: 64px 0 28px; background: #17231b; color: #fff; }
-        .foot { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 36px; font-size: 14px; line-height: 1.7; font-weight: 500; }
-        .foot img { display: block; width: 124px; margin-bottom: 16px; }
-        .foot strong { display: block; margin-bottom: 8px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: rgba(255,255,255,.78); }
-        .foot address { font-style: normal; }
-        .foot p { margin: 0; }
-        .foot .foot-name { font-size: 15px; font-weight: 700; }
-        .foot a { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
-        .foot-legal { grid-column: 1 / -1; padding-top: 22px; border-top: 1px solid rgba(255,255,255,.16); font-size: 13px; color: rgba(255,255,255,.78); }
-
-        /* Animações (só com movimento permitido) */
-        @keyframes rise { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: none; } }
-        @keyframes rv { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
-        @keyframes pop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
-        @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-12px); } }
-        @keyframes float-b { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(10px); } }
-        @keyframes drift { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(14px, -16px); } }
-        @keyframes rv-l { from { opacity: 0; transform: translateX(-34px); } to { opacity: 1; transform: none; } }
-        @keyframes rv-r { from { opacity: 0; transform: translateX(34px); } to { opacity: 1; transform: none; } }
-        @keyframes rv-z { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
-        @keyframes pin-bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
-        @keyframes faq-open { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
-        @keyframes ping { 0% { transform: scale(1); opacity: .6; } 80%, 100% { transform: scale(2.8); opacity: 0; } }
-
-        @media (prefers-reduced-motion: no-preference) {
-          .js .rv { opacity: 0; }
-          .js .rv.in { opacity: 1; animation: rv .55s cubic-bezier(.2,.7,.2,1) var(--d, 0s) backwards; }
-          .js .rv.in.l { animation-name: rv-l; }
-          .js .rv.in.r { animation-name: rv-r; }
-          .js .rv.in.z { animation-name: rv-z; }
-
-          .fx { animation: rise .7s cubic-bezier(.2,.7,.2,1) var(--d, 0s) both; }
-          .hero-visual .phone-frame { animation: rise .8s cubic-bezier(.2,.7,.2,1) .25s both, float 7s ease-in-out 1.1s infinite; }
-          .chip.a { animation: pop .5s cubic-bezier(.3,1.4,.5,1) .9s both, float 5s ease-in-out 1.4s infinite; }
-          .chip.b { animation: pop .5s cubic-bezier(.3,1.4,.5,1) 1.1s both, float-b 5.5s ease-in-out 1.6s infinite; }
-          .payment-brand:first-child { animation: pop .5s cubic-bezier(.3,1.4,.5,1) .55s both; }
-          .payment-brand:last-child { animation: pop .5s cubic-bezier(.3,1.4,.5,1) .7s both; }
-          .shape.s1 { animation: drift 14s ease-in-out infinite; }
-          .shape.s2 { animation: drift 10s ease-in-out infinite reverse; }
-          .track-visual .phone-frame { animation: float 7s ease-in-out infinite; }
-          .pin { animation: pin-bounce 2.2s ease-in-out infinite; }
-          .app-panel::after { animation: drift 12s ease-in-out infinite reverse; }
-          .faq-item[open] p { animation: faq-open .3s ease both; }
-          .dot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--green); animation: ping 1.8s ease-out infinite; }
+        @media (max-width:680px) {
+          .landing-wrap { width:min(100% - 32px, 1160px); }
+          .landing [id] { scroll-margin-top:112px; }
+          .ticker-bar { height:46px; }
+          .site-nav { position:relative; min-height:64px; gap:8px; }
+          .brand-logo img { width:105px; }
+          .nav-links { display:none; }
+          .nav-links.open { position:absolute; top:100%; right:0; left:0; display:flex; flex-direction:column; align-items:stretch; gap:0; padding:6px 16px; border:1px solid var(--line); border-top:0; border-radius:0 0 12px 12px; background:var(--linen); box-shadow:0 12px 24px rgba(30,42,36,.12); }
+          .nav-links.open a { min-height:46px; }
+          .menu-toggle { width:44px; min-height:44px; display:inline-flex; align-items:center; justify-content:center; padding:0; border:1px solid var(--line); border-radius:10px; background:transparent; color:var(--ink); }
+          .nav-actions { margin-left:auto; gap:7px; }
+          .nav-actions .landing-btn { min-height:44px; padding:0 12px; font-size:13px; }
+          .hero { min-height:unset; padding:22px 0 24px; }
+          .hero-grid { grid-template-columns:1fr; grid-template-rows:auto auto auto auto; gap:12px; }
+          .hero-copy { grid-column:1; grid-row:1; }
+          .hero h1 { font-size:clamp(38px,10.5vw,46px); }
+          .hero-description { margin-top:10px; font-size:14px; line-height:1.45; }
+          .signup-card { margin-top:12px; }
+          .contact-label { margin-bottom:6px; }
+          .contact-input { min-height:48px; }
+          .continue-btn { min-height:48px; margin-top:8px; }
+          .divider { margin:8px 0; }
+          .google-btn { min-height:48px; }
+          .login-note { margin-top:10px; }
+          .social-proof { grid-column:1; grid-row:2; margin:0; font-size:12px; }
+          .legal-note { grid-column:1; grid-row:4; margin:0; font-size:10px; }
+          .hero-visual { grid-column:1; grid-row:3; height:200px; min-height:200px; border-radius:16px; }
+          .offer-card { right:12px; bottom:12px; left:12px; padding:14px; }
+          .offer-heading { margin-bottom:9px; }
+          .offer-name { font-size:19px; }
+          .offer-price { font-size:16px; }
+          .offer-details { margin-top:9px; font-size:11px; }
+          .how-section { padding:24px 0; }
+          .how-grid { grid-template-columns:1fr; gap:13px; }
+          .how-step { grid-template-columns:36px 1fr; }
+          .how-icon { width:36px; height:36px; }
+          .how-step p { margin-top:2px; }
+          .roles-section { padding:34px 0 40px; }
+          .roles-grid { grid-template-columns:1fr; gap:10px; }
+          .role-card { min-height:unset; display:grid; grid-template-columns:42px 1fr; column-gap:12px; padding:16px; }
+          .role-icon { grid-row:span 2; }
+          .role-card h3 { margin:0; }
+          .role-card p { margin:4px 0 12px; }
+          .role-card .landing-btn { grid-column:2; justify-self:start; }
+          .footer-content { align-items:flex-start; flex-direction:column; gap:9px; padding:18px 0; }
+          .footer-brand { flex-wrap:wrap; }
+          .footer-links { gap:0 10px; }
         }
-
-        @media (max-width: 920px) {
-          .live-ticker-bar, .live-ticker-bar .wrap { height: 44px; }
-          .top-in { gap: 12px; height: 64px; }
-          .top-actions { margin-left: auto; }
-          .burger { display: inline-flex; }
-          .top-links { display: none; position: absolute; top: 100%; left: 0; right: 0; margin: 0; padding: 8px 24px 16px; flex-direction: column; gap: 0; background: var(--white); box-shadow: 0 16px 24px -12px rgba(17,24,20,.16); }
-          .top-links.open { display: flex; }
-          .top-links a { min-height: 48px; font-size: 16px; }
-          .al section[id] { scroll-margin-top: 116px; }
-
-          .sec { padding: 80px 0; }
-          .hero { padding: 56px 0 80px; }
-          .hero-grid, .track { grid-template-columns: 1fr; gap: 56px; }
-          .hero-visual, .track .track-visual { order: 2; }
-          .how { grid-template-columns: 1fr; }
-          .faq-layout { grid-template-columns: 1fr; gap: 36px; }
-          .faq-layout .sec-head { position: static; }
-          .app-panel { grid-template-columns: 1fr; padding: 44px 28px; gap: 28px; }
-          .stores { justify-self: start; }
-          .foot { grid-template-columns: 1fr 1fr; }
-          .foot > :first-child { grid-column: 1 / -1; }
+        @media (max-width:380px) {
+          .landing-wrap { width:calc(100% - 28px); }
+          .brand-logo img { width:94px; }
+          .nav-actions .landing-btn { padding:0 9px; font-size:12px; }
+          .hero h1 { font-size:38px; }
+          .offer-card { right:8px; bottom:8px; left:8px; padding:12px; }
+          .offer-details { gap:6px 10px; }
         }
-
-        /* Fotos: duas visíveis em ecrãs pequenos */
-        @media (max-width: 640px) {
-          .strip { --count: 2; --gap: 12px; }
-        }
-
-        @media (max-width: 520px) {
-          .wrap { width: min(100% - 32px, 1160px); }
-          .live-ticker-bar { height: auto; min-height: 52px; }
-          .live-ticker-bar .wrap { height: auto; min-height: 52px; }
-          .top-logo img { width: 112px; }
-          .top-links { padding: 8px 16px 16px; }
-          .hero h1 { font-size: clamp(36px, 11vw, 46px); }
-          .hero-actions { flex-direction: column; align-items: stretch; }
-          .chip { font-size: 12px; padding: 8px 12px 8px 8px; }
-          .chip.a { left: 0; }
-          .chip.b { right: 0; }
-          .shape.s1 { width: 240px; height: 240px; }
-          .featured-heading { flex-direction: column; align-items: flex-start; }
-          .featured-grid { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 12px; padding-bottom: 8px; scrollbar-width: none; }
-          .featured-grid::-webkit-scrollbar { display: none; }
-          .featured-product-card { flex: 0 0 min(82vw, 300px); scroll-snap-align: start; }
-          .partners { gap: 20px 40px; padding: 28px 20px; }
-          .stores { width: 100%; }
-          .foot { grid-template-columns: 1fr; }
+        @media (prefers-reduced-motion:reduce) {
+          .landing *, .landing *::before, .landing *::after { scroll-behavior:auto !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; }
         }
       `}</style>
 
-      <div className="chrome">
-        <div className="live-ticker-bar" aria-label="Mercado ao vivo">
-          <div className="wrap">
-            <DailyProductPriceTicker />
-          </div>
+      <div className="ticker-bar">
+        <div className="landing-wrap">
+          <DailyProductPriceTicker />
         </div>
-
-        <header className={`top ${scrolled ? "scrolled" : ""}`}>
-          <div className="wrap top-in">
-            <a className="top-logo" href="#top" aria-label="AgriLink"><img src={agrilinkLogo} alt="AgriLink" /></a>
-            <nav id="menu-principal" className={`top-links ${menuOpen ? "open" : ""}`} aria-label="Principal" onClick={() => setMenuOpen(false)}>
-              {NAV_LINKS.map((l) => (
-                <a key={l.href} href={l.href}>{l.label}</a>
-              ))}
-            </nav>
-            <div className="top-actions">
-              <button
-                type="button"
-                className="burger"
-                aria-label={menuOpen ? "Fechar menu" : "Abrir menu"}
-                aria-expanded={menuOpen}
-                aria-controls="menu-principal"
-                onClick={() => setMenuOpen((o) => !o)}
-              >
-                {menuOpen ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
-              </button>
-              <button type="button" className="btn btn-primary btn-sm" onClick={goToRegister}>Começar</button>
-            </div>
-          </div>
-        </header>
       </div>
 
-      {/* HERO */}
-      <section className="hero" id="top">
-        <span className="shape s1" aria-hidden="true" />
-        <span className="shape s2" aria-hidden="true" />
-        <div className="wrap hero-grid">
-          <div>
-            <h1 className="disp fx" style={delay(0)}>
-              CONECTA-TE <span className="accent">AO MERCADO.</span>
-            </h1>
-            <p className="hero-copy fx" style={delay(0.1)}>
-              Compre para entrega imediata ou garanta a colheita futura. Feche o negócio, pague em garantia
-              e acompanhe a entrega numa só plataforma, que liga produtores, compradores e transportadores.
-            </p>
-            <div className="hero-actions fx" style={delay(0.2)}>
-              <button type="button" className="btn btn-primary" onClick={goToRegister}>
-                Criar conta grátis <ArrowRight size={18} aria-hidden="true" />
-              </button>
-              <a className="btn btn-ghost" href="#mercado">Explorar publicações</a>
-            </div>
-            <ul className="proof fx" style={delay(0.25)} aria-label="Vantagens">
-              <li><span aria-hidden="true"><Check size={12} strokeWidth={3} /></span>Pagamento em garantia</li>
-              <li><span aria-hidden="true"><Check size={12} strokeWidth={3} /></span>Rastreio de cargas</li>
-              <li><span aria-hidden="true"><Check size={12} strokeWidth={3} /></span>Conta grátis</li>
-            </ul>
-            <div className="payment-options fx" style={delay(0.3)} aria-label="Opções de pagamento previstas">
-              <span className="payment-label">Opções de pagamento</span>
-              <div className="payment-brands">
-                <span className="payment-brand">
-                  <span className="payment-brand-mark emis" aria-hidden="true"><CreditCard size={14} /></span>
-                  <strong>EMIS GPO</strong>
-                </span>
-                <span className="payment-brand">
-                  <span className="payment-brand-mark unitel" aria-hidden="true"><Smartphone size={14} /></span>
-                  <strong>Unitel Money</strong>
-                </span>
-              </div>
-              <p className="payment-note">A disponibilidade é confirmada no checkout de cada operação.</p>
-            </div>
-          </div>
-
-          <div className="hero-visual">
-            <div className="phone-frame">
-              <img src={appPreviewImage} alt="Prévia da aplicação móvel AgriLink" />
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* COMO FUNCIONA */}
-      <section className="sec" id="como-funciona" aria-labelledby="como-title">
-        <div className="wrap">
-          <div className="sec-head rv">
-            <span className="kick"><i className="idx">01</i>Como funciona</span>
-            <h2 className="h2 disp" id="como-title">Do campo ao comprador, em três passos.</h2>
-            <p className="lead">Negociação, pagamento e entrega ligados na mesma plataforma.</p>
-          </div>
-          <div className="how">
-            {HOW_STEPS.map((step, i) => {
-              const Icon = step.icon;
-              return (
-                <article className="how-card rv" key={step.title} style={delay(i * 0.1)}>
-                  <span className="how-n" aria-hidden="true">0{i + 1}</span>
-                  <span className="how-ico" aria-hidden="true"><Icon size={22} /></span>
-                  <h3>{step.title}</h3>
-                  <p>{step.text}</p>
-                </article>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* MERCADO */}
-      <section className="sec sec-white" id="mercado" aria-labelledby="mercado-title">
-        <div className="wrap">
-          <div className="featured-heading rv">
-            <div className="sec-head">
-              <span className="kick"><i className="idx">02</i><span className="dot" aria-hidden="true" />Mercado ao vivo</span>
-              <h2 className="h2 disp" id="mercado-title">Publicações em destaque</h2>
-              <p className="lead">As publicações mais recentes de fornecedores com stock disponível.</p>
-            </div>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate("/app")}>
-              Explorar mais <ArrowRight size={16} aria-hidden="true" />
+      <header className="site-header">
+        <div className="landing-wrap site-nav">
+          <Link className="brand-logo" to="/" aria-label="AgriLink">
+            <img src={agrilinkLogo} alt="AgriLink" width="500" height="210" />
+          </Link>
+          <nav
+            className={`nav-links${menuOpen ? ' open' : ''}`}
+            aria-label="Navegação principal"
+            onClick={() => setMenuOpen(false)}
+          >
+            <a href="#mercado">Mercado</a>
+            <a href="#como-funciona">Como funciona</a>
+          </nav>
+          <div className="nav-actions">
+            <button
+              className="menu-toggle"
+              type="button"
+              aria-label={menuOpen ? 'Fechar navegação' : 'Abrir navegação'}
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              {menuOpen ? (
+                <X size={18} aria-hidden="true" />
+              ) : (
+                <Menu size={18} aria-hidden="true" />
+              )}
             </button>
-          </div>
-
-          {featuredProducts.length > 0 ? (
-            <div className="featured-grid">
-              {featuredProducts.map((product, i) => (
-                <div className="featured-product-card rv" key={product.id} style={delay(i * 0.1)}>
-                  <ProductCard
-                    product={product}
-                    onOpenMap={() => navigate(`/produto/${product.id}/localizacao`)}
-                  />
-                </div>
-              ))}
-            </div>
-          ) : feedLoaded ? (
-            <p className="featured-empty">Ainda não há publicações em destaque. Volte em breve.</p>
-          ) : null}
-        </div>
-      </section>
-
-      {/* OPERAÇÕES */}
-      <section className="sec" id="operacoes" aria-labelledby="operacoes-title">
-        <div className="wrap">
-          <div className="sec-head rv">
-            <span className="kick"><i className="idx">03</i>AgriLink no terreno</span>
-            <h2 className="h2 disp" id="operacoes-title">A acompanhar de perto a produção local.</h2>
-            <p className="lead">Conheça algumas das operações e visitas da nossa equipa junto dos produtores.</p>
-          </div>
-          <div className="strip rv z" aria-label="Galeria de operações da AgriLink">
-            <div className="strip-track">
-              {/* A lista é repetida para o movimento ser contínuo, sem saltos. */}
-              {[...OPERATIONS_GALLERY, ...OPERATIONS_GALLERY].map((photo, index) => {
-                const isCopy = index >= OPERATIONS_GALLERY.length;
-                return (
-                  <figure
-                    className="tile"
-                    key={`${photo.src}-${index}`}
-                    style={{ margin: 0, marginRight: "var(--gap)" } as React.CSSProperties}
-                    aria-hidden={isCopy || undefined}
-                  >
-                    <img src={photo.src} alt={isCopy ? "" : photo.alt} loading={index === 0 ? "eager" : "lazy"} />
-                    <span>{photo.caption}</span>
-                  </figure>
-                );
-              })}
-            </div>
+            <Link className="landing-btn landing-btn-outline" to="/login">
+              Entrar
+            </Link>
+            <Link className="landing-btn landing-btn-primary" to="/cadastro">
+              Começar
+            </Link>
           </div>
         </div>
-      </section>
+      </header>
 
-      {/* RASTREIO */}
-      <section className="sec sec-white" id="rastreio" aria-labelledby="tracking-title">
-        <div className="wrap track">
-          <div className="rv l">
-            <span className="kick"><i className="idx">04</i>Rastreio de cargas</span>
-            <h2 className="h2 disp" id="tracking-title">Saiba onde está a sua entrega.</h2>
-            <p className="lead">Acompanhe a rota e consulte os dados da carga no mapa, do envio à recepção.</p>
-            <ul className="track-points">
-              <li><span aria-hidden="true"><MapPin size={20} /></span>Localização da carga no mapa</li>
-              <li><span aria-hidden="true"><Navigation size={20} /></span>Distância e previsão da rota</li>
-              <li><span aria-hidden="true"><ShieldCheck size={20} /></span>Informação acessível durante a entrega</li>
-            </ul>
-          </div>
-          <div className="track-visual rv r" style={delay(0.1)}>
-            <div className="phone-frame">
-              <img
-                src={liveTrackingImage}
-                alt="Ecrã de rastreio AgriLink com mapa da rota, carga, distância e botão para acompanhar"
-                loading="lazy"
+      <section className="hero" aria-labelledby="hero-title">
+        <div className="landing-wrap hero-grid">
+          <div className="hero-copy">
+            <h1 id="hero-title">
+              Conecta-te <span>ao mercado.</span>
+            </h1>
+            <p className="hero-description">
+              O espaço de negociação do agro angolano: publica, negoceia, paga em garantia e
+              entrega.
+            </p>
+
+            <form className="signup-card" onSubmit={continueRegistration}>
+              <label className="contact-label" htmlFor="signup-contact">
+                Email ou telefone
+              </label>
+              <input
+                className="contact-input"
+                id="signup-contact"
+                name="contact"
+                type="text"
+                autoComplete="on"
+                placeholder="O teu email ou telefone"
+                value={contact}
+                onChange={(event) => setContact(event.target.value)}
+                required
               />
-            </div>
-            <span className="pin" aria-hidden="true"><MapPin size={24} /></span>
+              <button className="landing-btn landing-btn-primary continue-btn" type="submit">
+                Continuar <ArrowRight size={17} aria-hidden="true" />
+              </button>
+              <div className="divider" aria-hidden="true">
+                ou
+              </div>
+              <button
+                className="landing-btn google-btn"
+                type="button"
+                onClick={() => void handleGoogleSignIn()}
+                disabled={googleLoading}
+              >
+                <GoogleMark />
+                {googleLoading ? 'A ligar ao Google…' : 'Continuar com o Google'}
+              </button>
+              {authError && (
+                <p className="hero-error" role="alert">
+                  {authError}
+                </p>
+              )}
+              <p className="login-note">
+                Já tens conta? <Link to="/login">Entrar</Link>
+              </p>
+            </form>
           </div>
+
+          <div className="hero-visual" id="mercado">
+            <img
+              {...highPriorityImage}
+              className="hero-photo"
+              src="/agrilink-market-hero.webp"
+              alt="Rede AgriLink de produtores e compradores"
+              width="1024"
+              height="1024"
+              decoding="async"
+            />
+            {activeProduct ? (
+              <article className="offer-card" aria-live="polite">
+                <div className="offer-heading">
+                  <span className="live-badge">
+                    <i className="live-dot" aria-hidden="true" />
+                    Ao vivo
+                  </span>
+                  <span className={`available-badge${availability?.future ? ' is-future' : ''}`}>
+                    {availability?.label}
+                  </span>
+                </div>
+                <h2 className="offer-name">{activeProduct.name}</h2>
+                <p className="offer-price">
+                  {formatPrice(activeProduct.price)} / {activeProduct.unit}
+                </p>
+                <div className="offer-details">
+                  <span>
+                    <MapPin size={14} aria-hidden="true" />
+                    {formatLocation(activeProduct.provinceId, activeProduct.municipalityId)}
+                  </span>
+                  <span>
+                    {activeProduct.quantity.toLocaleString('pt-AO')} {activeProduct.unit}{' '}
+                    disponíveis
+                  </span>
+                </div>
+              </article>
+            ) : (
+              <div className="offer-empty" role={productError ? 'alert' : undefined}>
+                <span className="live-badge">
+                  <i className="live-dot" aria-hidden="true" />
+                  Ao vivo
+                </span>
+                <p>
+                  {productError
+                    ? 'Não foi possível carregar as ofertas agora.'
+                    : 'Ainda não há ofertas publicadas neste momento.'}
+                </p>
+              </div>
+            )}
+          </div>
+          <ul className="social-proof" aria-label="Números públicos da rede">
+            {metrics.map((metric) => (
+              <li key={metric.label}>
+                {metric.count.toLocaleString('pt-AO')} {metric.label}
+              </li>
+            ))}
+            {metricsError && <li>Os números da rede estão temporariamente indisponíveis.</li>}
+          </ul>
+          <p className="legal-note">
+            Ao continuares, aceitas os <Link to="/termos-publicidade">Termos de publicação</Link> e
+            a <Link to="/privacidade">Política de privacidade</Link>.
+          </p>
         </div>
       </section>
 
-      {/* PARCEIROS */}
-      <section className="sec" id="parceiros" aria-labelledby="parceiros-title">
-        <div className="wrap">
-          <div className="sec-head rv">
-            <span className="kick"><i className="idx">05</i>A rede</span>
-            <h2 className="h2 disp" id="parceiros-title">Já a negociar na AgriLink.</h2>
-          </div>
-          <div className="partners rv z" aria-label="Parceiros AgriLink">
-            <img src={casaLettoLogo} alt="Grupo CasaLetto" loading="lazy" />
-          </div>
+      <section className="how-section" id="como-funciona" aria-label="Como funciona">
+        <div className="landing-wrap how-grid">
+          {steps.map(({ title, description, icon: Icon }, index) => (
+            <article className="how-step" key={title}>
+              <span className="how-icon">
+                <Icon size={20} aria-hidden="true" />
+              </span>
+              <span className="how-number">0{index + 1}</span>
+              <h2>{title}</h2>
+              <p>{description}</p>
+            </article>
+          ))}
         </div>
       </section>
 
-      {/* APP */}
-      <section id="app" aria-labelledby="app-title" style={{ paddingBottom: 112 }}>
-        <div className="wrap">
-          <div className="app-panel rv z">
-            <div>
-              <span className="kick"><i className="idx">06</i>App AgriLink</span>
-              <h2 className="disp" id="app-title">Leve o mercado no bolso.</h2>
-              <p>Negocie, pague em garantia e acompanhe cada entrega no telemóvel, onde estiver.</p>
-            </div>
-            <div className="stores">
-              <StoreButton href={PLAY_STORE_URL} icon={<Play size={18} fill="currentColor" />} small="Disponível no" name="Google Play" />
-              <StoreButton href={APP_STORE_URL} icon={<Smartphone size={20} />} small="Descarregar na" name="App Store" />
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* FAQ */}
-      <section className="sec sec-white" id="faq" aria-labelledby="faq-title">
-        <div className="wrap faq-layout">
-          <div className="sec-head rv l">
-            <span className="kick"><i className="idx">07</i>Perguntas frequentes</span>
-            <h2 className="h2 disp" id="faq-title">Tudo o que precisa de saber.</h2>
-            <p className="lead">Não encontra o que procura? Escreva-nos para contacto@agrilink.ao.</p>
-          </div>
-          <div className="faq-list">
-            {FAQ_ITEMS.map((item, i) => (
-              <details className="faq-item rv" key={item.question} style={delay((i % 3) * 0.06)}>
-                <summary>{item.question}</summary>
-                <p>{item.answer}</p>
-              </details>
+      <section className="roles-section" aria-labelledby="roles-title">
+        <div className="landing-wrap">
+          <h2 className="roles-heading" id="roles-title">
+            Entra na rede que faz sentido para ti.
+          </h2>
+          <div className="roles-grid">
+            {roles.map(({ name, description, profile, icon: Icon }) => (
+              <article className="role-card" key={profile}>
+                <span className="role-icon">
+                  <Icon size={22} aria-hidden="true" />
+                </span>
+                <h3>{name}</h3>
+                <p>{description}</p>
+                <Link className="landing-btn landing-btn-outline" to={registrationHref(profile)}>
+                  Criar conta <ArrowRight size={16} aria-hidden="true" />
+                </Link>
+              </article>
             ))}
           </div>
         </div>
       </section>
 
-      <footer>
-        <div className="wrap foot">
-          <div>
-            <img src={agrilinkLogo} alt="AgriLink" />
-            <p className="foot-name">AgriLink – Comércio e Serviços</p>
-            <p style={{ fontVariantNumeric: "tabular-nums" }}>NIF 5003313409</p>
+      <footer className="site-footer">
+        <div className="landing-wrap footer-content">
+          <div className="footer-brand">
+            <img src={agrilinkLogo} alt="AgriLink" width="500" height="210" loading="lazy" />
+            <span>Conecta-te ao mercado.</span>
           </div>
-          <div>
-            <strong>Onde estamos</strong>
-            <address>
-              Centro Logístico<br />
-              Talatona, Luanda<br />
-              Angola
-            </address>
-          </div>
-          <div>
-            <strong>Contacto</strong>
+          <nav className="footer-links" aria-label="Informações">
             <a href="mailto:contacto@agrilink.ao">contacto@agrilink.ao</a>
-          </div>
-          <div className="foot-legal">
-            © {new Date().getFullYear()} AgriLink – Comércio e Serviços. Todos os direitos reservados.
-            {" · "}
-            <a href="/termos-publicidade">Termos de Publicação</a>
-            {" · "}
-            <a href="/privacidade">Privacidade</a>
-          </div>
+            <a href="tel:+244922717574">+244 922 717 574</a>
+            <Link to="/ajuda">Ajuda</Link>
+            <Link to="/termos-publicidade">Termos de publicação</Link>
+            <Link to="/privacidade">Privacidade</Link>
+          </nav>
+          <span className="footer-copy">© {new Date().getFullYear()} AgriLink</span>
         </div>
       </footer>
     </main>

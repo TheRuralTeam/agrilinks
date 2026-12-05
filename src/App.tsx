@@ -1,61 +1,64 @@
-import React, { Suspense, lazy, useEffect } from "react";
-import { Toaster } from "./components/ui/toaster";
-import { Toaster as Sonner } from "./components/ui/sonner";
-import { TooltipProvider } from "./components/ui/tooltip";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { AuthProvider, useAuth } from "./contexts/AuthContext";
-import { ThemeProvider } from "./contexts/ThemeContext";
-import Loader from "./components/ui/Loader";
-import AppLayout from "./layouts/AppLayout";
-import { GuestGateProvider } from "./contexts/GuestGateContext";
-import { purgeExpiredGuestSession } from "./lib/guestSession";
-import { AdminPermission } from "./features/auth/authorization";
-import NotificationRuntime from "./components/NotificationRuntime";
+import React, { Suspense, lazy, useEffect } from 'react';
+import { Toaster } from './components/ui/toaster';
+import { Toaster as Sonner } from './components/ui/sonner';
+import { TooltipProvider } from './components/ui/tooltip';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { ThemeProvider } from './contexts/ThemeContext';
+import Loader from './components/ui/Loader';
+import AppLayout from './layouts/AppLayout';
+import { GuestGateProvider } from './contexts/GuestGateContext';
+import { purgeExpiredGuestSession } from './lib/guestSession';
+import { AdminPermission } from './features/auth/authorization';
+import NotificationRuntime from './components/NotificationRuntime';
 
-const Index = lazy(() => import("./pages/Index"));
-const LoginPage = lazy(() => import("./pages/LoginPage"));
-const Registration = lazy(() => import("./pages/Registration"));
-const ProformaInvoices = lazy(() => import("./pages/ProformaInvoices"));
-const TechnicalSheet = lazy(() => import("./pages/TechnicalSheet"));
-const TermsOfService = lazy(() => import("./pages/TermsOfService"));
-const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
-const NotFound = lazy(() => import("./pages/NotFound"));
-const AppHome = lazy(() => import("./pages/AppHome"));
-const MapView = lazy(() => import("./pages/MapView"));
-const Notifications = lazy(() => import("./pages/Notifications"));
-const Messages = lazy(() => import("./pages/Messages"));
-const Profile = lazy(() => import("./pages/Profile"));
-const ConversationsList = lazy(() => import("./pages/ConversationsList"));
-const Support = lazy(() => import("./pages/Support"));
-const PublishProduct = lazy(() => import("./pages/PublishProduct"));
-const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
-const AdminFinanceControl = lazy(() => import("./pages/AdminFinanceControl"));
-const AdminPaymentOperations = lazy(() => import("./pages/AdminPaymentOperations"));
-const AdminBankAccounts = lazy(() => import("./pages/AdminBankAccounts"));
-const AdminManualPaymentReconciliation = lazy(() => import("./pages/AdminManualPaymentReconciliation"));
-const AdminOrderTrash = lazy(() => import("./components/admin/AdminOrderTrash"));
-const FichaRecebimento = lazy(() => import("./pages/FichaRecebimento"));
-const CriarContratoFuturos = lazy(() => import("./pages/CriarContratoFuturos"));
-const ContratosFuturos = lazy(() => import("./pages/ContratosFuturos"));
-const SearchPage = lazy(() => import("./pages/SearchPage"));
-const EmailConfirmation = lazy(() => import("./pages/EmailConfirmation"));
-const ResetPassword = lazy(() => import("./pages/ResetPassword"));
-const ChangePassword = lazy(() => import("./pages/ChangePassword"));
-const AdminPasswordResets = lazy(() => import("./pages/AdminPasswordResets"));
-const UserProfile = lazy(() => import("./pages/UserProfile"));
-const B2BProfile = lazy(() => import("./pages/B2BProfile"));
-const CompletarPerfil = lazy(() => import("./pages/CompletarPerfil"));
-const PublicProductLocation = lazy(() => import("./pages/PublicProductLocation"));
-const ProductDetail = lazy(() => import("./pages/ProductDetail"));
-const AuthCallback = lazy(() => import("./pages/AuthCallback"));
-const MeusContratos = lazy(() => import("./pages/MeusContratos"));
-const ProximasCargas = lazy(() => import("./pages/ProximasCargas"));
-const FreightLoadScan = lazy(() => import("./pages/FreightLoadScan"));
-const P2PBeneficiary = lazy(() => import("./pages/P2PBeneficiary"));
-const MyPurchases = lazy(() => import("./pages/MyPurchases"));
-const SupplierOrders = lazy(() => import("./pages/SupplierOrders"));
-const AgriLinkTeamSalesPlaybook = lazy(() => import("./pages/AgriLinkTeamSalesPlaybook"));
+const Index = lazy(() => import('./pages/Index'));
+const HelpPage = lazy(() => import('./pages/HelpPage'));
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const Registration = lazy(() => import('./pages/Registration'));
+const ProformaInvoices = lazy(() => import('./pages/ProformaInvoices'));
+const TechnicalSheet = lazy(() => import('./pages/TechnicalSheet'));
+const TermsOfService = lazy(() => import('./pages/TermsOfService'));
+const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
+const NotFound = lazy(() => import('./pages/NotFound'));
+const AppHome = lazy(() => import('./pages/AppHome'));
+const MapView = lazy(() => import('./pages/MapView'));
+const Notifications = lazy(() => import('./pages/Notifications'));
+const Messages = lazy(() => import('./pages/Messages'));
+const Profile = lazy(() => import('./pages/Profile'));
+const ConversationsList = lazy(() => import('./pages/ConversationsList'));
+const Support = lazy(() => import('./pages/Support'));
+const PublishProduct = lazy(() => import('./pages/PublishProduct'));
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
+const AdminFinanceControl = lazy(() => import('./pages/AdminFinanceControl'));
+const AdminPaymentOperations = lazy(() => import('./pages/AdminPaymentOperations'));
+const AdminBankAccounts = lazy(() => import('./pages/AdminBankAccounts'));
+const AdminManualPaymentReconciliation = lazy(
+  () => import('./pages/AdminManualPaymentReconciliation')
+);
+const AdminOrderTrash = lazy(() => import('./components/admin/AdminOrderTrash'));
+const FichaRecebimento = lazy(() => import('./pages/FichaRecebimento'));
+const CriarContratoFuturos = lazy(() => import('./pages/CriarContratoFuturos'));
+const ContratosFuturos = lazy(() => import('./pages/ContratosFuturos'));
+const SearchPage = lazy(() => import('./pages/SearchPage'));
+const EmailConfirmation = lazy(() => import('./pages/EmailConfirmation'));
+const ResetPassword = lazy(() => import('./pages/ResetPassword'));
+const ChangePassword = lazy(() => import('./pages/ChangePassword'));
+const AdminPasswordResets = lazy(() => import('./pages/AdminPasswordResets'));
+const UserProfile = lazy(() => import('./pages/UserProfile'));
+const B2BProfile = lazy(() => import('./pages/B2BProfile'));
+const CompletarPerfil = lazy(() => import('./pages/CompletarPerfil'));
+const PublicProductLocation = lazy(() => import('./pages/PublicProductLocation'));
+const ProductDetail = lazy(() => import('./pages/ProductDetail'));
+const AuthCallback = lazy(() => import('./pages/AuthCallback'));
+const MeusContratos = lazy(() => import('./pages/MeusContratos'));
+const ProximasCargas = lazy(() => import('./pages/ProximasCargas'));
+const FreightLoadScan = lazy(() => import('./pages/FreightLoadScan'));
+const P2PBeneficiary = lazy(() => import('./pages/P2PBeneficiary'));
+const MyPurchases = lazy(() => import('./pages/MyPurchases'));
+const SupplierOrders = lazy(() => import('./pages/SupplierOrders'));
+const AgriLinkTeamSalesPlaybook = lazy(() => import('./pages/AgriLinkTeamSalesPlaybook'));
 
 const queryClient = new QueryClient();
 
@@ -63,7 +66,15 @@ const isProfileComplete = (p: any) =>
   !!(p && p.user_type && p.identity_document && p.province_id && p.municipality_id);
 
 // Protected Route component
-const ProtectedRoute = ({ children, allowIncomplete = true, allowUnverified = false }: { children: React.ReactNode; allowIncomplete?: boolean; allowUnverified?: boolean }) => {
+const ProtectedRoute = ({
+  children,
+  allowIncomplete = true,
+  allowUnverified = false,
+}: {
+  children: React.ReactNode;
+  allowIncomplete?: boolean;
+  allowUnverified?: boolean;
+}) => {
   const { user, userProfile, loading } = useAuth();
   const location = useLocation();
 
@@ -135,7 +146,13 @@ const MapPreviewRoute = ({ render }: { render: (readOnly: boolean) => React.Reac
  * Rota aberta: utilizadores autenticados passam pelas mesmas validações do
  * ProtectedRoute; visitantes entram em Modo Convidado (dados locais, 2h).
  */
-const OpenRoute = ({ children, allowIncomplete = true }: { children: React.ReactNode; allowIncomplete?: boolean }) => {
+const OpenRoute = ({
+  children,
+  allowIncomplete = true,
+}: {
+  children: React.ReactNode;
+  allowIncomplete?: boolean;
+}) => {
   const { user, userProfile, loading } = useAuth();
 
   if (loading) {
@@ -145,30 +162,62 @@ const OpenRoute = ({ children, allowIncomplete = true }: { children: React.React
   if (user) {
     const emailConfirmed = Boolean(user.email_confirmed_at);
     if (!emailConfirmed) return <Navigate to="/confirmar-email" replace />;
-    if (!allowIncomplete && userProfile && !isProfileComplete(userProfile)) return <Navigate to="/completar-perfil" replace />;
+    if (!allowIncomplete && userProfile && !isProfileComplete(userProfile))
+      return <Navigate to="/completar-perfil" replace />;
   }
 
   return <>{children}</>;
 };
 
-const PermissionRoute = ({ children, permissions, requireAll = false, allowSupportAgent = false, allowRootAdmins = false }: { children: React.ReactNode; permissions: AdminPermission[]; requireAll?: boolean; allowSupportAgent?: boolean; allowRootAdmins?: boolean }) => {
-  const { user, loading, isAdmin, isRootAdmin, isSuperRoot, isSupportAgent, hasAnyPermission, hasAllPermissions } = useAuth();
+const PermissionRoute = ({
+  children,
+  permissions,
+  requireAll = false,
+  allowSupportAgent = false,
+  allowRootAdmins = false,
+}: {
+  children: React.ReactNode;
+  permissions: AdminPermission[];
+  requireAll?: boolean;
+  allowSupportAgent?: boolean;
+  allowRootAdmins?: boolean;
+}) => {
+  const {
+    user,
+    loading,
+    isAdmin,
+    isRootAdmin,
+    isSuperRoot,
+    isSupportAgent,
+    hasAnyPermission,
+    hasAllPermissions,
+  } = useAuth();
   if (loading) return <Loader />;
   if (!user) return <Navigate to="/login" replace />;
   if (!isAdmin && !isRootAdmin && !isSuperRoot) return <Navigate to="/app" replace />;
-  const allowedByPermission = requireAll ? hasAllPermissions(permissions) : hasAnyPermission(permissions);
-  const allowed = allowedByPermission || (allowSupportAgent && isSupportAgent) || (allowRootAdmins && (isRootAdmin || isSuperRoot));
+  const allowedByPermission = requireAll
+    ? hasAllPermissions(permissions)
+    : hasAnyPermission(permissions);
+  const allowed =
+    allowedByPermission ||
+    (allowSupportAgent && isSupportAgent) ||
+    (allowRootAdmins && (isRootAdmin || isSuperRoot));
   if (!allowed) return <Navigate to="/app" replace />;
   return <>{children}</>;
 };
 
-
-const RoleRoute = ({ children, allowedRole }: { children: React.ReactNode; allowedRole: string }) => {
+const RoleRoute = ({
+  children,
+  allowedRole,
+}: {
+  children: React.ReactNode;
+  allowedRole: string;
+}) => {
   const { user, userProfile, loading } = useAuth();
   if (loading) return <Loader />;
   if (!user) return <Navigate to="/login" replace />;
   if (!user.email_confirmed_at) return <Navigate to="/confirmar-email" replace />;
-  if (String(userProfile?.user_type ?? "").toLowerCase() !== allowedRole) {
+  if (String(userProfile?.user_type ?? '').toLowerCase() !== allowedRole) {
     return <Navigate to="/app" replace />;
   }
   return <>{children}</>;
@@ -177,8 +226,13 @@ const RoleRoute = ({ children, allowedRole }: { children: React.ReactNode; allow
 const AppRoutes = () => {
   const { user, loading } = useAuth();
   const location = useLocation();
+  const signupQuery = new URLSearchParams(location.search);
+  signupQuery.set('mode', 'signup');
 
-  if (user?.app_metadata?.must_change_password === true && location.pathname !== "/change-password") {
+  if (
+    user?.app_metadata?.must_change_password === true &&
+    location.pathname !== '/change-password'
+  ) {
     return <Navigate to="/change-password" replace />;
   }
 
@@ -190,19 +244,40 @@ const AppRoutes = () => {
         <Route path="/home" element={user ? <Navigate to="/app" replace /> : <Index />} />
         <Route path="/site" element={<Index />} />
         <Route path="/login" element={user ? <Navigate to="/app" replace /> : <LoginPage />} />
-        <Route path="/cadastro" element={<Navigate to="/login?mode=signup" replace />} />
+        <Route
+          path="/cadastro"
+          element={<Navigate to={`/login?${signupQuery.toString()}`} replace />}
+        />
+        <Route path="/ajuda" element={<HelpPage />} />
         <Route path="/auth/callback" element={<AuthCallback />} />
         <Route path="/confirmar-email" element={<EmailConfirmation />} />
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/change-password" element={<ChangePassword />} />
-        <Route path="/admin-password-resets" element={<PermissionRoute permissions={["manage_users"]} allowRootAdmins><AdminPasswordResets /></PermissionRoute>} />
-        <Route path="/agrilinkteamtecnicasdevendas" element={<PermissionRoute permissions={["manage_users"]} allowRootAdmins><AgriLinkTeamSalesPlaybook /></PermissionRoute>} />
+        <Route
+          path="/admin-password-resets"
+          element={
+            <PermissionRoute permissions={['manage_users']} allowRootAdmins>
+              <AdminPasswordResets />
+            </PermissionRoute>
+          }
+        />
+        <Route
+          path="/agrilinkteamtecnicasdevendas"
+          element={
+            <PermissionRoute permissions={['manage_users']} allowRootAdmins>
+              <AgriLinkTeamSalesPlaybook />
+            </PermissionRoute>
+          }
+        />
         <Route path="/termos-publicidade" element={<TermsOfService />} />
         <Route path="/privacidade" element={<PrivacyPolicy />} />
         <Route path="/politica-privacidade" element={<PrivacyPolicy />} />
         <Route path="/produto/:id" element={<ProductDetail />} />
         <Route path="/produto/:id/localizacao" element={<PublicProductLocation />} />
-        <Route path="/mapa" element={<MapPreviewRoute render={(readOnly) => <MapView readOnly={readOnly} />} />} />
+        <Route
+          path="/mapa"
+          element={<MapPreviewRoute render={(readOnly) => <MapView readOnly={readOnly} />} />}
+        />
 
         {/* App Routes */}
         <Route
@@ -218,11 +293,13 @@ const AppRoutes = () => {
         <Route
           path="/mapa-app"
           element={
-            <MapPreviewRoute render={(readOnly) => (
-              <AppLayout>
-                <MapView readOnly={readOnly} />
-              </AppLayout>
-            )} />
+            <MapPreviewRoute
+              render={(readOnly) => (
+                <AppLayout>
+                  <MapView readOnly={readOnly} />
+                </AppLayout>
+              )}
+            />
           }
         />
         <Route
@@ -265,10 +342,7 @@ const AppRoutes = () => {
             </OpenRoute>
           }
         />
-        <Route
-          path="/carrinho"
-          element={<Navigate to="/app" replace />}
-        />
+        <Route path="/carrinho" element={<Navigate to="/app" replace />} />
         <Route
           path="/pagamento/:purchaseId"
           element={
@@ -377,7 +451,7 @@ const AppRoutes = () => {
         <Route
           path="/admindashboard/financas"
           element={
-            <PermissionRoute permissions={["manage_payments"]} allowRootAdmins>
+            <PermissionRoute permissions={['manage_payments']} allowRootAdmins>
               <AdminFinanceControl />
             </PermissionRoute>
           }
@@ -385,7 +459,7 @@ const AppRoutes = () => {
         <Route
           path="/admindashboard/contas-agrilink"
           element={
-            <PermissionRoute permissions={["manage_payments"]} allowRootAdmins>
+            <PermissionRoute permissions={['manage_payments']} allowRootAdmins>
               <AdminBankAccounts />
             </PermissionRoute>
           }
@@ -393,7 +467,7 @@ const AppRoutes = () => {
         <Route
           path="/admindashboard/reconciliacao-pagamentos"
           element={
-            <PermissionRoute permissions={["manage_payments"]} allowRootAdmins>
+            <PermissionRoute permissions={['manage_payments']} allowRootAdmins>
               <AdminManualPaymentReconciliation />
             </PermissionRoute>
           }
@@ -401,7 +475,7 @@ const AppRoutes = () => {
         <Route
           path="/admindashboard/pagamentos"
           element={
-            <PermissionRoute permissions={["manage_payments"]} allowRootAdmins>
+            <PermissionRoute permissions={['manage_payments']} allowRootAdmins>
               <AdminPaymentOperations />
             </PermissionRoute>
           }
@@ -516,8 +590,8 @@ const App = () => {
     purgeExpiredGuestSession();
     if ('serviceWorker' in navigator && import.meta.env.PROD) {
       void navigator.serviceWorker.ready.catch((error) => {
-          console.warn('Service worker not ready yet:', error);
-        });
+        console.warn('Service worker not ready yet:', error);
+      });
     }
   }, []);
 

@@ -1,12 +1,14 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="pt-AO">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AgriLink - Marketplace Agroalimentar B2B</title>
-    <meta name="description" content="AgriLink conecta produtores, fornecedores e compradores institucionais com contratos digitais, OTP por email e rastreabilidade." />
-    <meta name="author" content="Claudio Afonso Henriques" />
-    <meta name="theme-color" content="#1f7a3a" />
+    <title>AgriLink: o espaço de negociação do agro angolano</title>
+    <meta
+      name="description"
+      content="AgriLink: o espaço de negociação do agro angolano. Conecta-te ao mercado."
+    />
+    <meta name="theme-color" content="#06582C" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -16,25 +18,36 @@
 
     <!-- AgriLink uses one fixed light theme across the platform. -->
     <script>
-      (function(){
+      (function () {
         try {
           localStorage.setItem('agrilink-theme', 'light');
           document.documentElement.classList.remove('dark');
           document.documentElement.style.colorScheme = 'light';
-          document.documentElement.style.background = '#f7f9f7';
-          document.body && (document.body.style.background = '#f7f9f7');
-        } catch (e) { /* ignore */ }
+          document.documentElement.style.background = '#FAF8F3';
+          document.body && (document.body.style.background = '#FAF8F3');
+        } catch (e) {
+          /* ignore */
+        }
       })();
     </script>
 
     <!-- No content hiding: keep theme script only to apply light/dark immediately -->
 
-    <meta property="og:title" content="AgriLink - Marketplace Agroalimentar B2B" />
-    <meta property="og:description" content="Produtores, fornecedores e compradores conectados por contratos digitais e rastreabilidade." />
+    <meta property="og:title" content="AgriLink: o espaço de negociação do agro angolano" />
+    <meta
+      property="og:description"
+      content="AgriLink: o espaço de negociação do agro angolano. Conecta-te ao mercado."
+    />
     <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://agrilink.ao/" />
+    <meta property="og:image" content="https://agrilink.ao/agrilink-market-hero.webp" />
+    <meta property="og:image:alt" content="Mercado agrícola angolano" />
 
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:site" content="@AgriLink" />
+    <meta name="twitter:title" content="AgriLink: o espaço de negociação do agro angolano" />
+    <meta name="twitter:description" content="Conecta-te ao mercado." />
+    <meta name="twitter:image" content="https://agrilink.ao/agrilink-market-hero.webp" />
   </head>
 
   <body>
