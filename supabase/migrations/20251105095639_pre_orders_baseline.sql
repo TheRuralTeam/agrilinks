@@ -81,3 +81,7 @@ comment on table public.orders is
   'Marketplace orders. Base schema reconstructed from the production catalog for clean migration replay.';
 
 commit;
+
+-- Reservation state consumed by the marketplace lifecycle.
+ALTER TABLE public.pre_orders
+  ADD COLUMN IF NOT EXISTS stock_reserved boolean NOT NULL DEFAULT false;
