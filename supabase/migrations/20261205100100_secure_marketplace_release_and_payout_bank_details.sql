@@ -252,7 +252,7 @@ comment on function public.admin_release_marketplace_allocations_after_delivery(
 -- Private payout destination storage. Raw account coordinates never enter the
 -- exposed public schema or the public profile directory.
 create schema if not exists private;
-revoke all on schema private from public, anon, authenticated;
+revoke all on schema private from public, anon, authenticated, service_role;
 
 create table if not exists private.marketplace_payout_beneficiary_details (
   beneficiary_id uuid primary key
@@ -308,7 +308,7 @@ begin
 end;
 $iban$;
 
-revoke all on function private.is_valid_iban(text) from public, anon, authenticated;
+revoke all on function private.is_valid_iban(text) from public, anon, authenticated, service_role;
 
 create or replace function public.submit_my_marketplace_payout_bank_details(
   p_bank_name text,
