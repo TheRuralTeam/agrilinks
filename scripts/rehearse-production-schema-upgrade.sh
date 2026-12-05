@@ -17,6 +17,35 @@ command -v git >/dev/null || { echo "Git is required." >&2; exit 2; }
 
 docker info >/dev/null
 
+# Refuse a privileged or write-capable production connection. The account must
+# be a dedicated read-only role, not the postgres owner/service account.
+REMOTE_ACCESS="$(psql "$AGRILINK_PRODUCTION_READONLY_DB_URL" -X -A -t -v ON_ERROR_STOP=1 -c "
+  SELECT CASE WHEN
+    r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolbypassrls
+    OR has_database_privilege(current_user, current_database(), 'CREATE')
+    OR has_schema_privilege(current_user, 'public', 'CREATE')
+    OR EXISTS (
+      SELECT 1
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname IN ('public','private','auth','storage')
+        AND c.relkind IN ('r','p','v','m','S')
+        AND (
+          has_table_privilege(current_user, c.oid, 'INSERT')
+          OR has_table_privilege(current_user, c.oid, 'UPDATE')
+          OR has_table_privilege(current_user, c.oid, 'DELETE')
+          OR has_table_privilege(current_user, c.oid, 'TRUNCATE')
+        )
+    )
+  THEN 'write-capable' ELSE 'read-only' END
+  FROM pg_roles r
+  WHERE r.rolname = current_user;
+")"
+if [[ "$REMOTE_ACCESS" != "read-only" ]]; then
+  echo "Refusing production export: the supplied DB role is privileged or has write grants. Use a dedicated read-only role." >&2
+  exit 2
+fi
+
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/agrilink-upgrade-rehearsal.XXXXXX")"
 PROJECT_DIR="$TMP_DIR/project"
 STACK_STARTED=0
