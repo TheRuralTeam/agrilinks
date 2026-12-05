@@ -303,6 +303,28 @@ begin
   );
 
   -- Synthetic independent bank-credit reconciliation by reviewer 1.
+  -- A reconciliation row must independently match the immutable payment
+  -- intent; mere row existence cannot authorize allocation release.
+  insert into public.authorized_payment_reconciliations(
+    payment_intent_id,buyer_id,reviewer_id,buyer_transfer_reference,
+    bank_credit_reference,credited_amount,currency,recipient_id,
+    credited_at,evidence_reference
+  ) values (
+    v_intent,v_buyer,v_reviewer,'BUYER-TRANSFER-TEST-001',
+    'BANK-CREDIT-MISMATCH-001',1099,'AOA',v_recipient,
+    now(),'synthetic://bank-credit-evidence/mismatch'
+  );
+  begin
+    perform public.admin_release_marketplace_allocations_after_delivery(v_load);
+    raise exception 'Release unexpectedly accepted a bank-credit amount that differs from the payment intent';
+  exception when check_violation then
+    null;
+  end;
+
+  execute 'alter table public.authorized_payment_reconciliations disable trigger trg_prevent_payment_reconciliation_mutation';
+  delete from public.authorized_payment_reconciliations where payment_intent_id=v_intent;
+  execute 'alter table public.authorized_payment_reconciliations enable trigger trg_prevent_payment_reconciliation_mutation';
+
   insert into public.authorized_payment_reconciliations(
     payment_intent_id,buyer_id,reviewer_id,buyer_transfer_reference,
     bank_credit_reference,credited_amount,currency,recipient_id,
