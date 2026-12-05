@@ -102,6 +102,7 @@ CREATE TABLE public.payment_intents (
   idempotency_key UUID NOT NULL,
   provider_reference TEXT CHECK (provider_reference IS NULL OR length(provider_reference) BETWEEN 1 AND 255),
   amount NUMERIC(15, 2) NOT NULL CHECK (amount > 0),
+  purpose TEXT NOT NULL DEFAULT 'wallet_topup',
   currency CHAR(3) NOT NULL DEFAULT 'AOA' CHECK (currency ~ '^[A-Z]{3}$'),
   status TEXT NOT NULL DEFAULT 'created' CHECK (status IN (
     'created', 'pending', 'processing', 'succeeded', 'failed', 'cancelled', 'expired', 'refunded'
