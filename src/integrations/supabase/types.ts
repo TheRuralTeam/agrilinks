@@ -4588,6 +4588,10 @@ export type Database = {
         Args: { p_bank_name: string; p_account_holder: string; p_account_identifier_type: string; p_account_identifier: string; p_bic_swift?: string | null; p_bank_branch?: string | null }
         Returns: string
       }
+      get_my_marketplace_payout_beneficiary_status: {
+        Args: Record<PropertyKey, never>
+        Returns: { id: string; account_holder: string; masked_account_label: string; status: string; rejection_reason: string | null; verified_at: string | null; created_at: string }[]
+      }
       admin_list_marketplace_payout_beneficiaries: {
         Args: { p_status?: string | null }
         Returns: { beneficiary_id: string; user_id: string; full_name: string; user_type: string; profile_verified: boolean; account_holder: string; bank_name: string; account_identifier_type: string; account_identifier: string; bic_swift: string | null; bank_branch: string | null; masked_account_label: string; status: string; rejection_reason: string | null; created_at: string }[]
