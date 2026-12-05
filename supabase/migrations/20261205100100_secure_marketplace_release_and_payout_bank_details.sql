@@ -322,7 +322,7 @@ begin
 
   if exists (
     select 1 from public.marketplace_payout_beneficiaries b
-    where b.user_id = v_actor_id and b.status in ('verified','disabled')
+    where b.user_id = v_actor_id and b.status = 'verified'
   ) then
     raise exception 'EXISTING_VERIFIED_OR_DISABLED_PAYOUT_DESTINATION_REQUIRES_ADMIN_REVIEW'
       using errcode = '23514';
