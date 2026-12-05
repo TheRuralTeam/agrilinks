@@ -1,6 +1,8 @@
 -- Forward-only production correction.
 -- The production ledger does not contain the historical migration that introduced
 -- the explicit release RPC, so this migration installs only the required forward state.
+-- Release rechecks the complete bank-credit record and each allocation split against
+-- the immutable snapshot; beneficiary disablement is guarded against active transfers.
 begin;
 
 -- A buyer receipt is a logistics event only. Remove all legacy cross-domain triggers.
