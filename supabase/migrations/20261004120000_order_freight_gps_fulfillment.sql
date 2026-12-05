@@ -1,18 +1,34 @@
 BEGIN;
+-- The clean-install baselines already carry these production columns. Keep
+-- this historical migration safe for both legacy and reconstructed schemas.
 ALTER TABLE public.pre_orders
-  ADD COLUMN destination_lat DOUBLE PRECISION,
-  ADD COLUMN destination_lng DOUBLE PRECISION,
-  ADD CONSTRAINT pre_orders_destination_coordinates_pair
-    CHECK (
-      (destination_lat IS NULL AND destination_lng IS NULL)
-      OR (
-        destination_lat BETWEEN -90 AND 90
-        AND destination_lng BETWEEN -180 AND 180
-      )
-    );
+  ADD COLUMN IF NOT EXISTS destination_lat DOUBLE PRECISION,
+  ADD COLUMN IF NOT EXISTS destination_lng DOUBLE PRECISION;
+
+DO $constraint$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conrelid = 'public.pre_orders'::regclass
+      AND conname = 'pre_orders_destination_coordinates_pair'
+  ) THEN
+    ALTER TABLE public.pre_orders
+      ADD CONSTRAINT pre_orders_destination_coordinates_pair
+      CHECK (
+        (destination_lat IS NULL AND destination_lng IS NULL)
+        OR (
+          destination_lat BETWEEN -90 AND 90
+          AND destination_lng BETWEEN -180 AND 180
+        )
+      );
+  END IF;
+END;
+$constraint$;
+
 ALTER TABLE public.freight_loads
-  ADD COLUMN pre_order_id UUID REFERENCES public.pre_orders(id) ON DELETE CASCADE;
-CREATE UNIQUE INDEX freight_loads_pre_order_id_uidx
+  ADD COLUMN IF NOT EXISTS pre_order_id UUID REFERENCES public.pre_orders(id) ON DELETE CASCADE;
+CREATE UNIQUE INDEX IF NOT EXISTS freight_loads_pre_order_id_uidx
   ON public.freight_loads (pre_order_id)
   WHERE pre_order_id IS NOT NULL;
 DROP POLICY IF EXISTS "Pre-order buyers can view linked freight loads"
