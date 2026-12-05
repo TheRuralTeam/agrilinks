@@ -11,6 +11,8 @@ declare
   v_platform_fee_index boolean;
   v_payment_trigger boolean;
   v_release_trigger boolean;
+  v_completion_trigger boolean;
+  v_sync_trigger boolean;
   v_release_function boolean;
   v_function_security_definer boolean;
   v_policy_exists boolean;
@@ -107,8 +109,17 @@ begin
       and not tgisinternal
   ) into v_release_trigger;
 
-  if v_release_trigger then
-    raise exception 'Buyer receipt must not release financial allocations automatically';
+  select exists (select 1 from pg_trigger where tgrelid = 'public.freight_loads'::regclass and tgname = 'trg_complete_pre_order_after_buyer_receipt' and not tgisinternal)
+  into v_completion_trigger;
+  select exists (select 1 from pg_trigger where tgrelid = 'public.freight_loads'::regclass and tgname = 'sync_pre_order_after_freight_load_status' and not tgisinternal)
+  into v_sync_trigger;
+  if v_release_trigger or v_completion_trigger or v_sync_trigger then
+    raise exception 'Buyer receipt and freight status must not implicitly mutate finance or commercial state';
+  end if;
+
+  if has_function_privilege('anon','public.admin_release_marketplace_allocations_after_delivery(uuid)','EXECUTE')
+     or not has_function_privilege('authenticated','public.admin_release_marketplace_allocations_after_delivery(uuid)','EXECUTE') then
+    raise exception 'Explicit release RPC grants must exclude anon and allow authenticated requests to be checked by the admin guard';
   end if;
 
   select (
@@ -224,6 +235,8 @@ declare
   v_available_count integer;
   v_payout_count integer;
   v_release_count integer;
+  v_release_audit_count integer;
+  v_release_audit_before integer;
 begin
   insert into public.users(id)
   values (v_buyer),(v_supplier),(v_driver),(v_reviewer),(v_releaser);
@@ -338,9 +351,10 @@ begin
     raise exception 'Driver delivery declaration released funds or created payout intents before buyer receipt';
   end if;
 
-  update public.freight_loads
-  set buyer_receipt_confirmed_at=now()
-  where id=v_load;
+  -- Remove evidence after delivery is recorded to prove the release RPC checks
+  -- evidence independently, not merely the logistics status/timestamps.
+  delete from public.freight_delivery_evidence where freight_load_id=v_load;
+  update public.freight_loads set buyer_receipt_confirmed_at=now() where id=v_load;
 
   select count(*) filter (where status='blocked'),
          count(*) filter (where status='available')
@@ -361,9 +375,58 @@ begin
     raise exception 'Buyer receipt must not advance commercial pre-order status';
   end if;
 
-  -- Reviewer and releaser are distinct administrators (four-eyes control).
   perform set_config('request.jwt.claim.sub',v_releaser::text,true);
   perform set_config('test.is_admin','true',true);
+  begin
+    perform public.admin_release_marketplace_allocations_after_delivery(v_load);
+    raise exception 'Release unexpectedly succeeded without delivery evidence';
+  exception when check_violation then
+    null;
+  end;
+
+  insert into public.freight_delivery_evidence(id,freight_load_id,driver_id)
+  values ('47000000-0000-0000-0000-000000000001',v_load,v_driver);
+
+  -- A successful payment intent is not sufficient without a separate bank-credit
+  -- reconciliation record.
+  delete from public.authorized_payment_reconciliations where payment_intent_id=v_intent;
+  begin
+    perform public.admin_release_marketplace_allocations_after_delivery(v_load);
+    raise exception 'Release unexpectedly succeeded without bank-credit reconciliation';
+  exception when check_violation then
+    null;
+  end;
+  insert into public.authorized_payment_reconciliations(
+    payment_intent_id,buyer_id,reviewer_id,buyer_transfer_reference,
+    bank_credit_reference,credited_amount,currency,recipient_id,
+    credited_at,evidence_reference
+  ) values (
+    v_intent,v_buyer,v_reviewer,'BUYER-TRANSFER-TEST-001',
+    'BANK-CREDIT-TEST-001',1100,'AOA',v_recipient,
+    now(),'synthetic://bank-credit-evidence/001'
+  );
+
+  -- The same administrator cannot reconcile and release the same payment.
+  perform set_config('request.jwt.claim.sub',v_reviewer::text,true);
+  begin
+    perform public.admin_release_marketplace_allocations_after_delivery(v_load);
+    raise exception 'Release unexpectedly allowed the bank-credit reviewer to release funds';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  -- A non-admin must also be rejected before any financial mutation.
+  perform set_config('request.jwt.claim.sub',v_releaser::text,true);
+  perform set_config('test.is_admin','false',true);
+  begin
+    perform public.admin_release_marketplace_allocations_after_delivery(v_load);
+    raise exception 'Release unexpectedly allowed a non-admin';
+  exception when insufficient_privilege then
+    null;
+  end;
+  perform set_config('test.is_admin','true',true);
+
+  -- Reviewer and releaser are distinct authorized administrators.
   select public.admin_release_marketplace_allocations_after_delivery(v_load)
     into v_release_count;
 
@@ -395,12 +458,27 @@ begin
     raise exception 'Freight settlement must use the reconciled immutable snapshot';
   end if;
 
+  -- The release command must leave an immutable audit record.
+  select count(*) into v_release_audit_count
+  from public.audit_logs
+  where action='marketplace.allocations.released'
+    and details->>'freight_load_id'=v_load::text;
+  if v_release_audit_count <> 1 then
+    raise exception 'Successful financial release must create exactly one audit record';
+  end if;
+
   -- Repeated command is idempotent and does not duplicate payouts/audit rows.
+  v_release_audit_before := v_release_audit_count;
   select public.admin_release_marketplace_allocations_after_delivery(v_load)
     into v_release_count;
+  select count(*) into v_release_audit_count
+  from public.audit_logs
+  where action='marketplace.allocations.released'
+    and details->>'freight_load_id'=v_load::text;
   if v_release_count <> 0
-     or (select count(*) from public.marketplace_payouts) <> 2 then
-    raise exception 'Repeated financial release must be idempotent';
+     or (select count(*) from public.marketplace_payouts) <> 2
+     or v_release_audit_count <> v_release_audit_before then
+    raise exception 'Repeated financial release must be idempotent and must not duplicate audit records';
   end if;
 
   if exists (
