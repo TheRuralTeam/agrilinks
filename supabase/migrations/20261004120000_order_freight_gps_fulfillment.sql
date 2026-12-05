@@ -69,30 +69,39 @@ CREATE POLICY "Freight parties can view latest driver location"
         )
     )
   );
-DROP POLICY IF EXISTS "Freight parties can view location history"
-  ON public.freight_load_location_history;
-CREATE POLICY "Freight parties can view location history"
-  ON public.freight_load_location_history
-  FOR SELECT
-  TO authenticated
-  USING (
-    EXISTS (
-      SELECT 1
-      FROM public.freight_loads AS load
-      WHERE load.id = freight_load_id
-        AND (
-          load.created_by = auth.uid()
-          OR load.driver_id = auth.uid()
-          OR public.has_role(auth.uid(), 'admin'::public.app_role)
-          OR EXISTS (
-            SELECT 1
-            FROM public.pre_orders
-            WHERE public.pre_orders.id = load.pre_order_id
-              AND public.pre_orders.user_id = auth.uid()
-          )
+-- Some production installations never had the optional history table.
+-- Apply its visibility policy only when that relation is actually present.
+DO $history_policy$
+BEGIN
+  IF to_regclass('public.freight_load_location_history') IS NOT NULL THEN
+    EXECUTE 'DROP POLICY IF EXISTS "Freight parties can view location history" ON public.freight_load_location_history';
+    EXECUTE $policy$
+      CREATE POLICY "Freight parties can view location history"
+      ON public.freight_load_location_history
+      FOR SELECT
+      TO authenticated
+      USING (
+        EXISTS (
+          SELECT 1
+          FROM public.freight_loads AS load
+          WHERE load.id = freight_load_id
+            AND (
+              load.created_by = auth.uid()
+              OR load.driver_id = auth.uid()
+              OR public.has_role(auth.uid(), 'admin'::public.app_role)
+              OR EXISTS (
+                SELECT 1
+                FROM public.pre_orders
+                WHERE public.pre_orders.id = load.pre_order_id
+                  AND public.pre_orders.user_id = auth.uid()
+              )
+            )
         )
-    )
-  );
+      )
+    $policy$;
+  END IF;
+END;
+$history_policy$;
 CREATE OR REPLACE FUNCTION public.validate_product_origin_coordinates()
 RETURNS TRIGGER
 LANGUAGE plpgsql
