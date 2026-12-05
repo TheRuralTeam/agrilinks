@@ -51,7 +51,7 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub',v_sender::text,true);
 
   BEGIN
-    PERFORM public.send_message(v_receiver,v_sender,'spoof attempt',NULL);
+    PERFORM public.send_message(v_receiver,v_sender,'spoof attempt'::text,NULL::jsonb);
     RAISE EXCEPTION 'SENDER_SPOOFING_WAS_ACCEPTED';
   EXCEPTION WHEN insufficient_privilege THEN
     GET STACKED DIAGNOSTICS v_error = MESSAGE_TEXT;
@@ -61,7 +61,7 @@ BEGIN
   v_sender_conversation := public.send_message(
     v_sender,
     v_receiver,
-    'Mensagem de teste',
+    'Mensagem de teste'::text,
     jsonb_build_array(jsonb_build_object('path','synthetic://message-attachment'))
   );
 
@@ -104,7 +104,7 @@ BEGIN
     RAISE EXCEPTION 'RECEIVER_UNREAD_COUNT_NOT_INCREMENTED';
   END IF;
 
-  PERFORM public.send_message(v_sender,v_receiver,v_sender_conversation,'Second message');
+  PERFORM public.send_message(v_sender,v_receiver,v_sender_conversation,'Second message'::text);
 
   SELECT unread_count INTO v_receiver_unread
   FROM public.conversations WHERE id = v_receiver_conversation;
@@ -113,7 +113,7 @@ BEGIN
   END IF;
 
   BEGIN
-    PERFORM public.send_message(v_sender,v_receiver,v_receiver_conversation,'Wrong conversation');
+    PERFORM public.send_message(v_sender,v_receiver,v_receiver_conversation,'Wrong conversation'::text);
     RAISE EXCEPTION 'CROSS_CONVERSATION_SEND_WAS_ACCEPTED';
   EXCEPTION WHEN insufficient_privilege THEN
     GET STACKED DIAGNOSTICS v_error = MESSAGE_TEXT;
