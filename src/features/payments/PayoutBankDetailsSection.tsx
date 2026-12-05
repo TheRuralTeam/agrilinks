@@ -41,18 +41,12 @@ export default function PayoutBankDetailsSection({ userId, accountHolder }: Prop
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from("marketplace_payout_beneficiaries")
-        .select("id,account_holder,masked_account_label,status,rejection_reason,verified_at,created_at")
-        .eq("user_id", userId)
-        .eq("channel", "bank_transfer")
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
+      const { data, error } = await supabase.rpc("get_my_marketplace_payout_beneficiary_status");
       if (error) throw error;
-      setRecord(data as BeneficiaryStatus | null);
-      if (data?.account_holder) {
-        setForm((current) => ({ ...current, accountHolder: data.account_holder }));
+      const latest = data?.[0] ?? null;
+      setRecord(latest as BeneficiaryStatus | null);
+      if (latest?.account_holder) {
+        setForm((current) => ({ ...current, accountHolder: latest.account_holder }));
       }
     } catch (error) {
       console.error("[AgriLink] Não foi possível consultar o destino de payout:", error);
