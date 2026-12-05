@@ -257,6 +257,7 @@ Na consulta de 2026-12-05 foram confirmados:
 - `create_authorized_recipient_payment_intent` existe; execução negada a `anon` e permitida a `authenticated`.
 - `get_public_user_profile` existe; execução negada a `anon` e `authenticated`.
 - O job cron `email-outbox-every-minute` existe.
+- A RPC `get_freight_pricing_settings()` existe; execução negada a `anon` e permitida a `authenticated`.
 - O nome do segredo Vault `agrilink_email_outbox_worker` existe. O valor do segredo não foi lido nem exposto.
 - As tabelas internas `email_outbox`, `map_geocoding_cache`, `map_geocoding_state`, `notification_push_queue`, `payment_intent_rate_limits`, `payment_webhook_events`, `api_rate_limits` e `freight_pricing_settings` existem; as verificações de privilégios não encontraram SELECT para `anon`/ `authenticated` nem INSERT para `authenticated`.
 - O comando do job cron `email-outbox-every-minute` contém a referência ao header de segredo do worker; foi verificada apenas a presença do header, nunca o seu valor.
