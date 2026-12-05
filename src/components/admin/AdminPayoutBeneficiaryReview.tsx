@@ -10,6 +10,7 @@ type PayoutBeneficiaryReview = {
   user_id: string;
   full_name: string;
   user_type: string;
+  profile_verified: boolean;
   account_holder: string;
   bank_name: string;
   account_identifier_type: string;
@@ -89,7 +90,7 @@ export default function AdminPayoutBeneficiaryReview() {
       ) : rows.map((item) => (
         <article key={item.beneficiary_id} className="space-y-3 rounded-xl border border-[#E5ECE5] p-4">
           <div className="grid gap-2 text-sm sm:grid-cols-2">
-            <p><strong>Perfil:</strong> {item.full_name} · {item.user_type}</p>
+            <p><strong>Perfil:</strong> {item.full_name} · {item.user_type} · {item.profile_verified ? "verificado" : "por verificar"}</p>
             <p><strong>Titular bancário:</strong> {item.account_holder}</p>
             <p><strong>Banco:</strong> {item.bank_name}</p>
             <p><strong>Tipo:</strong> {item.account_identifier_type.toUpperCase()}</p>
