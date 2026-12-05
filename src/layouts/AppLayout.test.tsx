@@ -22,20 +22,22 @@ describe('AppLayout navigation visibility', () => {
     mockLocation.pathname = '/app';
   });
 
-  it('keeps the bottom navigation visible on the notifications page', () => {
-    mockLocation.pathname = '/notificacoes';
-    render(<AppLayout><div>Notificações</div></AppLayout>);
+  it.each(['/app', '/app/'])('shows the bottom navigation on %s', (pathname) => {
+    mockLocation.pathname = pathname;
+    render(<AppLayout><div>Início</div></AppLayout>);
 
     expect(screen.getByRole('navigation', { name: 'Navegação inferior de teste' })).toBeVisible();
-    expect(screen.getByText('Notificações')).toBeVisible();
+    expect(screen.getByText('Início')).toBeVisible();
   });
 
-  it('continues hiding the bottom navigation on the map preview and message threads', () => {
-    for (const pathname of ['/mapa-app', '/messages/thread-1']) {
+  it.each(['/notificacoes', '/mapa-app', '/messages/thread-1', '/search', '/mercado', '/minhas-compras', '/perfil'])(
+    'hides the bottom navigation on %s',
+    (pathname) => {
       mockLocation.pathname = pathname;
       const { unmount } = render(<AppLayout><div>Conteúdo</div></AppLayout>);
       expect(screen.queryByRole('navigation', { name: 'Navegação inferior de teste' })).not.toBeInTheDocument();
+      expect(screen.getByText('Conteúdo')).toBeVisible();
       unmount();
-    }
-  });
+    },
+  );
 });
