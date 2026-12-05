@@ -21,20 +21,71 @@ docker info >/dev/null
 # be a dedicated read-only role, not the postgres owner/service account.
 REMOTE_ACCESS="$(psql "$AGRILINK_PRODUCTION_READONLY_DB_URL" -X -A -t -v ON_ERROR_STOP=1 -c "
   SELECT CASE WHEN
-    r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolbypassrls
+    r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolbypassrls OR r.rolreplication
     OR has_database_privilege(current_user, current_database(), 'CREATE')
-    OR has_schema_privilege(current_user, 'public', 'CREATE')
+    OR EXISTS (
+      SELECT 1
+      FROM pg_namespace n
+      WHERE n.nspname NOT LIKE 'pg\\_%' ESCAPE '\\'
+        AND n.nspname <> 'information_schema'
+        AND has_schema_privilege(current_user, n.oid, 'CREATE')
+    )
     OR EXISTS (
       SELECT 1
       FROM pg_class c
       JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE n.nspname IN ('public','private','auth','storage')
-        AND c.relkind IN ('r','p','v','m','S')
+      WHERE n.nspname NOT LIKE 'pg\\_%' ESCAPE '\\'
+        AND n.nspname <> 'information_schema'
         AND (
-          has_table_privilege(current_user, c.oid, 'INSERT')
-          OR has_table_privilege(current_user, c.oid, 'UPDATE')
-          OR has_table_privilege(current_user, c.oid, 'DELETE')
-          OR has_table_privilege(current_user, c.oid, 'TRUNCATE')
+          (c.relkind IN ('r','p','v','m','f') AND (
+            has_table_privilege(current_user, c.oid, 'INSERT')
+            OR has_table_privilege(current_user, c.oid, 'UPDATE')
+            OR has_table_privilege(current_user, c.oid, 'DELETE')
+            OR has_table_privilege(current_user, c.oid, 'TRUNCATE')
+            OR has_any_column_privilege(current_user, c.oid, 'INSERT')
+            OR has_any_column_privilege(current_user, c.oid, 'UPDATE')
+          ))
+          OR (c.relkind = 'S' AND (
+            has_sequence_privilege(current_user, c.oid, 'USAGE')
+            OR has_sequence_privilege(current_user, c.oid, 'UPDATE')
+          ))
+        )
+    )
+    OR EXISTS (
+      SELECT 1
+      FROM pg_roles member_role
+      WHERE pg_has_role(current_user, member_role.oid, 'MEMBER')
+        AND (
+          member_role.rolsuper OR member_role.rolcreatedb
+          OR member_role.rolcreaterole OR member_role.rolbypassrls
+          OR member_role.rolreplication
+          OR has_database_privilege(member_role.rolname, current_database(), 'CREATE')
+          OR EXISTS (
+            SELECT 1 FROM pg_namespace n
+            WHERE n.nspname NOT LIKE 'pg\\_%' ESCAPE '\\'
+              AND n.nspname <> 'information_schema'
+              AND has_schema_privilege(member_role.rolname, n.oid, 'CREATE')
+          )
+          OR EXISTS (
+            SELECT 1 FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname NOT LIKE 'pg\\_%' ESCAPE '\\'
+              AND n.nspname <> 'information_schema'
+              AND (
+                (c.relkind IN ('r','p','v','m','f') AND (
+                  has_table_privilege(member_role.rolname, c.oid, 'INSERT')
+                  OR has_table_privilege(member_role.rolname, c.oid, 'UPDATE')
+                  OR has_table_privilege(member_role.rolname, c.oid, 'DELETE')
+                  OR has_table_privilege(member_role.rolname, c.oid, 'TRUNCATE')
+                  OR has_any_column_privilege(member_role.rolname, c.oid, 'INSERT')
+                  OR has_any_column_privilege(member_role.rolname, c.oid, 'UPDATE')
+                ))
+                OR (c.relkind = 'S' AND (
+                  has_sequence_privilege(member_role.rolname, c.oid, 'USAGE')
+                  OR has_sequence_privilege(member_role.rolname, c.oid, 'UPDATE')
+                ))
+              )
+          )
         )
     )
   THEN 'write-capable' ELSE 'read-only' END
@@ -48,7 +99,7 @@ fi
 
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/agrilink-upgrade-rehearsal.XXXXXX")"
 PROJECT_DIR="$TMP_DIR/project"
-STACK_STARTED=0
+STACK_STARTED=0\nPROJECT_ID="agrilink-upgrade-${BASHPID}"
 
 cleanup() {
   if [[ "$STACK_STARTED" == "1" ]]; then
@@ -56,7 +107,7 @@ cleanup() {
   fi
   rm -rf "$TMP_DIR"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT\ntrap 'exit 130' INT\ntrap 'exit 143' TERM
 
 mkdir -p "$PROJECT_DIR/supabase"
 cat > "$PROJECT_DIR/supabase/config.toml" <<'TOML'
