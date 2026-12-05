@@ -1,10 +1,7 @@
 /**
- * AgriLink Design System — single source of truth
- *
- * Extracted from the Notifications screen (reference design):
- * - Brand palette: black text, white surfaces, and AgriLink green (#2c863b).
- * - Transparency may be used to create tints without adding palette colors.
- * - Typography: Plus Jakarta Sans across the whole platform.
+ * Typed application adapter for the canonical design-system/tokens.json manifest.
+ * Brand palette: AgriLink green, Campo, Broto, amber, and tomato.
+ * Typography: Plus Jakarta Sans across the whole platform.
  */
 
 import designTokens from '../../design-system/tokens.json';

@@ -1,3 +1,4 @@
+/* CSS adapter for the canonical design-system/tokens.json manifest. */
 :root {
   --agri-brand-primary: #08803c;
   --agri-brand-field: #06582c;
@@ -22,22 +23,22 @@
   --agri-status-warning: #f2a030;
   --agri-status-warning-on-color: #1e2a24;
   --agri-status-warning-surface: #fff4d6;
-  --agri-status-warning-text: #794600;
+  --agri-status-warning-text: #1e2a24;
   --agri-status-danger: #a1241b;
   --agri-status-danger-on-color: #ffffff;
   --agri-status-danger-surface: #fde8e7;
   --agri-status-danger-text: #a1241b;
-  --agri-status-info: #174a7e;
+  --agri-status-info: #06582c;
   --agri-status-info-on-color: #ffffff;
-  --agri-status-info-surface: #e8f1fb;
-  --agri-status-info-text: #174a7e;
+  --agri-status-info-surface: #e8f5ec;
+  --agri-status-info-text: #06582c;
   --agri-font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
   --agri-space-base: 4px;
   --agri-control-min-height: 44px;
   --agri-control-icon-size: 20px;
   --agri-touch-target: 44px;
-  --agri-radius-control: 8px;
+  --agri-radius-control: 12px;
   --agri-radius-card: 12px;
-  --agri-radius-panel: 16px;
+  --agri-radius-panel: 12px;
   --agri-radius-pill: 999px;
 }

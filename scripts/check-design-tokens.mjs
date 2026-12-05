@@ -75,6 +75,49 @@ function assertWebCssAdapter() {
   }
 }
 
+function assertCssTokenAdapter() {
+  const cssPath = fileURLToPath(new URL("../design-system/tokens.css", import.meta.url));
+  const css = readFileSync(cssPath, "utf8");
+  const expected = {
+    "--agri-brand-primary": color.brand.primary,
+    "--agri-brand-field": color.brand.field,
+    "--agri-brand-sprout": color.brand.sprout,
+    "--agri-brand-amber": color.brand.amber,
+    "--agri-brand-tomato": color.brand.tomato,
+    "--agri-text-primary": color.text.primary,
+    "--agri-text-secondary": color.text.secondary,
+    "--agri-text-disabled": color.text.disabled,
+    "--agri-surface-canvas": color.surface.canvas,
+    "--agri-surface-card": color.surface.card,
+    "--agri-border-default": color.border.default,
+    "--agri-border-strong": color.border.strong,
+    "--agri-border-focus": color.border.focus,
+    "--agri-status-success": color.status.success.color,
+    "--agri-status-success-on-color": color.status.success.onColor,
+    "--agri-status-success-surface": color.status.success.surface,
+    "--agri-status-success-text": color.status.success.text,
+    "--agri-status-warning": color.status.warning.color,
+    "--agri-status-warning-on-color": color.status.warning.onColor,
+    "--agri-status-warning-surface": color.status.warning.surface,
+    "--agri-status-warning-text": color.status.warning.text,
+    "--agri-status-danger": color.status.danger.color,
+    "--agri-status-danger-on-color": color.status.danger.onColor,
+    "--agri-status-danger-surface": color.status.danger.surface,
+    "--agri-status-danger-text": color.status.danger.text,
+    "--agri-status-info": color.status.info.color,
+    "--agri-status-info-on-color": color.status.info.onColor,
+    "--agri-status-info-surface": color.status.info.surface,
+    "--agri-status-info-text": color.status.info.text,
+  };
+
+  for (const [name, hex] of Object.entries(expected)) {
+    const actual = css.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1].trim().toLowerCase();
+    if (actual !== hex.toLowerCase()) {
+      throw new Error(`tokens.css ${name} is ${actual ?? "missing"}; expected ${hex} from the shared manifest.`);
+    }
+  }
+}
+
 const { color } = tokens;
 assertContrast(color.brand.onPrimary, color.brand.primary, "Brand button");
 for (const [name, value] of Object.entries(color.text)) {
@@ -89,6 +132,7 @@ if (tokens.theme !== "light") throw new Error("Only the audited light theme is d
 if (tokens.control.touchTarget < 44) throw new Error("Touch targets must be at least 44 px.");
 if (!tokens.safeArea.web || !tokens.safeArea.native) throw new Error("Safe-area rules are required.");
 assertWebCssAdapter();
+assertCssTokenAdapter();
 
 const peerPath = process.env.AGRILINK_PEER_TOKENS;
 if (peerPath) {

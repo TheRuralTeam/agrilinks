@@ -59,7 +59,7 @@
     --warning-foreground: 150 17% 14%;
     --destructive: 4 71% 37%;
     --destructive-foreground: 0 0% 100%;
-    --info: 210 69% 29%;
+    --info: 148 87% 18%;
     --info-foreground: 0 0% 100%;
 
     /* Borders */
@@ -107,43 +107,40 @@
     --safe-area-inset-left: env(safe-area-inset-left, 0px);
     --safe-area-inset-right: env(safe-area-inset-right, 0px);
 
-    /* ============================================================
-       Map & Satellite Panel palette — Verde Alface (Lettuce Green)
-       Consumed via var(--map-*) in MapView.tsx and SatelliteMonitor.tsx
-       ============================================================ */
-    --map-g950: #2c863b;
-    --map-g900: #2c863b;
-    --map-g800: #2c863b;
-    --map-g700: #2c863b;
-    --map-g600: #2c863b;
-    --map-g500: #2c863b;
-    --map-g400: #2c863b;
-    --map-g200: #ffffff;
-    --map-g100: #ffffff;
-    --map-g50: #ffffff;
-    --map-gborder: #2c863b;
-    --map-accent: #2c863b;
-    --map-accent-l: #2c863b;
-    --map-accent-bg: #ffffff;
-    --map-ink: #2c863b;
-    --map-slate: #2c863b;
-    --map-mid: #2c863b;
-    --map-muted: #2c863b;
-    --map-faint: #2c863b;
-    --map-rule: #2c863b;
-    --map-canvas: #ffffff;
-    --map-surface: #ffffff;
-    --map-white: #ffffff;
-    --map-gold: #2c863b;
-    --map-gold-l: #2c863b;
-    --map-gold-bg: #ffffff;
-    --map-danger: #2c863b;
-    --map-danger-bg: #ffffff;
-    --map-blue: #2c863b;
-    --map-blue-bg: #ffffff;
-    --map-shadow: rgba(44, 134, 59, 0.08);
-    --map-shadow-md: rgba(44, 134, 59, 0.14);
-    --map-shadow-lg: rgba(44, 134, 59, 0.2);
+    /* Compatibility aliases for map styles resolve through the shared token adapter. */
+    --map-g950: var(--agri-brand-field);
+    --map-g900: var(--agri-brand-field);
+    --map-g800: var(--agri-brand-field);
+    --map-g700: var(--agri-brand-primary);
+    --map-g600: var(--agri-brand-primary);
+    --map-g500: var(--agri-brand-primary);
+    --map-g400: var(--agri-brand-sprout);
+    --map-g200: var(--agri-status-success-surface);
+    --map-g100: var(--agri-status-success-surface);
+    --map-g50: var(--agri-status-success-surface);
+    --map-gborder: var(--agri-border-default);
+    --map-accent: var(--agri-brand-primary);
+    --map-accent-l: var(--agri-brand-sprout);
+    --map-accent-bg: var(--agri-status-success-surface);
+    --map-ink: var(--agri-text-primary);
+    --map-slate: var(--agri-text-secondary);
+    --map-mid: var(--agri-text-secondary);
+    --map-muted: var(--agri-text-secondary);
+    --map-faint: var(--agri-text-disabled);
+    --map-rule: var(--agri-border-default);
+    --map-canvas: var(--agri-surface-canvas);
+    --map-surface: var(--agri-surface-card);
+    --map-white: var(--agri-brand-on-primary);
+    --map-gold: var(--agri-brand-amber);
+    --map-gold-l: var(--agri-brand-amber);
+    --map-gold-bg: var(--agri-status-warning-surface);
+    --map-danger: var(--agri-brand-tomato);
+    --map-danger-bg: var(--agri-status-danger-surface);
+    --map-blue: var(--agri-brand-field);
+    --map-blue-bg: var(--agri-status-info-surface);
+    --map-shadow: color-mix(in srgb, var(--agri-text-primary) 8%, transparent);
+    --map-shadow-md: color-mix(in srgb, var(--agri-text-primary) 14%, transparent);
+    --map-shadow-lg: color-mix(in srgb, var(--agri-text-primary) 20%, transparent);
   }
 
   .dark {
@@ -176,7 +173,7 @@
     --success-foreground: 0 0% 100%;
     --warning: 35 88% 57%;
     --warning-foreground: 150 17% 14%;
-    --info: 210 69% 29%;
+    --info: 148 87% 18%;
     --info-foreground: 0 0% 100%;
 
     --accent: 146 88% 27%;
@@ -189,7 +186,7 @@
     --border: 120 13% 86%;
     --border-strong: 120 6% 49%;
     --input: 120 13% 86%;
-    --ring: 130 51% 35%;
+    --ring: 146 88% 27%;
 
     --sidebar-background: 43 41% 97%;
     --sidebar-foreground: 150 17% 14%;
@@ -199,41 +196,6 @@
     --sidebar-accent-foreground: 150 17% 14%;
     --sidebar-border: 146 88% 27% / 0.24;
     --sidebar-ring: 146 88% 27%;
-
-    /* Map overlays retain the same two brand colors in dark mode. */
-    --map-g950: #ffffff;
-    --map-g900: #ffffff;
-    --map-g800: #ffffff;
-    --map-g700: #ffffff;
-    --map-g600: #ffffff;
-    --map-g500: #ffffff;
-    --map-g400: #ffffff;
-    --map-g200: #2c863b;
-    --map-g100: #2c863b;
-    --map-g50: #2c863b;
-    --map-gborder: #ffffff;
-    --map-accent: #ffffff;
-    --map-accent-l: #ffffff;
-    --map-accent-bg: #2c863b;
-    --map-ink: #ffffff;
-    --map-slate: #ffffff;
-    --map-mid: #ffffff;
-    --map-muted: #ffffff;
-    --map-faint: #ffffff;
-    --map-rule: #ffffff;
-    --map-canvas: #2c863b;
-    --map-surface: #2c863b;
-    --map-white: #2c863b;
-    --map-gold: #ffffff;
-    --map-gold-l: #ffffff;
-    --map-gold-bg: #2c863b;
-    --map-danger: #ffffff;
-    --map-danger-bg: #2c863b;
-    --map-blue: #ffffff;
-    --map-blue-bg: #2c863b;
-    --map-shadow: rgba(255, 255, 255, 0.12);
-    --map-shadow-md: rgba(255, 255, 255, 0.2);
-    --map-shadow-lg: rgba(255, 255, 255, 0.28);
   }
 
   * {
