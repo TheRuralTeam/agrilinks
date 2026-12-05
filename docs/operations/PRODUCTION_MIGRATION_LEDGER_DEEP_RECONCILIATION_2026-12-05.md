@@ -105,7 +105,7 @@ O ficheiro local tem a versão à esquerda; o ledger remoto tem a versão à dir
 | `20261006222118` | O ledger remoto contém REVOKE/GRANT explícitos para `create_marketplace_pre_order`; o ficheiro local representa a operação por um bloco DO condicional diferente. |
 | `20261007075439` | O ledger remoto contém revogações ACL para tabelas internas e permissões de freight_pricing_settings; o ficheiro local usa um bloco DO condicional diferente. |
 | `20261009120808` | O ficheiro local inclui criação de segredo Vault e alteração do comando cron; esses blocos não aparecem no SQL registado no ledger remoto. |
-| `20261014090931` | O ficheiro local contém um DROP adicional ausente no SQL do ledger remoto; requer identificar o objecto e o efeito antes de qualquer replay incremental. |
+| `20261014090931` | O ficheiro local remove `public.accept_freight_load(uuid)` antes de recriar a função com retorno UUID. A consulta read-only à produção encontrou apenas a assinatura de três argumentos (`p_freight_load_id`, `p_vehicle_id`, `p_driver_commitment_confirmed`) e zero dependências normais/automáticas da função; assim, o DROP condicional seria actualmente um no-op em produção. Continua a ser uma diferença relevante para replay de uma baseline local antiga, não uma instrução para executar no remoto. |
 | `20261101010028` | O ficheiro local inclui BEGIN/COMMIT; o ledger armazena as instruções sem os delimitadores transaccionais externos. Diferença de representação. |
 | `20261125082808` | O ledger remoto contém também a função `create_authorized_recipient_payment_intent`, ausente no ficheiro local dessa versão. |
 | `20261125085228` | O ledger remoto contém definições de `cancel_pre_order` e `get_public_user_profile`, ausentes no ficheiro local dessa versão. |
