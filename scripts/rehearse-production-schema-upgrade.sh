@@ -57,6 +57,10 @@ STACK_STARTED=1
 echo "Exporting production schema only (no production writes; no data dump)..."
 supabase db dump --db-url "$AGRILINK_PRODUCTION_READONLY_DB_URL" -f "$TMP_DIR/production-schema.sql"
 [[ -s "$TMP_DIR/production-schema.sql" ]] || { echo "Schema dump is empty." >&2; exit 1; }
+if grep -Eq '^COPY .* FROM stdin;' "$TMP_DIR/production-schema.sql"; then
+  echo "Unexpected table-data COPY statement in schema-only dump; refusing to continue." >&2
+  exit 1
+fi
 
 # The disposable Supabase database already has its public schema.
 # Remove only pg_dump's top-level CREATE SCHEMA statement if present.
