@@ -31,7 +31,8 @@ USING (
         fl.driver_id = auth.uid()
         OR fl.supplier_id = auth.uid()
         OR fl.buyer_id = auth.uid()
-        OR public.is_agrilink_admin()
+        OR public.is_root_admin(auth.uid())
+        OR public.has_role(auth.uid(), 'admin'::public.app_role)
       )
   )
 );
