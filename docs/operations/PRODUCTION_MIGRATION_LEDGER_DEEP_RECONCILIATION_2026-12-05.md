@@ -280,6 +280,10 @@ Não foi criado um Supabase Branch remoto, para evitar custos não autorizados. 
 7. Repetir o ensaio a partir de um snapshot limpo e documentar os resultados e a recuperação.
 8. Só então preparar uma janela de mudança e pedir autorização explícita para produção.
 
+**Script de ensaio preparado:** `scripts/rehearse-production-schema-upgrade.sh`. O script cria uma stack Supabase local descartável com ID e portas próprios, obtém apenas o schema através de `supabase db dump --db-url`, restaura-o localmente, aplica a migração candidata e verifica os invariantes de segurança e remoção dos triggers antigos. O dump fica em `/tmp` e é eliminado no encerramento. O script não executa comandos de escrita na ligação de produção.
+
+Para o executar, é necessário configurar `AGRILINK_PRODUCTION_READONLY_DB_URL` com uma ligação de base de dados de **leitura apenas**, guardada num gestor de segredos (não no chat, ficheiro ou histórico de comandos), e ter Supabase CLI, Docker e `psql`. A execução real ainda não foi feita porque essa credencial não está configurada/disponível nesta sessão.
+
 **Pré-condição em falta:** não existe neste workflow um snapshot de esquema de produção nem uma instância descartável aprovada para o ensaio. Sem isso, não é correcto declarar o ensaio de actualização concluído.
 
 ## 9. Decisão operacional
