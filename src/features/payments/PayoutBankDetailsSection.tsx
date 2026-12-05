@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import { Landmark, ShieldCheck, Clock3, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "../../components/ui/button";
@@ -66,7 +67,7 @@ export default function PayoutBankDetailsSection({ userId, accountHolder }: Prop
   const update = (key: keyof typeof form, value: string) =>
     setForm((current) => ({ ...current, [key]: value }));
 
-  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!form.bankName.trim() || !form.accountHolder.trim() || !form.identifier.trim()) {
       toast.error("Preencha o banco, titular e IBAN/NIB/número de conta.");
