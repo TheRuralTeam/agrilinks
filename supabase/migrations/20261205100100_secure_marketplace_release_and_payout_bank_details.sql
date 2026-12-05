@@ -5,6 +5,12 @@
 -- the immutable snapshot; beneficiary disablement is guarded against active transfers.
 begin;
 
+-- Reconciliation rows may only be inserted by the permission-checked SECURITY DEFINER
+-- RPC. service_role bypasses RLS, so remove its direct table privileges as well.
+-- The RPC owner retains the rights required to write the append-only record.
+revoke all on table public.authorized_payment_reconciliations
+  from public, anon, authenticated, service_role;
+
 -- A buyer receipt is a logistics event only. Remove all legacy cross-domain triggers.
 drop trigger if exists trg_release_marketplace_allocations_after_buyer_receipt on public.freight_loads;
 drop trigger if exists trg_complete_pre_order_after_buyer_receipt on public.freight_loads;
