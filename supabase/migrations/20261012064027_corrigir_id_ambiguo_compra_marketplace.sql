@@ -1,6 +1,3 @@
--- Corrige a referência ambígua a "id" na criação de uma pré-compra do marketplace.
--- Como a função retorna uma coluna chamada id, todas as colunas de tabelas consultadas
--- ficam qualificadas com o alias da respectiva tabela.
 CREATE OR REPLACE FUNCTION public.create_marketplace_pre_order(
   p_product_id uuid,
   p_quantity numeric,
@@ -68,6 +65,7 @@ BEGIN
     END IF;
   END IF;
 
+  -- Qualificar p.id evita conflito com a coluna de saída id desta função.
   SELECT p.* INTO v_product
   FROM public.products AS p
   WHERE p.id = p_product_id
