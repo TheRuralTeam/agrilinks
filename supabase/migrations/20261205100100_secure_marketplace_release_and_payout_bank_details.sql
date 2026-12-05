@@ -521,6 +521,9 @@ begin
 end;
 $payout_review$;
 
+revoke all on function public.admin_review_marketplace_payout_beneficiary(uuid,text,text) from public, anon;
+grant execute on function public.admin_review_marketplace_payout_beneficiary(uuid,text,text) to authenticated;
+
 grant select (rejection_reason) on public.marketplace_payout_beneficiaries to authenticated;
 
 commit;
