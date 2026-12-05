@@ -6,6 +6,8 @@ declare
   v_supplier uuid := '51000000-0000-0000-0000-000000000001';
   v_driver uuid := '51000000-0000-0000-0000-000000000002';
   v_buyer uuid := '51000000-0000-0000-0000-000000000003';
+  v_unverified uuid := '51000000-0000-0000-0000-000000000005';
+  v_unverified_beneficiary uuid;
   v_admin uuid := '51000000-0000-0000-0000-000000000004';
   v_supplier_beneficiary uuid;
   v_supplier_replacement uuid;
@@ -18,7 +20,8 @@ begin
     (v_supplier,'Fornecedor Sintético','agricultor',true),
     (v_driver,'Motorista Sintético','motorista',true),
     (v_buyer,'Comprador Sintético','comprador',true),
-    (v_admin,'Administrador Financeiro Sintético','admin',true);
+    (v_admin,'Administrador Financeiro Sintético','admin',true),
+    (v_unverified,'Fornecedor Não Verificado','agricultor',false);
 
   if has_schema_privilege('authenticated','private','USAGE')
      or has_table_privilege('authenticated','private.marketplace_payout_beneficiary_details','SELECT')
@@ -108,13 +111,27 @@ begin
   end;
 
   -- Only finance admins can retrieve the raw account details for manual verification.
+  perform set_config('request.jwt.claim.sub',v_unverified::text,true);
+  perform set_config('test.is_admin','false',true);
+  v_unverified_beneficiary := public.submit_my_marketplace_payout_bank_details(
+    'Banco de Teste','Fornecedor Não Verificado','nib','109876543210987654321',null,null
+  );
+
   perform set_config('request.jwt.claim.sub',v_admin::text,true);
   perform set_config('test.is_admin','true',true);
+  begin
+    perform public.admin_review_marketplace_payout_beneficiary(v_unverified_beneficiary,'verified',null);
+    raise exception 'Unverified profile unexpectedly received a verified payout destination';
+  exception when check_violation then
+    null;
+  end;
+
   select count(*) into v_count
   from public.admin_list_marketplace_payout_beneficiaries('pending')
   where beneficiary_id=v_supplier_beneficiary
     and account_identifier=v_raw_account
-    and bank_name='Banco Sintético';
+    and bank_name='Banco Sintético'
+    and profile_verified is true;
   if v_count <> 1 then
     raise exception 'Finance admin RPC did not return the private bank details for verification';
   end if;
