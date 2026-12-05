@@ -8,6 +8,7 @@ declare
   v_buyer uuid := '51000000-0000-0000-0000-000000000003';
   v_admin uuid := '51000000-0000-0000-0000-000000000004';
   v_supplier_beneficiary uuid;
+  v_supplier_replacement uuid;
   v_driver_beneficiary uuid;
   v_count integer;
   v_raw_account text;
@@ -123,6 +124,35 @@ begin
       and action='beneficiary.verified'
   ) then
     raise exception 'Payout bank submission and verification must both be audited';
+  end if;
+
+  -- A verified account cannot be silently replaced. After an admin disables it,
+  -- the owner may submit a new pending destination while the old row is retained.
+  perform set_config('request.jwt.claim.sub',v_supplier::text,true);
+  perform set_config('test.is_admin','false',true);
+  begin
+    perform public.submit_my_marketplace_payout_bank_details(
+      'Banco Sintético','Fornecedor Sintético','nib','123456789012345678901',null,null
+    );
+    raise exception 'Owner unexpectedly replaced a still-verified payout destination';
+  exception when check_violation then
+    null;
+  end;
+
+  perform set_config('request.jwt.claim.sub',v_admin::text,true);
+  perform set_config('test.is_admin','true',true);
+  perform public.admin_review_marketplace_payout_beneficiary(v_supplier_beneficiary,'disabled','Conta substituída');
+
+  perform set_config('request.jwt.claim.sub',v_supplier::text,true);
+  perform set_config('test.is_admin','false',true);
+  v_supplier_replacement := public.submit_my_marketplace_payout_bank_details(
+    'Banco Alternativo','Fornecedor Sintético','nib','987654321098765432109',null,'Agência Nova'
+  );
+  if not exists (
+    select 1 from public.marketplace_payout_beneficiaries
+    where id=v_supplier_replacement and status='pending'
+  ) or (select status from public.marketplace_payout_beneficiaries where id=v_supplier_beneficiary) <> 'disabled' then
+    raise exception 'A disabled payout destination must be retained while a replacement enters review';
   end if;
 
   raise notice 'PASS: supplier/driver bank destination submission, private storage, IBAN validation, admin-only review and audit';
