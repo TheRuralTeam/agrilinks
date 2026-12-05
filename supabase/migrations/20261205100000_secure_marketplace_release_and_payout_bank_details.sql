@@ -296,7 +296,9 @@ begin
 
   if nullif(btrim(p_bank_name), '') is null
      or char_length(btrim(p_bank_name)) > 100
+     or nullif(btrim(p_account_holder), '') is null
      or char_length(btrim(p_account_holder)) not between 2 and 160
+     or p_account_identifier_type is null
      or p_account_identifier_type not in ('iban','nib','account_number')
      or nullif(btrim(p_account_identifier), '') is null
      or (p_bic_swift is not null and upper(btrim(p_bic_swift)) !~ '^[A-Z0-9]{8}([A-Z0-9]{3})?$') then
@@ -437,6 +439,87 @@ $admin_list$;
 
 revoke all on function public.admin_list_marketplace_payout_beneficiaries(text) from public, anon;
 grant execute on function public.admin_list_marketplace_payout_beneficiaries(text) to authenticated;
+
+create or replace function public.admin_review_marketplace_payout_beneficiary(
+  p_beneficiary_id uuid,
+  p_decision text,
+  p_reason text default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_beneficiary public.marketplace_payout_beneficiaries%rowtype;
+begin
+  perform public.assert_payment_admin();
+  if p_decision is null or p_decision not in ('verified','rejected','disabled') then
+    raise exception 'INVALID_BENEFICIARY_DECISION' using errcode = '22023';
+  end if;
+
+  select * into v_beneficiary
+  from public.marketplace_payout_beneficiaries
+  where id = p_beneficiary_id
+  for update;
+  if not found then
+    raise exception 'PAYOUT_BENEFICIARY_NOT_FOUND' using errcode = 'P0002';
+  end if;
+
+  if p_decision = 'verified'
+     and v_beneficiary.provider_beneficiary_ref like 'manual-bank:%'
+     and not exists (
+       select 1 from private.marketplace_payout_beneficiary_details d
+       where d.beneficiary_id = v_beneficiary.id
+     ) then
+    raise exception 'PRIVATE_BANK_DETAILS_REQUIRED_BEFORE_VERIFICATION' using errcode = '23514';
+  end if;
+
+  if p_decision = 'verified' and exists (
+    select 1 from public.marketplace_payout_beneficiaries b
+    where b.user_id = v_beneficiary.user_id
+      and b.status = 'verified'
+      and b.id <> v_beneficiary.id
+  ) then
+    raise exception 'USER_ALREADY_HAS_VERIFIED_PAYOUT_BENEFICIARY' using errcode = '23505';
+  end if;
+
+  update public.marketplace_payout_beneficiaries
+  set status = p_decision,
+      verified_at = case when p_decision = 'verified' then now() else null end,
+      verified_by = case when p_decision = 'verified' then auth.uid() else null end,
+      rejection_reason = case when p_decision = 'rejected' then nullif(btrim(p_reason), '') else null end,
+      updated_at = now()
+  where id = p_beneficiary_id;
+
+  if p_decision = 'verified' then
+    update public.marketplace_payouts p
+    set beneficiary_id = v_beneficiary.id,
+        status = 'awaiting_manual_payout',
+        updated_at = now()
+    where p.recipient_user_id = v_beneficiary.user_id
+      and p.status = 'awaiting_beneficiary_verification';
+
+    update public.marketplace_payouts p
+    set status = 'awaiting_manual_payout',
+        updated_at = now()
+    where p.beneficiary_id = p_beneficiary_id
+      and p.status = 'blocked';
+  elsif p_decision in ('rejected','disabled') then
+    update public.marketplace_payouts p
+    set status = 'blocked',
+        updated_at = now()
+    where p.beneficiary_id = p_beneficiary_id
+      and p.status in ('awaiting_manual_payout','processing','failed');
+  end if;
+
+  insert into public.marketplace_payout_audit(beneficiary_id, actor_id, action, metadata)
+  values (
+    p_beneficiary_id, auth.uid(), 'beneficiary.' || p_decision,
+    jsonb_build_object('reason', nullif(btrim(p_reason), ''))
+  );
+end;
+$;
 
 grant select (rejection_reason) on public.marketplace_payout_beneficiaries to authenticated;
 
