@@ -409,6 +409,7 @@ returns table (
   user_id uuid,
   full_name text,
   user_type text,
+  profile_verified boolean,
   account_holder text,
   bank_name text,
   account_identifier_type text,
@@ -431,7 +432,7 @@ begin
   end if;
 
   return query
-  select b.id, b.user_id, u.full_name, u.user_type::text,
+  select b.id, b.user_id, u.full_name, u.user_type::text, u.verified,
          b.account_holder, d.bank_name, d.account_identifier_type,
          d.account_identifier, d.bic_swift, d.bank_branch,
          b.masked_account_label, b.status, b.rejection_reason, b.created_at
@@ -470,6 +471,13 @@ begin
   for update;
   if not found then
     raise exception 'PAYOUT_BENEFICIARY_NOT_FOUND' using errcode = 'P0002';
+  end if;
+
+  if p_decision = 'verified' and not exists (
+    select 1 from public.users u
+    where u.id = v_beneficiary.user_id and u.verified is true
+  ) then
+    raise exception 'PROFILE_VERIFICATION_REQUIRED_BEFORE_PAYOUT_BENEFICIARY' using errcode = '23514';
   end if;
 
   if p_decision = 'verified'
