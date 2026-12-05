@@ -1,62 +1,62 @@
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800&display=swap');
-@import "../design-system/tokens.css";
+@import '../design-system/tokens.css';
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 /* =========================================================
-  AgriLink — white and official brand-green design foundation
+  AgriLink — Linho and brand-green design foundation
   ========================================================= */
 
 @layer base {
   :root {
-    /* Brand palette: white and AgriLink green (#2c863b). */
-    --background: 0 0% 100%;
-    --background-secondary: 100 16% 96%;
-    --foreground: 0 0% 0%;
+    /* Brand palette: Linho, Tinta and AgriLink green. */
+    --background: 43 41% 97%;
+    --background-secondary: 43 41% 97%;
+    --foreground: 150 17% 14%;
 
     /* Surfaces */
-    --card: 0 0% 100%;
-    --card-foreground: 0 0% 0%;
+    --card: 43 41% 97%;
+    --card-foreground: 150 17% 14%;
     --card-border: 120 13% 86%;
 
     /* Popovers */
-    --popover: 0 0% 100%;
-    --popover-foreground: 0 0% 0%;
+    --popover: 43 41% 97%;
+    --popover-foreground: 150 17% 14%;
 
     /* Primary brand green */
-    --primary: 130 51% 35%;
-    --primary-light: 130 51% 35%;
+    --primary: 146 88% 27%;
+    --primary-light: 146 88% 27%;
     --primary-foreground: 0 0% 100%;
-    --primary-hover: 130 51% 35%;
-    --primary-glow: 130 51% 35%;
+    --primary-hover: 146 88% 27%;
+    --primary-glow: 146 88% 27%;
 
     /* Secondary surfaces use white; emphasis comes from green. */
-    --secondary: 100 16% 96%;
-    --secondary-light: 0 0% 100%;
-    --secondary-foreground: 0 0% 0%;
+    --secondary: 43 41% 97%;
+    --secondary-light: 43 41% 97%;
+    --secondary-foreground: 150 17% 14%;
 
     /* Business */
-    --business: 130 51% 35%;
-    --business-light: 130 51% 35%;
+    --business: 146 88% 27%;
+    --business-light: 146 88% 27%;
     --business-foreground: 0 0% 100%;
 
     /* Compatibility aliases stay within the brand palette. */
-    --accent: 130 51% 35%;
-    --accent-light: 130 51% 35%;
+    --accent: 146 88% 27%;
+    --accent-light: 146 88% 27%;
     --accent-foreground: 0 0% 100%;
-    --accent-hover: 130 51% 35%;
+    --accent-hover: 146 88% 27%;
 
     /* Muted */
-    --muted: 100 16% 96%;
+    --muted: 43 41% 97%;
     --muted-foreground: 133 5% 34%;
 
     /* Status colors are distinct from the brand and pass text contrast. */
-    --success: 139 65% 25%;
+    --success: 148 87% 18%;
     --success-foreground: 0 0% 100%;
-    --warning: 35 100% 24%;
-    --warning-foreground: 0 0% 100%;
+    --warning: 35 88% 57%;
+    --warning-foreground: 150 17% 14%;
     --destructive: 4 71% 37%;
     --destructive-foreground: 0 0% 100%;
     --info: 210 69% 29%;
@@ -66,23 +66,23 @@
     --border: 120 13% 86%;
     --border-strong: 120 6% 49%;
     --input: 120 13% 86%;
-    --ring: 130 51% 35%;
+    --ring: 146 88% 27%;
 
     /* Legacy gradient utilities resolve to solid brand colors. */
-    --gradient-primary: linear-gradient(135deg, #2c863b, #2c863b);
-    --gradient-business: linear-gradient(135deg, #2c863b, #2c863b);
-    --gradient-hero: linear-gradient(145deg, #2c863b, #2c863b);
-    --gradient-gold: linear-gradient(135deg, #2c863b, #2c863b);
-    --gradient-card: linear-gradient(160deg, #ffffff, #ffffff);
-    --gradient-surface: linear-gradient(180deg, #ffffff, #ffffff);
+    --gradient-primary: linear-gradient(135deg, #08803c, #08803c);
+    --gradient-business: linear-gradient(135deg, #08803c, #08803c);
+    --gradient-hero: linear-gradient(145deg, #08803c, #08803c);
+    --gradient-gold: linear-gradient(135deg, #08803c, #08803c);
+    --gradient-card: linear-gradient(160deg, #faf8f3, #faf8f3);
+    --gradient-surface: linear-gradient(180deg, #faf8f3, #faf8f3);
 
     /* Shadows */
-    --shadow-xs: 0 1px 2px 0 hsl(130 51% 35% / 0.04);
-    --shadow-soft: 0 3px 12px -4px hsl(130 51% 35% / 0.10);
-    --shadow-medium: 0 8px 24px -8px hsl(130 51% 35% / 0.14);
-    --shadow-strong: 0 16px 40px -12px hsl(130 51% 35% / 0.18);
-    --shadow-glow: 0 0 32px hsl(130 51% 35% / 0.20);
-    --shadow-inner: inset 0 1px 2px hsl(130 51% 35% / 0.06);
+    --shadow-xs: 0 1px 2px 0 hsl(146 88% 27% / 0.04);
+    --shadow-soft: 0 3px 12px -4px hsl(146 88% 27% / 0.1);
+    --shadow-medium: 0 8px 24px -8px hsl(146 88% 27% / 0.14);
+    --shadow-strong: 0 16px 40px -12px hsl(146 88% 27% / 0.18);
+    --shadow-glow: 0 0 32px hsl(146 88% 27% / 0.2);
+    --shadow-inner: inset 0 1px 2px hsl(146 88% 27% / 0.06);
 
     /* Animations */
     --transition-fast: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
@@ -92,14 +92,14 @@
     --radius: 12px;
 
     /* Sidebar */
-    --sidebar-background: 0 0% 100%;
-    --sidebar-foreground: 0 0% 0%;
-    --sidebar-primary: 130 51% 35%;
+    --sidebar-background: 43 41% 97%;
+    --sidebar-foreground: 150 17% 14%;
+    --sidebar-primary: 146 88% 27%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 0 0% 100%;
-    --sidebar-accent-foreground: 0 0% 0%;
-    --sidebar-border: 130 51% 35% / 0.24;
-    --sidebar-ring: 130 51% 35%;
+    --sidebar-accent: 43 41% 97%;
+    --sidebar-accent-foreground: 150 17% 14%;
+    --sidebar-border: 146 88% 27% / 0.24;
+    --sidebar-ring: 146 88% 27%;
 
     /* Safe areas */
     --safe-area-inset-top: env(safe-area-inset-top, 0px);
@@ -111,76 +111,76 @@
        Map & Satellite Panel palette — Verde Alface (Lettuce Green)
        Consumed via var(--map-*) in MapView.tsx and SatelliteMonitor.tsx
        ============================================================ */
-    --map-g950: #2C863B;
-    --map-g900: #2C863B;
-    --map-g800: #2C863B;
-    --map-g700: #2C863B;
-    --map-g600: #2C863B;
-    --map-g500: #2C863B;
-    --map-g400: #2C863B;
-    --map-g200: #FFFFFF;
-    --map-g100: #FFFFFF;
-    --map-g50:  #FFFFFF;
-    --map-gborder: #2C863B;
-    --map-accent:   #2C863B;
-    --map-accent-l: #2C863B;
-    --map-accent-bg:#FFFFFF;
-    --map-ink:    #2C863B;
-    --map-slate:  #2C863B;
-    --map-mid:    #2C863B;
-    --map-muted:  #2C863B;
-    --map-faint:  #2C863B;
-    --map-rule:   #2C863B;
-    --map-canvas: #FFFFFF;
-    --map-surface:#FFFFFF;
-    --map-white:  #FFFFFF;
-    --map-gold:   #2C863B;
-    --map-gold-l: #2C863B;
-    --map-gold-bg:#FFFFFF;
-    --map-danger: #2C863B;
-    --map-danger-bg:#FFFFFF;
-    --map-blue:   #2C863B;
-    --map-blue-bg:#FFFFFF;
-    --map-shadow:    rgba(44,134,59,0.08);
-    --map-shadow-md: rgba(44,134,59,0.14);
-    --map-shadow-lg: rgba(44,134,59,0.20);
+    --map-g950: #2c863b;
+    --map-g900: #2c863b;
+    --map-g800: #2c863b;
+    --map-g700: #2c863b;
+    --map-g600: #2c863b;
+    --map-g500: #2c863b;
+    --map-g400: #2c863b;
+    --map-g200: #ffffff;
+    --map-g100: #ffffff;
+    --map-g50: #ffffff;
+    --map-gborder: #2c863b;
+    --map-accent: #2c863b;
+    --map-accent-l: #2c863b;
+    --map-accent-bg: #ffffff;
+    --map-ink: #2c863b;
+    --map-slate: #2c863b;
+    --map-mid: #2c863b;
+    --map-muted: #2c863b;
+    --map-faint: #2c863b;
+    --map-rule: #2c863b;
+    --map-canvas: #ffffff;
+    --map-surface: #ffffff;
+    --map-white: #ffffff;
+    --map-gold: #2c863b;
+    --map-gold-l: #2c863b;
+    --map-gold-bg: #ffffff;
+    --map-danger: #2c863b;
+    --map-danger-bg: #ffffff;
+    --map-blue: #2c863b;
+    --map-blue-bg: #ffffff;
+    --map-shadow: rgba(44, 134, 59, 0.08);
+    --map-shadow-md: rgba(44, 134, 59, 0.14);
+    --map-shadow-lg: rgba(44, 134, 59, 0.2);
   }
 
   .dark {
-    --background: 0 0% 100%;
-    --background-secondary: 100 16% 96%;
-    --foreground: 0 0% 0%;
+    --background: 43 41% 97%;
+    --background-secondary: 43 41% 97%;
+    --foreground: 150 17% 14%;
 
-    --card: 0 0% 100%;
-    --card-foreground: 0 0% 0%;
+    --card: 43 41% 97%;
+    --card-foreground: 150 17% 14%;
     --card-border: 120 13% 86%;
 
-    --popover: 0 0% 100%;
-    --popover-foreground: 0 0% 0%;
+    --popover: 43 41% 97%;
+    --popover-foreground: 150 17% 14%;
 
-    --primary: 130 51% 35%;
-    --primary-light: 130 51% 35%;
+    --primary: 146 88% 27%;
+    --primary-light: 146 88% 27%;
     --primary-foreground: 0 0% 100%;
-    --primary-hover: 130 51% 35%;
+    --primary-hover: 146 88% 27%;
 
-    --secondary: 100 16% 96%;
-    --secondary-light: 0 0% 100%;
-    --secondary-foreground: 0 0% 0%;
-    --business: 130 51% 35%;
-    --business-light: 130 51% 35%;
+    --secondary: 43 41% 97%;
+    --secondary-light: 43 41% 97%;
+    --secondary-foreground: 150 17% 14%;
+    --business: 146 88% 27%;
+    --business-light: 146 88% 27%;
     --business-foreground: 0 0% 100%;
 
-    --muted: 100 16% 96%;
+    --muted: 43 41% 97%;
     --muted-foreground: 133 5% 34%;
-    --success: 139 65% 25%;
+    --success: 148 87% 18%;
     --success-foreground: 0 0% 100%;
-    --warning: 35 100% 24%;
-    --warning-foreground: 0 0% 100%;
+    --warning: 35 88% 57%;
+    --warning-foreground: 150 17% 14%;
     --info: 210 69% 29%;
     --info-foreground: 0 0% 100%;
 
-    --accent: 130 51% 35%;
-    --accent-light: 130 51% 35%;
+    --accent: 146 88% 27%;
+    --accent-light: 146 88% 27%;
     --accent-foreground: 0 0% 100%;
 
     --destructive: 4 71% 37%;
@@ -191,49 +191,49 @@
     --input: 120 13% 86%;
     --ring: 130 51% 35%;
 
-    --sidebar-background: 0 0% 100%;
-    --sidebar-foreground: 0 0% 0%;
-    --sidebar-primary: 130 51% 35%;
+    --sidebar-background: 43 41% 97%;
+    --sidebar-foreground: 150 17% 14%;
+    --sidebar-primary: 146 88% 27%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 0 0% 100%;
-    --sidebar-accent-foreground: 0 0% 0%;
-    --sidebar-border: 130 51% 35% / 0.24;
-    --sidebar-ring: 130 51% 35%;
+    --sidebar-accent: 43 41% 97%;
+    --sidebar-accent-foreground: 150 17% 14%;
+    --sidebar-border: 146 88% 27% / 0.24;
+    --sidebar-ring: 146 88% 27%;
 
     /* Map overlays retain the same two brand colors in dark mode. */
-    --map-g950: #FFFFFF;
-    --map-g900: #FFFFFF;
-    --map-g800: #FFFFFF;
-    --map-g700: #FFFFFF;
-    --map-g600: #FFFFFF;
-    --map-g500: #FFFFFF;
-    --map-g400: #FFFFFF;
-    --map-g200: #2C863B;
-    --map-g100: #2C863B;
-    --map-g50:  #2C863B;
-    --map-gborder: #FFFFFF;
-    --map-accent:   #FFFFFF;
-    --map-accent-l: #FFFFFF;
-    --map-accent-bg:#2C863B;
-    --map-ink:    #FFFFFF;
-    --map-slate:  #FFFFFF;
-    --map-mid:    #FFFFFF;
-    --map-muted:  #FFFFFF;
-    --map-faint:  #FFFFFF;
-    --map-rule:   #FFFFFF;
-    --map-canvas: #2C863B;
-    --map-surface:#2C863B;
-    --map-white:  #2C863B;
-    --map-gold:   #FFFFFF;
-    --map-gold-l: #FFFFFF;
-    --map-gold-bg:#2C863B;
-    --map-danger: #FFFFFF;
-    --map-danger-bg:#2C863B;
-    --map-blue:   #FFFFFF;
-    --map-blue-bg:#2C863B;
-    --map-shadow:    rgba(255,255,255,0.12);
-    --map-shadow-md: rgba(255,255,255,0.20);
-    --map-shadow-lg: rgba(255,255,255,0.28);
+    --map-g950: #ffffff;
+    --map-g900: #ffffff;
+    --map-g800: #ffffff;
+    --map-g700: #ffffff;
+    --map-g600: #ffffff;
+    --map-g500: #ffffff;
+    --map-g400: #ffffff;
+    --map-g200: #2c863b;
+    --map-g100: #2c863b;
+    --map-g50: #2c863b;
+    --map-gborder: #ffffff;
+    --map-accent: #ffffff;
+    --map-accent-l: #ffffff;
+    --map-accent-bg: #2c863b;
+    --map-ink: #ffffff;
+    --map-slate: #ffffff;
+    --map-mid: #ffffff;
+    --map-muted: #ffffff;
+    --map-faint: #ffffff;
+    --map-rule: #ffffff;
+    --map-canvas: #2c863b;
+    --map-surface: #2c863b;
+    --map-white: #2c863b;
+    --map-gold: #ffffff;
+    --map-gold-l: #ffffff;
+    --map-gold-bg: #2c863b;
+    --map-danger: #ffffff;
+    --map-danger-bg: #2c863b;
+    --map-blue: #ffffff;
+    --map-blue-bg: #2c863b;
+    --map-shadow: rgba(255, 255, 255, 0.12);
+    --map-shadow-md: rgba(255, 255, 255, 0.2);
+    --map-shadow-lg: rgba(255, 255, 255, 0.28);
   }
 
   * {
@@ -249,18 +249,46 @@
   }
 
   /* AgriLink typography — one font, consistent weights everywhere */
-  h1, h2, h3, h4, h5, h6, button, input, textarea, select, label, .badge {
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  button,
+  input,
+  textarea,
+  select,
+  label,
+  .badge {
     font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
   }
-  h1 { @apply text-2xl font-extrabold tracking-tight; }
-  h2 { @apply text-xl font-bold tracking-tight; }
-  h3 { @apply text-base font-bold; }
-  p, span, li { font-weight: 400; }
-  button { font-weight: 700; }
+  h1 {
+    @apply text-2xl font-extrabold tracking-tight;
+  }
+  h2 {
+    @apply text-xl font-bold tracking-tight;
+  }
+  h3 {
+    @apply text-base font-bold;
+  }
+  p,
+  span,
+  li {
+    font-weight: 400;
+  }
+  button {
+    font-weight: 700;
+  }
 
-  input, textarea, select {
+  input,
+  textarea,
+  select {
     @apply bg-background text-foreground border-border;
-    transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+    transition:
+      border-color 0.2s ease,
+      box-shadow 0.2s ease,
+      background-color 0.2s ease;
   }
 
   input::placeholder,
@@ -349,10 +377,10 @@
 /* ======================================================
    Carousel (react-slick)
    ====================================================== */
-.slick-slider { 
+.slick-slider {
   position: relative;
 }
-.slick-slide { 
+.slick-slide {
   display: block;
 }
 .slick-slide img {
@@ -362,7 +390,7 @@
   object-fit: cover;
   border-radius: 0;
 }
-.slick-list { 
+.slick-list {
   border-radius: 0;
   overflow: hidden;
 }
@@ -396,7 +424,8 @@
 }
 
 /* Arrows */
-.slick-prev, .slick-next {
+.slick-prev,
+.slick-next {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
@@ -413,24 +442,43 @@
   z-index: 10;
   cursor: pointer;
 }
-.slick-prev:hover, .slick-next:hover {
+.slick-prev:hover,
+.slick-next:hover {
   transform: translateY(-50%) scale(1.05);
   background: hsl(0 0% 100%);
 }
-.slick-prev { left: 12px; }
-.slick-next { right: 12px; }
-.slick-prev:before, .slick-next:before { content: ''; }
+.slick-prev {
+  left: 12px;
+}
+.slick-next {
+  right: 12px;
+}
+.slick-prev:before,
+.slick-next:before {
+  content: '';
+}
 
 @media (max-width: 640px) {
-  .slick-prev, .slick-next { display: none !important; }
-  .slick-dots { bottom: 8px; gap: 6px; }
-  .slick-dots button { width: 5px; height: 5px; }
-  .slick-dots li.slick-active button { width: 16px; }
+  .slick-prev,
+  .slick-next {
+    display: none !important;
+  }
+  .slick-dots {
+    bottom: 8px;
+    gap: 6px;
+  }
+  .slick-dots button {
+    width: 5px;
+    height: 5px;
+  }
+  .slick-dots li.slick-active button {
+    width: 16px;
+  }
 }
 
 /* Form reset for slick */
 form button:not([type]),
-form input[type="submit"] {
+form input[type='submit'] {
   all: unset;
   cursor: pointer;
 }
@@ -439,28 +487,56 @@ form input[type="submit"] {
    Animations
    ====================================================== */
 @keyframes float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-6px); }
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
 }
 
 @keyframes fade-in {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @keyframes scale-in {
-  from { opacity: 0; transform: scale(0.95); }
-  to { opacity: 1; transform: scale(1); }
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 @keyframes slide-up {
-  from { opacity: 0; transform: translateY(16px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @keyframes pulse-soft {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.7; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.7;
+  }
 }
 
 .animate-float {
@@ -484,11 +560,21 @@ form input[type="submit"] {
 }
 
 /* Staggered animation delays */
-.stagger-1 { animation-delay: 0.05s; }
-.stagger-2 { animation-delay: 0.1s; }
-.stagger-3 { animation-delay: 0.15s; }
-.stagger-4 { animation-delay: 0.2s; }
-.stagger-5 { animation-delay: 0.25s; }
+.stagger-1 {
+  animation-delay: 0.05s;
+}
+.stagger-2 {
+  animation-delay: 0.1s;
+}
+.stagger-3 {
+  animation-delay: 0.15s;
+}
+.stagger-4 {
+  animation-delay: 0.2s;
+}
+.stagger-5 {
+  animation-delay: 0.25s;
+}
 
 /* Drop shadow glow effect */
 .drop-shadow-glow {
@@ -496,15 +582,30 @@ form input[type="submit"] {
 }
 
 @keyframes bounce-in {
-  0% { opacity: 0; transform: scale(0.3); }
-  50% { opacity: 1; transform: scale(1.05); }
-  70% { transform: scale(0.9); }
-  100% { transform: scale(1); }
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+  70% {
+    transform: scale(0.9);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 .animate-bounce-in {
   animation: bounce-in 0.6s cubic-bezier(0.68, -0.55, 0.265, 1.55) forwards;
 }
 
-.hide-scrollbar::-webkit-scrollbar { display: none; }
-.hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+.hide-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.hide-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

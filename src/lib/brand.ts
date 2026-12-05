@@ -7,11 +7,15 @@
  * - Typography: Plus Jakarta Sans across the whole platform.
  */
 
-import designTokens from "../../design-system/tokens.json";
+import designTokens from '../../design-system/tokens.json';
 
-export const FONT = `'${designTokens.typography.family}', ${designTokens.typography.fallback.join(", ")}`;
+export const FONT = `'${designTokens.typography.family}', ${designTokens.typography.fallback.join(', ')}`;
 
 export const PRIMARY_GREEN = designTokens.color.brand.primary;
+export const FIELD_GREEN = designTokens.color.brand.field;
+export const SPROUT_GREEN = designTokens.color.brand.sprout;
+export const AMBER = designTokens.color.brand.amber;
+export const TOMATO = designTokens.color.brand.tomato;
 
 const { color, radius, elevation } = designTokens;
 const status = color.status;
@@ -33,11 +37,11 @@ export const SEMANTIC_COLORS = {
 
 export const T = {
   /* Compatibility aliases retained while screens migrate to shared tokens. */
-  g900: PRIMARY_GREEN,
+  g900: FIELD_GREEN,
   g700: PRIMARY_GREEN,
   g600: PRIMARY_GREEN,
   g500: PRIMARY_GREEN,
-  g400: PRIMARY_GREEN,
+  g400: SPROUT_GREEN,
   green: PRIMARY_GREEN,
   g100: status.success.surface,
   g50: status.success.surface,
@@ -51,7 +55,7 @@ export const T = {
   eBorder: color.border.default,
 
   /* Text hierarchy stays neutral; green is reserved for brand emphasis. */
-  ink: '#000000',
+  ink: color.text.primary,
   mid: color.text.secondary,
   muted: color.text.secondary,
   faint: color.text.disabled,
@@ -77,7 +81,7 @@ export const T = {
   charcoal: color.text.primary,
   cream: color.surface.subtle,
   soft: color.surface.subtle,
-  greenLight: PRIMARY_GREEN,
+  greenLight: SPROUT_GREEN,
   greenPale: status.success.surface,
 
   /* Shadows */
