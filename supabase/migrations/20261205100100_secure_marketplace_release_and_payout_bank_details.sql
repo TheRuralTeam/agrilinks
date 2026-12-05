@@ -27,6 +27,7 @@ as $function$
 declare
   v_load public.freight_loads%rowtype;
   v_intent public.payment_intents%rowtype;
+  v_reconciliation public.authorized_payment_reconciliations%rowtype;
   v_reviewer_id uuid;
   v_allocation_count integer;
   v_blocked_count integer;
@@ -96,9 +97,25 @@ begin
     raise exception 'INDEPENDENT_BANK_CREDIT_RECONCILIATION_REQUIRED' using errcode = '23514';
   end if;
 
-  select reviewer_id into v_reviewer_id
+  select * into v_reconciliation
   from public.authorized_payment_reconciliations
-  where payment_intent_id = v_intent.id;
+  where payment_intent_id = v_intent.id
+  for share;
+
+  if not found
+     or v_reconciliation.buyer_id is distinct from v_intent.user_id
+     or round(v_reconciliation.credited_amount, 2) is distinct from round(v_intent.amount, 2)
+     or v_reconciliation.currency::text is distinct from v_intent.currency::text
+     or v_reconciliation.recipient_id::text is distinct from v_intent.financial_snapshot->>'recipient_id'
+     or v_reconciliation.buyer_transfer_reference is distinct from v_intent.provider_reference
+     or nullif(btrim(v_reconciliation.bank_credit_reference), '') is null
+     or v_reconciliation.credited_at is null
+     or v_reconciliation.credited_at > now()
+     or nullif(btrim(v_reconciliation.evidence_reference), '') is null then
+    raise exception 'BANK_CREDIT_RECONCILIATION_DOES_NOT_MATCH_PAYMENT' using errcode = '23514';
+  end if;
+
+  v_reviewer_id := v_reconciliation.reviewer_id;
 
   if v_reviewer_id is null or v_reviewer_id = auth.uid() then
     raise exception 'SEPARATION_OF_DUTIES_REQUIRED_FOR_RELEASE' using errcode = '42501';
