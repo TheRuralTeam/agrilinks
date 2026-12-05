@@ -3,7 +3,7 @@
 Date: 2026-12-05  
 Repository: `TheRuralTeam/agrilinks`  
 Branch: `refactor/database-state-isolation-20261204`  
-Reviewed branch commit: `442d219548f8856df10d98885757e5abefe8d9af` (migration source unchanged by later documentation-only commit)  
+Reviewed branch commit: `3d64f5755f976bcc3150416c2139c8edfe6ce23e`  
 Production Supabase project: `oqcrfqtlfqwrxxmsjpaf`
 
 ## Decision
@@ -44,10 +44,13 @@ The zero financial-row counts are a point-in-time observation, not a guarantee t
    - supplier handover, driver pickup/delivery, buyer receipt, and driver delivery evidence;
    - exactly three matching allocations (supplier, driver, platform fee);
    - idempotent release and audit entries.
-4. Creates private storage for supplier/driver payout bank coordinates.
-5. Adds owner submission/status RPCs and finance-admin list/review RPCs.
-6. Requires the user's AgriLink profile to be verified before a bank destination can be approved.
-7. Keeps raw bank identifiers out of the public profile and audit metadata.
+4. Revalidates the bank-credit reconciliation against the payment intent and immutable snapshot (buyer, amount, currency, recipient, buyer transfer reference, credit timestamp and evidence).
+5. Validates each of the three allocations against the immutable split: supplier recipient/net amount, driver recipient/net amount, and combined platform commission; also validates order and currency.
+6. Creates private storage for supplier/driver payout bank coordinates.
+7. Adds owner submission/status RPCs and finance-admin list/review RPCs, with pending/verified filters in the admin UI.
+8. Requires a reason for rejection/deactivation, restricts beneficiary state transitions, and prevents deactivation while a payout is processing.
+9. Requires the user's AgriLink profile to be verified before a bank destination can be approved.
+10. Keeps raw bank identifiers out of the public profile and audit metadata.
 
 A verified payout destination does not itself execute a transfer, mark a payout paid, or replace bank-credit reconciliation.
 
@@ -87,6 +90,8 @@ Run read-only checks and retain their output as the change evidence:
 - [ ] Admin payout-bank review/list RPCs are executable by authenticated callers only and enforce `assert_payment_admin()`.
 - [ ] No production bank coordinates, test beneficiaries, payments, allocations, or payouts were inserted as part of verification.
 - [ ] Marketplace payment initiation remains paused until the application deployment and end-to-end operational checks are separately approved.
+
+The latest SQL regression rerun passed on branch checkout 3d64f5755f976bcc3150416c2139c8edfe6ce23e (GitHub job 145629202640, workflow run 47505409976). It includes negative assertions for mismatched bank-credit amount, wrong seller allocation recipient/amount, missing deactivation reason, and an in-progress payout. The latest TypeScript/build job in that rerun also passed. A new clean replay is still required for this exact branch head.
 
 Behavioral release, beneficiary, and payout tests must run on an isolated database with synthetic identities and account data. Do not create synthetic bank or payment records in production.
 
