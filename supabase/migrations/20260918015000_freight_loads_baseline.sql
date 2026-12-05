@@ -66,3 +66,45 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_freight_loads_qr_token
   ON public.freight_loads (qr_token);
 
 ALTER TABLE public.freight_loads ENABLE ROW LEVEL SECURITY;
+
+-- Reconstruct the append-only freight event ledger. Later driver and delivery
+-- RPCs write to this table, and the admin freight console reads it. It was
+-- present in production but missing from the tracked clean-install baseline.
+CREATE TABLE IF NOT EXISTS public.freight_load_events (
+  id bigserial PRIMARY KEY,
+  freight_load_id uuid NOT NULL
+    REFERENCES public.freight_loads(id) ON DELETE RESTRICT,
+  actor_id uuid,
+  event_type text NOT NULL
+    CHECK (event_type IN (
+      'accepted',
+      'supplier_handover',
+      'driver_pickup',
+      'driver_departure',
+      'driver_delivery',
+      'buyer_received'
+    )),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS freight_load_events_load_created_idx
+  ON public.freight_load_events (freight_load_id, created_at DESC);
+
+ALTER TABLE public.freight_load_events ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.freight_load_events FROM anon, authenticated;
+GRANT SELECT ON public.freight_load_events TO authenticated;
+
+DROP POLICY IF EXISTS "Admins can read freight load events"
+  ON public.freight_load_events;
+CREATE POLICY "Admins can read freight load events"
+  ON public.freight_load_events
+  FOR SELECT TO authenticated
+  USING (
+    public.is_root_admin(auth.uid())
+    OR public.has_role(auth.uid(), 'admin'::public.app_role)
+  );
+
+-- Writes are performed by the existing SECURITY DEFINER freight RPCs.
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE
+  ON public.freight_load_events FROM anon, authenticated;
+
