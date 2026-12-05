@@ -1,6 +1,3 @@
--- Queue a consultative agent task for every new pending sourcing request.
--- The frontend uses the same idempotency key, so its submit call reuses this task
--- and dispatches the worker instead of creating a duplicate.
 
 CREATE OR REPLACE FUNCTION public.enqueue_sourcing_agent_intake()
 RETURNS trigger
@@ -59,7 +56,6 @@ AFTER INSERT ON public.sourcing_requests
 FOR EACH ROW
 EXECUTE FUNCTION public.enqueue_sourcing_agent_intake();
 
--- Recover pending requests created before automatic task enqueueing was installed.
 WITH inserted AS (
   INSERT INTO public.agent_tasks (
     task_type, status, risk_level, autonomy_mode, priority,
