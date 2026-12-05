@@ -517,6 +517,9 @@ begin
   if p_decision is null or p_decision not in ('verified','rejected','disabled') then
     raise exception 'INVALID_BENEFICIARY_DECISION' using errcode = '22023';
   end if;
+  if p_decision in ('rejected','disabled') and nullif(btrim(p_reason), '') is null then
+    raise exception 'BENEFICIARY_REVIEW_REASON_REQUIRED' using errcode = '22023';
+  end if;
 
   select user_id into v_user_id
   from public.marketplace_payout_beneficiaries
@@ -535,6 +538,23 @@ begin
   for update;
   if not found then
     raise exception 'PAYOUT_BENEFICIARY_NOT_FOUND' using errcode = 'P0002';
+  end if;
+
+  if p_decision = 'verified' and v_beneficiary.status not in ('pending','rejected') then
+    raise exception 'ONLY_PENDING_OR_REJECTED_BENEFICIARIES_CAN_BE_VERIFIED' using errcode = '23514';
+  end if;
+  if p_decision = 'rejected' and v_beneficiary.status <> 'pending' then
+    raise exception 'ONLY_PENDING_BENEFICIARIES_CAN_BE_REJECTED' using errcode = '23514';
+  end if;
+  if p_decision = 'disabled' and v_beneficiary.status <> 'verified' then
+    raise exception 'ONLY_VERIFIED_BENEFICIARIES_CAN_BE_DISABLED' using errcode = '23514';
+  end if;
+  if p_decision = 'disabled' and exists (
+    select 1 from public.marketplace_payouts p
+    where p.beneficiary_id = v_beneficiary.id
+      and p.status = 'processing'
+  ) then
+    raise exception 'PROCESSING_PAYOUT_MUST_BE_RESOLVED_BEFORE_DISABLING_BENEFICIARY' using errcode = '23514';
   end if;
 
   if p_decision = 'verified' and not exists (
@@ -588,7 +608,7 @@ begin
     set status = 'blocked',
         updated_at = now()
     where p.beneficiary_id = p_beneficiary_id
-      and p.status in ('awaiting_manual_payout','processing','failed');
+      and p.status in ('awaiting_manual_payout','failed');
   end if;
 
   insert into public.marketplace_payout_audit(beneficiary_id, actor_id, action, metadata)
