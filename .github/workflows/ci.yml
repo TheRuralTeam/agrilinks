@@ -241,7 +241,9 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/marketplace_payment_allocations_fixture.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261123160000_marketplace_payment_allocations_and_release.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130100000_financial_p0_reconciliation_and_snapshot.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261205100000_secure_marketplace_release_and_payout_bank_details.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/marketplace_payment_allocations.test.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/marketplace_payout_bank_details.test.sql
 
       - name: Test secure signup and email verification
         run: |
