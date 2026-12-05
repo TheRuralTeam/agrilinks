@@ -8,6 +8,12 @@ drop trigger if exists trg_release_marketplace_allocations_after_buyer_receipt o
 drop trigger if exists trg_complete_pre_order_after_buyer_receipt on public.freight_loads;
 drop trigger if exists sync_pre_order_after_freight_load_status on public.freight_loads;
 
+-- Remove the now-unreferenced trigger functions so the legacy paths cannot be
+-- reattached accidentally by later migrations.
+drop function if exists public.release_marketplace_allocations_after_buyer_receipt();
+drop function if exists public.complete_pre_order_after_buyer_receipt();
+drop function if exists public.sync_pre_order_with_freight_load();
+
 -- Reinstall the explicit four-eyes financial release command from the reviewed
 -- financial P0 implementation, against the already-present production schema.
 create or replace function public.admin_release_marketplace_allocations_after_delivery(
