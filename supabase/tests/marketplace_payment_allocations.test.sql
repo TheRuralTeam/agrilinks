@@ -604,6 +604,12 @@ begin
   end if;
 
   perform public.admin_transition_marketplace_payout(v_driver_payout,'processing',null,null,null);
+  begin
+    perform public.admin_review_marketplace_payout_beneficiary(v_driver_beneficiary,'disabled','Tentativa durante processamento');
+    raise exception 'Processing payout beneficiary unexpectedly disabled';
+  exception when check_violation then
+    null;
+  end;
   perform public.admin_transition_marketplace_payout(v_driver_payout,'failed',null,null,'Bank transfer rejected');
   perform public.admin_transition_marketplace_payout(v_driver_payout,'retry',null,null,null);
   if (select status from public.marketplace_payouts where id=v_driver_payout) <> 'awaiting_manual_payout' then
