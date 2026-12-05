@@ -65,6 +65,15 @@ begin
     raise exception 'Supplier raw bank coordinates were not stored in the private table';
   end if;
 
+  if not exists (
+    select 1 from public.get_my_marketplace_payout_beneficiary_status() s
+    where s.id=v_supplier_beneficiary
+      and s.masked_account_label='IBAN •••• 5432'
+      and s.status='pending'
+  ) then
+    raise exception 'Owner status RPC must return only the owner’s masked payout destination';
+  end if;
+
   -- A malformed IBAN checksum must be rejected.
   begin
     perform public.submit_my_marketplace_payout_bank_details(
