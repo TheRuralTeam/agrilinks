@@ -417,7 +417,7 @@ const Profile = () => {
 
   useEffect(() => {
     const requestedTab = new URLSearchParams(location.search).get('tab')
-    const supportedTabs = new Set(['products', 'orders', 'sourcing', 'referrals', 'statistics'])
+    const supportedTabs = new Set(['products', 'orders', 'sourcing', 'referrals', 'statistics', 'payout'])
     if (requestedTab && supportedTabs.has(requestedTab)) setActiveTab(requestedTab)
   }, [location.search])
   const [userProducts, setUserProducts] = useState<UserProduct[]>([])
