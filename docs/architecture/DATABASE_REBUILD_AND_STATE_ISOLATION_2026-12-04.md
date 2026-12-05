@@ -364,3 +364,20 @@ On commit `210b990a6a49e7b24a83cb7ba4a7ff87dcd85366`, GitHub Actions completed s
 These checks certify the candidate's empty-database replay and the covered isolated tests. They do not reconcile the 242-row production ledger, validate the production upgrade path, prove all application workflows, or authorize production deployment.
 
 **Gate:** keep PR #102 draft and do not merge, run `db push`, repair the production ledger, or deploy until the content-based ledger reconciliation and production upgrade rehearsal are complete.
+
+
+### Critical live trigger finding — financial release is still coupled to buyer receipt
+
+A further read-only production inspection confirmed that these triggers are still installed on `public.freight_loads`:
+
+- `trg_release_marketplace_allocations_after_buyer_receipt` → `release_marketplace_allocations_after_buyer_receipt()`
+- `trg_complete_pre_order_after_buyer_receipt` → `complete_pre_order_after_buyer_receipt()`
+- `sync_pre_order_after_freight_load_status` → `sync_pre_order_with_freight_load()`
+
+The live release trigger checks the legacy `pre_orders.payment_status = 'paid'`, delivery timestamps and a driver evidence row, then changes matching `payment_allocations` from `blocked` to `available` and invokes the freight settlement helper. It does **not** require the explicit `authorized_payment_reconciliations` record or the independent second administrator required by the candidate release command. The completion trigger also changes the commercial pre-order to `completed` from a logistics receipt event.
+
+The candidate state-isolation migration removes these triggers/functions. The candidate explicit command `admin_release_marketplace_allocations_after_delivery(uuid)` requires an independently reconciled successful payment intent, matching immutable snapshot, evidence-backed delivery and buyer receipt, exactly three reconciled allocations, and a different administrator from the bank-credit reviewer. The isolated SQL behavior tests exercise the hold/release boundary and idempotency.
+
+Production currently has zero `payment_allocations` rows and zero active P2P beneficiary accounts. The two existing official recipient records are inactive. Therefore the audit found an unsafe live trigger path, but no existing marketplace allocation rows were found to have been released by it. The absence of current rows does not make the trigger safe for future transactions.
+
+**Operational priority:** do not create/enable marketplace allocation-producing payment traffic or run new financial tests against production while this trigger remains installed. Keep production read-only and prepare a reviewed forward migration that removes the implicit release path before enabling the allocation workflow. Do not apply that migration until the complete production migration plan, backup and rollback/forward-repair plan are approved. No production trigger, allocation or payment record was changed during this inspection.
