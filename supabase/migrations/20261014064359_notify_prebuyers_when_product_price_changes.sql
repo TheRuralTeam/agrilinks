@@ -1,5 +1,3 @@
--- Notify every customer with a non-deleted pre-order when a product's published price changes.
--- Emails are queued in email_outbox and delivered by the existing process-email-outbox worker.
 CREATE OR REPLACE FUNCTION public.enqueue_product_price_change_emails()
 RETURNS trigger
 LANGUAGE plpgsql

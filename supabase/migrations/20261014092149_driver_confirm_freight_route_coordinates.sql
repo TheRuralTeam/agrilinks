@@ -1,4 +1,3 @@
--- Allow verified drivers to confirm missing route coordinates before submitting a freight quote.
 CREATE OR REPLACE FUNCTION public.set_freight_load_route_coordinates(
   p_freight_load_id uuid,
   p_origin_lat double precision,
