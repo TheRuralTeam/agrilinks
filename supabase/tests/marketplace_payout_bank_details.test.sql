@@ -177,6 +177,13 @@ begin
 
   perform set_config('request.jwt.claim.sub',v_admin::text,true);
   perform set_config('test.is_admin','true',true);
+  begin
+    perform public.admin_review_marketplace_payout_beneficiary(v_supplier_beneficiary,'disabled',null);
+    raise exception 'Verified payout destination unexpectedly disabled without a reason';
+  exception when invalid_parameter_value then
+    null;
+  end;
+
   perform public.admin_review_marketplace_payout_beneficiary(v_supplier_beneficiary,'disabled','Conta substituída');
 
   perform set_config('request.jwt.claim.sub',v_supplier::text,true);
