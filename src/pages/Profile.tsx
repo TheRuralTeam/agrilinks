@@ -1925,7 +1925,7 @@ const Profile = () => {
           )}
 
           {/* ── Private payout destination ── */}
-          {activeTab === 'payout' && (isAgricultor || isMotorista) && user && !isGuest && (
+          {activeTab === 'payout' && (isAgricultor || isMotorista) && user && user.id === userProfile?.id && !isGuest && (
             <PayoutBankDetailsSection userId={user.id} accountHolder={profileData.full_name || profileDisplayName} />
           )}
 
