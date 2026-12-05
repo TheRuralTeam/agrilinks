@@ -1,5 +1,3 @@
--- Aceitação administrativa de pré-compra e definição do frete numa única transacção.
--- Reutiliza a RPC administrativa existente para manter validação de stock, reserva e auditoria.
 CREATE OR REPLACE FUNCTION public.admin_accept_pre_order_with_freight(
   p_order_id uuid,
   p_freight_price numeric

@@ -1,5 +1,3 @@
--- Allow a supplier to accept a pre-order even when GPS coordinates are incomplete.
--- The freight load is still created; dispatch must confirm the route before transport.
 CREATE OR REPLACE FUNCTION public.create_freight_load_for_accepted_pre_order()
 RETURNS trigger
 LANGUAGE plpgsql
