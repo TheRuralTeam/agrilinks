@@ -324,7 +324,7 @@ Read-only production catalog checks confirm:
 
 ## New forward-only correction on the branch
 
-`supabase/migrations/20261205100000_secure_marketplace_release_and_payout_bank_details.sql`
+`supabase/migrations/20261205100100_secure_marketplace_release_and_payout_bank_details.sql`
 
 It installs the explicit four-eyes release RPC, removes the three legacy triggers, and adds private storage plus owner submission/admin review RPCs for supplier/driver payout bank details. It does not alter the production ledger until separately applied.
 
