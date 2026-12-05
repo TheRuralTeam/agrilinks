@@ -51,7 +51,8 @@ BEGIN
     RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501';
   END IF;
 
-  SELECT fl.* INTO v_load
+  SELECT fl.*
+    INTO v_load
   FROM public.freight_loads fl
   WHERE fl.qr_token = p_qr_token
   LIMIT 1;
@@ -64,18 +65,24 @@ BEGIN
     v_load.created_by = v_actor
     OR v_load.driver_id = v_actor
     OR public.has_role(v_actor, 'admin'::public.app_role)
-    OR public.has_role(v_actor, 'support_agent'::public.app_role)
+    OR public.has_role(v_actor, 'support'::public.app_role)
     OR EXISTS (
-      SELECT 1 FROM public.products p
-      WHERE p.id = v_load.product_id AND p.user_id = v_actor
+      SELECT 1
+      FROM public.products p
+      WHERE p.id = v_load.product_id
+        AND p.user_id = v_actor
     )
     OR EXISTS (
-      SELECT 1 FROM public.pre_orders po
-      WHERE po.id = v_load.pre_order_id AND po.user_id = v_actor
+      SELECT 1
+      FROM public.pre_orders po
+      WHERE po.id = v_load.pre_order_id
+        AND po.user_id = v_actor
     )
     OR EXISTS (
-      SELECT 1 FROM public.orders o
-      WHERE o.id = v_load.order_id AND o.user_id = v_actor
+      SELECT 1
+      FROM public.orders o
+      WHERE o.id = v_load.order_id
+        AND o.user_id = v_actor
     )
   ) THEN
     RAISE EXCEPTION 'Não tem permissão para consultar esta carga' USING ERRCODE = '42501';
