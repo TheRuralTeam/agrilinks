@@ -5,6 +5,28 @@
 
 begin;
 
+-- Restore the allocation ledger before applying its platform-fee nullability
+-- and settlement rules. The production table existed but had no tracked
+-- creation migration, so clean database rebuilds reached this ALTER too early.
+CREATE TABLE IF NOT EXISTS public.payment_allocations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  payment_intent_id uuid NOT NULL
+    REFERENCES public.payment_intents(id) ON DELETE RESTRICT,
+  order_id uuid REFERENCES public.orders(id) ON DELETE RESTRICT,
+  recipient_user_id uuid REFERENCES public.users(id) ON DELETE RESTRICT,
+  allocation_type text NOT NULL
+    CHECK (allocation_type IN ('seller','driver','agent','platform_fee','refund_reserve','other')),
+  amount numeric(15,2) NOT NULL CHECK (amount > 0),
+  currency char(3) NOT NULL DEFAULT 'AOA',
+  status text NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending','blocked','available','paid','cancelled','refunded')),
+  wallet_transaction_id uuid,
+  metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  released_at timestamptz,
+  UNIQUE (payment_intent_id, recipient_user_id, allocation_type)
+);
+
 -- Platform fees belong to AgriLink, not to a fictitious user beneficiary.
 alter table public.payment_allocations
   alter column recipient_user_id drop not null;
