@@ -1,4 +1,16 @@
 -- Restore the freight event ledger used by the driver, supplier and buyer lifecycle.
+-- Restore the JWT-based AgriLink administrator predicate used by RLS.
+CREATE OR REPLACE FUNCTION public.is_agrilink_admin()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SET search_path TO ''
+AS $function$
+  SELECT COALESCE(auth.jwt() #>> '{app_metadata,role}' = 'admin', false)
+      OR COALESCE(auth.jwt() #>> '{app_metadata,is_admin}' = 'true', false)
+      OR lower(COALESCE(auth.jwt() ->> 'email', '')) = 'suporteagrilink@gmail.com';
+$function$;
+
 CREATE TABLE IF NOT EXISTS public.freight_load_events (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   freight_load_id uuid NOT NULL REFERENCES public.freight_loads(id) ON DELETE CASCADE,
