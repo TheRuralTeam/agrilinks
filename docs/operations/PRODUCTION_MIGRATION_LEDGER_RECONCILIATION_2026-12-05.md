@@ -301,7 +301,7 @@ Do not overwrite any of these applied versions until each diff has been classifi
 
 ## Reconciliation status
 
-The clean replay on branch HEAD `442d219548f8856df10d98885757e5abefe8d9af` passed in GitHub Actions run `47503110968`, including full empty-database migration replay, ledger verification, user-connection privacy, P2P beneficiary archive controls, and messaging RPC authorization. The full production-to-branch content classification is **still not complete**; the 17 divergences and timestamp-alias candidates remain to be individually reconciled. The next required pass must compare the exact statement arrays stored in the production ledger with branch SQL, and classify every version as:
+The clean replay on an earlier branch head `442d219548f8856df10d98885757e5abefe8d9af` passed in GitHub Actions run `47503110968`, including full empty-database migration replay, ledger verification, user-connection privacy, P2P beneficiary archive controls, and messaging RPC authorization. On the latest reviewed code head `3d64f5755f976bcc3150416c2139c8edfe6ce23e`, the marketplace SQL regression job and build job passed in rerun attempt of workflow `47505409976`; the clean replay for this exact head remains to be confirmed. The full production-to-branch content classification is **still not complete**; the 17 divergences and timestamp-alias candidates remain to be individually reconciled. The next required pass must compare the exact statement arrays stored in the production ledger with branch SQL, and classify every version as:
 
 1. Exact same-version SQL match.
 2. Exact SQL match under a different timestamp/name (alias).
@@ -326,7 +326,7 @@ Read-only production catalog checks confirm:
 
 `supabase/migrations/20261205100100_secure_marketplace_release_and_payout_bank_details.sql`
 
-It installs the explicit four-eyes release RPC, removes the three legacy triggers, and adds private storage plus owner submission/admin review RPCs for supplier/driver payout bank details. It does not alter the production ledger until separately applied.
+It installs the explicit four-eyes release RPC, removes the three legacy triggers, validates bank-credit reconciliation and allocation splits against the immutable payment snapshot, and adds private storage plus owner submission/admin review RPCs for supplier/driver payout bank details. The admin UI supports pending/verified filtering and reasoned deactivation, while preventing deactivation during an in-progress payout. It does not alter the production ledger until separately applied.
 
 ## Safety gate
 
