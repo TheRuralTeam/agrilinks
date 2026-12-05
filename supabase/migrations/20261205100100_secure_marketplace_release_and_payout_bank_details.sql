@@ -401,6 +401,41 @@ $submit$;
 revoke all on function public.submit_my_marketplace_payout_bank_details(text,text,text,text,text,text) from public, anon;
 grant execute on function public.submit_my_marketplace_payout_bank_details(text,text,text,text,text,text) to authenticated;
 
+create or replace function public.get_my_marketplace_payout_beneficiary_status()
+returns table (
+  id uuid,
+  account_holder text,
+  masked_account_label text,
+  status text,
+  rejection_reason text,
+  verified_at timestamptz,
+  created_at timestamptz
+)
+language plpgsql
+security definer
+stable
+set search_path = ''
+as $my_status$
+declare
+  v_user_id uuid := auth.uid();
+begin
+  if v_user_id is null then
+    raise exception 'AUTH_REQUIRED' using errcode = '42501';
+  end if;
+
+  return query
+  select b.id, b.account_holder, b.masked_account_label, b.status,
+         b.rejection_reason, b.verified_at, b.created_at
+  from public.marketplace_payout_beneficiaries b
+  where b.user_id = v_user_id and b.channel = 'bank_transfer'
+  order by b.created_at desc
+  limit 1;
+end;
+$my_status$;
+
+revoke all on function public.get_my_marketplace_payout_beneficiary_status() from public, anon;
+grant execute on function public.get_my_marketplace_payout_beneficiary_status() to authenticated;
+
 create or replace function public.admin_list_marketplace_payout_beneficiaries(
   p_status text default 'pending'
 )
@@ -550,6 +585,5 @@ $payout_review$;
 revoke all on function public.admin_review_marketplace_payout_beneficiary(uuid,text,text) from public, anon;
 grant execute on function public.admin_review_marketplace_payout_beneficiary(uuid,text,text) to authenticated;
 
-grant select (rejection_reason) on public.marketplace_payout_beneficiaries to authenticated;
 
 commit;
