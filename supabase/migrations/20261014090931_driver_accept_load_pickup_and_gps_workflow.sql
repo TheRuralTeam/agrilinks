@@ -1,3 +1,9 @@
+-- The clean baseline may contain a legacy accept_freight_load(uuid) with a
+-- different OUT/return contract. PostgreSQL cannot change a function's return
+-- type through CREATE OR REPLACE; retire this legacy RPC before defining the
+-- canonical UUID-returning implementation. Later vehicle migrations replace it.
+DROP FUNCTION IF EXISTS public.accept_freight_load(uuid);
+
 CREATE OR REPLACE FUNCTION public.accept_freight_load(p_freight_load_id uuid)
 RETURNS uuid
 LANGUAGE plpgsql
