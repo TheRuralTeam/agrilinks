@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { supabase } from '../../integrations/supabase/client'
 import {
+  archiveP2PBeneficiaryAccount,
   createP2PBeneficiaryApplicationForUser,
   fetchAdminP2PBeneficiaries,
+  fetchAdminP2PBeneficiaryAccounts,
   fetchP2PBeneficiaryControlHistory,
   setP2PBeneficiaryControl,
 } from './financeAdminService'
@@ -67,5 +69,21 @@ describe('finance P2P administration service', () => {
     expect(rpc).toHaveBeenCalledWith('admin_list_p2p_beneficiary_control_events', {
       p_beneficiary_id: 'beneficiary-1',
     })
+  })
+  it('lists all beneficiary accounts and archives with a required reason through admin RPCs', async () => {
+    rpc.mockResolvedValueOnce({ data: [{ account_id: 'account-1', archived_at: null }], error: null } as never)
+    await expect(fetchAdminP2PBeneficiaryAccounts()).resolves.toEqual([{ account_id: 'account-1', archived_at: null }])
+    expect(rpc).toHaveBeenCalledWith('admin_list_p2p_beneficiary_accounts')
+
+    rpc.mockResolvedValueOnce({ data: true, error: null } as never)
+    await expect(archiveP2PBeneficiaryAccount('account-1', '  Conta substituída  ')).resolves.toBeUndefined()
+    expect(rpc).toHaveBeenCalledWith('admin_archive_p2p_beneficiary_account', {
+      p_account_id: 'account-1',
+      p_reason: 'Conta substituída',
+    })
+
+    await expect(archiveP2PBeneficiaryAccount('account-1', 'no')).rejects.toThrow('Indique um motivo entre 4 e 500 caracteres.')
+    rpc.mockResolvedValueOnce({ data: null, error: new Error('P2P_ACCOUNT_HAS_OPEN_ORDERS') } as never)
+    await expect(archiveP2PBeneficiaryAccount('account-1', 'Conta duplicada')).rejects.toThrow('P2P_ACCOUNT_HAS_OPEN_ORDERS')
   })
 })

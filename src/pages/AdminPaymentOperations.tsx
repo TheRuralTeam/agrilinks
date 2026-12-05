@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { supabase } from "../integrations/supabase/client";
+import AdminPayoutBeneficiaryReview from "../components/admin/AdminPayoutBeneficiaryReview";
 import type { Json } from "../integrations/supabase/types";
 import {
   createP2PPaymentProofLink,
@@ -321,6 +322,8 @@ export default function AdminPaymentOperations() {
             antes do checkout, e ambas ficam congeladas no snapshot financeiro.
           </p>
         </header>
+
+        <AdminPayoutBeneficiaryReview />
 
         <section className="space-y-4 rounded-2xl border border-[#E1E9E1] bg-white p-4 shadow-sm sm:p-6">
           <h2 className="text-lg font-semibold">Definir comissão de frete por operação</h2>

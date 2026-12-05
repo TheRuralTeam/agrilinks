@@ -2,17 +2,18 @@ name: Supabase clean migration replay
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'audit/**']
   push:
     branches:
       - 'audit/**'
+      - 'refactor/**'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: supabase-migration-replay-${{ github.ref }}
+  group: supabase-migration-replay-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -27,7 +28,7 @@ jobs:
           ref: ${{ github.head_ref || github.ref }}
 
       - name: Install pinned Supabase CLI
-        uses: supabase/setup-cli@v1
+        uses: supabase/setup-cli@v3
         with:
           version: 3.5.0
 
@@ -47,6 +48,15 @@ jobs:
         run: |
           supabase migration list
           supabase status
+
+      - name: Verify user connection privacy contract
+        run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/user_connection_privacy.test.sql
+
+      - name: Verify P2P beneficiary account archive controls
+        run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/p2p_beneficiary_account_archive.test.sql
+
+      - name: Verify messaging RPC authorization
+        run: psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -v ON_ERROR_STOP=1 -f supabase/tests/messaging_rpc_security.test.sql
 
       - name: Stop isolated stack
         if: always()

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, Ban, CheckCircle2, Clock3, Landmark, RefreshCw, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, Archive, Ban, CheckCircle2, Clock3, Landmark, RefreshCw, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
@@ -15,9 +15,12 @@ import {
   type PendingP2PBankAccount,
 } from '../features/p2p/p2pService'
 import {
+  archiveP2PBeneficiaryAccount,
   fetchAdminP2PBeneficiaries,
+  fetchAdminP2PBeneficiaryAccounts,
   fetchP2PBeneficiaryControlHistory,
   setP2PBeneficiaryControl,
+  type AdminP2PBeneficiaryAccount,
   type AdminP2PBeneficiaryRecord,
   type P2PBeneficiaryControlEvent,
 } from '../features/p2p/financeAdminService'
@@ -42,6 +45,7 @@ export default function AdminFinanceControl() {
   const canManagePayments = Boolean(isRootAdmin || hasPermission('manage_payments'))
   const [records, setRecords] = useState<AdminP2PBeneficiaryRecord[]>([])
   const [pendingAccounts, setPendingAccounts] = useState<PendingP2PBankAccount[]>([])
+  const [allAccounts, setAllAccounts] = useState<AdminP2PBeneficiaryAccount[]>([])
   const [manualBankEnabled, setManualBankEnabled] = useState(false)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -65,17 +69,14 @@ export default function AdminFinanceControl() {
     try {
       const transfersEnabled = await fetchP2PManualBankEnabled().catch(() => false)
       setManualBankEnabled(transfersEnabled)
-      if (!transfersEnabled) {
-        setRecords([])
-        setPendingAccounts([])
-        return
-      }
-      const [beneficiaries, accounts] = await Promise.all([
+      const [beneficiaries, allBeneficiaryAccounts, accounts] = await Promise.all([
         fetchAdminP2PBeneficiaries(),
-        fetchPendingP2PBankAccounts(),
+        fetchAdminP2PBeneficiaryAccounts(),
+        transfersEnabled ? fetchPendingP2PBankAccounts() : Promise.resolve([]),
       ])
       setRecords(beneficiaries)
       setPendingAccounts(accounts)
+      setAllAccounts(allBeneficiaryAccounts)
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Não foi possível carregar os dados financeiros.'
       setErrorMessage(message)
@@ -137,6 +138,30 @@ export default function AdminFinanceControl() {
     }
   }
 
+  const archiveAccount = async (account: AdminP2PBeneficiaryAccount) => {
+    if (account.archived_at) return
+    const reason = window.prompt('Motivo obrigatório para remover/arquivar esta conta P2P (mínimo 4 caracteres):')
+    if (!reason || reason.trim().length < 4) {
+      toast.error('A remoção exige um motivo com pelo menos 4 caracteres.')
+      return
+    }
+    if (!window.confirm('Arquivar esta conta P2P? A conta deixará de ser elegível para novas operações e o histórico será preservado.')) return
+    setBusyId(account.account_id)
+    try {
+      await archiveP2PBeneficiaryAccount(account.account_id, reason)
+      toast.success('Conta P2P removida do catálogo activo. O histórico foi preservado.')
+      await refresh(true)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'A operação não foi concluída.'
+      toast.error('Não foi possível remover a conta P2P', {
+        description: message.includes('P2P_ACCOUNT_HAS_OPEN_ORDERS')
+          ? 'A conta está associada a operações em curso. Conclua ou cancele essas operações antes de a remover.'
+          : message,
+      })
+    } finally {
+      setBusyId(null)
+    }
+  }
   const updateControl = async (
     item: AdminP2PBeneficiaryRecord,
     action: 'suspend' | 'ban' | 'reinstate',
@@ -221,10 +246,32 @@ export default function AdminFinanceControl() {
 
       {!manualBankEnabled && (
         <div role="status" className="rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-          O serviço P2P está desactivado ou ainda não foi disponibilizado no backend. Esta área não consulta nem altera registos P2P enquanto o gate não confirmar activação; nenhuma aprovação ou verificação é permitida.
+          O serviço P2P está desactivado ou ainda não foi disponibilizado no backend. A gestão e o arquivo auditado de contas continuam disponíveis. Aprovações e verificações de novas contas permanecem bloqueadas enquanto o gate estiver desactivado.
         </div>
       )}
       {errorMessage && <div role="alert" className="rounded-md border border-destructive/40 p-4 text-sm text-destructive">{errorMessage}</div>}
+
+      <Card>
+        <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Archive className="h-4 w-4" />Contas bancárias P2P registadas</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <p className="text-sm text-muted-foreground">A remoção arquiva e desactiva a conta no backend, preservando os dados de verificação e todas as referências históricas. Contas associadas a operações não terminais ficam protegidas.</p>
+          {allAccounts.length === 0 ? <p className="text-sm text-muted-foreground">Não existem contas P2P registadas.</p> : allAccounts.map((account) => (
+            <article key={account.account_id} className="flex flex-col gap-3 rounded-lg border p-4 md:flex-row md:items-center md:justify-between">
+              <div className="min-w-0 text-sm">
+                <p className="font-medium">{account.legal_name} · {account.channel}</p>
+                <p>{account.account_holder} · <span className="break-all font-mono">{account.account_identifier}</span></p>
+                <p className="text-xs text-muted-foreground">{account.currency} · {account.max_amount ? account.max_amount.toLocaleString('pt-AO') : 'Sem limite individual'} · {account.verified_at ? 'Verificada' : 'Não verificada'}</p>
+                {account.archived_at && <p className="mt-1 text-xs text-muted-foreground">Arquivada em {new Date(account.archived_at).toLocaleString('pt-AO')}</p>}
+                {account.archive_reason && <p className="mt-1 text-xs text-muted-foreground">Motivo: {account.archive_reason}</p>}
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <Badge variant={account.archived_at ? 'secondary' : account.active ? 'default' : 'outline'}>{account.archived_at ? 'Removida' : account.active ? 'Activa' : 'Inactiva'}</Badge>
+                {!account.archived_at && <Button size="sm" variant="destructive" onClick={() => void archiveAccount(account)} disabled={busyId === account.account_id}><Archive className="mr-2 h-4 w-4" />{busyId === account.account_id ? 'A remover…' : 'Remover conta'}</Button>}
+              </div>
+            </article>
+          ))}
+        </CardContent>
+      </Card>
 
       {manualBankEnabled && (
       <>

@@ -43,8 +43,39 @@ begin
 
   if not has_function_privilege('authenticated',
     'public.admin_confirm_authorized_recipient_payment(uuid,text,numeric,text,uuid,timestamp with time zone,text,text)',
-    'EXECUTE') then
-    raise exception 'Authenticated role must be able to reach the permission-checked reconciliation RPC';
+    'EXECUTE')
+     or has_function_privilege('anon',
+       'public.admin_confirm_authorized_recipient_payment(uuid,text,numeric,text,uuid,timestamp with time zone,text,text)',
+       'EXECUTE')
+     or has_function_privilege('service_role',
+       'public.admin_confirm_authorized_recipient_payment(uuid,text,numeric,text,uuid,timestamp with time zone,text,text)',
+       'EXECUTE') then
+    raise exception 'Only authenticated callers may reach the permission-checked reconciliation RPC';
+  end if;
+
+  if exists (
+    select 1 from pg_class c
+    where c.oid='public.authorized_payment_reconciliations'::regclass
+      and pg_get_userbyid(c.relowner)='service_role'
+  ) then
+    raise exception 'service_role must not own the reconciliation table';
+  end if;
+
+  -- RLS is bypassed by service_role. Direct table writes must therefore be
+  -- denied at the ACL layer; only the guarded SECURITY DEFINER RPC may insert.
+  if has_table_privilege('anon', 'public.authorized_payment_reconciliations', 'SELECT')
+     or has_table_privilege('anon', 'public.authorized_payment_reconciliations', 'INSERT')
+     or has_table_privilege('anon', 'public.authorized_payment_reconciliations', 'UPDATE')
+     or has_table_privilege('anon', 'public.authorized_payment_reconciliations', 'DELETE')
+     or has_table_privilege('authenticated', 'public.authorized_payment_reconciliations', 'SELECT')
+     or has_table_privilege('authenticated', 'public.authorized_payment_reconciliations', 'INSERT')
+     or has_table_privilege('authenticated', 'public.authorized_payment_reconciliations', 'UPDATE')
+     or has_table_privilege('authenticated', 'public.authorized_payment_reconciliations', 'DELETE')
+     or has_table_privilege('service_role', 'public.authorized_payment_reconciliations', 'SELECT')
+     or has_table_privilege('service_role', 'public.authorized_payment_reconciliations', 'INSERT')
+     or has_table_privilege('service_role', 'public.authorized_payment_reconciliations', 'UPDATE')
+     or has_table_privilege('service_role', 'public.authorized_payment_reconciliations', 'DELETE') then
+    raise exception 'Reconciliation table must deny direct API and service_role access';
   end if;
 
   select pg_get_functiondef('public.admin_transition_marketplace_payout(uuid,text,text,text,text)'::regprocedure)

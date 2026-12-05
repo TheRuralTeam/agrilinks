@@ -1,0 +1,78 @@
+-- Trusted operator only. This is NOT a migration and is never run by CI.
+-- Invoke with psql -v admin_user_id="$ADMIN_USER_ID" -v admin_email="$ADMIN_EMAIL".
+BEGIN;
+
+SELECT set_config('app.bootstrap_admin_id', :'admin_user_id', true);
+SELECT set_config('app.bootstrap_admin_email', :'admin_email', true);
+
+DO $bootstrap$
+DECLARE
+  v_id uuid := current_setting('app.bootstrap_admin_id')::uuid;
+  v_email text := current_setting('app.bootstrap_admin_email');
+  v_auth_email text;
+  v_confirmed boolean;
+  v_user_type text;
+BEGIN
+  SELECT email, email_confirmed_at IS NOT NULL
+  INTO v_auth_email, v_confirmed
+  FROM auth.users
+  WHERE id = v_id
+  FOR UPDATE;
+
+  IF v_auth_email IS NULL OR lower(v_auth_email) <> lower(v_email) THEN
+    RAISE EXCEPTION 'Admin identity mismatch; no privileges granted';
+  END IF;
+
+  IF COALESCE(v_confirmed, false) IS NOT TRUE THEN
+    RAISE EXCEPTION 'Admin email must be confirmed before bootstrap';
+  END IF;
+
+  SELECT user_type::text
+  INTO v_user_type
+  FROM public.users
+  WHERE id = v_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Application profile is missing; no privileges granted';
+  END IF;
+
+  UPDATE public.users
+  SET is_root_admin = true,
+      is_super_root = true,
+      updated_at = now()
+  WHERE id = v_id;
+
+  INSERT INTO public.user_roles (user_id, role)
+  VALUES (v_id, 'admin'::public.app_role)
+  ON CONFLICT DO NOTHING;
+
+  INSERT INTO public.admin_permissions (user_id, permission, granted_by)
+  SELECT v_id, permission::public.admin_permission, v_id
+  FROM (VALUES
+    ('manage_users'),
+    ('manage_products'),
+    ('manage_orders'),
+    ('manage_support'),
+    ('manage_sourcing'),
+    ('view_analytics'),
+    ('manage_admins')
+  ) AS permissions(permission)
+  ON CONFLICT DO NOTHING;
+
+  INSERT INTO public.audit_logs (
+    event_type, user_email, user_id, user_type, details, action
+  )
+  VALUES (
+    'ROOT_ADMIN_BOOTSTRAPPED',
+    v_auth_email,
+    v_id,
+    v_user_type,
+    jsonb_build_object('source', 'trusted_operator_psql', 'email_confirmed', true),
+    'ROOT_ADMIN_BOOTSTRAPPED'
+  )
+  ON CONFLICT DO NOTHING;
+END;
+$bootstrap$;
+
+COMMIT;

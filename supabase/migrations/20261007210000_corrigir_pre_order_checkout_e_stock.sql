@@ -3,15 +3,41 @@ BEGIN;
 -- Consolida o contrato financeiro da pré-compra.
 -- O total é persistido para o checkout e auditoria, mas continua a ser
 -- calculado exclusivamente no servidor a partir de quantidade x preço unitário.
+-- Restore the unit-price snapshot before calculating the order total.
+-- Prefer an already persisted total for legacy rows; only fall back to the
+-- product's current price when no historical total exists.
+ALTER TABLE public.pre_orders
+  ADD COLUMN IF NOT EXISTS unit_price numeric;
+
 ALTER TABLE public.pre_orders
   ADD COLUMN IF NOT EXISTS total_price numeric;
 
 UPDATE public.pre_orders po
-SET total_price = po.quantity * COALESCE(
+SET unit_price = COALESCE(
   po.unit_price,
-  (SELECT p.price FROM public.products p WHERE p.id = po.product_id),
-  0
+  po.total_price / NULLIF(po.quantity, 0),
+  (SELECT p.price FROM public.products p WHERE p.id = po.product_id)
 )
+WHERE po.unit_price IS NULL;
+
+DO $migration$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM public.pre_orders
+    WHERE unit_price IS NULL OR unit_price < 0
+  ) THEN
+    RAISE EXCEPTION
+      'Cannot establish a valid unit_price snapshot for every pre-order';
+  END IF;
+END;
+$migration$;
+
+ALTER TABLE public.pre_orders
+  ALTER COLUMN unit_price SET NOT NULL;
+
+UPDATE public.pre_orders po
+SET total_price = po.quantity * po.unit_price
 WHERE po.total_price IS NULL;
 
 ALTER TABLE public.pre_orders

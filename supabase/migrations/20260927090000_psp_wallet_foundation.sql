@@ -3,18 +3,25 @@ BEGIN;
 -- Clients may read their own balances and history, but only trusted server code
 -- may change any financial record.
 DROP POLICY IF EXISTS "Sistema pode criar carteiras" ON public.wallets;
+
 DROP POLICY IF EXISTS "Sistema pode atualizar carteiras" ON public.wallets;
+
 DROP POLICY IF EXISTS "Usuários podem criar transações" ON public.transactions;
 
 REVOKE ALL ON TABLE public.wallets, public.transactions, public.commissions FROM anon, authenticated;
+
 GRANT SELECT ON TABLE public.wallets, public.transactions, public.commissions TO authenticated;
 
 -- Disable legacy client-callable financial operations. Deposits must only be
 -- credited after a provider-confirmed payment event.
 REVOKE ALL ON FUNCTION public.process_deposit(uuid, numeric, text) FROM PUBLIC, anon, authenticated;
+
 REVOKE ALL ON FUNCTION public.block_funds(uuid, numeric, uuid, text) FROM PUBLIC, anon, authenticated;
+
 REVOKE ALL ON FUNCTION public.release_blocked_funds(uuid, uuid, numeric) FROM PUBLIC, anon, authenticated;
+
 REVOKE ALL ON FUNCTION public.process_internal_transfer(uuid, uuid, numeric, text) FROM PUBLIC, anon;
+
 GRANT EXECUTE ON FUNCTION public.process_internal_transfer(uuid, uuid, numeric, text) TO authenticated;
 
 -- Preserve internal wallet transfers while preventing NULL-auth bypasses and
@@ -95,6 +102,7 @@ CREATE TABLE public.payment_intents (
   idempotency_key UUID NOT NULL,
   provider_reference TEXT CHECK (provider_reference IS NULL OR length(provider_reference) BETWEEN 1 AND 255),
   amount NUMERIC(15, 2) NOT NULL CHECK (amount > 0),
+  purpose TEXT NOT NULL DEFAULT 'wallet_topup',
   currency CHAR(3) NOT NULL DEFAULT 'AOA' CHECK (currency ~ '^[A-Z]{3}$'),
   status TEXT NOT NULL DEFAULT 'created' CHECK (status IN (
     'created', 'pending', 'processing', 'succeeded', 'failed', 'cancelled', 'expired', 'refunded'
@@ -109,6 +117,7 @@ CREATE TABLE public.payment_intents (
 CREATE UNIQUE INDEX payment_intents_provider_reference_key
   ON public.payment_intents (provider_id, provider_reference)
   WHERE provider_reference IS NOT NULL;
+
 CREATE INDEX payment_intents_user_created_idx
   ON public.payment_intents (user_id, created_at DESC);
 
@@ -118,8 +127,11 @@ CREATE TABLE public.payment_intent_rate_limits (
   request_count INTEGER NOT NULL CHECK (request_count > 0),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
 ALTER TABLE public.payment_intent_rate_limits ENABLE ROW LEVEL SECURITY;
+
 REVOKE ALL ON TABLE public.payment_intent_rate_limits FROM PUBLIC, anon, authenticated;
+
 GRANT ALL ON TABLE public.payment_intent_rate_limits TO service_role;
 
 CREATE OR REPLACE FUNCTION public.consume_payment_intent_rate_limit(
@@ -165,6 +177,7 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.consume_payment_intent_rate_limit(uuid, integer, integer) FROM PUBLIC, anon, authenticated;
+
 GRANT EXECUTE ON FUNCTION public.consume_payment_intent_rate_limit(uuid, integer, integer) TO service_role;
 
 CREATE TABLE public.payment_webhook_events (
@@ -183,11 +196,13 @@ CREATE TABLE public.payment_webhook_events (
 
 ALTER TABLE public.transactions
   ADD COLUMN payment_intent_id UUID REFERENCES public.payment_intents(id) ON DELETE RESTRICT;
+
 CREATE UNIQUE INDEX transactions_payment_intent_key
   ON public.transactions (payment_intent_id)
   WHERE payment_intent_id IS NOT NULL;
 
 ALTER TABLE public.payment_intents ENABLE ROW LEVEL SECURITY;
+
 ALTER TABLE public.payment_webhook_events ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "Users can view their payment intents"
@@ -195,8 +210,11 @@ CREATE POLICY "Users can view their payment intents"
   USING (auth.uid() = user_id);
 
 REVOKE ALL ON TABLE public.payment_intents, public.payment_webhook_events FROM anon, authenticated;
+
 GRANT SELECT ON TABLE public.payment_intents TO authenticated;
+
 GRANT ALL ON TABLE public.payment_intents, public.payment_webhook_events TO service_role;
+
 GRANT SELECT ON TABLE public.payment_webhook_events TO service_role;
 
 CREATE OR REPLACE FUNCTION public.apply_wallet_payment_webhook(
@@ -368,6 +386,7 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.apply_wallet_payment_webhook(text, text, text, text, text, text, numeric, char) FROM PUBLIC, anon, authenticated;
+
 GRANT EXECUTE ON FUNCTION public.apply_wallet_payment_webhook(text, text, text, text, text, text, numeric, char) TO service_role;
 
 COMMIT;

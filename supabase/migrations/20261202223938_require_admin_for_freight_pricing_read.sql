@@ -1,7 +1,11 @@
--- The freight pricing settings are administrative configuration.
--- Match the read permission to the existing admin-only write RPC and admin UI.
+-- Freight pricing settings are administrative configuration.
+-- This RPC's OUT row type evolved; PostgreSQL cannot change RETURNS TABLE
+-- through CREATE OR REPLACE. Drop the exact zero-argument signature first.
+-- No CASCADE: if a database object depends on this RPC, fail visibly rather
+-- than silently removing that dependency.
+DROP FUNCTION IF EXISTS public.get_freight_pricing_settings();
 
-CREATE OR REPLACE FUNCTION public.get_freight_pricing_settings()
+CREATE FUNCTION public.get_freight_pricing_settings()
 RETURNS TABLE(
   rate_per_km_per_100kg numeric,
   updated_at timestamptz,
@@ -34,3 +38,6 @@ BEGIN
   WHERE settings.id = TRUE;
 END;
 $function$;
+
+REVOKE ALL ON FUNCTION public.get_freight_pricing_settings() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_freight_pricing_settings() TO authenticated;

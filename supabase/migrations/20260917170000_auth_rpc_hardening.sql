@@ -19,7 +19,6 @@ BEGIN
   RETURN FOUND;
 END;
 $$;
-
 CREATE OR REPLACE FUNCTION public.has_role(_user_id uuid, _role app_role)
 RETURNS boolean
 LANGUAGE sql
@@ -33,7 +32,6 @@ AS $$
         WHERE user_id = _user_id AND role = _role
       ));
 $$;
-
 CREATE OR REPLACE FUNCTION public.is_root_admin(_user_id uuid)
 RETURNS boolean
 LANGUAGE sql
@@ -47,7 +45,6 @@ AS $$
         WHERE id = _user_id AND is_root_admin = true
       ) AND public.has_role(_user_id, 'admin'));
 $$;
-
 CREATE OR REPLACE FUNCTION public.is_super_root(_user_id uuid)
 RETURNS boolean
 LANGUAGE sql
@@ -61,7 +58,6 @@ AS $$
         WHERE id = _user_id AND is_super_root = true AND is_root_admin = true
       ) AND public.has_role(_user_id, 'admin'));
 $$;
-
 CREATE OR REPLACE FUNCTION public.is_support_agent(_user_id uuid)
 RETURNS boolean
 LANGUAGE sql
@@ -75,7 +71,6 @@ AS $$
         WHERE user_id = _user_id AND role = 'support_agent'
       ));
 $$;
-
 REVOKE ALL ON FUNCTION public.handle_new_user() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.request_email_confirmation(text) FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.sync_user_email_verified(uuid) FROM PUBLIC, anon;

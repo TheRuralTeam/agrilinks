@@ -1,12 +1,16 @@
 name: CI
 
+permissions:
+  contents: read
+
 on:
   pull_request:
-    branches: [ main ]
+    branches: [ main, 'audit/**' ]
   push:
     branches:
       - main
       - 'audit/**'
+      - 'refactor/**'
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -165,7 +169,7 @@ jobs:
           SQL
 
       - name: Auditar nomes das migrations (informativo)
-        run: npm run audit:migrations
+        run: npm run audit:migrations -- --check
 
       - name: Run lint
         run: npm run lint
@@ -214,6 +218,7 @@ jobs:
         run: |
           createdb -h 127.0.0.1 -U postgres purchase_delivery
           createdb -h 127.0.0.1 -U postgres marketplace_finance
+          createdb -h 127.0.0.1 -U postgres auth_signup
 
       - name: Test supplier handover, delivery evidence and buyer receipt
         run: |
@@ -224,6 +229,8 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261123120000_purchase_delivery_evidence.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261202161442_gate_preorder_completion_on_buyer_receipt.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261204110000_secure_legacy_freight_handover_rpc.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261204150000_separate_financial_release_and_commercial_completion.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/buyer_receipt_gated_preorder_completion.test.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/purchase_delivery_evidence.test.sql
 
       - name: Test centralized payment allocations and payout release gates
@@ -234,4 +241,16 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/marketplace_payment_allocations_fixture.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261123160000_marketplace_payment_allocations_and_release.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261130100000_financial_p0_reconciliation_and_snapshot.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261205100100_secure_marketplace_release_and_payout_bank_details.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/marketplace_payment_allocations.test.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/marketplace_payout_bank_details.test.sql
+
+      - name: Test secure signup and email verification
+        run: |
+          set -euo pipefail
+          DB_URL="postgresql://postgres:postgres@127.0.0.1:5432/auth_signup"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/auth_signup_login_hardening_fixture.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20260904010000_auth_signup_login_hardening.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/auth_signup_legacy_rpc_override.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261204130000_harden_email_verification_truth_source.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/auth_signup_login_hardening.test.sql
