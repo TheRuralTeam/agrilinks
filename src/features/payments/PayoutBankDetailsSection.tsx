@@ -41,7 +41,7 @@ export default function PayoutBankDetailsSection({ userId, accountHolder }: Prop
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const { data, error } = await supabase.rpc("get_my_marketplace_payout_beneficiary_status");
+      const { data, error } = await supabase.rpc("get_my_marketplace_payout_beneficiary_status", {});
       if (error) throw error;
       const latest = data?.[0] ?? null;
       setRecord(latest as BeneficiaryStatus | null);
