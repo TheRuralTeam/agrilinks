@@ -95,7 +95,10 @@ returns boolean language sql stable as $root$
 $root$;
 
 create table public.users (
-  id uuid primary key
+  id uuid primary key,
+  full_name text not null default 'Utilizador de Teste',
+  user_type text not null default 'agricultor',
+  verified boolean not null default false
 );
 
 create table public.products (
