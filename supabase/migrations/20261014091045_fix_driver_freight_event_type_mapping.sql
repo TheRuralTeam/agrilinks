@@ -1,4 +1,3 @@
--- Keep freight event_type values within the existing check constraint and require buyer approval.
 CREATE OR REPLACE FUNCTION public.advance_freight_load_status(p_freight_load_id uuid, p_status text)
 RETURNS TABLE(id uuid, status text, driver_id uuid, in_transit_at timestamptz, delivered_at timestamptz)
 LANGUAGE plpgsql

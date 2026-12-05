@@ -1,7 +1,3 @@
--- Repair driver load acceptance and introduce an explicit pickup confirmation before GPS tracking.
-ALTER TABLE public.freight_loads
-  ADD COLUMN IF NOT EXISTS driver_arrived_at timestamptz;
-
 CREATE OR REPLACE FUNCTION public.accept_freight_load(p_freight_load_id uuid)
 RETURNS uuid
 LANGUAGE plpgsql
@@ -134,3 +130,6 @@ BEGIN
   RETURN QUERY SELECT v_load.id, v_load.status::text, v_load.driver_id, v_load.in_transit_at, v_load.delivered_at;
 END;
 $function$;
+
+ALTER TABLE public.freight_loads
+  ADD COLUMN IF NOT EXISTS driver_arrived_at timestamptz;
