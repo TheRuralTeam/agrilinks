@@ -7,11 +7,6 @@ REVOKE ALL PRIVILEGES ON TABLE public.users FROM authenticated;
 -- Authenticated users can read rows allowed by RLS (own profile, authorized operations/admins).
 GRANT SELECT ON TABLE public.users TO authenticated;
 
--- The signup trigger and profile contract already carry this optional driver field.
--- Ensure the column exists before restricting column-level UPDATE privileges.
-ALTER TABLE public.users
-  ADD COLUMN IF NOT EXISTS load_capacity_kg numeric;
-
 -- Profile editing only: account type, verification, agent code and admin flags remain server-controlled.
 GRANT UPDATE (
   full_name,
