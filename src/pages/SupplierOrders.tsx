@@ -23,8 +23,8 @@ interface SupplierOrder {
 }
 
 const statusLabel: Record<string, string> = {
-  pending: 'Aguardando resposta',
-  aguardando: 'Aguardando resposta',
+  pending: 'A aguardar resposta',
+  aguardando: 'A aguardar resposta',
   accepted: 'Aceite',
   rejected: 'Recusada',
   cancelled: 'Cancelada',
@@ -144,34 +144,34 @@ export default function SupplierOrders() {
       <div className="p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: T.g600 }}>Pedido de compra</p>
+            <p className="text-sm font-semibold" style={{ color: T.g600 }}>Pedido de compra</p>
             <h3 className="mt-1 font-bold" style={{ color: T.ink }}>{order.product_name}</h3>
             <p className="mt-1 text-sm" style={{ color: T.muted }}>{order.buyer_name}{order.buyer_phone ? ` · ${order.buyer_phone}` : ''}</p>
           </div>
-          <span className="shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold" style={{ background: order.status === 'accepted' ? T.g50 : order.status === 'rejected' ? T.dangerBg : T.goldBg, color: order.status === 'accepted' ? T.g600 : order.status === 'rejected' ? T.danger : T.gold }}>
+          <span className="flex min-h-11 shrink-0 items-center rounded-full px-3 text-sm font-semibold" style={{ background: order.status === 'accepted' ? T.g50 : order.status === 'rejected' ? T.dangerBg : T.goldBg, color: order.status === 'accepted' ? T.g600 : order.status === 'rejected' ? T.danger : T.gold }}>
             {statusLabel[order.status] || order.status}
           </span>
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-2">
           <div className="rounded-lg p-3" style={{ background: T.canvas, border: `1px solid ${T.rule}` }}>
-            <p className="text-[10px]" style={{ color: T.faint }}>Quantidade</p>
+            <p className="text-sm" style={{ color: T.faint }}>Quantidade</p>
             <p className="mt-1 font-bold" style={{ color: T.ink }}>{Number(order.quantity).toLocaleString('pt-AO')} kg</p>
           </div>
           <div className="rounded-lg p-3" style={{ background: T.canvas, border: `1px solid ${T.rule}` }}>
-            <p className="text-[10px]" style={{ color: T.faint }}>Total estimado</p>
+            <p className="text-sm" style={{ color: T.faint }}>Total estimado</p>
             <p className="mt-1 font-bold" style={{ color: T.ink }}>{Number(order.total_price || 0).toLocaleString('pt-AO')} Kz</p>
           </div>
         </div>
 
-        <p className="mt-3 text-xs leading-relaxed" style={{ color: T.muted }}>Entrega: {order.location || 'A combinar'}</p>
+        <p className="mt-3 text-sm leading-relaxed" style={{ color: T.muted }}>Entrega: {order.location || 'A combinar'}</p>
 
         {['pending', 'aguardando'].includes(order.status) && (
           <div className="mt-4 flex gap-2">
-            <button type="button" disabled={busyId === order.id} onClick={() => void respond(order, 'rejected')} className="flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border text-sm font-bold" style={{ borderColor: T.danger, color: T.danger, background: T.white }}>
+            <button type="button" disabled={busyId === order.id} onClick={() => void respond(order, 'rejected')} className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border text-sm font-bold" style={{ borderColor: T.danger, color: T.danger, background: T.white }}>
               <Trash2 size={15} /> Recusar
             </button>
-            <button type="button" disabled={busyId === order.id} onClick={() => void respond(order, 'accepted')} className="flex h-10 flex-1 items-center justify-center gap-2 rounded-lg text-sm font-bold text-white" style={{ background: T.g600 }}>
+            <button type="button" disabled={busyId === order.id} onClick={() => void respond(order, 'accepted')} className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg text-sm font-bold text-white" style={{ background: T.g600 }}>
               <Check size={15} /> Aceitar
             </button>
           </div>
@@ -181,17 +181,17 @@ export default function SupplierOrders() {
   );
 
   return (
-    <main className="min-h-screen pb-28" style={{ background: T.canvas, fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif" }}>
+    <main className="min-h-screen pb-8" style={{ background: T.canvas, fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif" }}>
       <header className="sticky top-0 z-30 border-b" style={{ background: T.white, borderColor: T.rule }}>
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6">
           <div className="flex items-center gap-3">
-            <button type="button" aria-label="Voltar" onClick={() => navigate(-1)} className="flex h-9 w-9 items-center justify-center rounded-lg" style={{ background: T.g50, color: T.g600 }}><ArrowLeft size={17} /></button>
+            <button type="button" aria-label="Voltar" onClick={() => navigate(-1)} className="flex h-11 w-11 items-center justify-center rounded-lg" style={{ background: T.g50, color: T.g600 }}><ArrowLeft size={17} /></button>
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-wider" style={{ color: T.g600 }}>AgriLink fornecedor</p>
+              <p className="text-sm font-semibold" style={{ color: T.g600 }}>AgriLink fornecedor</p>
               <h1 className="text-xl font-bold" style={{ color: T.ink }}>Pedidos de compra</h1>
             </div>
           </div>
-          <button type="button" onClick={() => void loadOrders()} className="flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-bold" style={{ borderColor: T.rule, color: T.mid }}><RefreshCw size={14} /> Actualizar</button>
+          <button type="button" onClick={() => void loadOrders()} className="flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm font-bold" style={{ borderColor: T.rule, color: T.mid }}><RefreshCw size={16} /> Actualizar</button>
         </div>
       </header>
 
