@@ -395,7 +395,11 @@ begin
 
   -- A successful payment intent is not sufficient without a separate bank-credit
   -- reconciliation record.
+  -- Test-only fixture reset: bypass the append-only guard solely to remove the
+  -- synthetic reconciliation row for the negative RPC assertion.
+  alter table public.authorized_payment_reconciliations disable trigger trg_prevent_payment_reconciliation_mutation;
   delete from public.authorized_payment_reconciliations where payment_intent_id=v_intent;
+  alter table public.authorized_payment_reconciliations enable trigger trg_prevent_payment_reconciliation_mutation;
   begin
     perform public.admin_release_marketplace_allocations_after_delivery(v_load);
     raise exception 'Release unexpectedly succeeded without bank-credit reconciliation';
