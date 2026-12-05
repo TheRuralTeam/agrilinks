@@ -290,7 +290,7 @@ begin
     raise exception 'PROFILE_NOT_FOUND' using errcode = 'P0002';
   end if;
 
-  if v_user.user_type::text not in ('agricultor','motorista') then
+  if v_user.user_type is null or v_user.user_type::text not in ('agricultor','motorista') then
     raise exception 'PAYOUT_BANK_DETAILS_ONLY_FOR_SUPPLIERS_AND_DRIVERS' using errcode = '42501';
   end if;
 
