@@ -47,6 +47,23 @@ begin
     raise exception 'Authenticated role must be able to reach the permission-checked reconciliation RPC';
   end if;
 
+  -- RLS is bypassed by service_role. Direct table writes must therefore be
+  -- denied at the ACL layer; only the guarded SECURITY DEFINER RPC may insert.
+  if has_table_privilege('anon', 'public.authorized_payment_reconciliations', 'SELECT')
+     or has_table_privilege('anon', 'public.authorized_payment_reconciliations', 'INSERT')
+     or has_table_privilege('anon', 'public.authorized_payment_reconciliations', 'UPDATE')
+     or has_table_privilege('anon', 'public.authorized_payment_reconciliations', 'DELETE')
+     or has_table_privilege('authenticated', 'public.authorized_payment_reconciliations', 'SELECT')
+     or has_table_privilege('authenticated', 'public.authorized_payment_reconciliations', 'INSERT')
+     or has_table_privilege('authenticated', 'public.authorized_payment_reconciliations', 'UPDATE')
+     or has_table_privilege('authenticated', 'public.authorized_payment_reconciliations', 'DELETE')
+     or has_table_privilege('service_role', 'public.authorized_payment_reconciliations', 'SELECT')
+     or has_table_privilege('service_role', 'public.authorized_payment_reconciliations', 'INSERT')
+     or has_table_privilege('service_role', 'public.authorized_payment_reconciliations', 'UPDATE')
+     or has_table_privilege('service_role', 'public.authorized_payment_reconciliations', 'DELETE') then
+    raise exception 'Reconciliation table must deny direct API and service_role access';
+  end if;
+
   select pg_get_functiondef('public.admin_transition_marketplace_payout(uuid,text,text,text,text)'::regprocedure)
   into v_definition;
   if position('assert_payment_admin' in v_definition) = 0 then
