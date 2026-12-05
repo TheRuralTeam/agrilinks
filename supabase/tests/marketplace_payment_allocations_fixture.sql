@@ -98,7 +98,7 @@ create table public.users (
   id uuid primary key,
   full_name text not null default 'Utilizador de Teste',
   user_type text not null default 'agricultor',
-  verified boolean not null default false
+  verified boolean not null default true
 );
 
 create table public.products (
