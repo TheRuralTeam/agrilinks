@@ -18,7 +18,8 @@ Collect the supplier's or driver's own bank destination in the authenticated pro
 4. The submission is pending. The profile displays only the masked identifier and review status.
 5. The finance admin queue displays full details only through an RPC guarded by `assert_payment_admin()`.
 6. The finance admin verifies or rejects the destination. Approval is blocked until the AgriLink profile itself is verified.
-7. A verified destination can be disabled by finance. The owner can then submit a replacement, which returns to pending review. Existing blocked payouts are not silently reactivated.
+7. The finance admin can inspect pending and verified destinations separately. Rejection and deactivation require a reason; only a verified destination can be disabled.
+8. A destination cannot be disabled while a payout is processing. Once safely disabled, the owner can submit a replacement, which returns to pending review. Existing blocked payouts are not silently reactivated.
 
 ## Data protection
 
@@ -43,6 +44,8 @@ The isolated PostgreSQL tests cover:
 - No direct API-role access to private bank coordinates.
 - Finance-admin-only retrieval and verification.
 - Blocking payout beneficiary verification while the user profile is unverified.
+- Requiring a reason to disable a verified destination.
+- Preventing deactivation while a payout is processing.
 - Retention of a disabled destination and creation of a new pending replacement.
 - Append-only submission and review audit events.
 
