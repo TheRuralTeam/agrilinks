@@ -97,6 +97,16 @@ begin
     null;
   end;
 
+  -- A normal authenticated user cannot enumerate other users' raw payout details.
+  perform set_config('request.jwt.claim.sub',v_buyer::text,true);
+  perform set_config('test.is_admin','false',true);
+  begin
+    perform 1 from public.admin_list_marketplace_payout_beneficiaries('pending');
+    raise exception 'Non-admin unexpectedly read raw payout bank details';
+  exception when insufficient_privilege then
+    null;
+  end;
+
   -- Only finance admins can retrieve the raw account details for manual verification.
   perform set_config('request.jwt.claim.sub',v_admin::text,true);
   perform set_config('test.is_admin','true',true);
