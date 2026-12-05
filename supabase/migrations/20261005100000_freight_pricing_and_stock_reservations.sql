@@ -1,9 +1,16 @@
 BEGIN;
+-- Some reconstructed baselines already include this field. Preserve its
+-- existing values while ensuring the expected default and nullability.
 ALTER TABLE public.pre_orders
-  ADD COLUMN stock_reserved BOOLEAN NOT NULL DEFAULT FALSE;
+  ADD COLUMN IF NOT EXISTS stock_reserved BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE public.pre_orders
+  ALTER COLUMN stock_reserved SET DEFAULT FALSE;
 UPDATE public.pre_orders
 SET stock_reserved = TRUE
-WHERE status = 'accepted';
+WHERE status = 'accepted'
+  AND stock_reserved IS DISTINCT FROM TRUE;
+ALTER TABLE public.pre_orders
+  ALTER COLUMN stock_reserved SET NOT NULL;
 ALTER TABLE public.freight_loads
   ADD COLUMN driver_offered_price NUMERIC,
   ADD COLUMN driver_price_method TEXT,
