@@ -26,7 +26,7 @@ REMOTE_ACCESS="$(psql "$AGRILINK_PRODUCTION_READONLY_DB_URL" -X -A -t -v ON_ERRO
     OR EXISTS (
       SELECT 1
       FROM pg_namespace n
-      WHERE n.nspname NOT LIKE 'pg\\_%' ESCAPE '\\'
+      WHERE left(n.nspname,3) <> 'pg_'
         AND n.nspname <> 'information_schema'
         AND has_schema_privilege(current_user, n.oid, 'CREATE')
     )
@@ -34,7 +34,7 @@ REMOTE_ACCESS="$(psql "$AGRILINK_PRODUCTION_READONLY_DB_URL" -X -A -t -v ON_ERRO
       SELECT 1
       FROM pg_class c
       JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE n.nspname NOT LIKE 'pg\\_%' ESCAPE '\\'
+      WHERE left(n.nspname,3) <> 'pg_'
         AND n.nspname <> 'information_schema'
         AND (
           (c.relkind IN ('r','p','v','m','f') AND (
@@ -62,14 +62,14 @@ REMOTE_ACCESS="$(psql "$AGRILINK_PRODUCTION_READONLY_DB_URL" -X -A -t -v ON_ERRO
           OR has_database_privilege(member_role.rolname, current_database(), 'CREATE')
           OR EXISTS (
             SELECT 1 FROM pg_namespace n
-            WHERE n.nspname NOT LIKE 'pg\\_%' ESCAPE '\\'
+            WHERE left(n.nspname,3) <> 'pg_'
               AND n.nspname <> 'information_schema'
               AND has_schema_privilege(member_role.rolname, n.oid, 'CREATE')
           )
           OR EXISTS (
             SELECT 1 FROM pg_class c
             JOIN pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname NOT LIKE 'pg\\_%' ESCAPE '\\'
+            WHERE left(n.nspname,3) <> 'pg_'
               AND n.nspname <> 'information_schema'
               AND (
                 (c.relkind IN ('r','p','v','m','f') AND (
@@ -99,7 +99,8 @@ fi
 
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/agrilink-upgrade-rehearsal.XXXXXX")"
 PROJECT_DIR="$TMP_DIR/project"
-STACK_STARTED=0\nPROJECT_ID="agrilink-upgrade-${BASHPID}"
+STACK_STARTED=0
+PROJECT_ID="agrilink-upgrade-${BASHPID}"
 
 cleanup() {
   if [[ "$STACK_STARTED" == "1" ]]; then
@@ -107,11 +108,13 @@ cleanup() {
   fi
   rm -rf "$TMP_DIR"
 }
-trap cleanup EXIT\ntrap 'exit 130' INT\ntrap 'exit 143' TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 mkdir -p "$PROJECT_DIR/supabase"
-cat > "$PROJECT_DIR/supabase/config.toml" <<'TOML'
-project_id = "agrilink-upgrade-rehearsal"
+cat > "$PROJECT_DIR/supabase/config.toml" <<TOML
+project_id = "$PROJECT_ID"
 
 [api]
 port = 56321
@@ -131,8 +134,8 @@ port = 56327
 TOML
 
 echo "Starting a dedicated disposable Supabase stack..."
-(cd "$PROJECT_DIR" && supabase start -x studio,inbucket,imgproxy,logflare,vector,supavisor)
 STACK_STARTED=1
+(cd "$PROJECT_DIR" && supabase start -x studio,inbucket,imgproxy,logflare,vector,supavisor)
 
 echo "Exporting production schema only (no production writes; no data dump)..."
 supabase db dump --db-url "$AGRILINK_PRODUCTION_READONLY_DB_URL" -f "$TMP_DIR/production-schema.sql"
@@ -200,7 +203,8 @@ BEGIN
   END IF;
 
   IF has_function_privilege('anon', 'private.is_valid_iban(text)', 'EXECUTE')
-     OR has_function_privilege('authenticated', 'private.is_valid_iban(text)', 'EXECUTE') THEN
+     OR has_function_privilege('authenticated', 'private.is_valid_iban(text)', 'EXECUTE')
+     OR has_function_privilege('service_role', 'private.is_valid_iban(text)', 'EXECUTE') THEN
     RAISE EXCEPTION 'Private IBAN validator is executable by client roles';
   END IF;
 
