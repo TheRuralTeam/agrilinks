@@ -43,8 +43,22 @@ begin
 
   if not has_function_privilege('authenticated',
     'public.admin_confirm_authorized_recipient_payment(uuid,text,numeric,text,uuid,timestamp with time zone,text,text)',
-    'EXECUTE') then
-    raise exception 'Authenticated role must be able to reach the permission-checked reconciliation RPC';
+    'EXECUTE')
+     or has_function_privilege('anon',
+       'public.admin_confirm_authorized_recipient_payment(uuid,text,numeric,text,uuid,timestamp with time zone,text,text)',
+       'EXECUTE')
+     or has_function_privilege('service_role',
+       'public.admin_confirm_authorized_recipient_payment(uuid,text,numeric,text,uuid,timestamp with time zone,text,text)',
+       'EXECUTE') then
+    raise exception 'Only authenticated callers may reach the permission-checked reconciliation RPC';
+  end if;
+
+  if exists (
+    select 1 from pg_class c
+    where c.oid='public.authorized_payment_reconciliations'::regclass
+      and pg_get_userbyid(c.relowner)='service_role'
+  ) then
+    raise exception 'service_role must not own the reconciliation table';
   end if;
 
   -- RLS is bypassed by service_role. Direct table writes must therefore be
