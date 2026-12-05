@@ -11,8 +11,6 @@ const normalize = (value: string) =>
     .toLocaleLowerCase('pt-AO');
 
 export function isKnownTestProduct(product: MarketplaceProductIdentity): boolean {
-  return (
-    normalize(product.product_type) === 'milho' &&
-    normalize(product.farmer_name) === 'inforcamba site'
-  );
+  return normalize(product.product_type) === 'milho' &&
+    normalize(product.farmer_name) === 'inforcamba site';
 }
