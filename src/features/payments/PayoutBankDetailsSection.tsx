@@ -95,7 +95,7 @@ export default function PayoutBankDetailsSection({ userId, accountHolder }: Prop
     }
   };
 
-  const locked = record?.status === "verified" || record?.status === "disabled";
+  const locked = record?.status === "verified";
 
   return (
     <section className="space-y-5 rounded-2xl border border-[#E2E9E2] bg-white p-5 shadow-sm sm:p-6">
