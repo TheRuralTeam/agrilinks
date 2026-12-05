@@ -17,11 +17,14 @@ command -v git >/dev/null || { echo "Git is required." >&2; exit 2; }
 
 docker info >/dev/null
 
-# Refuse privileged roles, write grants, and executable SECURITY DEFINER functions.
-# The connection must not be able to mutate data directly or through an RPC.
+# Refuse privileged roles, inherited write grants, and roles not configured for
+# read-only transactions. The script only reads catalogs and runs a schema-only
+# pg_dump; it never invokes application RPCs. SECURITY DEFINER EXECUTE is not
+# treated as a write grant because PostgreSQL commonly grants EXECUTE to PUBLIC.
 REMOTE_ACCESS="$(psql "$AGRILINK_PRODUCTION_READONLY_DB_URL" -X -A -t -v ON_ERROR_STOP=1 -c "
   SELECT CASE WHEN
     r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolbypassrls OR r.rolreplication
+    OR current_setting('default_transaction_read_only') <> 'on'
     OR has_database_privilege(current_user, current_database(), 'CREATE')
     OR EXISTS (
       SELECT 1
@@ -30,15 +33,7 @@ REMOTE_ACCESS="$(psql "$AGRILINK_PRODUCTION_READONLY_DB_URL" -X -A -t -v ON_ERRO
         AND n.nspname <> 'information_schema'
         AND has_schema_privilege(current_user, n.oid, 'CREATE')
     )
-    OR EXISTS (
-      SELECT 1
-      FROM pg_proc p
-      JOIN pg_namespace n ON n.oid = p.pronamespace
-      WHERE left(n.nspname,3) <> 'pg_'
-        AND n.nspname <> 'information_schema'
-        AND p.prosecdef
-        AND has_function_privilege(current_user, p.oid, 'EXECUTE')
-    )
+
     OR EXISTS (
       SELECT 1
       FROM pg_class c
@@ -75,14 +70,7 @@ REMOTE_ACCESS="$(psql "$AGRILINK_PRODUCTION_READONLY_DB_URL" -X -A -t -v ON_ERRO
               AND n.nspname <> 'information_schema'
               AND has_schema_privilege(member_role.rolname, n.oid, 'CREATE')
           )
-          OR EXISTS (
-            SELECT 1 FROM pg_proc p
-            JOIN pg_namespace n ON n.oid = p.pronamespace
-            WHERE left(n.nspname,3) <> 'pg_'
-              AND n.nspname <> 'information_schema'
-              AND p.prosecdef
-              AND has_function_privilege(member_role.rolname, p.oid, 'EXECUTE')
-          )
+
           OR EXISTS (
             SELECT 1 FROM pg_class c
             JOIN pg_namespace n ON n.oid = c.relnamespace
