@@ -16,19 +16,14 @@ Read-only comparison of the production `supabase_migrations.schema_migrations` v
 - Local versions not recorded in production: **141**
 - Latest production ledger version: **20261203195752**
 
-These are exact version-set counts. I also compared the SQL for all 138 same-version overlaps against the production `statements` arrays using lexical token normalization (comments and formatting whitespace ignored; string literals and function bodies retained): **121 exact SQL matches and 17 content divergences**. A missing same-version file is not proof that the SQL is missing from the branch: it may be represented by a timestamp alias, consolidated baseline, or a later migration. **Do not use these lists for `migration repair` or blind `db push`.**
+These are exact version-set counts. I also compared the SQL for all 138 same-version overlaps against the production `statements` arrays using lexical token normalization (comments and formatting whitespace ignored; string literals and function bodies retained): **127 exact SQL matches and 11 content divergences**. A missing same-version file is not proof that the SQL is missing from the branch: it may be represented by a timestamp alias, consolidated baseline, or a later migration. **Do not use these lists for `migration repair` or blind `db push`.**
 
 ## Same-version content divergences
 
-The following 17 versions exist in both the production ledger and the branch, but their SQL is not identical after lexical normalization. Each must be restored byte-for-byte from the production `statements` array or its intended change must be moved into a new forward migration:
+The following 11 versions exist in both the production ledger and the branch, but their SQL is not identical after lexical normalization. Each must be restored byte-for-byte from the production `statements` array or its intended change must be moved into a new forward migration:
 
 ```text
-20260917170000
-20260917173000
 20260927090000
-20260928100000
-20260928130000
-20261003000000
 20261004120000
 20261005100000
 20261006222118
@@ -39,7 +34,6 @@ The following 17 versions exist in both the production ledger and the branch, bu
 20261125082808
 20261125085228
 20261202161442
-20261202223938
 ```
 
 Do not overwrite any of these applied versions until each diff has been classified and the correct forward-only repair path is documented.
