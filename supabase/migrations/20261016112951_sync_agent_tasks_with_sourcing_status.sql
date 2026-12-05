@@ -54,3 +54,6 @@ CREATE TRIGGER trg_sync_agent_tasks_with_sourcing_status
 AFTER UPDATE OF status ON public.sourcing_requests
 FOR EACH ROW
 EXECUTE FUNCTION public.sync_agent_tasks_with_sourcing_status();
+
+REVOKE ALL ON FUNCTION public.sync_agent_tasks_with_sourcing_status() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.sync_agent_tasks_with_sourcing_status() TO service_role;
