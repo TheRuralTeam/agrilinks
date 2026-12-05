@@ -244,8 +244,13 @@ declare
   v_release_audit_count integer;
   v_release_audit_before integer;
 begin
-  insert into public.users(id)
-  values (v_buyer),(v_supplier),(v_driver),(v_reviewer),(v_releaser);
+  insert into public.users(id,verified)
+  values
+    (v_buyer,false),
+    (v_supplier,true),
+    (v_driver,true),
+    (v_reviewer,true),
+    (v_releaser,true);
   insert into auth.users(id)
   values (v_buyer),(v_reviewer)
   on conflict (id) do nothing;
