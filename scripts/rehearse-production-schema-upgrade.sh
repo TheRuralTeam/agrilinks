@@ -143,7 +143,9 @@ STACK_STARTED=1
 (cd "$PROJECT_DIR" && supabase start -x studio,inbucket,imgproxy,logflare,vector,supavisor)
 
 echo "Exporting production schema only (no production writes; no data dump)..."
-supabase db dump --db-url "$AGRILINK_PRODUCTION_READONLY_DB_URL" -f "$TMP_DIR/production-schema.sql"
+# The production objects required by this migration are in public. Limit the
+# export to that schema so the temporary auditor needs no access to auth/storage.
+supabase db dump --db-url "$AGRILINK_PRODUCTION_READONLY_DB_URL" --schema public -f "$TMP_DIR/production-schema.sql"
 [[ -s "$TMP_DIR/production-schema.sql" ]] || { echo "Schema dump is empty." >&2; exit 1; }
 if grep -Eq '^COPY .* FROM stdin;' "$TMP_DIR/production-schema.sql"; then
   echo "Unexpected table-data COPY statement in schema-only dump; refusing to continue." >&2
