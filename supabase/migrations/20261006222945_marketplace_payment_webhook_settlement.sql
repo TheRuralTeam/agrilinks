@@ -1,4 +1,8 @@
 -- Restore the persisted allocation ledger used by marketplace settlement.
+-- Payment intents distinguish wallet top-ups from marketplace order payments.
+ALTER TABLE public.payment_intents
+  ADD COLUMN IF NOT EXISTS purpose text NOT NULL DEFAULT 'order_payment';
+
 -- The production project already contains this table; this migration fills the
 -- missing clean-install baseline before payout and reconciliation migrations.
 CREATE TABLE IF NOT EXISTS public.payment_allocations (
