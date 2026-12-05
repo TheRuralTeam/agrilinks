@@ -413,7 +413,16 @@ const AppRoutes = () => {
             </OpenRoute>
           }
         />
-        <Route path="/mercado" element={<Navigate to="/app" replace />} />
+        <Route
+          path="/mercado"
+          element={
+            <OpenRoute>
+              <AppLayout>
+                <SearchPage />
+              </AppLayout>
+            </OpenRoute>
+          }
+        />
         <Route
           path="/carteira"
           element={
