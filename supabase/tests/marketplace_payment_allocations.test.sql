@@ -117,6 +117,12 @@ begin
     raise exception 'Buyer receipt and freight status must not implicitly mutate finance or commercial state';
   end if;
 
+  if to_regprocedure('public.release_marketplace_allocations_after_buyer_receipt()') is not null
+     or to_regprocedure('public.complete_pre_order_after_buyer_receipt()') is not null
+     or to_regprocedure('public.sync_pre_order_with_freight_load()') is not null then
+    raise exception 'Legacy receipt trigger functions must be retired after trigger removal';
+  end if;
+
   if has_function_privilege('anon','public.admin_release_marketplace_allocations_after_delivery(uuid)','EXECUTE')
      or not has_function_privilege('authenticated','public.admin_release_marketplace_allocations_after_delivery(uuid)','EXECUTE') then
     raise exception 'Explicit release RPC grants must exclude anon and allow authenticated requests to be checked by the admin guard';
