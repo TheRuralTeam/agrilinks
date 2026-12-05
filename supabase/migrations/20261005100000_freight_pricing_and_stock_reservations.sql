@@ -11,22 +11,72 @@ WHERE status = 'accepted'
   AND stock_reserved IS DISTINCT FROM TRUE;
 ALTER TABLE public.pre_orders
   ALTER COLUMN stock_reserved SET NOT NULL;
+-- The freight-load baseline may already contain these fields and checks.
+-- Make this migration safe for both legacy and reconstructed clean baselines.
 ALTER TABLE public.freight_loads
-  ADD COLUMN driver_offered_price NUMERIC,
-  ADD COLUMN driver_price_method TEXT,
-  ADD COLUMN driver_quote_status TEXT NOT NULL DEFAULT 'not_offered',
-  ADD COLUMN route_distance_km NUMERIC,
-  ADD COLUMN route_duration_minutes INTEGER,
-  ADD CONSTRAINT freight_loads_driver_offered_price_check
-    CHECK (driver_offered_price IS NULL OR driver_offered_price BETWEEN 0.01 AND 1000000000000),
-  ADD CONSTRAINT freight_loads_driver_price_method_check
-    CHECK (driver_price_method IS NULL OR driver_price_method IN ('manual', 'suggested')),
-  ADD CONSTRAINT freight_loads_driver_quote_status_check
-    CHECK (driver_quote_status IN ('not_offered', 'pending_buyer_approval', 'approved', 'rejected')),
-  ADD CONSTRAINT freight_loads_route_distance_check
-    CHECK (route_distance_km IS NULL OR route_distance_km > 0),
-  ADD CONSTRAINT freight_loads_route_duration_check
-    CHECK (route_duration_minutes IS NULL OR route_duration_minutes > 0);
+  ADD COLUMN IF NOT EXISTS driver_offered_price NUMERIC,
+  ADD COLUMN IF NOT EXISTS driver_price_method TEXT,
+  ADD COLUMN IF NOT EXISTS driver_quote_status TEXT NOT NULL DEFAULT 'not_offered',
+  ADD COLUMN IF NOT EXISTS route_distance_km NUMERIC,
+  ADD COLUMN IF NOT EXISTS route_duration_minutes INTEGER;
+
+ALTER TABLE public.freight_loads
+  ALTER COLUMN driver_quote_status SET DEFAULT 'not_offered',
+  ALTER COLUMN driver_quote_status SET NOT NULL;
+
+DO $migration$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.freight_loads'::regclass
+      AND conname = 'freight_loads_driver_offered_price_check'
+  ) THEN
+    ALTER TABLE public.freight_loads
+      ADD CONSTRAINT freight_loads_driver_offered_price_check
+      CHECK (driver_offered_price IS NULL OR driver_offered_price BETWEEN 0.01 AND 1000000000000);
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.freight_loads'::regclass
+      AND conname = 'freight_loads_driver_price_method_check'
+  ) THEN
+    ALTER TABLE public.freight_loads
+      ADD CONSTRAINT freight_loads_driver_price_method_check
+      CHECK (driver_price_method IS NULL OR driver_price_method IN ('manual', 'suggested'));
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.freight_loads'::regclass
+      AND conname = 'freight_loads_driver_quote_status_check'
+  ) THEN
+    ALTER TABLE public.freight_loads
+      ADD CONSTRAINT freight_loads_driver_quote_status_check
+      CHECK (driver_quote_status IN ('not_offered', 'pending_buyer_approval', 'approved', 'rejected'));
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.freight_loads'::regclass
+      AND conname = 'freight_loads_route_distance_check'
+  ) THEN
+    ALTER TABLE public.freight_loads
+      ADD CONSTRAINT freight_loads_route_distance_check
+      CHECK (route_distance_km IS NULL OR route_distance_km > 0);
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.freight_loads'::regclass
+      AND conname = 'freight_loads_route_duration_check'
+  ) THEN
+    ALTER TABLE public.freight_loads
+      ADD CONSTRAINT freight_loads_route_duration_check
+      CHECK (route_duration_minutes IS NULL OR route_duration_minutes > 0);
+  END IF;
+END;
+$migration$;
 CREATE TABLE public.freight_pricing_settings (
   id BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (id),
   rate_per_km_per_100kg NUMERIC CHECK (
