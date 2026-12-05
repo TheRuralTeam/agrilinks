@@ -262,7 +262,9 @@ Na consulta de 2026-12-05 foram confirmados:
 - As tabelas internas `email_outbox`, `map_geocoding_cache`, `map_geocoding_state`, `notification_push_queue`, `payment_intent_rate_limits`, `payment_webhook_events`, `api_rate_limits` e `freight_pricing_settings` existem; as verificações de privilégios não encontraram SELECT para `anon`/ `authenticated` nem INSERT para `authenticated`.
 - O comando do job cron `email-outbox-every-minute` contém a referência ao header de segredo do worker; foi verificada apenas a presença do header, nunca o seu valor.
 
-Estas verificações demonstram que vários objectos associados às divergências estão presentes no estado actual de produção. Não provam que cada migração foi aplicada pelo ledger, nem substituem a comparação completa de definições, grants, dependências e dados.
+Estas verificações demonstram que vários objectos associados às divergências estão presentes no estado actual de produção. Em particular, o estado vivo confirma os objectos/ACLs que faltam ou diferem em alguns ficheiros locais: constraints e política de histórico, RPCs autenticadas, revogações das tabelas internas e worker de email. Isto reduz o risco de inferir que esses objectos estão ausentes apenas porque o ficheiro local diverge.
+
+Não provam que cada migração foi aplicada pelo ledger, nem substituem a comparação completa de definições, grants, dependências e dados. As divergências de conteúdo continuam a ser mantidas no inventário e não devem ser corrigidas retroactivamente nos timestamps aplicados.
 
 ## 8. Ensaio de actualização: estado e bloqueio
 
