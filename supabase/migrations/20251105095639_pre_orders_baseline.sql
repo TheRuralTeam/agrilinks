@@ -34,7 +34,10 @@ ALTER TABLE public.pre_orders
   ADD COLUMN IF NOT EXISTS deleted_at timestamptz,
   ADD COLUMN IF NOT EXISTS deleted_until timestamptz,
   ADD COLUMN IF NOT EXISTS deleted_by uuid,
-  ADD COLUMN IF NOT EXISTS deletion_reason text;
+  ADD COLUMN IF NOT EXISTS deletion_reason text,
+  -- Historical lifecycle RPCs still reference this field. The later
+  -- remove-expiration migration clears it and prevents future expiry.
+  ADD COLUMN IF NOT EXISTS reservation_expires_at timestamptz;
 
 CREATE INDEX IF NOT EXISTS idx_pre_orders_trash_retention
   ON public.pre_orders (deleted_until)
