@@ -115,3 +115,8 @@ Behavioral release, beneficiary, and payout tests must run on an isolated databa
 - Production migration applied: **No**
 - Production ledger modified: **No**
 - Production financial traffic enabled by this plan: **No**
+
+
+## Reconciliação detalhada — 2026-12-05
+
+A comparação completa entre a árvore local e os 242 registos do ledger confirmou **121 conteúdos equivalentes na mesma versão, 17 divergências, 37 aliases exactos por conteúdo, 67 versões remotas sem fonte SQL local exacta e 104 ficheiros locais sem correspondência remota exacta**. A listagem completa, os mapas de alias, os detalhes das divergências e o estado do esquema de produção estão em [PRODUCTION_MIGRATION_LEDGER_DEEP_RECONCILIATION_2026-12-05.md](PRODUCTION_MIGRATION_LEDGER_DEEP_RECONCILIATION_2026-12-05.md). O ensaio de upgrade sobre snapshot de produção continua bloqueado; o replay limpo não o substitui.
