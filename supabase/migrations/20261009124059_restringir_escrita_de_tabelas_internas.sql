@@ -1,7 +1,3 @@
--- Registos internos só podem ser escritos por operações de servidor autorizadas.
--- A criação de indicações é feita pelo trigger de registo; auditoria por triggers/RPCs;
--- verificações de produto por Edge Function com service_role.
-
 DROP POLICY IF EXISTS "Sistema pode criar indicações" ON public.agent_referrals;
 REVOKE INSERT, UPDATE, DELETE ON TABLE public.agent_referrals FROM PUBLIC, anon, authenticated;
 
