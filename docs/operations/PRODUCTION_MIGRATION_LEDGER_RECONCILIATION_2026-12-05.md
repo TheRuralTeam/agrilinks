@@ -16,14 +16,19 @@ Read-only comparison of the production `supabase_migrations.schema_migrations` v
 - Local versions not recorded in production: **141**
 - Latest production ledger version: **20261203195752**
 
-These are exact version-set counts. I also compared the SQL for all 138 same-version overlaps against the production `statements` arrays using lexical token normalization (comments and formatting whitespace ignored; string literals and function bodies retained): **127 exact SQL matches and 11 content divergences**. A missing same-version file is not proof that the SQL is missing from the branch: it may be represented by a timestamp alias, consolidated baseline, or a later migration. **Do not use these lists for `migration repair` or blind `db push`.**
+These are exact version-set counts. I also compared the SQL for all 138 same-version overlaps against the production `statements` arrays using lexical token normalization (comments and formatting whitespace ignored; string literals and function bodies retained): **121 exact SQL matches and 17 content divergences**. A missing same-version file is not proof that the SQL is missing from the branch: it may be represented by a timestamp alias, consolidated baseline, or a later migration. **Do not use these lists for `migration repair` or blind `db push`.**
 
 ## Same-version content divergences
 
-The following 11 versions exist in both the production ledger and the branch, but their SQL is not identical after lexical normalization. Each must be restored byte-for-byte from the production `statements` array or its intended change must be moved into a new forward migration:
+The following 17 versions exist in both the production ledger and the branch, but their SQL is not identical after lexical normalization. Each must be restored byte-for-byte from the production `statements` array or its intended change must be moved into a new forward migration:
 
 ```text
+20260917170000
+20260917173000
 20260927090000
+20260928100000
+20260928130000
+20261003000000
 20261004120000
 20261005100000
 20261006222118
@@ -34,6 +39,7 @@ The following 11 versions exist in both the production ledger and the branch, bu
 20261125082808
 20261125085228
 20261202161442
+20261202223938
 ```
 
 Do not overwrite any of these applied versions until each diff has been classified and the correct forward-only repair path is documented.
@@ -290,12 +296,12 @@ Do not overwrite any of these applied versions until each diff has been classifi
 20261204170000
 20261204170100
 20261205100000
-20261205100000
+20261205100100
 ```
 
 ## Reconciliation status
 
-The full content-based reconciliation is **not complete**. The next required pass must compare the exact statement arrays stored in the production ledger with branch SQL, and classify every version as:
+The clean replay on branch HEAD `442d219548f8856df10d98885757e5abefe8d9af` passed in GitHub Actions run `47503110968`, including full empty-database migration replay, ledger verification, user-connection privacy, P2P beneficiary archive controls, and messaging RPC authorization. The full production-to-branch content classification is **still not complete**; the 17 divergences and timestamp-alias candidates remain to be individually reconciled. The next required pass must compare the exact statement arrays stored in the production ledger with branch SQL, and classify every version as:
 
 1. Exact same-version SQL match.
 2. Exact SQL match under a different timestamp/name (alias).
@@ -326,6 +332,6 @@ It installs the explicit four-eyes release RPC, removes the three legacy trigger
 
 - Do not run `migration repair`, `db push`, or production DDL while the content reconciliation is incomplete.
 - Keep marketplace payment initiation and allocation-producing traffic blocked while the unsafe production trigger remains installed.
-- Run clean replay and SQL regression tests on this branch first.
+- Clean replay and the current CI SQL regression gates passed on this branch (run `47503110968`); this does not replace a production-schema upgrade rehearsal.
 - Prepare a reviewed, ordered production upgrade plan only after every migration version is content-classified and a production-upgrade rehearsal is complete.
 - Production application requires a separate explicit approval.
