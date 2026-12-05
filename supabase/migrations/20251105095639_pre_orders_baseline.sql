@@ -21,6 +21,25 @@ create table if not exists public.pre_orders (
 comment on table public.pre_orders is
   'Marketplace pre-orders. Base columns are created before historical RLS and lifecycle migrations.';
 
+-- Restore optional columns referenced by later historical migrations.
+-- Production already has these fields; IF NOT EXISTS keeps this baseline safe
+-- when the schema is replayed or reconciled against an existing installation.
+ALTER TABLE public.users
+  ADD COLUMN IF NOT EXISTS load_capacity_kg numeric;
+
+ALTER TABLE public.products
+  ADD COLUMN IF NOT EXISTS unit text NOT NULL DEFAULT 'kg';
+
+ALTER TABLE public.pre_orders
+  ADD COLUMN IF NOT EXISTS deleted_at timestamptz,
+  ADD COLUMN IF NOT EXISTS deleted_until timestamptz,
+  ADD COLUMN IF NOT EXISTS deleted_by uuid,
+  ADD COLUMN IF NOT EXISTS deletion_reason text;
+
+CREATE INDEX IF NOT EXISTS idx_pre_orders_trash_retention
+  ON public.pre_orders (deleted_until)
+  WHERE deleted_at IS NOT NULL;
+
 create table if not exists public.orders (
   id uuid primary key default gen_random_uuid(),
   pre_order_id uuid,
