@@ -463,6 +463,30 @@ begin
   end;
   perform set_config('test.is_admin','true',true);
 
+  -- Allocation recipients and split amounts must still match the immutable
+  -- payment snapshot at the exact moment of release.
+  update public.payment_allocations
+  set recipient_user_id=v_buyer
+  where payment_intent_id=v_intent and allocation_type='seller';
+  begin
+    perform public.admin_release_marketplace_allocations_after_delivery(v_load);
+    raise exception 'Release unexpectedly accepted a seller allocation for the wrong recipient';
+  exception when check_violation then
+    null;
+  end;
+  update public.payment_allocations
+  set recipient_user_id=v_supplier, amount=899
+  where payment_intent_id=v_intent and allocation_type='seller';
+  begin
+    perform public.admin_release_marketplace_allocations_after_delivery(v_load);
+    raise exception 'Release unexpectedly accepted a seller allocation with the wrong amount';
+  exception when check_violation then
+    null;
+  end;
+  update public.payment_allocations
+  set amount=900
+  where payment_intent_id=v_intent and allocation_type='seller';
+
   -- Reviewer and releaser are distinct authorized administrators.
   select public.admin_release_marketplace_allocations_after_delivery(v_load)
     into v_release_count;
