@@ -37,6 +37,10 @@ declare
   v_supplier_count integer;
   v_driver_count integer;
   v_fee_count integer;
+  v_supplier_amount numeric(15,2);
+  v_driver_allocation_amount numeric(15,2);
+  v_platform_fee_amount numeric(15,2);
+  v_allocation_mismatch_count integer;
 begin
   perform public.assert_payment_admin();
 
@@ -85,6 +89,8 @@ begin
     on r.payment_intent_id = pi.id
   where pi.pre_order_id = v_load.pre_order_id
     and pi.user_id = v_load.buyer_id
+    and pi.provider_id = 'agrilink_authorized_recipient'
+    and pi.provider_reference is not null
     and pi.purpose = 'order_payment'
     and pi.status = 'succeeded'
     and pi.financial_snapshot is not null
@@ -135,11 +141,26 @@ begin
          round(coalesce(sum(pa.amount), 0), 2),
          count(*) filter (where pa.status = 'blocked'),
          count(*) filter (where pa.status = 'available'),
-         count(*) filter (where pa.allocation_type = 'seller'),
-         count(*) filter (where pa.allocation_type = 'driver'),
-         count(*) filter (where pa.allocation_type = 'platform_fee')
+         count(*) filter (
+           where pa.allocation_type = 'seller'
+             and pa.recipient_user_id = (v_intent.financial_snapshot->>'supplier_id')::uuid
+         ),
+         count(*) filter (
+           where pa.allocation_type = 'driver'
+             and pa.recipient_user_id = (v_intent.financial_snapshot->>'driver_id')::uuid
+         ),
+         count(*) filter (where pa.allocation_type = 'platform_fee'),
+         round(coalesce(sum(pa.amount) filter (where pa.allocation_type = 'seller'), 0), 2),
+         round(coalesce(sum(pa.amount) filter (where pa.allocation_type = 'driver'), 0), 2),
+         round(coalesce(sum(pa.amount) filter (where pa.allocation_type = 'platform_fee'), 0), 2),
+         count(*) filter (
+           where pa.currency::text is distinct from v_intent.currency::text
+              or pa.order_id is distinct from v_load.order_id
+         )
   into v_allocation_count, v_total, v_blocked_count, v_available_count,
-       v_supplier_count, v_driver_count, v_fee_count
+       v_supplier_count, v_driver_count, v_fee_count,
+       v_supplier_amount, v_driver_allocation_amount, v_platform_fee_amount,
+       v_allocation_mismatch_count
   from public.payment_allocations pa
   where pa.payment_intent_id = v_intent.id
     and pa.metadata->>'freight_load_id' = v_load.id::text;
@@ -148,7 +169,14 @@ begin
      or v_total <> round(v_intent.amount, 2)
      or v_supplier_count <> 1
      or v_driver_count <> 1
-     or v_fee_count <> 1 then
+     or v_fee_count <> 1
+     or v_supplier_amount <> round((v_intent.financial_snapshot->>'supplier_net_amount')::numeric, 2)
+     or v_driver_allocation_amount <> round((v_intent.financial_snapshot->>'driver_net_amount')::numeric, 2)
+     or v_platform_fee_amount <> round(
+       (v_intent.financial_snapshot->>'supplier_commission_amount')::numeric
+       + (v_intent.financial_snapshot->>'freight_commission_amount')::numeric, 2
+     )
+     or v_allocation_mismatch_count <> 0 then
     raise exception 'RECONCILED_ALLOCATION_SET_INVALID' using errcode = '23514';
   end if;
 
