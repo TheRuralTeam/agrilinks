@@ -23,11 +23,28 @@ begin
     (v_admin,'Administrador Financeiro Sintético','admin',true),
     (v_unverified,'Fornecedor Não Verificado','agricultor',false);
 
-  if has_schema_privilege('authenticated','private','USAGE')
-     or has_table_privilege('authenticated','private.marketplace_payout_beneficiary_details','SELECT')
+  if has_schema_privilege('anon','private','USAGE')
+     or has_schema_privilege('authenticated','private','USAGE')
+     or has_schema_privilege('service_role','private','USAGE')
      or has_table_privilege('anon','private.marketplace_payout_beneficiary_details','SELECT')
-     or has_table_privilege('service_role','private.marketplace_payout_beneficiary_details','SELECT') then
-    raise exception 'Raw payout bank coordinates must not be directly selectable through database API roles';
+     or has_table_privilege('authenticated','private.marketplace_payout_beneficiary_details','SELECT')
+     or has_table_privilege('service_role','private.marketplace_payout_beneficiary_details','SELECT')
+     or has_table_privilege('anon','private.marketplace_payout_beneficiary_details','INSERT')
+     or has_table_privilege('authenticated','private.marketplace_payout_beneficiary_details','INSERT')
+     or has_table_privilege('service_role','private.marketplace_payout_beneficiary_details','INSERT')
+     or has_table_privilege('anon','private.marketplace_payout_beneficiary_details','UPDATE')
+     or has_table_privilege('authenticated','private.marketplace_payout_beneficiary_details','UPDATE')
+     or has_table_privilege('service_role','private.marketplace_payout_beneficiary_details','UPDATE')
+     or has_table_privilege('anon','private.marketplace_payout_beneficiary_details','DELETE')
+     or has_table_privilege('authenticated','private.marketplace_payout_beneficiary_details','DELETE')
+     or has_table_privilege('service_role','private.marketplace_payout_beneficiary_details','DELETE') then
+    raise exception 'Raw payout bank coordinates must not be directly accessible through database API roles';
+  end if;
+
+  if has_function_privilege('anon','private.is_valid_iban(text)','EXECUTE')
+     or has_function_privilege('authenticated','private.is_valid_iban(text)','EXECUTE')
+     or has_function_privilege('service_role','private.is_valid_iban(text)','EXECUTE') then
+    raise exception 'Private IBAN validator must not be executable by application roles';
   end if;
 
   if has_function_privilege('anon','public.submit_my_marketplace_payout_bank_details(text,text,text,text,text,text)','EXECUTE')
