@@ -138,6 +138,21 @@ Estas versões continuam sem fonte SQL local exacta. Devem ser investigadas por 
 
 Total: **104**.
 
+O último timestamp remoto é `20261203195752`. Os 104 ficheiros sem correspondência dividem-se em:
+- **95** com timestamp igual ou anterior ao último registo remoto: histórico local por classificar (baselines, renomeações, consolidações ou alterações ainda não aplicadas).
+- **9** posteriores ao último registo remoto: alterações forward-only ainda não registadas no ledger remoto:
+  - `20261204100000_p2p_beneficiary_controls_and_audit.sql`
+  - `20261204110000_secure_legacy_freight_handover_rpc.sql`
+  - `20261204120000_fix_ambiguous_delivered_at_in_freight_status_rpc.sql`
+  - `20261204130000_harden_email_verification_truth_source.sql`
+  - `20261204150000_separate_financial_release_and_commercial_completion.sql`
+  - `20261204170000_admin_archive_p2p_beneficiary_accounts.sql`
+  - `20261204170100_p2p_archived_account_selection_guards.sql`
+  - `20261205100000_harden_marketplace_security_definer_search_paths.sql`
+  - `20261205100100_secure_marketplace_release_and_payout_bank_details.sql`
+
+A ausência destas nove versões no ledger é confirmada. Não se deve assumir que todas são seguras para aplicação apenas por serem posteriores ao último timestamp; o estado real e as dependências devem ser verificados individualmente.
+
 `20250922091452` — `supabase/migrations/20250922091452_16c628a3-e18c-4684-9273-055baf67c8be.sql`
 `20250922091531` — `supabase/migrations/20250922091531_8c017999-6d0a-48c8-ab34-c3f02fffb7ea.sql`
 `20250924052136` — `supabase/migrations/20250924052136_13473fd4-3799-43e3-8645-3feb99145340.sql`
