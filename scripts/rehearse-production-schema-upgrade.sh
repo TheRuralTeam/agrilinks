@@ -128,14 +128,29 @@ BEGIN
   END IF;
 
   IF has_schema_privilege('anon', 'private', 'USAGE')
-     OR has_schema_privilege('authenticated', 'private', 'USAGE') THEN
-    RAISE EXCEPTION 'Private schema is exposed to client roles';
+     OR has_schema_privilege('authenticated', 'private', 'USAGE')
+     OR has_schema_privilege('service_role', 'private', 'USAGE') THEN
+    RAISE EXCEPTION 'Private schema is exposed to an application client role';
   END IF;
 
   IF has_table_privilege('anon', 'private.marketplace_payout_beneficiary_details', 'SELECT')
      OR has_table_privilege('authenticated', 'private.marketplace_payout_beneficiary_details', 'SELECT')
-     OR has_table_privilege('service_role', 'private.marketplace_payout_beneficiary_details', 'SELECT') THEN
-    RAISE EXCEPTION 'Private bank details table has an unexpected direct SELECT grant';
+     OR has_table_privilege('service_role', 'private.marketplace_payout_beneficiary_details', 'SELECT')
+     OR has_table_privilege('anon', 'private.marketplace_payout_beneficiary_details', 'INSERT')
+     OR has_table_privilege('authenticated', 'private.marketplace_payout_beneficiary_details', 'INSERT')
+     OR has_table_privilege('service_role', 'private.marketplace_payout_beneficiary_details', 'INSERT')
+     OR has_table_privilege('anon', 'private.marketplace_payout_beneficiary_details', 'UPDATE')
+     OR has_table_privilege('authenticated', 'private.marketplace_payout_beneficiary_details', 'UPDATE')
+     OR has_table_privilege('service_role', 'private.marketplace_payout_beneficiary_details', 'UPDATE')
+     OR has_table_privilege('anon', 'private.marketplace_payout_beneficiary_details', 'DELETE')
+     OR has_table_privilege('authenticated', 'private.marketplace_payout_beneficiary_details', 'DELETE')
+     OR has_table_privilege('service_role', 'private.marketplace_payout_beneficiary_details', 'DELETE') THEN
+    RAISE EXCEPTION 'Private bank details table has an unexpected direct table grant';
+  END IF;
+
+  IF has_function_privilege('anon', 'private.is_valid_iban(text)', 'EXECUTE')
+     OR has_function_privilege('authenticated', 'private.is_valid_iban(text)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Private IBAN validator is executable by client roles';
   END IF;
 
   SELECT p.oid INTO v_function
