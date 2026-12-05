@@ -32,6 +32,18 @@ A contagem de 17 divergências foi confirmada por comparação dos 18 pares ante
 - Uma correspondência exacta de conteúdo não prova, por si só, que uma migração é um alias histórico oficial: confirma apenas que o SQL é equivalente. A relação abaixo deve ser usada como mapa de reconciliação, não como instrução para alterar o ledger.
 - Não foram fabricadas instruções SQL para versões sem ficheiro.
 
+## 2.1 Semântica das ferramentas oficiais Supabase
+
+A documentação oficial confirma que `supabase migration list` compara **apenas timestamps**, não conteúdo SQL. Por isso, o output de `migration list` não é suficiente para resolver aliases nem divergências de conteúdo. A documentação de `migration repair` confirma que marcar uma versão como `applied` insere um registo remoto e marcar como `reverted` remove um registo; logo, essa operação altera o ledger e não deve ser usada como mecanismo de sincronização automática neste caso.
+
+O `supabase db dump` por omissão não inclui dados nem roles personalizadas e exclui schemas geridos pelo Supabase (como `auth` e `storage`) e schemas de extensões. O ensaio de upgrade tem, portanto, de documentar separadamente os objectos geridos/customizados de que a aplicação depende; um dump público/default não deve ser tratado como cópia integral de todos os componentes da plataforma.
+
+Referências:
+- [Supabase — List local and remote migrations](https://supabase.com/docs/reference/cli/supabase-migration-list)
+- [Supabase — Repair the migration history table](https://supabase.com/docs/reference/cli/supabase-migration-repair)
+- [Supabase — Database dump](https://supabase.com/docs/reference/cli/supabase-db-dump)
+- [Supabase — Local development workflow](https://supabase.com/docs/guides/local-development/cli-workflows)
+
 ## 3. Aliases exactos confirmados
 
 O ficheiro local tem a versão à esquerda; o ledger remoto tem a versão à direita.
