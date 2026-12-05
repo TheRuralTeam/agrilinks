@@ -459,11 +459,23 @@ set search_path = ''
 as $payout_review$
 declare
   v_beneficiary public.marketplace_payout_beneficiaries%rowtype;
+  v_user_id uuid;
 begin
   perform public.assert_payment_admin();
   if p_decision is null or p_decision not in ('verified','rejected','disabled') then
     raise exception 'INVALID_BENEFICIARY_DECISION' using errcode = '22023';
   end if;
+
+  select user_id into v_user_id
+  from public.marketplace_payout_beneficiaries
+  where id = p_beneficiary_id;
+  if not found then
+    raise exception 'PAYOUT_BENEFICIARY_NOT_FOUND' using errcode = 'P0002';
+  end if;
+
+  -- Match the owner-submission lock order (user row, then beneficiary row) so
+  -- concurrent edits and admin verification cannot create a stale pending row.
+  perform 1 from public.users where id = v_user_id for update;
 
   select * into v_beneficiary
   from public.marketplace_payout_beneficiaries
