@@ -28,6 +28,7 @@ import { downloadMarketplaceTransactionReceipt } from '../features/orders/transa
 import { angolaProvinces } from '../data/angola-locations'
 import { SOURCING_AGRICULTURAL_PRODUCTS, SOURCING_UNITS } from '../features/sourcing/sourcingCatalog'
 import ProfileReceiptButton from '../components/ProfileReceiptButton'
+import PayoutBankDetailsSection from '../features/payments/PayoutBankDetailsSection'
 
 /* ─── Shared AgriLink design tokens ───────────────────────────────────────── */
 import { FONT, R, T } from '../lib/brand';
@@ -410,7 +411,7 @@ const Profile = () => {
 
   const [activeTab, setActiveTab] = useState(() => {
     const requestedTab = new URLSearchParams(window.location.search).get('tab')
-    const supportedTabs = new Set(['products', 'orders', 'sourcing', 'referrals', 'statistics'])
+    const supportedTabs = new Set(['products', 'orders', 'sourcing', 'referrals', 'statistics', 'payout'])
     return requestedTab && supportedTabs.has(requestedTab) ? requestedTab : 'products'
   })
 
@@ -1284,6 +1285,7 @@ const Profile = () => {
   const isComprador = userProfile?.user_type === 'comprador'
   const isAgente = userProfile?.user_type === 'agente'
   const isAgricultor = userProfile?.user_type === 'agricultor'
+  const isMotorista = userProfile?.user_type === 'motorista'
 
   const tabs = [
     { id: 'products', label: isComprador ? t('profile.myFichas') : t('profile.myProducts'), icon: isComprador ? <ClipboardList size={15}/> : <Package size={15}/> },
@@ -1291,6 +1293,7 @@ const Profile = () => {
     ...(isComprador ? [{ id: 'sourcing', label: t('profile.sourcing'), icon: <Search size={15}/> }] : []),
     ...(isAgricultor || isAgente ? [{ id: 'orders', label: t('profile.receivedOrders'), icon: <ShoppingCart size={15}/>, badge: receivedOrders.filter(o => o.status === 'pending').length }] : []),
     ...(isAgente ? [{ id: 'referrals', label: t('profile.myReferrals'), icon: <Users size={15}/> }] : []),
+    ...((isAgricultor || isMotorista) ? [{ id: 'payout', label: 'Dados bancários', icon: <CreditCard size={15}/> }] : []),
     { id: 'statistics', label: t('profile.statistics'), icon: <BarChart3 size={15}/> },
   ]
 
@@ -1919,6 +1922,11 @@ const Profile = () => {
                 empty={<EmptyState icon={<Users size={26} color={T.faint}/>} message={t('profile.noReferralsYet')} sub={t('profile.shareToEarnPoints')} />}
               />
             </div>
+          )}
+
+          {/* ── Private payout destination ── */}
+          {activeTab === 'payout' && (isAgricultor || isMotorista) && user && !isGuest && (
+            <PayoutBankDetailsSection userId={user.id} accountHolder={profileData.full_name || profileDisplayName} />
           )}
 
           {/* ── Statistics ── */}
