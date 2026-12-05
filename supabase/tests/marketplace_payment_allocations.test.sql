@@ -302,6 +302,10 @@ begin
     )
   );
 
+  -- The release RPC is called as the separate finance administrator.
+  perform set_config('request.jwt.claim.sub',v_releaser::text,true);
+  perform set_config('test.is_admin','true',true);
+
   -- Synthetic independent bank-credit reconciliation by reviewer 1.
   -- A reconciliation row must independently match the immutable payment
   -- intent; mere row existence cannot authorize allocation release.
