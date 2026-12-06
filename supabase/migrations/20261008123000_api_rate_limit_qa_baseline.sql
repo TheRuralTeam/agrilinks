@@ -34,18 +34,16 @@ BEGIN
     RAISE EXCEPTION 'Invalid rate limit configuration' USING ERRCODE = '22023';
   END IF;
 
-  INSERT INTO public.api_rate_limits(bucket_key, window_started, request_count, updated_at)
+  INSERT INTO public.api_rate_limits AS limits(bucket_key, window_started, request_count, updated_at)
   VALUES (p_bucket_key, v_now, 1, v_now)
   ON CONFLICT (bucket_key) DO UPDATE
   SET window_started = CASE
-        WHEN public.api_rate_limits.window_started
-          + p_window_seconds * interval '1 second' <= v_now THEN v_now
-        ELSE public.api_rate_limits.window_started
+        WHEN limits.window_started + p_window_seconds * interval '1 second' <= v_now THEN v_now
+        ELSE limits.window_started
       END,
       request_count = CASE
-        WHEN public.api_rate_limits.window_started
-          + p_window_seconds * interval '1 second' <= v_now THEN 1
-        ELSE LEAST(public.api_rate_limits.request_count + 1, p_max_requests + 1)
+        WHEN limits.window_started + p_window_seconds * interval '1 second' <= v_now THEN 1
+        ELSE LEAST(limits.request_count + 1, p_max_requests + 1)
       END,
       updated_at = v_now
   RETURNING request_count INTO v_request_count;
