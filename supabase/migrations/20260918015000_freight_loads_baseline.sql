@@ -73,8 +73,8 @@ ALTER TABLE public.freight_loads ENABLE ROW LEVEL SECURITY;
 CREATE TABLE IF NOT EXISTS public.freight_load_events (
   id bigserial PRIMARY KEY,
   freight_load_id uuid NOT NULL
-    REFERENCES public.freight_loads(id) ON DELETE RESTRICT,
-  actor_id uuid,
+    REFERENCES public.freight_loads(id) ON DELETE CASCADE,
+  actor_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE RESTRICT,
   event_type text NOT NULL
     CHECK (event_type IN (
       'accepted',
@@ -94,14 +94,23 @@ ALTER TABLE public.freight_load_events ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.freight_load_events FROM anon, authenticated;
 GRANT SELECT ON public.freight_load_events TO authenticated;
 
-DROP POLICY IF EXISTS "Admins can read freight load events"
+DROP POLICY IF EXISTS "Freight participants can read load events"
   ON public.freight_load_events;
-CREATE POLICY "Admins can read freight load events"
+CREATE POLICY "Freight participants can read load events"
   ON public.freight_load_events
   FOR SELECT TO authenticated
   USING (
-    public.is_root_admin(auth.uid())
-    OR public.has_role(auth.uid(), 'admin'::public.app_role)
+    EXISTS (
+      SELECT 1
+      FROM public.freight_loads AS l
+      WHERE l.id = freight_load_events.freight_load_id
+        AND (
+          l.driver_id = (SELECT auth.uid())
+          OR l.supplier_id = (SELECT auth.uid())
+          OR l.buyer_id = (SELECT auth.uid())
+          OR public.is_agrilink_admin()
+        )
+    )
   );
 
 -- Writes are performed by the existing SECURITY DEFINER freight RPCs.
