@@ -118,6 +118,8 @@ export default function AdminPaymentOperations() {
   const [p2pProofLinks, setP2PProofLinks] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [savingKey, setSavingKey] = useState("");
+  const [freightLoadId, setFreightLoadId] = useState("");
+  const [releasing, setReleasing] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -293,6 +295,27 @@ export default function AdminPaymentOperations() {
       toast.error("Não foi possível reconciliar o crédito P2P. Confirme-o no banco e verifique os dados.");
     } finally {
       setSavingKey("");
+    }
+  };
+
+  const releaseAfterDelivery = async () => {
+    const id = freightLoadId.trim();
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+      toast.error("Introduza um ID válido de carga.");
+      return;
+    }
+    setReleasing(true);
+    try {
+      const { data, error } = await supabase.rpc("admin_release_marketplace_allocations_after_delivery", { p_freight_load_id: id });
+      if (error) throw error;
+      toast.success(data === 0 ? "As três alocações já estavam libertadas." : `${data} alocações libertadas para a fila manual de pagamentos.`);
+      setFreightLoadId("");
+      await load();
+    } catch (error) {
+      console.error("Libertação financeira bloqueada:", error);
+      toast.error(error instanceof Error ? error.message : "A libertação foi bloqueada pelas validações financeiras ou de entrega.");
+    } finally {
+      setReleasing(false);
     }
   };
 
@@ -489,6 +512,25 @@ export default function AdminPaymentOperations() {
               </article>
             );
           })}
+        </section>
+
+        <section className="space-y-3 rounded-2xl border border-[#E1E9E1] bg-white p-4 shadow-sm sm:p-6">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="h-5 w-5 text-[#397348]" />
+            <h2 className="text-lg font-semibold">Libertação financeira após entrega</h2>
+          </div>
+          <p className="text-sm text-gray-600">
+            Introduza o ID da carga apenas depois de confirmar o crédito bancário por evidência independente.
+            O servidor volta a validar pagamento, reconciliação por outro revisor, snapshot imutável,
+            três alocações e todas as evidências de recolha, entrega e recepção. A operação não executa
+            transferências bancárias; encaminha os repasses para a fila manual.
+          </p>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Input value={freightLoadId} onChange={(event) => setFreightLoadId(event.target.value)} placeholder="UUID da carga entregue" autoComplete="off" />
+            <Button onClick={() => void releaseAfterDelivery()} disabled={releasing || !freightLoadId.trim()}>
+              {releasing ? "A validar…" : "Validar e libertar alocações"}
+            </Button>
+          </div>
         </section>
       </div>
     </main>
