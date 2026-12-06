@@ -1,7 +1,7 @@
 -- Grant legacy root permissions only when the production identity exists.
 -- Clean replay has no production auth/profile records and must not invent one.
 INSERT INTO public.admin_permissions (user_id, permission, granted_by)
-SELECT u.id, p.permission, u.id
+SELECT u.id, p.permission::public.admin_permission, u.id
 FROM public.users AS u
 CROSS JOIN (VALUES
   ('manage_users'),
