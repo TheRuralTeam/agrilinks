@@ -40,6 +40,9 @@ INSERT INTO public.freight_loads (
 
 DO $$
 BEGIN
+  IF to_regprocedure('public.submit_freight_quote(uuid,text,numeric,numeric,integer)') IS NOT NULL THEN
+    RAISE EXCEPTION 'Legacy quote RPC was not removed';
+  END IF;
   IF (SELECT count(*) FROM public.notifications WHERE type = 'freight_load') <> 1 THEN
     RAISE EXCEPTION 'Expected exactly one notification for the eligible driver';
   END IF;
