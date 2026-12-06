@@ -1,3 +1,14 @@
+-- Remove the legacy quote RPC that trusts users.load_capacity_kg and bypasses
+-- registered vehicle, licence and vehicle-condition checks.
+DO $$
+BEGIN
+  IF to_regprocedure('public.submit_freight_quote(uuid,text,numeric,numeric,integer)') IS NOT NULL THEN
+    EXECUTE 'REVOKE ALL ON FUNCTION public.submit_freight_quote(uuid,text,numeric,numeric,integer) FROM PUBLIC, anon, authenticated';
+    EXECUTE 'DROP FUNCTION public.submit_freight_quote(uuid,text,numeric,numeric,integer)';
+  END IF;
+END;
+$$;
+
 -- Notify only drivers who can actually quote the new load.
 -- Vehicle capacity is authoritative; users.load_capacity_kg is legacy
 -- profile data and may be NULL or stale after vehicle registration.
