@@ -7,6 +7,7 @@ import { Button } from '../components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { Input } from '../components/ui/input'
 import { useAuth } from '../contexts/AuthContext'
+import AdminPayoutBeneficiaryReview from '../components/admin/AdminPayoutBeneficiaryReview'
 import {
   reviewP2PBeneficiaryApplication,
   fetchPendingP2PBankAccounts,
@@ -348,6 +349,7 @@ export default function AdminFinanceControl() {
       </Card>
       </>
       )}
-    </main>
+          {canManagePayments && <AdminPayoutBeneficiaryReview />}
+</main>
   )
 }
