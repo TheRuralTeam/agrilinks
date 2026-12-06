@@ -1,0 +1,47 @@
+name: Driver freight notification SQL
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches:
+      - 'fix/driver-freight-dispatch-visibility-20261206'
+
+permissions:
+  contents: read
+
+jobs:
+  driver-notification-sql:
+    name: Verify eligible driver notifications
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGPASSWORD: postgres
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Run isolated driver notification test
+        run: |
+          set -euo pipefail
+          DB_URL="postgresql://postgres:postgres@127.0.0.1:5432/driver_notifications"
+          createdb -h 127.0.0.1 -U postgres driver_notifications
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/driver_load_notifications_fixture.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261206120000_notify_drivers_using_registered_vehicle_capacity.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/driver_load_notifications.test.sql
