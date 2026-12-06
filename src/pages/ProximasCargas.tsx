@@ -328,19 +328,40 @@ const ProximasCargas = () => {
   const fetchLoads = useCallback(async () => {
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from('freight_loads')
-        .select('*')
-        .order('pickup_date', { ascending: true, nullsFirst: false })
-        .limit(80);
-      if (error) throw error;
-      setLoads((data || []) as unknown as FreightLoad[]);
+      const allLoads: FreightLoad[] = [];
+      const pageSize = 500;
+
+      for (let offset = 0; ; offset += pageSize) {
+        let request = supabase.from('freight_loads').select('*');
+
+        // Drivers only need dispatchable loads plus their own assignments.
+        // Apply this before pagination so unrelated historical rows cannot
+        // occupy the first page and hide new freight requests.
+        if (user?.id && userProfile?.user_type === 'motorista') {
+          request = request.or(
+            `and(status.in.(available,open,agendado),driver_id.is.null),driver_id.eq.${user.id},created_by.eq.${user.id}`
+          );
+        }
+
+        const { data, error } = await request
+          .order('pickup_date', { ascending: true, nullsFirst: false })
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: true })
+          .range(offset, offset + pageSize - 1);
+
+        if (error) throw error;
+        const page = (data || []) as unknown as FreightLoad[];
+        allLoads.push(...page);
+        if (page.length < pageSize) break;
+      }
+
+      setLoads(allLoads);
     } catch (e: any) {
       toast.error('Não foi possível carregar as cargas.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user?.id, userProfile?.user_type]);
 
   useEffect(() => {
     void fetchLoads();
