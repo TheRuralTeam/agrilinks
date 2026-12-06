@@ -108,7 +108,7 @@ CREATE POLICY "Freight participants can read load events"
           l.driver_id = (SELECT auth.uid())
           OR l.supplier_id = (SELECT auth.uid())
           OR l.buyer_id = (SELECT auth.uid())
-          OR public.is_agrilink_admin()
+          OR public.has_role((SELECT auth.uid()), 'admin'::public.app_role)
         )
     )
   );
