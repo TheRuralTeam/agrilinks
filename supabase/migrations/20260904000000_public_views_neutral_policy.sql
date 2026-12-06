@@ -13,8 +13,8 @@ SELECT
   u.created_at,
   u.verified,
   u.email_verified,
-  u.bio,
-  u.description
+  to_jsonb(u)->>'bio' AS bio,
+  to_jsonb(u)->>'description' AS description
 FROM public.users u;
 
 CREATE OR REPLACE VIEW public.products_public AS
