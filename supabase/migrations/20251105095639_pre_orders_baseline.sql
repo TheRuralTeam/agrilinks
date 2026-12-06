@@ -10,6 +10,7 @@ create table if not exists public.pre_orders (
   quantity integer not null,
   location varchar not null,
   status varchar not null default 'pending',
+  stock_reserved boolean not null default false,
   created_at timestamptz default now(),
   updated_at timestamptz default now(),
   destination_lat double precision,
