@@ -14,6 +14,15 @@ BEGIN
 END;
 $$;
 
+CREATE FUNCTION public.submit_freight_quote(
+  uuid, text, numeric, numeric, integer
+)
+RETURNS text
+LANGUAGE sql
+AS $$ SELECT 'legacy'; $$;
+GRANT EXECUTE ON FUNCTION public.submit_freight_quote(uuid,text,numeric,numeric,integer)
+  TO authenticated;
+
 CREATE TABLE public.users (
   id uuid PRIMARY KEY,
   user_type text NOT NULL,
