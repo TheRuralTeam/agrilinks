@@ -1,6 +1,12 @@
 -- Enable RLS on fichas_recebimento table
 ALTER TABLE public.fichas_recebimento ENABLE ROW LEVEL SECURITY;
 
+-- This table and its initial owner policies were already created by
+-- 20251105095534. Recreate them safely so clean replay does not fail.
+DROP POLICY IF EXISTS "Usuários podem ver suas próprias fichas" ON public.fichas_recebimento;
+DROP POLICY IF EXISTS "Usuários podem atualizar suas próprias fichas" ON public.fichas_recebimento;
+DROP POLICY IF EXISTS "Usuários podem deletar suas próprias fichas" ON public.fichas_recebimento;
+
 -- Allow users to see their own fichas
 CREATE POLICY "Usuários podem ver suas próprias fichas"
 ON public.fichas_recebimento
