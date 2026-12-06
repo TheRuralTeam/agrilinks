@@ -1,0 +1,23 @@
+import { useCallback,useEffect,useState } from "react";
+import { toast } from "sonner";
+import { Landmark,RefreshCw,ShieldCheck,XCircle } from "lucide-react";
+import { Button } from "../ui/button";
+import { Input } from "../ui/input";
+import { supabase } from "../../integrations/supabase/client";
+type Row={beneficiary_id:string;user_id:string;full_name:string;user_type:string;profile_verified:boolean;account_holder:string;bank_name:string;account_identifier_type:string;account_identifier:string;bic_swift:string|null;bank_branch:string|null;status:string;rejection_reason:string|null;created_at:string};
+export default function AdminPayoutBeneficiaryReview(){
+ const [rows,setRows]=useState<Row[]>([]),[filter,setFilter]=useState<"pending"|"verified">("pending"),[reasons,setReasons]=useState<Record<string,string>>({}),[loading,setLoading]=useState(true),[busy,setBusy]=useState<string|null>(null);
+ const load=useCallback(async()=>{setLoading(true);try{const {data,error}=await supabase.rpc("admin_list_marketplace_payout_beneficiaries",{p_status:filter});if(error)throw error;setRows((data??[]) as Row[])}catch(e){console.error("Payout beneficiary admin list:",e);toast.error("Não foi possível carregar os beneficiários bancários.")}finally{setLoading(false)}},[filter]);
+ useEffect(()=>{void load()},[load]);
+ const review=async(row:Row,decision:"verified"|"rejected"|"disabled")=>{const reason=(reasons[row.beneficiary_id]??"").trim();if(decision!=="verified"&&reason.length<4){toast.error("Indique um motivo com pelo menos 4 caracteres.");return}setBusy(row.beneficiary_id);try{const {error}=await supabase.rpc("admin_review_marketplace_payout_beneficiary",{p_beneficiary_id:row.beneficiary_id,p_decision:decision,p_reason:decision==="verified"?null:reason});if(error)throw error;toast.success(decision==="verified"?"Destino bancário verificado.":decision==="rejected"?"Destino devolvido para correcção.":"Destino desactivado.");await load()}catch(e){console.error("Payout beneficiary review:",e);toast.error("A revisão não foi concluída; confirme permissões e dados.")}finally{setBusy(null)}};
+ return <section className="space-y-4 rounded-2xl border bg-white p-4">
+  <header className="flex flex-wrap items-center justify-between gap-3"><h2 className="flex items-center gap-2 font-semibold"><Landmark className="h-5 w-5"/>Beneficiários bancários de fornecedores e motoristas</h2><Button variant="outline" size="sm" onClick={()=>void load()} disabled={loading}><RefreshCw className="mr-2 h-4 w-4"/>Actualizar</Button></header>
+  <div className="flex gap-2"><Button size="sm" variant={filter==="pending"?"default":"outline"} onClick={()=>setFilter("pending")}>Pendentes</Button><Button size="sm" variant={filter==="verified"?"default":"outline"} onClick={()=>setFilter("verified")}>Verificados</Button></div>
+  <p className="text-sm text-muted-foreground">Confirme a titularidade através de evidência independente. Os dados completos só são apresentados a administradores autorizados.</p>
+  {loading?<p className="text-sm text-muted-foreground">A carregar…</p>:rows.length===0?<p className="rounded-lg bg-muted p-3 text-sm">Não existem contas neste estado.</p>:rows.map(row=><article key={row.beneficiary_id} className="space-y-3 rounded-lg border p-3">
+   <div className="grid gap-2 text-sm sm:grid-cols-2"><p><b>Perfil:</b> {row.full_name} · {row.user_type} · {row.profile_verified?"verificado":"por verificar"}</p><p><b>Titular:</b> {row.account_holder}</p><p><b>Banco:</b> {row.bank_name}</p><p><b>Tipo:</b> {row.account_identifier_type.toUpperCase()}</p><p className="break-all sm:col-span-2"><b>Conta:</b> <span className="font-mono">{row.account_identifier}</span></p>{row.bic_swift&&<p><b>BIC/SWIFT:</b> {row.bic_swift}</p>}{row.bank_branch&&<p><b>Agência:</b> {row.bank_branch}</p>}</div>
+   <label className="block text-xs">Motivo obrigatório para rejeitar/desactivar<Input value={reasons[row.beneficiary_id]??""} maxLength={500} onChange={e=>setReasons(v=>({...v,[row.beneficiary_id]:e.target.value}))}/></label>
+   <div className="flex flex-wrap gap-2">{filter==="pending"?<><Button disabled={busy===row.beneficiary_id} onClick={()=>void review(row,"verified")}><ShieldCheck className="mr-2 h-4 w-4"/>Verificar conta</Button><Button variant="outline" disabled={busy===row.beneficiary_id||(reasons[row.beneficiary_id]??"").trim().length<4} onClick={()=>void review(row,"rejected")}><XCircle className="mr-2 h-4 w-4"/>Rejeitar</Button></>:<Button variant="destructive" disabled={busy===row.beneficiary_id||(reasons[row.beneficiary_id]??"").trim().length<4} onClick={()=>void review(row,"disabled")}>Desactivar destino</Button>}</div>
+  </article>)}
+ </section>
+}
