@@ -77,7 +77,15 @@ AS $$
 $$;
 
 REVOKE ALL ON FUNCTION public.handle_new_user() FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.request_email_confirmation(text) FROM PUBLIC, anon, authenticated;
+DO $
+BEGIN
+  -- This RPC is not present in every historical schema. Keep clean replay
+  -- compatible while revoking access whenever the function exists.
+  IF to_regprocedure('public.request_email_confirmation(text)') IS NOT NULL THEN
+    EXECUTE 'REVOKE ALL ON FUNCTION public.request_email_confirmation(text) FROM PUBLIC, anon, authenticated';
+  END IF;
+END;
+$;
 REVOKE EXECUTE ON FUNCTION public.sync_user_email_verified(uuid) FROM PUBLIC, anon;
 REVOKE EXECUTE ON FUNCTION public.has_role(uuid, app_role) FROM PUBLIC, anon;
 REVOKE EXECUTE ON FUNCTION public.is_root_admin(uuid) FROM PUBLIC, anon;
