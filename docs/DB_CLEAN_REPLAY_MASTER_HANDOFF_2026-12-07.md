@@ -1,0 +1,167 @@
+# AgriLink — Dossiê unificado do replay limpo da base de dados
+
+**Data:** 2026-12-07  
+**Repositório:** `TheRuralTeam/agrilinks`  
+**Branch de auditoria:** `audit/clean-replay-main-20261206`  
+**PR de auditoria:** https://github.com/TheRuralTeam/agrilinks/pull/107  
+**Commit auditado:** `38c4468517e604c65ac3d56bceea4194dff5c7da`  
+**Estado:** BLOQUEADO — replay limpo não concluído.
+
+> Este documento consolida o estado conhecido do replay, os bloqueios observados, as reconstruções QA e os critérios necessários para uma validação segura. Não constitui autorização para aplicar migrations na base Supabase de produção, integrar esta branch ou publicar a aplicação.
+
+## 1. Resultado verificado mais recente
+
+Workflow: [Supabase clean migration replay — run 47867415231](https://github.com/TheRuralTeam/agrilinks/actions/runs/47867415231)  
+Job: `Rebuild Supabase database from zero` (job ID `146797696269`).
+
+| Etapa | Resultado |
+|---|---|
+| Checkout do commit auditado | Sucesso |
+| Instalação Supabase CLI 3.5.0 | Sucesso |
+| Verificação Docker | Sucesso |
+| Arranque da stack local isolada | Falhou durante a aplicação automática das migrations |
+| Replay completo | Não executado/concluído |
+| Verificação do ledger final | Ignorada |
+
+A stack local iniciou e começou a aplicar migrations. A execução parou em:
+
+`20261008215000_restringir_purgador_lixeira_pedidos.sql`
+
+Erro PostgreSQL:
+
+```
+ERROR: function public.purge_expired_pre_order_trash() does not exist
+SQLSTATE 42883
+At statement: 0
+REVOKE ALL ON FUNCTION public.purge_expired_pre_order_trash()
+FROM PUBLIC, anon, authenticated;
+```
+
+A migration seguinte pretende conceder EXECUTE a `service_role` para a mesma função. Como a função não existe no estado reconstruído até esse ponto, o comando REVOKE falha e a cadeia é interrompida.
+
+**Conclusão:** o bloqueio actual é uma dependência de função ausente no replay. Ainda não existe evidência de que as migrations posteriores sejam aplicáveis; podem existir outros bloqueios que só serão revelados após corrigir este primeiro.
+
+## 2. Diagnóstico específico da função em falta
+
+Evidência encontrada:
+- A migration `20261008215000_restringir_purgador_lixeira_pedidos.sql` revoga permissões de `public.purge_expired_pre_order_trash()` a `PUBLIC`, `anon` e `authenticated`, e concede EXECUTE a `service_role`.
+- O tipo gerado em `src/integrations/supabase/types.ts` declara `purge_expired_pre_order_trash: { Args: never; Returns: number }`.
+- A existência da declaração TypeScript não prova que a função esteja criada por uma migration activa, nem comprova a implementação ou o comportamento da rotina.
+- A pesquisa do código não identificou, até ao momento, a migration criadora correspondente. A origem tem de ser confirmada no histórico completo, migrations arquivadas e ledger/schema real antes de qualquer alteração.
+
+### Trabalho necessário
+
+1. Localizar a definição original da função em todo o histórico Git, migrations arquivadas e snapshots disponíveis.
+2. Confirmar a implementação esperada: tabelas afectadas, critério de expiração, retenção, auditoria, idempotência e tipo de retorno.
+3. Comparar a definição com o schema/ledger de produção através de consultas estritamente read-only.
+4. Se a função existir em produção, identificar qual migration ou operação a criou e porque não está representada correctamente na sequência activa de migrations.
+5. Restaurar a origem correcta no fluxo de migrations de forma reproduzível. Não criar uma função vazia ou aproximada apenas para fazer o replay avançar.
+6. Confirmar permissões finais: execução apenas pelo papel de serviço, sem exposição a `PUBLIC`, `anon` ou `authenticated`, e rever se a função usa privilégios elevados.
+7. Reexecutar o replay desde uma base vazia, sem reaproveitar o estado parcial da execução anterior.
+
+## 3. Histórico consolidado de bloqueios do replay
+
+Os seguintes problemas foram reportados e tratados durante as tentativas anteriores da branch de auditoria. Devem continuar na matriz de regressão; o facto de uma correcção ter sido adicionada à branch QA não certifica que a solução seja a migration histórica correcta.
+
+| Área | Bloqueio identificado | Tratamento existente / validação pendente |
+|---|---|---|
+| Funções internas | `touch_updated_at()` ausente em `20261007075045_fechar_acesso_a_funcoes_internas.sql` | Foi adicionada uma defesa condicional QA com `to_regprocedure`; confirmar a origem e a necessidade real da função no schema final. |
+| Tabelas internas | Tabelas ausentes em `20261007075450_fechar_tabelas_internas_para_clientes.sql` | Foram adicionadas verificações condicionais QA com `to_regclass`; confirmar se as tabelas devem ser criadas por migrations anteriores ou se a condição é intencional. |
+| Identidade | `enforce_identity_for_market_action()` ausente | Foi adicionada migration baseline QA; validar definição, dependências, grants e ordem de criação. |
+| Pagamentos | `payment_providers` ausente | Foi adicionada baseline QA; comparar estrutura, constraints, índices, RLS e dados de referência com a origem autoritativa. |
+| Rate limiting | `consume_api_rate_limit(text,integer,integer)` ausente | Foi adicionada baseline QA; validar assinatura, semântica de limites, segurança e grants. |
+| P2P | `p2p_beneficiary_applications` e outras estruturas P2P ausentes | Foi adicionada baseline QA para o schema P2P; comparar todos os campos, tipos, constraints, índices, policies e relações com a implementação original. |
+| Lixeira de pré-pedidos | `purge_expired_pre_order_trash()` ausente | **Bloqueio actual confirmado** em `20261008215000_restringir_purgador_lixeira_pedidos.sql`; origem da função por localizar. |
+
+### Baselines QA presentes na branch de auditoria
+
+- `20261007105000_identity_guard_qa_baseline.sql`
+- `20261008105000_payment_providers_qa_baseline.sql`
+- `20261008123000_api_rate_limit_qa_baseline.sql`
+- `20261008130000_p2p_schema_qa_baseline.sql`
+
+A branch também contém baselines catalogados de notificações, conversas e cargas de transporte. Estes ficheiros foram introduzidos para reconstrução de um ambiente vazio e diagnóstico de dependências.
+
+**Risco importante:** baselines reconstruídos por aproximação não devem ser promovidos automaticamente para produção. Cada um precisa de reconciliação objecto a objecto com o schema real e com a origem histórica. Não se deve resolver o replay criando tabelas/funções mínimas só para satisfazer a próxima migration.
+
+## 4. Escopo de reconciliação obrigatório
+
+Antes de declarar o replay concluído, comparar o resultado reconstruído com a estrutura autoritativa de produção, sem alterar a produção:
+
+- Tabelas, colunas, tipos, defaults, nullability e generated columns.
+- Primary keys, foreign keys, unique/check/exclusion constraints.
+- Índices, índices parciais e expressões.
+- Funções: assinatura, argumentos, retorno, linguagem, volatility, SECURITY DEFINER/INVOKER, search_path, owner e grants.
+- Triggers: função associada, evento, timing, condição e duplicação.
+- Views e materialized views, incluindo comportamento de segurança/RLS.
+- RLS: estado por tabela, policies, comandos, roles, USING e WITH CHECK.
+- Grants e revokes para `PUBLIC`, `anon`, `authenticated` e `service_role`.
+- Enums, domains, sequences, extensions e schemas.
+- Storage buckets e policies, caso sejam geridos por migrations.
+- Seeds e dados de referência que sejam parte necessária da instalação.
+- Cron/jobs e rotinas externas, caso estejam representados no repositório.
+
+A comparação deve distinguir claramente: objectos geridos por migrations, objectos geridos fora do repositório, dados operacionais e diferenças intencionais.
+
+## 5. Critérios para considerar o replay verde
+
+O replay só pode ser considerado aprovado quando todos os critérios seguintes forem demonstrados:
+
+1. A stack Supabase local isolada arranca a partir de ambiente vazio.
+2. Todas as migrations activas são aplicadas por ordem, sem skips, sem edição manual da base durante o teste e sem depender de estado pré-existente.
+3. O ledger final contém todas as migrations esperadas, sem versões em falta, duplicadas ou divergentes.
+4. Um segundo replay independente, também a partir de ambiente vazio, produz o mesmo resultado.
+5. Os testes SQL de funções, triggers, RLS, permissões, constraints e fluxos críticos passam.
+6. O schema reconstruído é reconciliado com o schema/ledger de produção; todas as diferenças ficam explicadas e aprovadas.
+7. Os baselines QA são substituídos por definições autoritativas ou formalmente justificados e revistos; nenhum baseline aproximado é promovido por conveniência.
+8. CI geral, testes específicos e replay completo ficam verdes no mesmo commit candidato.
+9. A revisão de segurança confirma que não foram abertas permissões para fazer o replay passar.
+10. Existe plano de rollout, recuperação e verificação compatível com o plano Supabase disponível. Na ausência de backup/PITR confirmado, não executar alterações destrutivas na produção.
+
+## 6. Ordem de execução recomendada
+
+1. **Congelar a referência:** registar commit, branch, workflow e logs; não misturar alterações da PR #108 com a reconstrução da PR #107.
+2. **Resolver a primeira dependência:** localizar e restaurar correctamente `purge_expired_pre_order_trash()`.
+3. **Reexecutar desde zero:** obter o próximo erro real, sem antecipar alterações especulativas.
+4. **Repetir o ciclo:** para cada falha, identificar a migration consumidora, a origem do objecto, a ordem correcta e a segurança; corrigir uma causa de cada vez.
+5. **Auditar baselines:** reconciliar notificações, conversas, cargas, identidade, pagamentos, rate limit e P2P com as definições autoritativas.
+6. **Validar segurança e integridade:** RLS, policies, grants, funções privilegiadas, triggers, constraints e dados de referência.
+7. **Repetir replay limpo duas vezes:** sempre em ambiente local/CI descartável.
+8. **Validar o candidato Web:** executar CI geral e testes funcionais SQL relevantes no mesmo commit.
+9. **Decisão de integração:** só depois da evidência completa, revisão do diff e aprovação explícita; não integrar a branch QA como se fosse uma migration de produção.
+
+## 7. Relação com a correcção Web de motoristas
+
+A PR #108 (`fix/driver-freight-dispatch-visibility-20261206`) é separada da PR #107:
+- PR #108: https://github.com/TheRuralTeam/agrilinks/pull/108
+- PR #107: https://github.com/TheRuralTeam/agrilinks/pull/107
+
+A PR #108 tem alterações Web para visibilidade/paginação de cargas e elegibilidade de notificações de motoristas, além de uma migration que remove uma assinatura antiga e insegura de `submit_freight_quote`. O teste SQL específico de notificações e o CI geral foram reportados como aprovados no commit auditado anteriormente; isso não substitui o replay integral.
+
+Manter os dois fluxos separados até haver uma base de migrations fiável. Não misturar baselines de auditoria da PR #107 com a correcção funcional da PR #108 sem revisão de dependências e validação no mesmo commit.
+
+## 8. Segurança e limites operacionais
+
+- Não executar `supabase db push`, `migration repair` ou SQL de escrita na base de produção como método de diagnóstico.
+- Não usar dados financeiros reais, pagamentos reais, contas bancárias reais ou libertação de fundos nos testes.
+- Não alterar o ledger de produção para o fazer coincidir com uma branch QA.
+- Não fazer merge da PR #107: é uma branch de reconstrução/diagnóstico, não uma entrega de produção.
+- Não fazer merge da PR #108 enquanto o replay relevante e os restantes critérios de prontidão não estiverem verdes.
+- Manter o desenvolvimento Mobile em pausa; a prioridade acordada é concluir e validar a Web.
+- Guardar logs, commits, resultados de testes e diferenças de schema como evidência auditável.
+
+## 9. Estado consolidado
+
+| Item | Estado |
+|---|---|
+| CI geral da PR #107 no commit auditado | Aprovado |
+| Arranque da stack isolada | Inicia, mas a aplicação automática das migrations falha |
+| Replay integral | **Bloqueado** |
+| Bloqueio actual | Função `purge_expired_pre_order_trash()` inexistente no ponto de uso |
+| Ledger final | Não verificado; etapa ignorada |
+| Baselines QA | Existem; reconciliação autoritativa pendente |
+| Equivalência com produção | Não certificada |
+| PR #107 pronta para merge | **Não** |
+| Produção autorizada para alterações de schema | **Não** |
+
+**Próximo passo técnico único:** localizar a definição histórica e autoritativa de `purge_expired_pre_order_trash()`, confirmar a sua presença no schema/ledger de produção por leitura e corrigir a cadeia de migrations sem inventar uma implementação substituta.
