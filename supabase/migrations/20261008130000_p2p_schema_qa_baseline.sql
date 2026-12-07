@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS public.p2p_beneficiaries (
   user_id uuid NOT NULL UNIQUE REFERENCES public.users(id) ON DELETE RESTRICT,
   application_id uuid REFERENCES public.p2p_beneficiary_applications(id),
   status text NOT NULL DEFAULT 'pending'
-    CHECK (status IN ('pending','active','paused','suspended','revoked','banned')),
+    CHECK (status IN ('pending','active','paused','suspended','revoked')),
   verified_at timestamptz,
   verified_by uuid REFERENCES public.users(id),
   approved_at timestamptz,
