@@ -215,3 +215,55 @@ A migration repõe a definição exacta obtida da produção e os grants observa
 - CI run #2391: https://github.com/TheRuralTeam/agrilinks/actions/runs/47939074646
 
 No último estado consultado, os dois workflows estavam em execução. No replay, checkout, instalação da CLI e verificação Docker passaram; a stack local isolada ainda estava a iniciar, pelo que a etapa de aplicar migrations e verificar o ledger ainda não tinha começado. Não existe ainda resultado verde para esta correcção.
+
+
+## 11. Actualização de estado — 2026-12-08
+
+### Resultado dos workflows após a recuperação da função
+
+**Replay limpo — run #713**
+- URL: https://github.com/TheRuralTeam/agrilinks/actions/runs/47939074564
+- Job: `Rebuild Supabase database from zero` (ID `147047444242`).
+- Resultado final: `cancelled`.
+- A stack Supabase local terminou com estado `cancelled` no passo de arranque.
+- O passo `Replay every migration against an empty database` foi ignorado.
+- O passo `Verify migration ledger after replay` foi ignorado.
+- Conclusão: não há evidência de replay integral aprovado. O cancelamento não demonstra que a migration restaurada falha nem que passa; a cadeia de migrations não chegou a ser validada.
+
+**CI geral e integração SQL — run #2391**
+- URL: https://github.com/TheRuralTeam/agrilinks/actions/runs/47939074646
+- Job `build`: sucesso; auditoria npm, tipos Deno, lint, TypeScript, testes e build concluídos.
+- Job `Marketplace SQL integration tests (isolated PostgreSQL fixtures)`: sucesso.
+- Os testes isolados de handover do fornecedor, evidência de entrega, recibo do comprador, alocações de pagamento e gates de libertação passaram.
+- Estes resultados não substituem o replay de todas as migrations.
+
+### Estado actual das PRs
+
+- PR #107 continua aberta e não deve ser integrada: é uma branch descartável de reconstrução/validação; os baselines QA continuam sujeitos a reconciliação.
+- PR #108 continua aberta em rascunho. A descrição confirma que nenhuma alteração foi aplicada à produção. Não integrar antes da validação do replay e da revisão das migrations.
+- Não foi executado merge, deploy ou alteração de schema de produção nesta actualização.
+
+### Verificação do Supabase de produção
+
+Consulta de estado e ledger efectuada em modo de leitura:
+- Project ref: `oqcrfqtlfqwrxxmsjpaf`.
+- Estado: `ACTIVE_HEALTHY`.
+- PostgreSQL: 17.6.1.005.
+- O ledger continua a conter `20261006230818_admin_pre_order_15_day_trash`.
+- A migration restaurada na branch QA corresponde a uma versão já registada no ledger de produção; não deve ser reaplicada na produção.
+
+### Decisão operacional
+
+**Nenhuma migration foi aplicada em produção nesta operação.** Não foi executado `supabase db push`, `migration repair`, SQL de escrita, merge das PRs ou deploy.
+
+Razões:
+1. O replay integral #713 foi cancelado antes da aplicação das migrations.
+2. Os baselines da PR #107 são artefactos de reconstrução QA, não uma sequência certificada para rollout.
+3. A PR #108 permanece em draft e não foi integrada.
+4. O ambiente Supabase Free não tem backup/PITR recuperável confirmado no contexto operacional actual; não há base para uma alteração de schema arriscada sem plano de recuperação verificado.
+
+### Próxima acção exigida
+
+Reexecutar o replay limpo num ambiente isolado e obter conclusão explícita `success`, incluindo a aplicação de todas as migrations e a verificação final do ledger. Depois, reconciliar os baselines com a produção e testar as alterações da PR #108 no mesmo commit candidato. Só então preparar uma entrega de produção com plano de rollback/recuperação e validação pós-deploy.
+
+**Estado final em 2026-12-08:** CI geral e testes SQL isolados verdes; replay integral não concluído (cancelado); PR #107 não apta para merge; PR #108 draft; produção sem alterações nesta operação.
