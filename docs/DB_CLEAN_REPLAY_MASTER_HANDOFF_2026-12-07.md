@@ -165,3 +165,42 @@ Manter os dois fluxos separados até haver uma base de migrations fiável. Não 
 | Produção autorizada para alterações de schema | **Não** |
 
 **Próximo passo técnico único:** localizar a definição histórica e autoritativa de `purge_expired_pre_order_trash()`, confirmar a sua presença no schema/ledger de produção por leitura e corrigir a cadeia de migrations sem inventar uma implementação substituta.
+
+ 
+## 10. Actualização — recuperação da função (2026-12-07)
+
+### Verificação read-only em produção
+
+Project ref: `oqcrfqtlfqwrxxmsjpaf`.
+
+O catálogo PostgreSQL confirmou que `public.purge_expired_pre_order_trash()` existe em produção:
+- Retorno: `integer`.
+- `SECURITY DEFINER`: activo.
+- `search_path`: `public, pg_temp`.
+- Owner: `postgres`.
+- EXECUTE para `anon`: não.
+- EXECUTE para `authenticated`: não.
+- EXECUTE para `service_role`: sim.
+
+A definição recuperada com `pg_get_functiondef()` apaga de `public.pre_orders` apenas registos com `deleted_at IS NOT NULL`, `deleted_until <= now()` e sem qualquer linha associada em `public.payment_intents`. Devolve o número de linhas apagadas. A regra de produção preserva pedidos com qualquer payment intent associado, independentemente do status desse intent.
+
+O ledger de produção contém a versão `20261006230818`, nome `admin_pre_order_15_day_trash`. A migration correspondente estava ausente da pasta activa da branch de replay.
+
+### Correcção versionada na branch QA
+
+Foi adicionada:
+`supabase/migrations/20261006230818_admin_pre_order_15_day_trash.sql`
+
+Commit: `1bda49a6fde4ef8da37d531240a19d22b646cf6f`.
+
+A migration repõe a definição exacta obtida da produção e os grants observados. **Foi adicionada apenas à branch de auditoria; não foi aplicada na base de produção.**
+
+### Próximas verificações obrigatórias
+
+1. Reexecutar o replay limpo a partir de zero no commit acima.
+2. Confirmar que a função é criada e que `20261008215000_restringir_purgador_lixeira_pedidos.sql` passa.
+3. Testar com dados sintéticos: pedido expirado sem payment intent é removido; pedido com qualquer payment intent é preservado; pedido ainda dentro do prazo é preservado; o retorno corresponde ao número removido.
+4. Confirmar novamente os privilégios: sem EXECUTE para `PUBLIC`, `anon` e `authenticated`; EXECUTE para `service_role`.
+5. Registar e corrigir o próximo erro real do replay. Não declarar o replay concluído até duas reconstruções limpas independentes passarem e o ledger/schema serem reconciliados.
+
+**Estado actualizado:** primeiro bloqueio diagnosticado e migration restaurada na branch. Replay integral ainda pendente. PR #107 continua não apta para merge.
