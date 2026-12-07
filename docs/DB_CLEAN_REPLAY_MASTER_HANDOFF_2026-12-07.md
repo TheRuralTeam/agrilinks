@@ -204,3 +204,14 @@ A migration repõe a definição exacta obtida da produção e os grants observa
 5. Registar e corrigir o próximo erro real do replay. Não declarar o replay concluído até duas reconstruções limpas independentes passarem e o ledger/schema serem reconciliados.
 
 **Estado actualizado:** primeiro bloqueio diagnosticado e migration restaurada na branch. Replay integral ainda pendente. PR #107 continua não apta para merge.
+
+ 
+### Execução após a recuperação
+
+- Commit da migration restaurada: `1bda49a6fde4ef8da37d531240a19d22b646cf6f`.
+- Commit mais recente da documentação: `f17727dc273cece17b593357e90770b5413ea342`.
+- PR #107 head confirmado: `f17727dc273cece17b593357e90770b5413ea342`.
+- Replay run #713: https://github.com/TheRuralTeam/agrilinks/actions/runs/47939074564
+- CI run #2391: https://github.com/TheRuralTeam/agrilinks/actions/runs/47939074646
+
+No último estado consultado, os dois workflows estavam em execução. No replay, checkout, instalação da CLI e verificação Docker passaram; a stack local isolada ainda estava a iniciar, pelo que a etapa de aplicar migrations e verificar o ledger ainda não tinha começado. Não existe ainda resultado verde para esta correcção.
