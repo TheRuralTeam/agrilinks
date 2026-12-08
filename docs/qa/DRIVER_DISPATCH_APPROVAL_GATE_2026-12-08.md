@@ -58,9 +58,9 @@ O workflow aplica a migration de notificação e a nova migration forward num Po
 
 ## Validação e limites
 
-- A validação SQL dedicada e a CI têm de passar no mesmo commit final.
+- A validação SQL dedicada passou no commit `650ba7520a69de051ba81f4d92840e09ff46f726` (run #48061989814). A CI geral também passou nesse commit (run #48061728730). O merge commit que integrou `main` desencadeou uma nova ronda de validações; o head final continua sujeito a esses resultados.
 - O replay integral de migrations tem de passar no mesmo commit final.
-- A branch #108 estava 6 commits atrás da `main` na comparação inicial desta revisão; actualizar/reconciliar essa diferença antes de integrar.
+- A branch foi reconciliada com a `main` por um merge commit explícito (`a24d11cf7d69e3b53d71a0a59a3b1be482b21beb`). A comparação após a reconciliação confirmou `behind_by = 0`, `ahead_by = 18` e ausência de conflitos de ficheiros com os commits da `main`.
 - O teste isolado cobre a função de trigger e notificações, mas não substitui o E2E autenticado de motorista, fornecedor e comprador.
 - Não aplicar esta migration ao Supabase de produção até concluir revisão do diff, confirmar o ledger/schema e estabelecer rollback seguro.
 - Não foram alterados pagamentos, allocations, beneficiários ou saldos.
