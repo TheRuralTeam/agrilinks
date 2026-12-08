@@ -76,3 +76,12 @@ The linked project's catalog was queried read-only. It reports 8 columns, 3 cons
 The next replay is the acceptance test. If it reaches a new missing relation or incompatible migration, record and repair that next root cause; do not suppress errors with `IF EXISTS` or mark migrations applied manually.
 
 **Safety:** No remote DDL, migration-ledger repair, production data mutation, payment operation, merge to `main`, or deployment was performed.
+
+
+## Next clean-replay blocker — duplicate receipt policy (2026-12-08)
+
+After the reconstructed notifications baseline was applied successfully, the next replay reached `20251203044841_25deee48-33dd-4cf2-bfb3-6d08f06a0f0b.sql` and failed with `SQLSTATE 42710`: policy `Usuários podem ver suas próprias fichas` already exists on `public.fichas_recebimento`.
+
+The source is confirmed: `20251105095534_abe88fbf-55ad-4425-8b5b-503924ed0268.sql` already creates the same policy. The December migration then attempts to create it again, with the intended narrower `TO authenticated` scope. The December migration now explicitly drops the prior policy before recreating it with the authenticated-only scope. This is a deterministic replacement, not a broad error suppression. A later December migration also replaces this policy with its hardened expression.
+
+Validation pending: rerun the full empty-database migration chain and record the next first failure. No remote migration ledger or production schema was changed.
