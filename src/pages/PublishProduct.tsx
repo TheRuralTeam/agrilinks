@@ -140,7 +140,7 @@ const InputIcon = ({
   icon: Icon,
   children,
 }: {
-  icon: React.ComponentType<{ size?: number; color?: string }>;
+  icon: React.ComponentType<{ size?: number | string; color?: string }>;
   children: React.ReactNode;
 }) => (
   <div style={{ position: 'relative' }}>
