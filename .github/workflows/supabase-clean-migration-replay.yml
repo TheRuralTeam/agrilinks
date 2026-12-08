@@ -41,7 +41,22 @@ jobs:
         run: supabase start -x studio,imgproxy,logflare,vector,supavisor
 
       - name: Replay every migration against an empty database
-        run: supabase db reset
+        run: supabase db reset --debug
+
+      - name: Capture local database logs on failure
+        if: failure()
+        run: |
+          set +e
+          containers="$(docker ps -aq --filter name=supabase_db)"
+          if [ -z "$containers" ]; then
+            echo "No local Supabase database container was found."
+            exit 0
+          fi
+          while IFS= read -r container; do
+            [ -n "$container" ] || continue
+            echo "===== Docker logs: $container ====="
+            docker logs --tail 300 "$container" 2>&1 || true
+          done <<< "$containers"
 
       - name: Verify migration ledger after replay
         run: |
