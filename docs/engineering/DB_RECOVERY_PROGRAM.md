@@ -10,7 +10,10 @@ Make a fresh Supabase database reproducible using version-controlled migrations,
 - The repository has 249 SQL migration files.
 - The connected AgriLink migration ledger has 243 entries. Early versions need exact reconciliation against Git history and source files; timestamp-only matching is insufficient.
 - Empty replay stops at `20260918020000_route_logistics_emails.sql`: `public.freight_loads` is missing (`SQLSTATE 42P01`).
-- Read-only catalog inspection confirms the live freight table has 37 columns, constraints, indexes, RLS policies and triggers. Generated TypeScript types are not a substitute for the full schema contract.
+- Read-only catalog inspection confirms that the live `freight_loads` relation has **42 columns**, 15 constraints, 5 indexes, 6 RLS policies and 10 non-internal triggers. This supersedes the earlier incomplete estimate of 37 columns.
+- Historical commit [`c7b7d49`](https://github.com/TheRuralTeam/agrilinks/commit/c7b7d49db1990e7f51eea030faca7e4ada16a252) (2026-10-03) added `20261003000000_freight_driver_location.sql`. Its message states that the migration was applied to the linked database and only its version was recorded; its SQL adds `freight_load_locations`, not the base `freight_loads` table. This is strong evidence that the base freight schema existed outside the committed migration chain before that date.
+- Current freight triggers depend on functions and relations including `freight_delivery_evidence`, `email_outbox`, `notifications`, `record_order_transaction_event`, `pre_orders`, `orders`, `products` and `driver_vehicles`. Their source migrations must be mapped before authoring a baseline.
+- Generated TypeScript types are not a source of truth for defaults, constraints, policies, triggers or indexes.
 
 ## Workstreams
 
@@ -23,7 +26,7 @@ Make a fresh Supabase database reproducible using version-controlled migrations,
 These branches are engineering work areas, not separate release tracks. Integrate through reviewed PRs; do not merge unfinished stages into `main`.
 
 ## Recovery rules
-1. Prefer original migration SQL recovered from Git history, PR patches, backups or retained artifacts.
+1. Search Git history, PR patches and retained artifacts for the original DDL. If no source exists, create a clearly labelled recovery baseline only from a complete, reviewed catalog export and dependency provenance; never present it as the original migration.
 2. Do not invent a baseline from TypeScript types or partial catalog output.
 3. Preserve RLS and trace trigger functions to their owning migrations.
 4. Do not copy production rows, credentials, auth users, payment records or personal data into fixtures.
