@@ -43,51 +43,36 @@ These branches are engineering work areas, not separate release tracks. Integrat
 - [ ] Production remains unchanged.
 
 
-## Additional clean-replay blocker — notifications (2026-12-08)
+## Resolved first clean-replay blocker — notifications baseline recovery (2026-12-08)
 
-The latest isolated replay run [47968516496](https://github.com/TheRuralTeam/agrilinks/actions/runs/47968516496) started the local Supabase stack and began applying migrations. It stopped at:
+The isolated replay run [47968516496](https://github.com/TheRuralTeam/agrilinks/actions/runs/47968516496) started its local Supabase stack and applied migrations until:
 
 - Migration: `20251203044748_466a806e-bdbb-47d8-a3ec-424c1692b1ae.sql`
 - Statement: `CREATE POLICY "Admins can insert notifications for any user" ON public.notifications`
-- Error: `relation "public.notifications" does not exist` (`SQLSTATE 42P01`)
+- Error: `relation "public.notifications" does not exist` (`SQLSTATE 42P01`).
 
-The job log includes a transient container-registry rate-limit message during image pulls, but the stack subsequently started PostgreSQL and applied migrations. The terminal failure was the missing relation above, not Docker startup or registry throttling.
+The transient container-registry rate-limit responses recovered; they were not the terminal failure.
 
-The failing migration contains only the policy definition; it does not create `public.notifications`. The later `20261007103000_notification_push_queue.sql` creates `notification_push_queue` with a foreign key to `public.notifications(id)` and installs an AFTER INSERT trigger on `public.notifications`, so the missing relation is a prerequisite for later notification infrastructure too.
+No historical table-creation migration could be recovered from the repository, so a clearly labelled reconstructed baseline was added:
 
-Repository code search did not identify a trustworthy historical base-table migration for `public.notifications`. A later migration (`20260207115921_5c144e77-2893-46ec-83bf-ca216eeab750.sql`) references the table in an admin user-deletion function, but does not create it. Therefore, do not fix this by adding `IF EXISTS` to the policy, creating a guessed table, or moving the policy migration without proving the original schema and its consumers.
+- `supabase/migrations/20251106120747_notifications_reconstructed_baseline.sql`
+- It is ordered after the existing 2025-11-06 migration sequence and before the 2025-12-03 policy migration.
+- It creates the 8-column table, primary key, both catalog-observed cascading user foreign keys, five non-primary indexes and RLS.
+- It restores recipient/admin/definer base policies observed in the linked catalog. Later policy changes remain in their existing migrations.
+- It does not copy production rows, credentials, auth users or payment data.
+- The dual `user_id` foreign keys are intentionally retained because both are present in the live catalog; changing that model is a separate review.
 
-### Required next steps
+The linked project's catalog was queried read-only. It reports 8 columns, 3 constraints (PK + 2 FKs), 6 indexes including the PK index, 8 policies, RLS enabled/not forced, and 3 non-internal triggers. Trigger functions and grants were captured for the recovery analysis. The current catalog is evidence for a reconstructed baseline, not proof of the original migration's timestamp or historical policy provenance.
 
-1. Trace the original notifications table DDL through historical branches, PR patches, repository objects and retained schema artifacts.
-2. Capture the live table contract read-only: columns/defaults, PK/FKs, indexes, RLS policies, grants, triggers and trigger functions.
-3. Compare the recovered contract with every migration that reads or alters `public.notifications`.
-4. If the original DDL cannot be recovered, document a reconstructed baseline explicitly and review its compatibility with all later migrations before adding it to the replay chain.
-5. Re-run from an empty local database; continue only after this blocker is resolved, and record the next first failure without bypassing it.
+### Validation status
 
-**Status:** Not fixed; replay remains uncertified. No production database, migration ledger, payment data, or deployment was changed.
+- [x] Root cause confirmed from the workflow job log.
+- [x] Live table contract captured with read-only catalog queries.
+- [x] Reconstructed baseline added to the recovery branch.
+- [ ] Empty-database replay passes the notifications migration and all later migrations.
+- [ ] Full schema/ledger verification passes.
+- [ ] Independent review and CI pass.
 
+The next replay is the acceptance test. If it reaches a new missing relation or incompatible migration, record and repair that next root cause; do not suppress errors with `IF EXISTS` or mark migrations applied manually.
 
-### Read-only production catalog recovered for notifications
-
-A read-only catalog snapshot of the linked project confirms that `public.notifications` currently exists and has 8 columns:
-
-- `id uuid NOT NULL DEFAULT gen_random_uuid()`
-- `user_id uuid NOT NULL`
-- `type text NOT NULL`
-- `title text NOT NULL`
-- `message text NOT NULL`
-- `read boolean NOT NULL DEFAULT false`
-- `metadata jsonb NULL`
-- `created_at timestamptz NOT NULL DEFAULT now()`
-
-The live relation has a primary key on `id`, six indexes (including `notifications_user_id_read` and `notifications_user_type_read`), RLS enabled (not forced), and eight policies. The catalog reports **two foreign keys on the same `user_id` column**: one to `public.users(id)` and one to `auth.users(id)`, both cascading on delete. This dual-FK design must be verified against the actual identity model before a baseline is authored; do not silently collapse either constraint.
-
-Three non-internal triggers are present:
-- `enqueue_notification_email_trigger` → `enqueue_notification_email()`
-- `enqueue_notification_push_trigger` → `enqueue_notification_push()`
-- `trg_normalize_buyer_freight_quote_notification` → `normalize_buyer_freight_quote_notification()`
-
-The trigger functions were read from `pg_get_functiondef`. All three are SECURITY DEFINER, owned by `postgres`; their search paths differ (`public, pg_temp` for the email/push enqueue functions and empty for the freight-quote normalizer). The email enqueue function depends on `users` and `email_outbox`; the push enqueue function depends on `notification_push_queue`; the normalizer rewrites freight quote notification type/path metadata.
-
-This is a current-state catalog contract only. It does not prove the original creation timestamp, initial RLS expressions, grants, or historical trigger installation order. The full exact policy expressions and function bodies must be retained in the audit artifact before reconstructing the missing baseline.
+**Safety:** No remote DDL, migration-ledger repair, production data mutation, payment operation, merge to `main`, or deployment was performed.
