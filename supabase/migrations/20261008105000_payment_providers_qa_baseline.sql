@@ -1,6 +1,14 @@
 -- QA clean-replay baseline: these financial catalog/attempt tables are
 -- present in the deployed schema and generated Supabase types, but their
 -- original CREATE TABLE migrations are absent from the tracked migration chain.
+-- Restore the payment-intent metadata consumed by the P2P and marketplace
+-- migrations; deployed databases already containing these columns are unchanged.
+ALTER TABLE public.payment_intents
+  ADD COLUMN IF NOT EXISTS purpose text NOT NULL DEFAULT 'wallet_topup',
+  ADD COLUMN IF NOT EXISTS description text,
+  ADD COLUMN IF NOT EXISTS provider_payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+  ADD COLUMN IF NOT EXISTS refunded_amount numeric(15,2) NOT NULL DEFAULT 0;
+
 CREATE TABLE IF NOT EXISTS public.payment_providers (
   id text PRIMARY KEY CHECK (id ~ '^[a-z][a-z0-9_-]{1,49}$'),
   display_name text NOT NULL CHECK (length(btrim(display_name)) BETWEEN 2 AND 160),
