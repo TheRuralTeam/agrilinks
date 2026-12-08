@@ -1,21 +1,21 @@
-import React from 'react'
-import { useLocation } from 'react-router-dom'
-import BottomNavigation from '../components/BottomNavigation'
+import React from 'react';
+import { useLocation } from 'react-router-dom';
+import BottomNavigation from '../components/BottomNavigation';
 
 interface AppLayoutProps {
-  children: React.ReactNode
+  children: React.ReactNode;
 }
 
 const AppLayout = ({ children }: AppLayoutProps) => {
-  const location = useLocation()
-  const shouldShowNav = location.pathname.replace(/\/+$/, '') === '/app'
+  const location = useLocation();
+  const shouldShowNav = location.pathname.replace(/\/+$/, '') === '/app';
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="ag-app-shell min-h-screen bg-background text-foreground">
       {children}
       {shouldShowNav && <BottomNavigation />}
     </div>
-  )
-}
+  );
+};
 
-export default AppLayout
+export default AppLayout;

@@ -5,6 +5,7 @@ import {
   TileLayer,
   Marker,
   Polyline,
+  Circle,
   Tooltip,
   useMap,
   useMapEvents,
@@ -41,7 +42,6 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import SatelliteMonitor from '../components/SatelliteMonitor';
-import { MAP_TILE_LAYERS } from '../lib/mapTiles';
 import { supabase } from '../integrations/supabase/client';
 import axios from 'axios';
 import agrilinkLogoMark from '../assets/LogoAgriLinkOfficiallNoBackground.png';
@@ -49,6 +49,38 @@ import agrilinkLogoMark from '../assets/LogoAgriLinkOfficiallNoBackground.png';
 import { FONT, T as Brand } from '../lib/brand';
 
 const T = { ...Brand, mid: Brand.muted };
+
+/* ─── Fornecedores de mapa: se um falhar, passa ao seguinte ─────────────────── */
+const TILE_PROVIDERS = [
+  {
+    url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+    subdomains: 'abcd',
+    attribution: '&copy; OpenStreetMap &copy; CARTO',
+  },
+  {
+    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    subdomains: 'abc',
+    attribution: '&copy; OpenStreetMap contributors',
+  },
+  {
+    url: 'https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',
+    subdomains: 'abc',
+    attribution: '&copy; OpenStreetMap contributors, HOT',
+  },
+] as const;
+const TILE_MAX_ZOOM = 19;
+
+/* Timeout compatível com navegadores sem AbortSignal.timeout */
+function timeoutSignal(ms: number): AbortSignal {
+  const anyAbort = AbortSignal as any;
+  if (typeof anyAbort.timeout === 'function') return anyAbort.timeout(ms);
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), ms);
+  return controller.signal;
+}
+
+const PRODUCTS_CACHE_KEY = 'agrilink:map:products';
+const REFRESH_MS = 60_000;
 
 // Fix defensivo do bug clássico de bundlers com os ícones default do Leaflet
 // (não usamos ícones default em lado nenhum — todos os markers abaixo levam
@@ -63,7 +95,7 @@ L.Icon.Default.mergeOptions({
 
 /* ─── Types ─────────────────────────────────────────────────────────────────── */
 interface Product {
-  sale_unit?: string | null
+  sale_unit?: string | null;
   id: string;
   product_type: string;
   quantity: number;
@@ -142,28 +174,33 @@ async function fetchRoadRouteFull(
   if (cached && Date.now() - cached.ts < ROUTE_CACHE_TTL) return cached;
 
   try {
-    const result = await retryWithBackoff(async () => {
-      const url =
-        `https://router.project-osrm.org/route/v1/driving/` +
-        `${from[1]},${from[0]};${to[1]},${to[0]}` +
-        `?overview=full&geometries=geojson`;
-      const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
-      const data = await res.json();
-      const route = data?.routes?.[0];
-      if (data.code === 'Ok' && route?.geometry?.coordinates?.length) {
-        const coords = route.geometry.coordinates.map(
-          ([lng, lat]: [number, number]) => [lat, lng] as [number, number]
-        );
-        return { coords, distance: route.distance ?? null, duration: route.duration ?? null };
-      }
-      throw new Error('OSRM: sem rota válida');
-    }, 2, 400);
+    const result = await retryWithBackoff(
+      async () => {
+        const url =
+          `https://router.project-osrm.org/route/v1/driving/` +
+          `${from[1]},${from[0]};${to[1]},${to[0]}` +
+          `?overview=full&geometries=geojson`;
+        const res = await fetch(url, { signal: timeoutSignal(7000) });
+        const data = await res.json();
+        const route = data?.routes?.[0];
+        if (data.code === 'Ok' && route?.geometry?.coordinates?.length) {
+          const coords = route.geometry.coordinates.map(
+            ([lng, lat]: [number, number]) => [lat, lng] as [number, number]
+          );
+          return { coords, distance: route.distance ?? null, duration: route.duration ?? null };
+        }
+        throw new Error('OSRM: sem rota válida');
+      },
+      1,
+      400
+    );
     const withTs = { ...result, ts: Date.now() };
     routeCache.set(key, withTs);
     return result;
   } catch {
     const fallback = { coords: [from, to] as [number, number][], distance: null, duration: null };
-    routeCache.set(key, { ...fallback, ts: Date.now() });
+    // linha reta provisória; volta a tentar ao fim de 1 minuto
+    routeCache.set(key, { ...fallback, ts: Date.now() - ROUTE_CACHE_TTL + 60_000 });
     return fallback;
   }
 }
@@ -202,8 +239,28 @@ const productIcon = L.divIcon({
   iconAnchor: [18, 36],
 });
 
+const productIconSelected = L.divIcon({
+  html: `<div style="
+    width:46px;height:46px;cursor:pointer;
+    background:${T.g600};
+    border:3px solid white;border-radius:50% 50% 50% 0;
+    transform:rotate(-45deg);display:flex;align-items:center;
+    justify-content:center;box-shadow:0 6px 16px rgba(8,128,60,0.45);
+  "><span style="width:30px;height:34px;position:relative;display:block;overflow:hidden;transform:rotate(45deg);"><img src="${agrilinkLogoMark}" alt="" style="position:absolute;width:112px;max-width:none;left:-40px;top:-24px;filter:brightness(0) invert(1);" /></span></div>`,
+  className: '',
+  iconSize: [46, 46],
+  iconAnchor: [23, 46],
+});
+
+const driverIcon = L.divIcon({
+  html: `<div class="al-pulse" style="width:22px;height:22px;background:#DB6B1F;border:3px solid white;border-radius:50%;"></div>`,
+  className: '',
+  iconSize: [22, 22],
+  iconAnchor: [11, 11],
+});
+
 const userIcon = L.divIcon({
-  html: `<div style="width:18px;height:18px;background:${T.g600};border:3px solid white;border-radius:50%;box-shadow:0 0 0 8px rgba(8,128,60,0.16);"></div>`,
+  html: `<div style="width:18px;height:18px;background:${T.g600};border:3px solid white;border-radius:50%;box-shadow:0 0 0 8px rgba(8,128,60,0.16);" class="al-pulse"></div>`,
   className: '',
   iconSize: [18, 18],
   iconAnchor: [9, 9],
@@ -360,7 +417,9 @@ const ProductCard: React.FC<ProductCardProps> = ({
                 {product.farmer_rating && (
                   <span style={{ display: 'flex', alignItems: 'center', gap: 2, marginLeft: 4 }}>
                     <Star size={12} color={T.goldL} fill={T.goldL} />
-                    <span style={{ fontSize: 12, color: T.muted, fontFamily: FONT, fontWeight: 700 }}>
+                    <span
+                      style={{ fontSize: 12, color: T.muted, fontFamily: FONT, fontWeight: 700 }}
+                    >
                       {product.farmer_rating.toFixed(1)}
                     </span>
                   </span>
@@ -371,8 +430,12 @@ const ProductCard: React.FC<ProductCardProps> = ({
         </div>
 
         <div style={{ padding: '12px 16px 16px' }}>
-          <div style={{ padding: '12px 14px', borderRadius: 12, background: T.g50, marginBottom: 10 }}>
-            <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
+          <div
+            style={{ padding: '12px 14px', borderRadius: 12, background: T.g50, marginBottom: 10 }}
+          >
+            <div
+              style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}
+            >
               <div>
                 <Label>Preço total</Label>
                 <div
@@ -406,12 +469,16 @@ const ProductCard: React.FC<ProductCardProps> = ({
                 >
                   {product.quantity}
                 </div>
-                <div style={{ fontSize: 12, color: T.muted, fontFamily: FONT, marginTop: 2 }}>{product.sale_unit || 'kg'}</div>
+                <div style={{ fontSize: 12, color: T.muted, fontFamily: FONT, marginTop: 2 }}>
+                  {product.sale_unit || 'kg'}
+                </div>
               </div>
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 10 }}>
+          <div
+            style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 10 }}
+          >
             {[
               { icon: <MapPin size={12} />, label: 'Localização', value: product.municipality_id },
               {
@@ -423,7 +490,10 @@ const ProductCard: React.FC<ProductCardProps> = ({
                 }),
               },
             ].map((item) => (
-              <div key={item.label} style={{ padding: '9px 11px', borderRadius: 12, background: T.canvas }}>
+              <div
+                key={item.label}
+                style={{ padding: '9px 11px', borderRadius: 12, background: T.canvas }}
+              >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 4 }}>
                   {React.cloneElement(item.icon, { color: T.g600 })}
                   <Label>{item.label}</Label>
@@ -446,7 +516,14 @@ const ProductCard: React.FC<ProductCardProps> = ({
           </div>
 
           {(product.farmer_phone || product.farmer_email) && (
-            <div style={{ padding: '10px 12px', borderRadius: 12, background: T.canvas, marginBottom: 10 }}>
+            <div
+              style={{
+                padding: '10px 12px',
+                borderRadius: 12,
+                background: T.canvas,
+                marginBottom: 10,
+              }}
+            >
               <Label>Contacto</Label>
               <div style={{ marginTop: 7, display: 'flex', flexDirection: 'column', gap: 5 }}>
                 {product.farmer_phone && (
@@ -578,7 +655,11 @@ const ProductCard: React.FC<ProductCardProps> = ({
                 justifyContent: 'center',
               }}
             >
-              <Heart size={15} color={isFavorited ? T.danger : T.mid} fill={isFavorited ? T.danger : 'none'} />
+              <Heart
+                size={15}
+                color={isFavorited ? T.danger : T.mid}
+                fill={isFavorited ? T.danger : 'none'}
+              />
             </button>
           </div>
         </div>
@@ -599,7 +680,10 @@ const StatsPanel: React.FC<{ count: number; avgPrice: number; unitTypes: number 
       { label: 'Preço médio', value: `${avgPrice.toLocaleString()}`, color: T.g600 },
       { label: 'Unidades comerciais', value: unitTypes.toLocaleString(), color: T.gold },
     ].map((s) => (
-      <div key={s.label} style={{ padding: '10px 9px', borderRadius: 12, background: T.canvas, textAlign: 'center' }}>
+      <div
+        key={s.label}
+        style={{ padding: '10px 9px', borderRadius: 12, background: T.canvas, textAlign: 'center' }}
+      >
         <div
           style={{
             color: T.faint,
@@ -639,7 +723,10 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
   const [products, setProducts] = useState<Product[]>([]);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [mapError, setMapError] = useState<string | null>(null);
-  const [tileFailed, setTileFailed] = useState(false);
+  const [tileIndex, setTileIndex] = useState(0);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [userAccuracy, setUserAccuracy] = useState<number | null>(null);
+  const fittedRef = useRef(false);
   const tileErrorCountRef = useRef(0);
 
   const [searchText, setSearchText] = useState('');
@@ -661,12 +748,23 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
   const [trackedProduct, setTrackedProduct] = useState<Product | null>(null);
 
   interface FreightLoad {
-    id: string; product_id: string | null; status: string;
-    origin_label: string | null; destination_label: string | null;
-    route_distance_km: number | null; route_duration_minutes: number | null;
-    driver_id: string | null; in_transit_at: string | null; delivered_at: string | null;
+    id: string;
+    product_id: string | null;
+    status: string;
+    origin_label: string | null;
+    destination_label: string | null;
+    route_distance_km: number | null;
+    route_duration_minutes: number | null;
+    driver_id: string | null;
+    in_transit_at: string | null;
+    delivered_at: string | null;
   }
-  interface FreightLocation { freight_load_id: string; latitude: number; longitude: number; recorded_at: string; }
+  interface FreightLocation {
+    freight_load_id: string;
+    latitude: number;
+    longitude: number;
+    recorded_at: string;
+  }
   const [freightLoads, setFreightLoads] = useState<FreightLoad[]>([]);
   const [freightLocations, setFreightLocations] = useState<Record<string, FreightLocation>>({});
 
@@ -678,58 +776,87 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
   const [allRoutes, setAllRoutes] = useState<Record<string, RouteInfo>>({});
   const [selectedRoute, setSelectedRoute] = useState<[number, number][] | null>(null);
 
-  const [flyTarget, setFlyTarget] = useState<{ lat: number; lng: number; zoom: number } | null>(null);
+  const [flyTarget, setFlyTarget] = useState<{ lat: number; lng: number; zoom: number } | null>(
+    null
+  );
 
   const { user } = useAuth();
 
   useEffect(() => {
-    const freightLoad = (routerLocation.state as any)?.freightLoad as {
-      origin_lat?: number | null;
-      origin_lng?: number | null;
-      destination_lat?: number | null;
-      destination_lng?: number | null;
-    } | undefined;
+    const freightLoad = (routerLocation.state as any)?.freightLoad as
+      | {
+          origin_lat?: number | null;
+          origin_lng?: number | null;
+          destination_lat?: number | null;
+          destination_lng?: number | null;
+        }
+      | undefined;
     if (!freightLoad) return;
 
-    const origin = freightLoad.origin_lat != null && freightLoad.origin_lng != null
-      ? { lat: freightLoad.origin_lat, lng: freightLoad.origin_lng }
-      : null;
-    const destination = freightLoad.destination_lat != null && freightLoad.destination_lng != null
-      ? { lat: freightLoad.destination_lat, lng: freightLoad.destination_lng }
-      : null;
+    const origin =
+      freightLoad.origin_lat != null && freightLoad.origin_lng != null
+        ? { lat: freightLoad.origin_lat, lng: freightLoad.origin_lng }
+        : null;
+    const destination =
+      freightLoad.destination_lat != null && freightLoad.destination_lng != null
+        ? { lat: freightLoad.destination_lat, lng: freightLoad.destination_lng }
+        : null;
     const target = destination || origin;
     if (target) setFlyTarget({ lat: target.lat, lng: target.lng, zoom: 13 });
   }, [routerLocation.state]);
 
   /* ── Fetch de produtos com retries + backoff exponencial ─────────────────── */
-  const fetchProducts = useCallback(async () => {
-    setLoading(true);
+  const fetchProducts = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
-      const data = await retryWithBackoff(async () => {
-        const pageSize = 500;
-        const products: Product[] = [];
-        for (let offset = 0; ; offset += pageSize) {
-          const { data: page, error } = await supabase
-            .from('products')
-            .select('*')
-            .eq('status', 'active')
-            .order('created_at', { ascending: false })
-            .range(offset, offset + pageSize - 1);
-          if (error) throw error;
-          products.push(...(page || []).map((product) => ({
-            ...product,
-            farmer_id: product.user_id,
-          } as Product)));
-          if (!page || page.length < pageSize) break;
-        }
-        return products;
-      }, 2, 600);
+      const data = await retryWithBackoff(
+        async () => {
+          const pageSize = 500;
+          const products: Product[] = [];
+          for (let offset = 0; ; offset += pageSize) {
+            const { data: page, error } = await supabase
+              .from('products')
+              .select('*')
+              .eq('status', 'active')
+              .order('created_at', { ascending: false })
+              .range(offset, offset + pageSize - 1);
+            if (error) throw error;
+            products.push(
+              ...(page || []).map(
+                (product) =>
+                  ({
+                    ...product,
+                    farmer_id: product.user_id,
+                  }) as Product
+              )
+            );
+            if (!page || page.length < pageSize) break;
+          }
+          return products;
+        },
+        1,
+        600
+      );
       setProducts(data);
       setMapError(null);
-    } catch {
-      setMapError('Erro ao carregar produtos. Verifique a sua ligação.');
+      setLastUpdated(new Date());
+      try {
+        sessionStorage.setItem(PRODUCTS_CACHE_KEY, JSON.stringify(data));
+      } catch {
+        /* sem cache */
+      }
+    } catch (err: any) {
+      console.warn('[Mapa] Não foi possível carregar os produtos:', err?.message ?? err);
+      // O mapa continua visível: usa a última lista guardada, se existir.
+      try {
+        const cached = JSON.parse(sessionStorage.getItem(PRODUCTS_CACHE_KEY) || 'null');
+        if (Array.isArray(cached)) setProducts((current) => (current.length ? current : cached));
+      } catch {
+        /* sem cache */
+      }
+      setMapError('Não foi possível atualizar os produtos. O mapa continua disponível.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
@@ -741,37 +868,77 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
     fetchProducts();
   }, [fetchProducts, readOnly]);
 
+  /* ── Atualização automática (1 min) e ao voltar ao separador ─────────────── */
+  useEffect(() => {
+    if (readOnly) return;
+    const refresh = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine) fetchProducts(true);
+    };
+    const id = window.setInterval(refresh, REFRESH_MS);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [fetchProducts, readOnly]);
+
   /* ── Tracking logístico real ─────────────────────────────────────────────── */
   const fetchFreightTracking = useCallback(async () => {
     try {
-      const { data: loads, error } = await supabase.from('freight_loads')
-        .select('id,product_id,status,origin_label,destination_label,route_distance_km,route_duration_minutes,driver_id,in_transit_at,delivered_at')
+      const { data: loads, error } = await supabase
+        .from('freight_loads')
+        .select(
+          'id,product_id,status,origin_label,destination_label,route_distance_km,route_duration_minutes,driver_id,in_transit_at,delivered_at'
+        )
         .neq('status', 'cancelled');
       if (error) throw error;
       const activeLoads = (loads || []) as FreightLoad[];
       setFreightLoads(activeLoads);
-      if (!activeLoads.length) { setFreightLocations({}); return; }
+      if (!activeLoads.length) {
+        setFreightLocations({});
+        return;
+      }
       const ids = activeLoads.map((load) => load.id);
-      const { data: locations, error: locationError } = await supabase.from('freight_load_locations')
-        .select('freight_load_id,latitude,longitude,recorded_at').in('freight_load_id', ids);
+      const { data: locations, error: locationError } = await supabase
+        .from('freight_load_locations')
+        .select('freight_load_id,latitude,longitude,recorded_at')
+        .in('freight_load_id', ids);
       if (locationError) throw locationError;
       const latest: Record<string, FreightLocation> = {};
       for (const item of (locations || []) as FreightLocation[]) {
         const current = latest[item.freight_load_id];
-        if (!current || new Date(item.recorded_at).getTime() > new Date(current.recorded_at).getTime()) latest[item.freight_load_id] = item;
+        if (
+          !current ||
+          new Date(item.recorded_at).getTime() > new Date(current.recorded_at).getTime()
+        )
+          latest[item.freight_load_id] = item;
       }
       setFreightLocations(latest);
-    } catch { setFreightLoads([]); setFreightLocations({}); }
+    } catch {
+      setFreightLoads([]);
+      setFreightLocations({});
+    }
   }, []);
 
   useEffect(() => {
     if (readOnly) return;
     fetchFreightTracking();
-    const channel = supabase.channel('freight-tracking-map-changes')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_loads' }, fetchFreightTracking)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_load_locations' }, fetchFreightTracking)
+    const channel = supabase
+      .channel('freight-tracking-map-changes')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'freight_loads' },
+        fetchFreightTracking
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'freight_load_locations' },
+        fetchFreightTracking
+      )
       .subscribe();
-    return () => { supabase.removeChannel(channel); };
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, [fetchFreightTracking, readOnly]);
 
   /* ── Sincronização em tempo real — INSERT/UPDATE/DELETE refletem no mapa ── */
@@ -782,20 +949,21 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
       .channel('products-map-changes')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, (payload) => {
         setProducts((prev) => {
-          if (payload.eventType === 'INSERT') {
-            const incoming = payload.new as Product;
-            return prev.some((p) => p.id === incoming.id) ? prev : [...prev, incoming];
-          }
-          if (payload.eventType === 'UPDATE') {
-            const updated = payload.new as Product;
-            return prev.map((p) => (p.id === updated.id ? updated : p));
-          }
           if (payload.eventType === 'DELETE') {
             const removed = payload.old as Product;
             return prev.filter((p) => p.id !== removed.id);
           }
-          return prev;
+          const row = payload.new as any;
+          if (!row?.id) return prev;
+          const incoming = { ...row, farmer_id: row.user_id } as Product;
+          // produtos que deixam de estar ativos saem do mapa
+          if (row.status && row.status !== 'active')
+            return prev.filter((p) => p.id !== incoming.id);
+          return prev.some((p) => p.id === incoming.id)
+            ? prev.map((p) => (p.id === incoming.id ? { ...p, ...incoming } : p))
+            : [incoming, ...prev];
         });
+        setLastUpdated(new Date());
       })
       .subscribe();
 
@@ -832,6 +1000,7 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
     const watchId = navigator.geolocation.watchPosition(
       (pos) => {
         setUserLocation([pos.coords.longitude, pos.coords.latitude]);
+        setUserAccuracy(pos.coords.accuracy ?? null);
         setLocationError(null);
       },
       (err) => {
@@ -850,7 +1019,8 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
     () =>
       products.filter((p) => {
         const matchesType =
-          !filters.productType || p.product_type.toLowerCase().includes(filters.productType.toLowerCase());
+          !filters.productType ||
+          p.product_type.toLowerCase().includes(filters.productType.toLowerCase());
         const matchesPrice = p.price >= filters.priceRange[0] && p.price <= filters.priceRange[1];
         const matchesRadius =
           !userLocation || p.location_lat == null || p.location_lng == null
@@ -865,7 +1035,9 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
     if (!filteredProducts.length) return { count: 0, avgPrice: 0, unitTypes: 0 };
     return {
       count: filteredProducts.length,
-      avgPrice: Math.round(filteredProducts.reduce((s, p) => s + p.price, 0) / filteredProducts.length),
+      avgPrice: Math.round(
+        filteredProducts.reduce((s, p) => s + p.price, 0) / filteredProducts.length
+      ),
       unitTypes: new Set(filteredProducts.map((p) => p.sale_unit || 'kg')).size,
     };
   }, [filteredProducts]);
@@ -946,7 +1118,7 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
       .filter((p) => p.location_lat && p.location_lng)
       .map((p) => ({ p, d: distanceKm(userLocation, [p.location_lng!, p.location_lat!]) }))
       .sort((a, b) => a.d - b.d)
-      .slice(0, 8);
+      .slice(0, 4);
 
     let cancelled = false;
     (async () => {
@@ -958,7 +1130,10 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
           p.location_lng!,
         ]);
         if (cancelled) return;
-        const km = distance != null ? distance / 1000 : distanceKm(userLocation, [p.location_lng!, p.location_lat!]);
+        const km =
+          distance != null
+            ? distance / 1000
+            : distanceKm(userLocation, [p.location_lng!, p.location_lat!]);
         const mins = duration != null ? Math.max(1, Math.round(duration / 60)) : null;
         acc[p.id] = { coords, km: Math.round(km * 10) / 10, mins };
         setAllRoutes({ ...acc });
@@ -1002,9 +1177,9 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
     const freight = freightLoads.find((load) => load.product_id === trackedProduct.id);
     const liveLocation = freight ? freightLocations[freight.id] : undefined;
     const target = liveLocation
-      ? [liveLocation.latitude, liveLocation.longitude] as [number, number]
+      ? ([liveLocation.latitude, liveLocation.longitude] as [number, number])
       : trackedProduct.location_lat != null && trackedProduct.location_lng != null
-        ? [trackedProduct.location_lat, trackedProduct.location_lng] as [number, number]
+        ? ([trackedProduct.location_lat, trackedProduct.location_lng] as [number, number])
         : null;
     if (target && mapInstanceRef.current) {
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -1014,6 +1189,17 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
       }
     }
   }, [trackedProduct, freightLoads, freightLocations]);
+
+  /* ── Primeira abertura: enquadra os produtos (se não houver destino) ─────── */
+  useEffect(() => {
+    if (fittedRef.current || !mapInstanceRef.current || flyTarget || userLocation) return;
+    const points = products
+      .filter((p) => p.location_lat != null && p.location_lng != null)
+      .map((p) => [p.location_lat!, p.location_lng!] as [number, number]);
+    if (!points.length) return;
+    fittedRef.current = true;
+    mapInstanceRef.current.fitBounds(L.latLngBounds(points), { padding: [80, 80], maxZoom: 12 });
+  }, [products, flyTarget, userLocation]);
 
   const clickProductInList = useCallback((p: Product) => {
     setSelectedProduct(p);
@@ -1028,70 +1214,6 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
     }
   }, [userLocation]);
 
-  /* ── Error screen ───────────────────────────────────────────────────────── */
-  if (mapError)
-    return (
-      <div
-        style={{
-          minHeight: '100vh',
-          background: T.canvas,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          fontFamily: FONT,
-        }}
-      >
-        <div
-          style={{
-            background: T.white,
-            borderRadius: 12,
-            padding: '40px 36px',
-            maxWidth: 380,
-            width: '90%',
-            textAlign: 'center',
-            boxShadow: `0 20px 48px ${T.shadowMd}`,
-          }}
-        >
-          <div
-            style={{
-              width: 52,
-              height: 52,
-              borderRadius: '50%',
-              background: T.dangerBg,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              margin: '0 auto 16px',
-            }}
-          >
-            <AlertCircle size={24} color={T.danger} />
-          </div>
-          <h3 style={{ fontFamily: FONT, fontSize: 16, fontWeight: 700, color: T.ink, margin: '0 0 8px' }}>
-            Erro ao carregar o mapa
-          </h3>
-          <p style={{ fontSize: 14, color: T.muted, marginBottom: 20, fontFamily: FONT }}>{mapError}</p>
-          <button
-            type="button"
-            onClick={() => fetchProducts()}
-            style={{
-              width: '100%',
-              height: 44,
-              borderRadius: 999,
-              border: 'none',
-              background: T.g700,
-              color: T.white,
-              cursor: 'pointer',
-              fontSize: 14,
-              fontWeight: 700,
-              fontFamily: FONT,
-            }}
-          >
-            Tentar novamente
-          </button>
-        </div>
-      </div>
-    );
-
   /* ── Render ─────────────────────────────────────────────────────────────── */
   return (
     <div
@@ -1100,7 +1222,13 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
       aria-label="Mapa de produtos agrícolas"
       aria-disabled={readOnly || undefined}
       ref={(element) => element?.toggleAttribute('inert', readOnly)}
-      style={{ background: T.white, fontFamily: FONT, height: '100dvh', minHeight: '100svh', pointerEvents: readOnly ? 'none' : undefined }}
+      style={{
+        background: T.white,
+        fontFamily: FONT,
+        height: '100dvh',
+        minHeight: '100svh',
+        pointerEvents: readOnly ? 'none' : undefined,
+      }}
     >
       <div className="absolute inset-0 w-full h-full z-0">
         <MapContainer
@@ -1109,7 +1237,10 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
           minZoom={5}
           zoomControl={false}
           attributionControl={false}
-          maxBounds={[[-18.1, 11.6], [-4.3, 24.1]]}
+          maxBounds={[
+            [-18.1, 11.6],
+            [-4.3, 24.1],
+          ]}
           maxBoundsViscosity={1}
           style={{ width: '100%', height: '100%' }}
         >
@@ -1121,22 +1252,58 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
             }}
           />
           <TileLayer
-            url={tileFailed ? MAP_TILE_LAYERS.voyager.url : MAP_TILE_LAYERS.light.url}
-            attribution={tileFailed ? MAP_TILE_LAYERS.voyager.attribution : MAP_TILE_LAYERS.light.attribution}
-            maxZoom={MAP_TILE_LAYERS.maxZoom}
-            subdomains={MAP_TILE_LAYERS.subdomains}
+            key={tileIndex}
+            url={TILE_PROVIDERS[tileIndex].url}
+            attribution={TILE_PROVIDERS[tileIndex].attribution}
+            maxZoom={TILE_MAX_ZOOM}
+            subdomains={TILE_PROVIDERS[tileIndex].subdomains}
+            crossOrigin="anonymous"
             eventHandlers={{
+              tileload: () => {
+                tileErrorCountRef.current = 0;
+              },
               tileerror: () => {
                 tileErrorCountRef.current += 1;
-                // Só troca de fornecedor se várias tiles falharem seguidas —
-                // evita trocar por causa de um único pedido perdido.
-                if (tileErrorCountRef.current > 6 && !tileFailed) setTileFailed(true);
+                // várias falhas seguidas: muda para o fornecedor seguinte
+                if (tileErrorCountRef.current > 6 && tileIndex < TILE_PROVIDERS.length - 1) {
+                  tileErrorCountRef.current = 0;
+                  setTileIndex((index) => index + 1);
+                }
               },
             }}
           />
 
           {/* Utilizador */}
+          {userLocation && userAccuracy != null && userAccuracy > 25 && (
+            <Circle
+              center={[userLocation[1], userLocation[0]]}
+              radius={Math.min(userAccuracy, 1500)}
+              pathOptions={{
+                color: T.g600,
+                weight: 1,
+                opacity: 0.4,
+                fillColor: T.g600,
+                fillOpacity: 0.08,
+              }}
+            />
+          )}
           {userLocation && <Marker position={[userLocation[1], userLocation[0]]} icon={userIcon} />}
+
+          {/* Motoristas em trânsito (posição real mais recente) */}
+          {freightLoads
+            .filter((load) => load.status === 'in_transit' && freightLocations[load.id])
+            .map((load) => (
+              <Marker
+                key={`driver-${load.id}`}
+                position={[freightLocations[load.id].latitude, freightLocations[load.id].longitude]}
+                icon={driverIcon}
+                zIndexOffset={500}
+              >
+                <Tooltip direction="top" offset={[0, -10]}>
+                  Em trânsito{load.destination_label ? ` → ${load.destination_label}` : ''}
+                </Tooltip>
+              </Marker>
+            ))}
 
           {/* Produtos */}
           {filteredProducts.map(
@@ -1146,9 +1313,15 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
                 <Marker
                   key={p.id}
                   position={[p.location_lat, p.location_lng]}
-                  icon={productIcon}
+                  icon={selectedProduct?.id === p.id ? productIconSelected : productIcon}
+                  zIndexOffset={selectedProduct?.id === p.id ? 1000 : 0}
                   eventHandlers={{ click: () => setSelectedProduct(p) }}
-                />
+                >
+                  <Tooltip direction="top" offset={[0, -34]}>
+                    {p.product_type} · {Number(p.price).toLocaleString('pt-AO')} Kz/
+                    {p.sale_unit || 'kg'}
+                  </Tooltip>
+                </Marker>
               )
           )}
 
@@ -1172,26 +1345,33 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
           {/* Rota destacada: produto seleccionado */}
           {selectedRoute && selectedProduct?.location_lat && selectedProduct?.location_lng && (
             <>
-              <Polyline positions={selectedRoute} pathOptions={{ color: T.g600, weight: 8, opacity: 0.1 }} />
+              <Polyline
+                positions={selectedRoute}
+                pathOptions={{ color: T.g600, weight: 8, opacity: 0.1 }}
+              />
               <Polyline
                 positions={selectedRoute}
                 pathOptions={{ color: T.g600, weight: 2.5, opacity: 0.75, dashArray: '7 5' }}
               />
-              <Marker position={[selectedProduct.location_lat, selectedProduct.location_lng]} icon={destIcon} />
+              <Marker
+                position={[selectedProduct.location_lat, selectedProduct.location_lng]}
+                icon={destIcon}
+              />
             </>
           )}
 
           {/* Rastreabilidade: marcador baseado exclusivamente no último GPS persistido */}
-          {trackedProduct && (() => {
-            const freight = freightLoads.find((load) => load.product_id === trackedProduct.id);
-            const location = freight ? freightLocations[freight.id] : undefined;
-            if (!location) return null;
-            return (
-              <Marker position={[location.latitude, location.longitude]} icon={trackDestIcon}>
-                <Tooltip direction="top">Última posição GPS registada</Tooltip>
-              </Marker>
-            );
-          })()}
+          {trackedProduct &&
+            (() => {
+              const freight = freightLoads.find((load) => load.product_id === trackedProduct.id);
+              const location = freight ? freightLocations[freight.id] : undefined;
+              if (!location) return null;
+              return (
+                <Marker position={[location.latitude, location.longitude]} icon={trackDestIcon}>
+                  <Tooltip direction="top">Última posição GPS registada</Tooltip>
+                </Marker>
+              );
+            })()}
         </MapContainer>
       </div>
 
@@ -1210,9 +1390,60 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
             textAlign: 'center',
           }}
         >
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 700, color: T.danger, fontFamily: FONT }}>
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              fontSize: 12,
+              fontWeight: 700,
+              color: T.danger,
+              fontFamily: FONT,
+            }}
+          >
             <WifiOff size={12} /> Sem ligação à internet — a mostrar dados em cache
           </span>
+        </div>
+      )}
+
+      {/* ══ AVISO DE ERRO (não bloqueia o mapa) ═════════════════════════════ */}
+      {mapError && isOnline && (
+        <div
+          role="status"
+          style={{
+            position: 'absolute',
+            top: 56,
+            left: 0,
+            right: 0,
+            zIndex: 35,
+            background: T.dangerBg,
+            borderBottom: `1px solid ${T.danger}33`,
+            padding: '6px 16px',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            gap: 10,
+          }}
+        >
+          <span style={{ fontSize: 12, fontWeight: 700, color: T.danger, fontFamily: FONT }}>
+            {mapError}
+          </span>
+          <button
+            type="button"
+            onClick={() => fetchProducts()}
+            style={{
+              fontSize: 12,
+              fontWeight: 800,
+              color: T.g700,
+              background: 'transparent',
+              border: 'none',
+              cursor: 'pointer',
+              textDecoration: 'underline',
+              fontFamily: FONT,
+            }}
+          >
+            Tentar novamente
+          </button>
         </div>
       )}
 
@@ -1265,7 +1496,15 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
                 >
                   Mapa de produtos
                 </p>
-                <p style={{ fontSize: 12, color: T.faint, margin: 0, fontWeight: 600, fontFamily: FONT }}>
+                <p
+                  style={{
+                    fontSize: 12,
+                    color: T.faint,
+                    margin: 0,
+                    fontWeight: 600,
+                    fontFamily: FONT,
+                  }}
+                >
                   AgriLink
                 </p>
               </div>
@@ -1320,7 +1559,10 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
 
       {/* ══ SEARCH BAR ═══════════════════════════════════════════════════════ */}
       <div className="al-search absolute left-1/2 transform -translate-x-1/2 z-30 w-[92%] max-w-[560px] top-16">
-        <div className="bg-white rounded-[12px] shadow-md overflow-hidden" style={{ boxShadow: `0 10px 32px ${T.shadowMd}` }}>
+        <div
+          className="bg-white rounded-[12px] shadow-md overflow-hidden"
+          style={{ boxShadow: `0 10px 32px ${T.shadowMd}` }}
+        >
           <div className="flex items-center gap-2.5 px-3 py-1.5">
             <Search size={15} color={T.faint} className="flex-shrink-0" />
             <input
@@ -1365,23 +1607,29 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
               <button
                 key={item}
                 type="button"
-                onClick={() => setFilters({ ...filters, productType: filters.productType === item ? '' : item })}
+                onClick={() =>
+                  setFilters({ ...filters, productType: filters.productType === item ? '' : item })
+                }
                 className="min-h-11 px-4 rounded-full whitespace-nowrap font-semibold text-sm"
-                style={{ background: filters.productType === item ? T.g700 : T.soft, color: filters.productType === item ? T.white : T.mid }}
+                style={{
+                  background: filters.productType === item ? T.g700 : T.soft,
+                  color: filters.productType === item ? T.white : T.mid,
+                }}
               >
                 {item}
               </button>
             ))}
-            {filters.productType && !['Milho', 'Feijão', 'Banana', 'Mandioca'].includes(filters.productType) && (
-              <button
-                type="button"
-                onClick={() => setFilters({ ...filters, productType: '' })}
-                className="min-h-11 px-4 rounded-full flex items-center gap-1 font-bold text-sm"
-                style={{ background: T.dangerBg, color: T.danger }}
-              >
-                <X size={10} /> Limpar
-              </button>
-            )}
+            {filters.productType &&
+              !['Milho', 'Feijão', 'Banana', 'Mandioca'].includes(filters.productType) && (
+                <button
+                  type="button"
+                  onClick={() => setFilters({ ...filters, productType: '' })}
+                  className="min-h-11 px-4 rounded-full flex items-center gap-1 font-bold text-sm"
+                  style={{ background: T.dangerBg, color: T.danger }}
+                >
+                  <X size={10} /> Limpar
+                </button>
+              )}
           </div>
         </div>
         {searchResults.length > 0 && (
@@ -1476,7 +1724,9 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
             }}
           >
             <AlertCircle size={12} color={T.goldL} />
-            <span style={{ fontSize: 12, color: T.ink, fontFamily: FONT, fontWeight: 600 }}>{locationError}</span>
+            <span style={{ fontSize: 12, color: T.ink, fontFamily: FONT, fontWeight: 600 }}>
+              {locationError}
+            </span>
           </div>
         )}
       </div>
@@ -1499,7 +1749,9 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
           <div className="px-4 py-3 flex items-center justify-between">
             <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
               <Filter size={15} color={T.g600} />
-              <span style={{ fontSize: 14, fontWeight: 700, color: T.ink, fontFamily: FONT }}>Filtros</span>
+              <span style={{ fontSize: 14, fontWeight: 700, color: T.ink, fontFamily: FONT }}>
+                Filtros
+              </span>
             </div>
             <button
               type="button"
@@ -1543,7 +1795,9 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
               </div>
               <div style={{ padding: '12px 14px', borderRadius: 12, background: T.canvas }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                  <span style={{ fontSize: 11, color: T.faint, fontFamily: FONT, fontWeight: 600 }}>5 km</span>
+                  <span style={{ fontSize: 11, color: T.faint, fontFamily: FONT, fontWeight: 600 }}>
+                    5 km
+                  </span>
                   <span style={{ fontSize: 14, fontWeight: 700, color: T.g700, fontFamily: FONT }}>
                     {filters.radius} km
                   </span>
@@ -1597,27 +1851,57 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
           className={`al-products-list absolute bottom-4 left-4 z-30 w-[320px] max-h-[400px]${selectedProduct ? ' al-products-list-detail-open' : ''}`}
           style={{ animation: 'slideInBottom 0.25s cubic-bezier(0.22,1,0.36,1)' }}
         >
-          <div className="bg-white rounded-[12px] overflow-hidden" style={{ boxShadow: `0 20px 48px ${T.shadowLg}` }}>
-            <div style={{ padding: '14px 18px 10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div
+            className="bg-white rounded-[12px] overflow-hidden"
+            style={{ boxShadow: `0 20px 48px ${T.shadowLg}` }}
+          >
+            <div
+              style={{
+                padding: '14px 18px 10px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
               <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
                 <Package size={15} color={T.g600} />
-                <span style={{ fontSize: 14, fontWeight: 700, color: T.ink, fontFamily: FONT }}>Produtos</span>
+                <span style={{ fontSize: 14, fontWeight: 700, color: T.ink, fontFamily: FONT }}>
+                  Produtos
+                </span>
               </div>
               <span style={{ fontSize: 13, fontWeight: 700, color: T.g700, fontFamily: FONT }}>
                 {filteredProducts.length}
               </span>
             </div>
             <div style={{ padding: '0 14px 12px' }}>
-              <StatsPanel count={statsData.count} avgPrice={statsData.avgPrice} unitTypes={statsData.unitTypes} />
+              <StatsPanel
+                count={statsData.count}
+                avgPrice={statsData.avgPrice}
+                unitTypes={statsData.unitTypes}
+              />
             </div>
             <div style={{ maxHeight: 220, overflowY: 'auto', borderTop: `1px solid ${T.rule}` }}>
               {filteredProducts.length === 0 ? (
                 <div style={{ padding: '36px 20px', textAlign: 'center' }}>
-                  <Package size={26} color={T.faint} style={{ display: 'block', margin: '0 auto 10px' }} />
-                  <p style={{ fontFamily: FONT, fontSize: 13, fontWeight: 700, color: T.ink, margin: '0 0 4px' }}>
+                  <Package
+                    size={26}
+                    color={T.faint}
+                    style={{ display: 'block', margin: '0 auto 10px' }}
+                  />
+                  <p
+                    style={{
+                      fontFamily: FONT,
+                      fontSize: 13,
+                      fontWeight: 700,
+                      color: T.ink,
+                      margin: '0 0 4px',
+                    }}
+                  >
                     Sem resultados
                   </p>
-                  <p style={{ fontSize: 12, color: T.faint, fontFamily: FONT }}>Ajusta os filtros e tenta novamente.</p>
+                  <p style={{ fontSize: 12, color: T.faint, fontFamily: FONT }}>
+                    Ajusta os filtros e tenta novamente.
+                  </p>
                 </div>
               ) : (
                 filteredProducts.slice(0, 8).map((p, i) => (
@@ -1629,7 +1913,10 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
                       width: '100%',
                       textAlign: 'left',
                       padding: '11px 14px',
-                      borderBottom: i < Math.min(filteredProducts.length, 8) - 1 ? `1px solid ${T.rule}` : 'none',
+                      borderBottom:
+                        i < Math.min(filteredProducts.length, 8) - 1
+                          ? `1px solid ${T.rule}`
+                          : 'none',
                       background: 'transparent',
                       border: 'none',
                       cursor: 'pointer',
@@ -1652,7 +1939,11 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
                       }}
                     >
                       {p.image_url ? (
-                        <img src={p.image_url} alt={p.product_type} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        <img
+                          src={p.image_url}
+                          alt={p.product_type}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        />
                       ) : (
                         <span style={{ fontSize: 20 }}>🌾</span>
                       )}
@@ -1674,11 +1965,15 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
                         {p.product_type}
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <span style={{ fontSize: 12, fontWeight: 700, color: T.g700, fontFamily: FONT }}>
+                        <span
+                          style={{ fontSize: 12, fontWeight: 700, color: T.g700, fontFamily: FONT }}
+                        >
                           {p.price.toLocaleString()} Kz
                         </span>
                         <span style={{ color: T.rule }}>·</span>
-                        <span style={{ fontSize: 11, color: T.faint, fontFamily: FONT }}>{p.quantity} kg</span>
+                        <span style={{ fontSize: 11, color: T.faint, fontFamily: FONT }}>
+                          {p.quantity} kg
+                        </span>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
                         <User size={9} color={T.faint} />
@@ -1696,7 +1991,11 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
                         </span>
                       </div>
                     </div>
-                    <ChevronDown size={13} color={T.faint} style={{ transform: 'rotate(-90deg)', flexShrink: 0 }} />
+                    <ChevronDown
+                      size={13}
+                      color={T.faint}
+                      style={{ transform: 'rotate(-90deg)', flexShrink: 0 }}
+                    />
                   </button>
                 ))
               )}
@@ -1721,9 +2020,15 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
           onFavorite={handleFavorite}
           onTrack={(p) => setTrackedProduct(p)}
           distanceLabel={(() => {
-            if (!userLocation || !selectedProduct.location_lat || !selectedProduct.location_lng) return undefined;
+            if (!userLocation || !selectedProduct.location_lat || !selectedProduct.location_lng)
+              return undefined;
             const r = allRoutes[selectedProduct.id];
-            const km = r?.km ?? distanceKm(userLocation, [selectedProduct.location_lng, selectedProduct.location_lat]);
+            const km =
+              r?.km ??
+              distanceKm(userLocation, [
+                selectedProduct.location_lng,
+                selectedProduct.location_lat,
+              ]);
             const timeTxt = r?.mins ? ` · ${formatDuration(r.mins * 60)}` : '';
             return `A ${km} km de ti${timeTxt}`;
           })()}
@@ -1748,11 +2053,20 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
             animation: 'slideInRight 0.25s cubic-bezier(0.22,1,0.36,1)',
           }}
         >
-          <div style={{ padding: '16px 18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div
+            style={{
+              padding: '16px 18px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
             <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
               <Navigation size={15} color={T.g600} />
               <div>
-                <div style={{ fontSize: 13, fontWeight: 700, color: T.ink, fontFamily: FONT }}>Rastreabilidade</div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: T.ink, fontFamily: FONT }}>
+                  Rastreabilidade
+                </div>
                 <div style={{ fontSize: 12, color: T.faint, fontFamily: FONT, fontWeight: 600 }}>
                   {trackedProduct.product_type}
                 </div>
@@ -1785,15 +2099,65 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
               const hasLiveLocation = Boolean(location);
               const isDelivered = freight?.status === 'delivered' || Boolean(freight?.delivered_at);
               const isInTransit = ['in_transit', 'em_transito'].includes(freight?.status || '');
-              const eta = freight?.route_duration_minutes != null ? formatDuration(freight.route_duration_minutes * 60) : null;
+              const eta =
+                freight?.route_duration_minutes != null
+                  ? formatDuration(freight.route_duration_minutes * 60)
+                  : null;
               const steps = [
-                { state: 'done', icon: <Leaf size={13} />, color: T.g600, title: 'Colhido', date: new Date(trackedProduct.harvest_date).toLocaleDateString('pt-AO'), sub: `Machamba · ${trackedProduct.farmer_name}` },
-                { state: freight ? 'done' : 'pending', icon: <User size={13} />, color: freight ? T.g600 : T.faint, title: 'Recolhido pelo agente', date: freight ? 'Operação registada' : 'Ainda não registado', sub: freight?.origin_label || 'Sem frete associado a este produto' },
-                { state: isDelivered ? 'done' : isInTransit ? 'active' : 'pending', icon: <Package size={13} />, color: isDelivered || isInTransit ? T.goldL : T.faint, title: 'Em trânsito', date: isInTransit ? (eta ? `Duração prevista da rota: ${eta}` : 'Duração da rota indisponível') : isDelivered ? 'Concluído' : 'A aguardar transporte', sub: hasLiveLocation ? 'Localização GPS do motorista recebida' : 'Sem localização GPS registada' },
-                { state: isDelivered ? 'done' : 'pending', icon: <CheckCircle size={13} />, color: isDelivered ? T.g600 : T.faint, title: 'Entrega', date: isDelivered && freight?.delivered_at ? new Date(freight.delivered_at).toLocaleString('pt-AO') : 'Ainda não concluída', sub: freight?.destination_label || 'Destino não registado' },
+                {
+                  state: 'done',
+                  icon: <Leaf size={13} />,
+                  color: T.g600,
+                  title: 'Colhido',
+                  date: new Date(trackedProduct.harvest_date).toLocaleDateString('pt-AO'),
+                  sub: `Machamba · ${trackedProduct.farmer_name}`,
+                },
+                {
+                  state: freight ? 'done' : 'pending',
+                  icon: <User size={13} />,
+                  color: freight ? T.g600 : T.faint,
+                  title: 'Recolhido pelo agente',
+                  date: freight ? 'Operação registada' : 'Ainda não registado',
+                  sub: freight?.origin_label || 'Sem frete associado a este produto',
+                },
+                {
+                  state: isDelivered ? 'done' : isInTransit ? 'active' : 'pending',
+                  icon: <Package size={13} />,
+                  color: isDelivered || isInTransit ? T.goldL : T.faint,
+                  title: 'Em trânsito',
+                  date: isInTransit
+                    ? eta
+                      ? `Duração prevista da rota: ${eta}`
+                      : 'Duração da rota indisponível'
+                    : isDelivered
+                      ? 'Concluído'
+                      : 'A aguardar transporte',
+                  sub: hasLiveLocation
+                    ? 'Localização GPS do motorista recebida'
+                    : 'Sem localização GPS registada',
+                },
+                {
+                  state: isDelivered ? 'done' : 'pending',
+                  icon: <CheckCircle size={13} />,
+                  color: isDelivered ? T.g600 : T.faint,
+                  title: 'Entrega',
+                  date:
+                    isDelivered && freight?.delivered_at
+                      ? new Date(freight.delivered_at).toLocaleString('pt-AO')
+                      : 'Ainda não concluída',
+                  sub: freight?.destination_label || 'Destino não registado',
+                },
               ];
               return steps.map((s, i) => (
-                <div key={i} style={{ display: 'flex', gap: 12, position: 'relative', paddingBottom: i < steps.length - 1 ? 18 : 0 }}>
+                <div
+                  key={i}
+                  style={{
+                    display: 'flex',
+                    gap: 12,
+                    position: 'relative',
+                    paddingBottom: i < steps.length - 1 ? 18 : 0,
+                  }}
+                >
                   {i < steps.length - 1 && (
                     <div
                       style={{
@@ -1811,7 +2175,8 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
                       width: 28,
                       height: 28,
                       borderRadius: '50%',
-                      background: s.state === 'done' ? T.g50 : s.state === 'active' ? T.goldBg : T.canvas,
+                      background:
+                        s.state === 'done' ? T.g50 : s.state === 'active' ? T.goldBg : T.canvas,
                       border: `2px solid ${s.color}`,
                       display: 'flex',
                       alignItems: 'center',
@@ -1823,9 +2188,15 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
                     {s.icon}
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 12, fontWeight: 700, color: T.ink, fontFamily: FONT }}>{s.title}</div>
-                    <div style={{ fontSize: 12, color: T.muted, fontFamily: FONT, marginTop: 3 }}>{s.date}</div>
-                    <div style={{ fontSize: 12, color: T.faint, fontFamily: FONT, marginTop: 2 }}>{s.sub}</div>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: T.ink, fontFamily: FONT }}>
+                      {s.title}
+                    </div>
+                    <div style={{ fontSize: 12, color: T.muted, fontFamily: FONT, marginTop: 3 }}>
+                      {s.date}
+                    </div>
+                    <div style={{ fontSize: 12, color: T.faint, fontFamily: FONT, marginTop: 2 }}>
+                      {s.sub}
+                    </div>
                   </div>
                 </div>
               ));
@@ -1841,15 +2212,32 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
               const isDelivered = freight.status === 'delivered' || Boolean(freight.delivered_at);
               return (
                 <div style={{ marginTop: 14, padding: 12, borderRadius: 12, background: T.g50 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: T.g700, fontFamily: FONT }}>Estado da rota</span>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: T.g700, fontFamily: FONT }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      marginBottom: 6,
+                    }}
+                  >
+                    <span
+                      style={{ fontSize: 12, fontWeight: 700, color: T.g700, fontFamily: FONT }}
+                    >
+                      Estado da rota
+                    </span>
+                    <span
+                      style={{ fontSize: 12, fontWeight: 700, color: T.g700, fontFamily: FONT }}
+                    >
                       {isDelivered ? '100%' : hasLiveLocation ? 'GPS actualizado' : 'Sem GPS'}
                     </span>
                   </div>
                   <div style={{ fontSize: 12, color: T.muted, fontFamily: FONT }}>
-                    {freight.route_distance_km != null ? `Rota prevista: ${Number(freight.route_distance_km).toFixed(1)} km` : 'Distância da rota indisponível'}
-                    {location ? ` · Última posição: ${new Date(location.recorded_at).toLocaleString('pt-AO')}` : ''}
+                    {freight.route_distance_km != null
+                      ? `Rota prevista: ${Number(freight.route_distance_km).toFixed(1)} km`
+                      : 'Distância da rota indisponível'}
+                    {location
+                      ? ` · Última posição: ${new Date(location.recorded_at).toLocaleString('pt-AO')}`
+                      : ''}
                   </div>
                 </div>
               );
@@ -1862,7 +2250,11 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
       <div className="al-footer-stats absolute left-1/2 transform -translate-x-1/2 bottom-4 z-25 w-[92%] max-w-[620px]">
         <div
           className="rounded-[12px] p-3 grid grid-cols-4 gap-2.5"
-          style={{ background: 'rgba(255,255,255,0.9)', backdropFilter: 'blur(16px)', boxShadow: `0 10px 32px ${T.shadowMd}` }}
+          style={{
+            background: 'rgba(255,255,255,0.9)',
+            backdropFilter: 'blur(16px)',
+            boxShadow: `0 10px 32px ${T.shadowMd}`,
+          }}
         >
           {[
             {
@@ -1871,10 +2263,17 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
               color: T.g700,
               icon: <Leaf size={12} />,
             },
-            { label: 'Produtos', value: filteredProducts.length, color: T.g600, icon: <Package size={12} /> },
+            {
+              label: 'Produtos',
+              value: filteredProducts.length,
+              color: T.g600,
+              icon: <Package size={12} />,
+            },
             {
               label: 'Em trânsito',
-              value: freightLoads.filter((load) => ['in_transit', 'em_transito'].includes(load.status)).length,
+              value: freightLoads.filter((load) =>
+                ['in_transit', 'em_transito'].includes(load.status)
+              ).length,
               color: T.goldL,
               icon: <TrendingUp size={12} />,
             },
@@ -1892,7 +2291,9 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
             },
           ].map((s) => (
             <div key={s.label} style={{ textAlign: 'center' }}>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginBottom: 2 }}>
+              <div
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginBottom: 2 }}
+              >
                 <span style={{ color: s.color }}>{s.icon}</span>
                 <span
                   style={{
@@ -1924,7 +2325,10 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
 
       {/* Loading overlay */}
       {loading && (
-        <div className="absolute inset-0 z-40 flex items-center justify-center" style={{ background: 'transparent', backdropFilter: 'blur(2px)' }}>
+        <div
+          className="absolute inset-0 z-40 flex items-center justify-center"
+          style={{ background: 'transparent', backdropFilter: 'blur(2px)' }}
+        >
           <Loader compact />
         </div>
       )}
@@ -1946,6 +2350,10 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
         .leaflet-container { font-family: ${FONT} !important; }
         .al-map-attribution { position:absolute; right:12px; bottom:8px; z-index:25; padding:4px 8px; border-radius:8px; background:rgba(255,255,255,0.86); line-height:1.35; }
         .al-map-attribution a { color:${T.g700}; }
+        @keyframes alPulse { 0% { box-shadow: 0 0 0 0 rgba(8,128,60,0.45) } 70% { box-shadow: 0 0 0 14px rgba(8,128,60,0) } 100% { box-shadow: 0 0 0 0 rgba(8,128,60,0) } }
+        .al-pulse { animation: alPulse 2s ease-out infinite; }
+        .al-live-dot { animation: alPulse 2s ease-out infinite; }
+        .leaflet-marker-icon { transition: transform 0.2s ease; }
         .al-route-tip { background:${T.ink} !important; color:#fff !important; border:none !important; font-weight:700 !important; font-size:11px !important; padding:5px 9px !important; border-radius:12px !important; box-shadow:0 4px 12px rgba(0,0,0,0.2) !important; }
         .al-route-tip::before { border-top-color:${T.ink} !important; }
         .al-search input:focus-visible, .al-filters-panel input:focus-visible { outline:3px solid ${T.g600}; outline-offset:2px; }
@@ -1965,18 +2373,55 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
           .al-search { top: 64px !important; }
         }
         @media (prefers-reduced-motion: reduce) {
+          .al-pulse, .al-live-dot { animation:none !important; }
           .al-products-list, .al-product-card, .al-sidebar-track, .al-filters-panel,
           .leaflet-container, .al-header button, .al-search button, .al-search-spinner {
             animation:none !important; transition:none !important;
           }
         }
       `}</style>
+      {lastUpdated && (
+        <div
+          className="al-live-pill"
+          style={{
+            position: 'absolute',
+            right: 12,
+            bottom: 44,
+            zIndex: 25,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            padding: '4px 10px',
+            borderRadius: 999,
+            background: 'rgba(255,255,255,0.9)',
+            border: `1px solid ${T.rule}`,
+            fontSize: 11,
+            fontWeight: 700,
+            color: T.mid,
+            fontFamily: FONT,
+          }}
+        >
+          <span
+            className="al-live-dot"
+            style={{ width: 7, height: 7, borderRadius: '50%', background: T.g600 }}
+          />
+          Atualizado às{' '}
+          {lastUpdated.toLocaleTimeString('pt-AO', { hour: '2-digit', minute: '2-digit' })}
+        </div>
+      )}
       <div className="al-map-attribution" style={{ fontSize: 12, color: T.faint }}>
-        Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> · Tiles © <a href="https://carto.com/attributions" target="_blank" rel="noreferrer">CARTO</a>
+        Map data ©{' '}
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+          OpenStreetMap contributors
+        </a>{' '}
+        · Tiles ©{' '}
+        <a href="https://carto.com/attributions" target="_blank" rel="noreferrer">
+          CARTO
+        </a>
       </div>
       <SatelliteMonitor />
     </div>
   );
 };
 
-export default MapView;   
+export default MapView;

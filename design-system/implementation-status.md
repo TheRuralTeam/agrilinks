@@ -18,23 +18,25 @@ not a completed visual migration or accessibility certification.
 - Success, warning, danger, and information colors are distinct, with explicit
   foregrounds and tinted surfaces. The automated token check verifies WCAG AA
   normal-text contrast ratios and adapter consistency.
+- Core authenticated web routes share an AgriLink shell; standard card
+  surfaces use the white-on-linen treatment without default borders or shadows.
 - Platform-neutral component API, state, accessibility, and layout guidance
   is documented in `components.md`.
 
 ## Route inventory (static)
 
-| Capability | Web route(s) | Mobile route(s) | Notes |
-| --- | --- | --- | --- |
-| Discovery/feed | `/app` | `/home` | Screen layouts remain platform-specific. |
-| Search | `/search` | `/search` | Verify filter and sort parity during screen migration. |
-| Product detail | `/produto/:id` | `/product/:id` | Verify product media and actions against backend data. |
-| Profile | `/perfil`, `/perfil/:id` | `/profile`, `/profile/:id` | Web also has company profiles at `/empresa/:id`. |
-| Product publication | `/publicar-produto` | `/publicar-produto` | Preserve validation and units. |
-| Purchases / pre-orders | `/carrinho`, `/minhas-compras` | No matching route identified | Do not imply feature parity until mapped. |
-| Logistics / maps | `/cargas`, `/mapa`, `/mapa-app` | `/entregas`, `/mapa`, `/rastreamentos`, `/rastreamento/:id` | Verify event, permission, and location semantics. |
-| Messages | `/listamensagens`, `/messages/:id` | `/conversations`, `/messages` | Verify attachment and conversation states. |
-| Notifications | `/notificacoes` | `/notifications` | Verify categories and read state. |
-| Authentication | `/login`, `/cadastro`, `/confirmar-email`, `/reset-password` | `/login`, `/register`, `/verify-otp`, `/forgot-password`, `/reset-password` | Native and web authentication routes differ. |
+| Capability             | Web route(s)                                                 | Mobile route(s)                                                             | Notes                                                  |
+| ---------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Discovery/feed         | `/app`                                                       | `/home`                                                                     | Screen layouts remain platform-specific.               |
+| Search                 | `/search`                                                    | `/search`                                                                   | Verify filter and sort parity during screen migration. |
+| Product detail         | `/produto/:id`                                               | `/product/:id`                                                              | Verify product media and actions against backend data. |
+| Profile                | `/perfil`, `/perfil/:id`                                     | `/profile`, `/profile/:id`                                                  | Web also has company profiles at `/empresa/:id`.       |
+| Product publication    | `/publicar-produto`                                          | `/publicar-produto`                                                         | Preserve validation and units.                         |
+| Purchases / pre-orders | `/carrinho`, `/minhas-compras`                               | No matching route identified                                                | Do not imply feature parity until mapped.              |
+| Logistics / maps       | `/cargas`, `/mapa`, `/mapa-app`                              | `/entregas`, `/mapa`, `/rastreamentos`, `/rastreamento/:id`                 | Verify event, permission, and location semantics.      |
+| Messages               | `/listamensagens`, `/messages/:id`                           | `/conversations`, `/messages`                                               | Verify attachment and conversation states.             |
+| Notifications          | `/notificacoes`                                              | `/notifications`                                                            | Verify categories and read state.                      |
+| Authentication         | `/login`, `/cadastro`, `/confirmar-email`, `/reset-password` | `/login`, `/register`, `/verify-otp`, `/forgot-password`, `/reset-password` | Native and web authentication routes differ.           |
 
 This table is a source-code route inventory only. It does not claim that every
 listed flow has equivalent behavior. Dashboard and `agrilink-dashboard` are

@@ -284,6 +284,16 @@
   }
 }
 
+.ag-app-shell {
+  --card: 0 0% 100%;
+  --card-border: 0 0% 100%;
+}
+
+.ag-app-shell [class~='bg-card'][class~='border'] {
+  border-color: transparent;
+  box-shadow: none;
+}
+
 @layer components {
   /* Card hover effects */
   .card-interactive {
