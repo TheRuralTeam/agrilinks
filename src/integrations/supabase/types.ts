@@ -4619,6 +4619,18 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: { id: string; display_name: string; channel: string; bank_name: string | null; account_identifier: string; account_holder: string; instructions: string | null; currency: string; active: boolean; verified_at: string | null; verified_by: string | null; max_amount: number | null; sort_order: number; archived_at: string | null; created_at: string; updated_at: string }[]
       }
+      admin_list_payment_recipient_custody: {
+        Args: Record<PropertyKey, never>
+        Returns: { recipient_id: string; display_name: string; channel: string; bank_name: string | null; account_holder: string; custody_model: string; custody_owner_legal_name: string | null; custody_partner_name: string | null; custody_authorization_reference: string | null; custody_created_by: string | null; custody_verified_by: string | null; custody_verified_at: string | null; active: boolean; verified_at: string | null }[]
+      }
+      admin_configure_payment_recipient_custody: {
+        Args: { p_recipient_id: string; p_custody_model: string; p_owner_legal_name: string; p_partner_name?: string | null; p_authorization_reference: string }
+        Returns: undefined
+      }
+      admin_verify_payment_recipient_custody: {
+        Args: { p_recipient_id: string }
+        Returns: undefined
+      }
       admin_create_payment_recipient: {
         Args: { p_display_name: string; p_channel: string; p_account_identifier: string; p_account_holder: string; p_bank_name?: string | null; p_instructions?: string | null; p_max_amount?: number | null; p_sort_order?: number }
         Returns: string
