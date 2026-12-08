@@ -1,3 +1,19 @@
+-- Restore the provider catalogue baseline before registering the manual recipient.
+-- This table was present in deployed schemas/types but had no executable CREATE
+-- TABLE migration, so an empty database could not replay the payment history.
+CREATE TABLE IF NOT EXISTS public.payment_providers (
+  id text PRIMARY KEY CHECK (id ~ '^[a-z][a-z0-9_-]{1,49}$'),
+  display_name text NOT NULL CHECK (length(btrim(display_name)) BETWEEN 2 AND 160),
+  enabled boolean NOT NULL DEFAULT false,
+  test_mode boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.payment_providers ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.payment_providers FROM PUBLIC, anon, authenticated;
+GRANT ALL ON TABLE public.payment_providers TO service_role;
+
 -- Beneficiários oficiais AgriLink para pagamentos manuais verificados.
 -- O beneficiário nunca é escolhido por texto livre no checkout.
 -- A marcação como pago só ocorre após verificação administrativa.
