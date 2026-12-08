@@ -141,6 +141,32 @@ This confirms that a baseline containing all 42 present-day columns would collid
 | Initial RLS policy/trigger definitions | Not yet attributed to source migrations |
 | Safe baseline migration | **Not authored** — insufficient historical provenance |
 
+
+## Historical QA baseline and replay evidence discovered on 2026-12-08
+
+The missing base table was not wholly unrecovered: PR #107 already contains a candidate reconstruction at `supabase/migrations/20260918015000_freight_loads_baseline.sql`. It creates `freight_loads` before the email-trigger migration, creates the append-only `freight_load_events` ledger, and intentionally leaves `vehicle_id` to the later driver-vehicle migration.
+
+The latest inspected PR #107 replay (run [47958148172](https://github.com/TheRuralTeam/agrilinks/actions/runs/47958148172), commit `108a2444`) applied this baseline and many subsequent migrations. It failed later at `20261012062411_registar_fornecedores_e_cotacoes_confirmadas.sql` with:
+`ERROR: function public.is_agrilink_admin() does not exist (SQLSTATE 42883)`.
+
+This is important: the freight baseline is no longer the first observed blocker in the current QA chain. The next missing dependency is an admin predicate used by sourcing RLS policies.
+
+### Catalog-verified helper restoration
+
+Read-only production inspection recovered:
+- Signature: `public.is_agrilink_admin() RETURNS boolean`
+- Language/volatility: SQL / STABLE
+- Security mode: invoker (not SECURITY DEFINER)
+- `search_path = ''`
+- Logic: JWT `app_metadata.role = admin`, JWT `app_metadata.is_admin = true`, or the existing support-account email check.
+- ACL: EXECUTE for PUBLIC, `anon`, `authenticated`, `service_role`, and owner.
+
+The exact catalog definition and observed role grants were added as a QA recovery migration:
+`supabase/migrations/20261012062300_is_agrilink_admin_helper.sql`
+on the validation branch, commit `c404e4e9584cc6d8d70738da23d73aa516c29e67`.
+
+This migration is deliberately adjacent to, and immediately precedes, the first observed consumer at `20261012062411`. It is not yet certified. The next clean replay must confirm this exact migration applies and then expose any subsequent missing dependency. No production DDL was run.
+
 ## Decision
 
 **Do not author or apply a speculative baseline yet.** The live catalog snapshot describes the current endpoint, not the original table at the point before September 18. The historical DDL must be recovered from an old branch, PR patch, backup/export, or other source artifact. If unavailable, a reconstructed baseline must be explicitly labelled and paired with reviewed, replay-safe amendments for every later schema change.
