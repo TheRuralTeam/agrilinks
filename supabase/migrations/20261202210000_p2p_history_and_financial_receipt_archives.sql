@@ -18,7 +18,11 @@ returns table (
   transfer_reference text,
   expires_at timestamptz,
   created_at timestamptz,
-  actor_role text
+  actor_role text,
+  buyer_payment_proof_path text,
+  buyer_payment_proof_uploaded_at timestamptz,
+  beneficiary_receipt_confirmed_by uuid,
+  beneficiary_receipt_confirmed_at timestamptz
 )
 language sql
 stable
@@ -35,7 +39,21 @@ as $$
       when exists (select 1 from public.pre_orders po join public.products p on p.id=po.product_id
         where po.id=o.pre_order_id and p.user_id=(select auth.uid())) then 'seller'
       else 'admin'
-    end
+    end,
+    case
+      when o.buyer_id = (select auth.uid())
+        or exists (
+          select 1 from public.p2p_beneficiaries b
+          where b.id=o.beneficiary_id and b.user_id=(select auth.uid())
+        )
+        or public.is_root_admin((select auth.uid()))
+        or public.has_admin_permission((select auth.uid()), 'manage_payments'::public.admin_permission)
+      then o.buyer_payment_proof_path
+      else null
+    end,
+    o.buyer_payment_proof_uploaded_at,
+    o.beneficiary_receipt_confirmed_by,
+    o.beneficiary_receipt_confirmed_at
   from public.p2p_orders o
   where public.p2p_actor_can_view_order(o.id,(select auth.uid()))
   order by o.created_at desc, o.id desc;
