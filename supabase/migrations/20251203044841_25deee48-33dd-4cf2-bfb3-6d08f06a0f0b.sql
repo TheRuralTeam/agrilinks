@@ -1,6 +1,13 @@
 -- Enable RLS on fichas_recebimento table
 ALTER TABLE public.fichas_recebimento ENABLE ROW LEVEL SECURITY;
 
+-- This relation and its owner policies were introduced by the earlier
+-- 20251105095534 baseline. Replace those policies explicitly so this
+-- migration can replay from an empty database without duplicate-policy errors.
+DROP POLICY IF EXISTS "Usuários podem ver suas próprias fichas" ON public.fichas_recebimento;
+DROP POLICY IF EXISTS "Usuários podem atualizar suas próprias fichas" ON public.fichas_recebimento;
+DROP POLICY IF EXISTS "Usuários podem deletar suas próprias fichas" ON public.fichas_recebimento;
+
 -- Allow users to see their own fichas
 CREATE POLICY "Usuários podem ver suas próprias fichas"
 ON public.fichas_recebimento
