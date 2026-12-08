@@ -4,6 +4,7 @@
 begin;
 
 -- Remove the historical hard cap while preserving the existing RPC contract.
+-- Preserve the expanded proof/receipt RPC contract while removing the old hard cap.
 create or replace function public.get_my_p2p_operations()
 returns table (
   id uuid,
@@ -18,28 +19,68 @@ returns table (
   transfer_reference text,
   expires_at timestamptz,
   created_at timestamptz,
-  actor_role text
+  actor_role text,
+  buyer_payment_proof_path text,
+  buyer_payment_proof_uploaded_at timestamptz,
+  beneficiary_receipt_confirmed_by uuid,
+  beneficiary_receipt_confirmed_at timestamptz
 )
 language sql
 stable
 security definer
 set search_path = public, pg_temp
 as $$
-  select o.id, o.buyer_id, o.pre_order_id, o.beneficiary_id,
-    o.beneficiary_account_id, o.amount, o.currency, o.payment_channel,
-    o.status, o.transfer_reference, o.expires_at, o.created_at,
+  select
+    order_row.id,
+    order_row.buyer_id,
+    order_row.pre_order_id,
+    order_row.beneficiary_id,
+    order_row.beneficiary_account_id,
+    order_row.amount,
+    order_row.currency,
+    order_row.payment_channel,
+    order_row.status,
+    order_row.transfer_reference,
+    order_row.expires_at,
+    order_row.created_at,
     case
-      when o.buyer_id = (select auth.uid()) then 'buyer'
-      when exists (select 1 from public.p2p_beneficiaries b
-        where b.id=o.beneficiary_id and b.user_id=(select auth.uid())) then 'p2p_beneficiary'
-      when exists (select 1 from public.pre_orders po join public.products p on p.id=po.product_id
-        where po.id=o.pre_order_id and p.user_id=(select auth.uid())) then 'seller'
+      when order_row.buyer_id = (select auth.uid()) then 'buyer'
+      when exists (
+        select 1 from public.p2p_beneficiaries beneficiary
+        where beneficiary.id = order_row.beneficiary_id
+          and beneficiary.user_id = (select auth.uid())
+      ) then 'p2p_beneficiary'
+      when exists (
+        select 1
+        from public.pre_orders pre_order
+        join public.products product on product.id = pre_order.product_id
+        where pre_order.id = order_row.pre_order_id
+          and product.user_id = (select auth.uid())
+      ) then 'seller'
       else 'admin'
-    end
-  from public.p2p_orders o
-  where public.p2p_actor_can_view_order(o.id,(select auth.uid()))
-  order by o.created_at desc, o.id desc;
+    end,
+    case
+      when order_row.buyer_id = (select auth.uid())
+        or exists (
+          select 1 from public.p2p_beneficiaries beneficiary
+          where beneficiary.id = order_row.beneficiary_id
+            and beneficiary.user_id = (select auth.uid())
+        )
+        or public.is_root_admin((select auth.uid()))
+        or public.has_admin_permission((select auth.uid()), 'manage_payments'::public.admin_permission)
+      then order_row.buyer_payment_proof_path
+      else null
+    end,
+    order_row.buyer_payment_proof_uploaded_at,
+    order_row.beneficiary_receipt_confirmed_by,
+    order_row.beneficiary_receipt_confirmed_at
+  from public.p2p_orders order_row
+  where public.p2p_actor_can_view_order(order_row.id, (select auth.uid()))
+  order by order_row.created_at desc, order_row.id desc;
 $$;
+
+revoke all on function public.get_my_p2p_operations() from public, anon;
+grant execute on function public.get_my_p2p_operations() to authenticated;
 
 -- Keyset pagination for clients that should not download the entire ledger at once.
 create or replace function public.get_my_p2p_operations_page(
