@@ -32,6 +32,5 @@ REVOKE EXECUTE ON FUNCTION public.claim_email_outbox(integer) FROM PUBLIC, anon,
 REVOKE EXECUTE ON FUNCTION public.complete_email_outbox(uuid, text) FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.fail_email_outbox(uuid, text, boolean) FROM PUBLIC, anon, authenticated;
 
--- Rate limiter: somente backend privilegiado deve consumir buckets diretamente.
-REVOKE EXECUTE ON FUNCTION public.consume_api_rate_limit(text, integer, integer) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.consume_api_rate_limit(text, integer, integer) TO service_role;
+-- consume_api_rate_limit não faz parte do histórico executável de migrations;
+-- não aplicar ACL a uma rotina inexistente durante o clean replay.
