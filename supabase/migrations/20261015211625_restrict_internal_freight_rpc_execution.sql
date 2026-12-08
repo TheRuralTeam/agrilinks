@@ -1,15 +1,39 @@
-BEGIN;
-REVOKE ALL ON FUNCTION public.advance_freight_load(uuid) FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.create_freight_settlement_if_ready(uuid) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.create_freight_settlement_if_ready(uuid) TO service_role;
-REVOKE EXECUTE ON FUNCTION public.admin_set_product_status(uuid, text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.admin_set_product_status(uuid, text) TO authenticated;
-REVOKE EXECUTE ON FUNCTION public.accept_freight_load(uuid) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.accept_freight_load(uuid) TO authenticated;
-REVOKE EXECUTE ON FUNCTION public.confirm_freight_handover(uuid) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.confirm_freight_handover(uuid) TO authenticated;
-REVOKE EXECUTE ON FUNCTION public.confirm_freight_receipt(uuid) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.confirm_freight_receipt(uuid) TO authenticated;
-REVOKE EXECUTE ON FUNCTION public.update_freight_tracking_location(uuid, double precision, double precision) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.update_freight_tracking_location(uuid, double precision, double precision) TO authenticated;
-COMMIT;
+-- Restrict internal freight RPCs without making replay depend on legacy
+-- functions whose owning CREATE migrations occur later in the sequence.
+DO $function$
+BEGIN
+  IF to_regprocedure('public.advance_freight_load(uuid)') IS NOT NULL THEN
+    EXECUTE 'REVOKE ALL ON FUNCTION public.advance_freight_load(uuid) FROM PUBLIC, anon, authenticated';
+  END IF;
+
+  IF to_regprocedure('public.create_freight_settlement_if_ready(uuid)') IS NOT NULL THEN
+    EXECUTE 'REVOKE ALL ON FUNCTION public.create_freight_settlement_if_ready(uuid) FROM PUBLIC, anon, authenticated';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.create_freight_settlement_if_ready(uuid) TO service_role';
+  END IF;
+
+  IF to_regprocedure('public.admin_set_product_status(uuid,text)') IS NOT NULL THEN
+    EXECUTE 'REVOKE EXECUTE ON FUNCTION public.admin_set_product_status(uuid, text) FROM PUBLIC, anon';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.admin_set_product_status(uuid, text) TO authenticated';
+  END IF;
+
+  IF to_regprocedure('public.accept_freight_load(uuid)') IS NOT NULL THEN
+    EXECUTE 'REVOKE EXECUTE ON FUNCTION public.accept_freight_load(uuid) FROM PUBLIC, anon';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.accept_freight_load(uuid) TO authenticated';
+  END IF;
+
+  IF to_regprocedure('public.confirm_freight_handover(uuid)') IS NOT NULL THEN
+    EXECUTE 'REVOKE EXECUTE ON FUNCTION public.confirm_freight_handover(uuid) FROM PUBLIC, anon';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.confirm_freight_handover(uuid) TO authenticated';
+  END IF;
+
+  IF to_regprocedure('public.confirm_freight_receipt(uuid)') IS NOT NULL THEN
+    EXECUTE 'REVOKE EXECUTE ON FUNCTION public.confirm_freight_receipt(uuid) FROM PUBLIC, anon';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.confirm_freight_receipt(uuid) TO authenticated';
+  END IF;
+
+  IF to_regprocedure('public.update_freight_tracking_location(uuid,double precision,double precision)') IS NOT NULL THEN
+    EXECUTE 'REVOKE EXECUTE ON FUNCTION public.update_freight_tracking_location(uuid, double precision, double precision) FROM PUBLIC, anon';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.update_freight_tracking_location(uuid, double precision, double precision) TO authenticated';
+  END IF;
+END;
+$function$;

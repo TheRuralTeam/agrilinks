@@ -1,3 +1,7 @@
+-- The worker secret is stored in Supabase Vault; enable the extension explicitly
+-- so local clean replay and hosted Supabase use the same prerequisite.
+CREATE EXTENSION IF NOT EXISTS supabase_vault WITH SCHEMA vault;
+
 -- Keep the email outbox worker callable by the scheduled job only.
 -- The shared secret is generated in Vault and never stored in source control.
 DO $$

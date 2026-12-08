@@ -1,3 +1,37 @@
+-- The pre_orders trash lifecycle fields are part of the live schema but
+-- were missing from the committed clean-replay chain. Create them before
+-- defining the RPCs that read and update those fields.
+ALTER TABLE public.pre_orders
+  ADD COLUMN IF NOT EXISTS deleted_at timestamptz,
+  ADD COLUMN IF NOT EXISTS deleted_until timestamptz,
+  ADD COLUMN IF NOT EXISTS deleted_by uuid REFERENCES public.users(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS deletion_reason text;
+
+-- Service-role-only maintenance worker for expired soft-deleted pre-orders.
+CREATE OR REPLACE FUNCTION public.purge_expired_pre_order_trash()
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $function$
+DECLARE
+  v_count integer;
+BEGIN
+  DELETE FROM public.pre_orders AS p
+  WHERE p.deleted_at IS NOT NULL
+    AND p.deleted_until <= now()
+    AND NOT EXISTS (
+      SELECT 1 FROM public.payment_intents AS pi WHERE pi.pre_order_id = p.id
+    );
+
+  GET DIAGNOSTICS v_count = ROW_COUNT;
+  RETURN v_count;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.purge_expired_pre_order_trash() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.purge_expired_pre_order_trash() TO service_role;
+
 CREATE OR REPLACE FUNCTION public.admin_remove_pre_order(p_order_id uuid, p_reason text DEFAULT NULL::text)
 RETURNS TABLE(id uuid, deleted_at timestamptz, deleted_until timestamptz)
 LANGUAGE plpgsql

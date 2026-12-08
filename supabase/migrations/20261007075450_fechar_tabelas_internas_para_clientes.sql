@@ -3,7 +3,7 @@
 REVOKE ALL ON TABLE public.email_outbox FROM anon, authenticated;
 REVOKE ALL ON TABLE public.map_geocoding_cache FROM anon, authenticated;
 REVOKE ALL ON TABLE public.map_geocoding_state FROM anon, authenticated;
-REVOKE ALL ON TABLE public.notification_push_queue FROM anon, authenticated;
+-- notification_push_queue is created and locked in 20261007103000.
 REVOKE ALL ON TABLE public.payment_intent_rate_limits FROM anon, authenticated;
 REVOKE ALL ON TABLE public.payment_webhook_events FROM anon, authenticated;
 

@@ -1,17 +1,19 @@
 CREATE OR REPLACE FUNCTION public.sync_user_email_verified(p_user_id UUID)
-RETURNS void
+RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
-AS $$
+AS $function$
 BEGIN
   UPDATE public.users
   SET email_verified = true,
       updated_at = NOW()
   WHERE id = p_user_id
     AND (email_verified IS DISTINCT FROM true OR updated_at IS NULL);
+
+  RETURN FOUND;
 END;
-$$;
+$function$;
 
 GRANT EXECUTE ON FUNCTION public.sync_user_email_verified(UUID) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.sync_user_email_verified(UUID) TO service_role;
