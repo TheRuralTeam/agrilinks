@@ -27,7 +27,7 @@ returns table (
 language sql
 stable
 security definer
-set search_path = public, pg_temp
+set search_path = ''
 as $$
   select o.id, o.buyer_id, o.pre_order_id, o.beneficiary_id,
     o.beneficiary_account_id, o.amount, o.currency, o.payment_channel,
