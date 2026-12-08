@@ -1,5 +1,6 @@
 -- Publicações agrícolas: unidade comercial explícita, acondicionamento e edição administrativa auditável.
 ALTER TABLE public.products
+  ADD COLUMN IF NOT EXISTS unit text NOT NULL DEFAULT 'kg',
   ADD COLUMN IF NOT EXISTS sale_unit text NOT NULL DEFAULT 'kg',
   ADD COLUMN IF NOT EXISTS min_order_quantity numeric NOT NULL DEFAULT 1,
   ADD COLUMN IF NOT EXISTS package_weight_kg numeric,
