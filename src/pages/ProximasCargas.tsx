@@ -144,6 +144,18 @@ const formatDuration = (minutes: number) => {
   return remainingMinutes ? `${hours} h ${remainingMinutes} min` : `${hours} h`;
 };
 
+const isDispatchEligibleVehicle = (vehicle: DriverVehicle) => {
+  const today = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Luanda', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date());
+  return vehicle.is_active && vehicle.verification_status === 'approved' &&
+    Number(vehicle.capacity_kg) > 0 && vehicle.brakes_ok && vehicle.tires_ok && vehicle.lights_ok &&
+    vehicle.body_condition !== 'needs_attention' &&
+    Boolean(vehicle.maintenance_valid_until && vehicle.maintenance_valid_until >= today) &&
+    Boolean(vehicle.inspection_valid_until && vehicle.inspection_valid_until >= today) &&
+    Boolean(vehicle.insurance_valid_until && vehicle.insurance_valid_until >= today);
+};
+
 const formInputStyle: React.CSSProperties = {
   width: '100%',
   minHeight: 42,
@@ -328,19 +340,39 @@ const ProximasCargas = () => {
   const fetchLoads = useCallback(async () => {
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from('freight_loads')
-        .select('*')
-        .order('pickup_date', { ascending: true, nullsFirst: false })
-        .limit(80);
-      if (error) throw error;
-      setLoads((data || []) as unknown as FreightLoad[]);
+      const allLoads: FreightLoad[] = [];
+      const pageSize = 500;
+
+      for (let offset = 0; ; offset += pageSize) {
+        let request = supabase.from('freight_loads').select('*');
+
+        // Filter before pagination so unrelated historical loads cannot hide
+        // dispatchable requests from the driver's first page.
+        if (user?.id && userProfile?.user_type === 'motorista') {
+          request = request.or(
+            `and(status.in.(available,open,agendado),driver_id.is.null),driver_id.eq.${user.id},created_by.eq.${user.id}`
+          );
+        }
+
+        const { data, error } = await request
+          .order('pickup_date', { ascending: true, nullsFirst: false })
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: true })
+          .range(offset, offset + pageSize - 1);
+
+        if (error) throw error;
+        const page = (data || []) as unknown as FreightLoad[];
+        allLoads.push(...page);
+        if (page.length < pageSize) break;
+      }
+
+      setLoads(allLoads);
     } catch (e: any) {
       toast.error('Não foi possível carregar as cargas.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user?.id, userProfile?.user_type]);
 
   useEffect(() => {
     void fetchLoads();
@@ -397,7 +429,7 @@ const ProximasCargas = () => {
           day: '2-digit',
         }).format(new Date());
         setDriverLicenseReady(!error && Boolean(data) &&
-          data!.verification_status !== 'rejected' &&
+          data!.verification_status === 'approved' &&
           data!.issued_at <= today &&
           data!.expires_at >= today);
         setDriverLicenseChecked(true);
@@ -690,12 +722,16 @@ const ProximasCargas = () => {
   const submitQuote = async (load: FreightLoad) => {
     if (!requireAct('propor o preço de uma carga')) return;
     if (!user?.id || load.created_by === user.id) return;
+    if (!driverLicenseReady) {
+      toast.error('A carta de condução deve estar aprovada e válida antes de propor um frete.');
+      return;
+    }
     if (!deliveryCommitmentAccepted) {
       toast.error('Confirma que tens disponibilidade para cumprir esta entrega e as restantes que aceitares.');
       return;
     }
 
-    const selectedVehicle = driverVehicles.find((vehicle) => vehicle.id === selectedVehicleId && vehicle.is_active);
+    const selectedVehicle = driverVehicles.find((vehicle) => vehicle.id === selectedVehicleId && isDispatchEligibleVehicle(vehicle));
     if (!selectedVehicle) {
       setVehicleDraftLoadId(load.id);
       setVehicleDraftAction('quote');
@@ -927,6 +963,10 @@ const ProximasCargas = () => {
 
   const accept = async (load: FreightLoad) => {
     if (!requireAct('aceitar uma carga')) return;
+    if (!driverLicenseReady) {
+      toast.error('A carta de condução deve estar aprovada e válida antes de aceitar uma carga.');
+      return;
+    }
 
     setDeliveryCommitmentAccepted(false);
     setEditingVehicleId(null);
@@ -1026,6 +1066,22 @@ const ProximasCargas = () => {
         toast.error('A capacidade do veículo é inferior ao peso desta carga.');
         return;
       }
+      if (!driverLicenseReady) {
+        toast.error('A carta de condução ainda não foi aprovada. O veículo foi guardado, mas não pode ser usado para despacho.');
+        setVehicleDraftLoadId(null);
+        setVehicleDraftAction(null);
+        setShowNewVehicle(false);
+        setEditingVehicleId(null);
+        return;
+      }
+      if (chosen?.verification_status !== 'approved') {
+        toast.success('Veículo registado e enviado para revisão administrativa. Poderá aceitar cargas ou propor fretes depois da aprovação.');
+        setVehicleDraftLoadId(null);
+        setVehicleDraftAction(null);
+        setShowNewVehicle(false);
+        setEditingVehicleId(null);
+        return;
+      }
       if (vehicleDraftAction === 'accept') {
         const load = loads.find((item) => item.id === vehicleDraftLoadId);
         if (!load) throw new Error('Carga já não encontrada. Atualize a lista e tente novamente.');
@@ -1078,7 +1134,7 @@ const ProximasCargas = () => {
     await fetchLoads();
   };
 
-  const selectedVehicleSummary = driverVehicles.find((vehicle) => vehicle.id === selectedVehicleId && vehicle.is_active);
+  const selectedVehicleSummary = driverVehicles.find((vehicle) => vehicle.id === selectedVehicleId && isDispatchEligibleVehicle(vehicle));
   const activeDriverCommitments = loads.filter((load) => load.driver_id === user?.id && !['delivered', 'cancelled'].includes(load.status)).length;
 
   const visible = loads.filter((load) => {
@@ -1471,7 +1527,7 @@ const ProximasCargas = () => {
 
         {!loading &&
           visible.map((load) => {
-            const selectedVehicle = driverVehicles.find((vehicle) => vehicle.id === selectedVehicleId && vehicle.is_active);
+            const selectedVehicle = driverVehicles.find((vehicle) => vehicle.id === selectedVehicleId && isDispatchEligibleVehicle(vehicle));
             const capacityUnavailable = !selectedVehicle;
             const tooHeavy = Boolean(selectedVehicle && load.weight_kg > Number(selectedVehicle.capacity_kg));
             const isAssignedDriver = load.driver_id === user?.id;
@@ -2012,7 +2068,7 @@ const ProximasCargas = () => {
                 <label style={{ fontSize: 12, fontWeight: 800, color: T.ink }}>Usar veículo já registado</label>
                 <select value={selectedVehicleId} onChange={(event) => setSelectedVehicleId(event.target.value)} style={formInputStyle}>
                   <option value="">Seleccione um veículo</option>
-                  {driverVehicles.map((vehicle) => <option key={vehicle.id} value={vehicle.id}>{vehicle.vehicle_type} · {vehicle.make} {vehicle.model} · {vehicle.plate_number} · {vehicle.capacity_kg} kg</option>)}
+                  {driverVehicles.map((vehicle) => <option key={vehicle.id} value={vehicle.id} disabled={!isDispatchEligibleVehicle(vehicle)}>{vehicle.vehicle_type} · {vehicle.make} {vehicle.model} · {vehicle.plate_number} · {vehicle.capacity_kg} kg{vehicle.verification_status !== 'approved' ? ' · Pendente de aprovação' : ''}</option>)}
                 </select>
                 <button type="button" onClick={() => { setEditingVehicleId(null); setShowNewVehicle(true); setVehicleDraft({ vehicle_type: 'Camião', make: '', model: '', plate_number: '', color: '', manufacture_year: '', capacity_kg: '', condition_notes: '', brakes_ok: false, tires_ok: false, lights_ok: false, body_condition: 'good', registration_document_number: '', inspection_valid_until: '', insurance_valid_until: '', maintenance_valid_until: '' }); }} style={{ justifySelf: 'start', border: 0, background: 'transparent', color: T.green, fontWeight: 800, cursor: 'pointer' }}>+ Registar outro veículo</button>
                 {selectedVehicleId && driverVehicles.some(vehicle => vehicle.id === selectedVehicleId) && (
