@@ -9,6 +9,8 @@ import { toast } from "sonner";
 type Institution = { id: string; code: string; name: string; institution_type: "bank" | "mobile_money" | "payment_provider"; active: boolean; sort_order: number; archived_at: string | null };
 type Recipient = { id: string; display_name: string; channel: string; bank_name: string | null; account_identifier: string; account_holder: string; instructions: string | null; currency: string; active: boolean; verified_at: string | null; verified_by: string | null; verification_reference?: string | null; max_amount: number | null; sort_order: number; archived_at: string | null; created_at: string; updated_at: string };
 type WorkflowSettings = { verification_method: "manual_review"; require_verification_reference: boolean; auto_check_duplicate_identifiers: boolean; auto_normalize_identifiers: boolean; require_independent_creator_verifier_activator: true; required_distinct_actors: 3 };
+type CustodyRecord = { recipient_id: string; custody_model: "unverified" | "agrilink_account" | "licensed_partner"; custody_owner_legal_name: string | null; custody_partner_name: string | null; custody_authorization_reference: string | null; custody_created_by: string | null; custody_verified_by: string | null; custody_verified_at: string | null };
+type CustodyDraft = { model: "agrilink_account" | "licensed_partner"; owner: string; partner: string; reference: string };
 
 const CHANNELS = [
   { value: "bank_transfer", label: "Transferência bancária" },
@@ -38,6 +40,8 @@ export default function AdminBankAccounts() {
   const navigate = useNavigate();
   const [institutions, setInstitutions] = useState<Institution[]>([]);
   const [recipients, setRecipients] = useState<Recipient[]>([]);
+  const [custodyRecords, setCustodyRecords] = useState<CustodyRecord[]>([]);
+  const [custodyDrafts, setCustodyDrafts] = useState<Record<string, CustodyDraft>>({});
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -53,16 +57,19 @@ export default function AdminBankAccounts() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [institutionResult, recipientResult, workflowResult] = await Promise.all([
+      const [institutionResult, recipientResult, workflowResult, custodyResult] = await Promise.all([
         supabase.rpc("admin_list_payment_institutions"),
         supabase.rpc("admin_list_payment_recipients"),
         supabase.rpc("admin_get_payment_recipient_workflow_settings"),
+        supabase.rpc("admin_list_payment_recipient_custody"),
       ]);
       if (institutionResult.error) throw institutionResult.error;
       if (recipientResult.error) throw recipientResult.error;
       if (workflowResult.error) throw workflowResult.error;
+      if (custodyResult.error) throw custodyResult.error;
       setInstitutions((institutionResult.data || []) as Institution[]);
       setRecipients((recipientResult.data || []) as Recipient[]);
+      setCustodyRecords((custodyResult.data || []) as CustodyRecord[]);
       setWorkflowSettings(((workflowResult.data || [])[0] || null) as WorkflowSettings | null);
     } catch (error) {
       console.error("Falha ao carregar catálogo financeiro:", error);
@@ -193,6 +200,52 @@ export default function AdminBankAccounts() {
   };
 
 
+  const custodyDraft = (recipientId: string): CustodyDraft => custodyDrafts[recipientId] ?? {
+    model: "agrilink_account",
+    owner: custodyRecords.find((item) => item.recipient_id === recipientId)?.custody_owner_legal_name ?? "",
+    partner: custodyRecords.find((item) => item.recipient_id === recipientId)?.custody_partner_name ?? "",
+    reference: custodyRecords.find((item) => item.recipient_id === recipientId)?.custody_authorization_reference ?? "",
+  };
+
+  const configureCustody = async (item: Recipient) => {
+    const draft = custodyDraft(item.id);
+    if (!draft.owner.trim() || !draft.reference.trim() || (draft.model === "licensed_partner" && !draft.partner.trim())) {
+      toast.error("Indique o titular legal, a referência de autorização e o parceiro quando aplicável.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const { error } = await supabase.rpc("admin_configure_payment_recipient_custody", {
+        p_recipient_id: item.id,
+        p_custody_model: draft.model,
+        p_owner_legal_name: draft.owner.trim(),
+        p_partner_name: draft.model === "licensed_partner" ? draft.partner.trim() : null,
+        p_authorization_reference: draft.reference.trim(),
+      });
+      if (error) throw error;
+      toast.success("Enquadramento de custódia registado. Aguarda verificação independente por outro administrador.");
+      await load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível registar a custódia.");
+    } finally { setSaving(false); }
+  };
+
+  const verifyCustody = async (item: Recipient) => {
+    if (!window.confirm("Confirma que verificou documentalmente a titularidade institucional e, quando aplicável, a autorização do parceiro financeiro?")) return;
+    setSaving(true);
+    try {
+      const { error } = await supabase.rpc("admin_verify_payment_recipient_custody", { p_recipient_id: item.id });
+      if (error) throw error;
+      toast.success("Verificação independente de custódia concluída.");
+      await load();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Não foi possível verificar a custódia.";
+      toast.error(message.includes("INDEPENDENT_CUSTODY_REVIEW_REQUIRED")
+        ? "A verificação exige um segundo administrador e dados de titularidade/autorização completos."
+        : message);
+    } finally { setSaving(false); }
+  };
+
   const saveWorkflowSettings = async () => {
     if (!workflowSettings) return;
     setSavingWorkflow(true);
@@ -269,16 +322,38 @@ export default function AdminBankAccounts() {
             <div className="flex flex-wrap gap-2"><Button type="submit" disabled={saving}>{saving ? "A guardar…" : accountForm.id ? "Actualizar conta" : "Criar conta"}</Button>{accountForm.id && <Button type="button" variant="outline" onClick={() => setAccountForm(emptyAccount)}>Cancelar edição</Button>}</div>
           </form>
           {loading ? <p className="py-8 text-center text-sm text-gray-500">A carregar contas…</p> : <div className="space-y-3">
-            {recipients.map((item) => <article key={item.id} className="flex flex-col justify-between gap-3 rounded-xl border border-[#E5ECE5] p-4 lg:flex-row lg:items-center">
-              <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{item.display_name}</h3>{item.active && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">Activa</span>}{item.archived_at && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px]">Arquivada</span>}{item.verified_at && <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] text-blue-800">Verificada</span>}</div><p className="mt-1 break-all text-sm text-gray-600">{institutionNameFor(item.bank_name)} · {item.account_holder} · {item.currency}</p><p className="mt-1 break-all font-mono text-xs text-gray-500">{item.account_identifier}</p><p className="mt-1 text-xs text-gray-500">{CHANNELS.find((c) => c.value === item.channel)?.label || item.channel}</p></div>
-              {!item.archived_at && <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="outline" onClick={() => editRecipient(item)}><Pencil className="mr-1 h-3.5 w-3.5" /> Editar</Button>
-                {!item.verified_at && <Button size="sm" variant="outline" onClick={() => void recipientAction(item,"verify")}><CheckCircle2 className="mr-1 h-3.5 w-3.5" /> Verificar</Button>}
-                {item.verified_at && !item.active && <Button size="sm" onClick={() => void recipientAction(item,"activate")}>Activar</Button>}
-                {item.active && <Button size="sm" variant="outline" onClick={() => void recipientAction(item,"deactivate")}>Desactivar</Button>}
-                <Button size="sm" variant="outline" onClick={() => void recipientAction(item,"archive")}><Archive className="mr-1 h-3.5 w-3.5" /> Arquivar</Button>
-              </div>}
-            </article>)}
+            {recipients.map((item) => {
+              const custody = custodyRecords.find((entry) => entry.recipient_id === item.id);
+              const draft = custodyDraft(item.id);
+              return <article key={item.id} className="space-y-4 rounded-xl border border-[#E5ECE5] p-4">
+                <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
+                  <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{item.display_name}</h3>{item.active && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">Activa</span>}{item.archived_at && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px]">Arquivada</span>}{item.verified_at && <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] text-blue-800">Conta verificada</span>}{custody?.custody_verified_at ? <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">Custódia validada</span> : <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">Custódia não validada</span>}</div><p className="mt-1 break-all text-sm text-gray-600">{institutionNameFor(item.bank_name)} · {item.account_holder} · {item.currency}</p><p className="mt-1 break-all font-mono text-xs text-gray-500">{item.account_identifier}</p><p className="mt-1 text-xs text-gray-500">{CHANNELS.find((c) => c.value === item.channel)?.label || item.channel}</p></div>
+                  {!item.archived_at && <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant="outline" onClick={() => editRecipient(item)}><Pencil className="mr-1 h-3.5 w-3.5" /> Editar</Button>
+                    {!item.verified_at && <Button size="sm" variant="outline" onClick={() => void recipientAction(item,"verify")}>Verificar conta</Button>}
+                    {item.verified_at && !item.active && <Button size="sm" onClick={() => void recipientAction(item,"activate")}>Activar</Button>}
+                    {item.active && <Button size="sm" variant="outline" onClick={() => void recipientAction(item,"deactivate")}>Desactivar</Button>}
+                    <Button size="sm" variant="outline" onClick={() => void recipientAction(item,"archive")}><Archive className="mr-1 h-3.5 w-3.5" /> Arquivar</Button>
+                  </div>}
+                </div>
+                <div className="grid gap-2 rounded-lg bg-[#F8FBF8] p-3 md:grid-cols-2">
+                  <p className="text-sm font-semibold md:col-span-2">Enquadramento de custódia institucional</p>
+                  <select aria-label="Modelo de custódia" className="h-10 rounded-md border bg-white px-3 text-sm" value={draft.model} onChange={(e) => setCustodyDrafts((v) => ({ ...v, [item.id]: { ...draft, model: e.target.value as CustodyDraft["model"] } }))}>
+                    <option value="agrilink_account">Conta em nome da entidade AgriLink</option>
+                    <option value="licensed_partner">Conta de salvaguarda de parceiro autorizado</option>
+                  </select>
+                  <Input placeholder="Titular legal exacto da conta" value={draft.owner} onChange={(e) => setCustodyDrafts((v) => ({ ...v, [item.id]: { ...draft, owner: e.target.value } }))} />
+                  {draft.model === "licensed_partner" && <Input placeholder="Nome legal do parceiro financeiro" value={draft.partner} onChange={(e) => setCustodyDrafts((v) => ({ ...v, [item.id]: { ...draft, partner: e.target.value } }))} />}
+                  <Input placeholder="Referência documental da titularidade / licença / contrato" value={draft.reference} onChange={(e) => setCustodyDrafts((v) => ({ ...v, [item.id]: { ...draft, reference: e.target.value } }))} />
+                  <div className="flex flex-wrap gap-2 md:col-span-2">
+                    <Button size="sm" variant="outline" disabled={saving} onClick={() => void configureCustody(item)}>Registar enquadramento</Button>
+                    {!custody?.custody_verified_at && <Button size="sm" disabled={saving || !custody?.custody_created_by} onClick={() => void verifyCustody(item)}>Verificar por segundo administrador</Button>}
+                    {custody?.custody_verified_at && <span className="self-center text-xs text-emerald-800">Verificado em {new Date(custody.custody_verified_at).toLocaleString("pt-AO")}</span>}
+                  </div>
+                  <p className="text-xs text-gray-500 md:col-span-2">Apenas destinos com conta verificada e custódia institucional validada por outro administrador podem aparecer no checkout. A referência deve corresponder a evidência documental real; preencher este formulário não substitui a validação jurídica ou bancária.</p>
+                </div>
+              </article>;
+            })}
             {recipients.length === 0 && <p className="py-6 text-center text-sm text-gray-500">Ainda não existem contas beneficiárias configuradas.</p>}
           </div>}
         </section>
