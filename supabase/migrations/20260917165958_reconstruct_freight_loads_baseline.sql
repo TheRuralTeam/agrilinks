@@ -12,6 +12,8 @@
 CREATE TABLE IF NOT EXISTS public.freight_loads (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   created_by uuid NOT NULL REFERENCES public.users(id),
+  buyer_id uuid REFERENCES public.users(id),
+  supplier_id uuid REFERENCES public.users(id),
   driver_id uuid REFERENCES public.users(id),
   contract_id uuid REFERENCES public.digital_contracts(id),
   order_id uuid REFERENCES public.orders(id),
