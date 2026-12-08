@@ -259,7 +259,7 @@ A revisão estática da branch `feat/buyer-live-tracking-supplier-handover-recei
 7. Tentativas de usar conta não verificada, método suspenso, limite excedido ou referência duplicada são rejeitadas no backend.
 8. Testes cobrem RLS, RPCs, concorrência, idempotência, mudanças sensíveis e regressões de checkout.
 
-**Estado honesto:** requisito e arquitectura registados; ainda não existe evidência de UI dinâmica completa nem de CRUD genérico implementado/testado. As RPCs/tabela existentes de payment_authorized_recipients são um primeiro fluxo específico, não substituem o catálogo genérico. Não aplicar migrations nem activar contas em produção nesta etapa.
+**Estado actualizado (09/12/2026):** a fundação de custódia institucional, KYC provider-neutral, aceitação versionada de termos e controlos de elegibilidade foi aplicada na produção e registada em migrations. A gestão administrativa do enquadramento de custódia foi integrada em `AdminBankAccounts.tsx`. A activação financeira permanece bloqueada até existir conta AgriLink/parceiro autorizado comprovado; a integração com fornecedor KYC, UI do utilizador e publicação dos termos após revisão jurídica continuam pendentes. Não declarar escrow activo nem aceitar pagamentos para contas pessoais.
 
 
 ## Actualização — catálogo financeiro e autorização (30/11/2026)
