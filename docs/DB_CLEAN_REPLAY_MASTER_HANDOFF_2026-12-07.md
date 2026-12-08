@@ -267,3 +267,53 @@ Razões:
 Reexecutar o replay limpo num ambiente isolado e obter conclusão explícita `success`, incluindo a aplicação de todas as migrations e a verificação final do ledger. Depois, reconciliar os baselines com a produção e testar as alterações da PR #108 no mesmo commit candidato. Só então preparar uma entrega de produção com plano de rollback/recuperação e validação pós-deploy.
 
 **Estado final em 2026-12-08:** CI geral e testes SQL isolados verdes; replay integral não concluído (cancelado); PR #107 não apta para merge; PR #108 draft; produção sem alterações nesta operação.
+
+
+## 12. Actualização final — replay limpo aprovado (2026-12-08)
+
+Esta secção substitui as conclusões de estado anteriores das secções 1, 9 e 11, que reflectiam tentativas ainda falhadas/canceladas.
+
+### Evidência no mesmo commit
+
+Commit validado: `0363fe88829fbe93b82ea17ee320247348258fcc`.
+
+| Validação | Run | Resultado |
+|---|---:|---|
+| Supabase clean migration replay | [#873](https://github.com/TheRuralTeam/agrilinks/actions/runs/48033951308) | **success** |
+| Supabase clean migration replay | [#874](https://github.com/TheRuralTeam/agrilinks/actions/runs/48033964077) | **success** |
+| CI — build + marketplace SQL integration tests | [#2521](https://github.com/TheRuralTeam/agrilinks/actions/runs/48033951291) | **success** |
+| CI — build + marketplace SQL integration tests | [#2522](https://github.com/TheRuralTeam/agrilinks/actions/runs/48033964526) | **success** |
+| CodeQL | [run associado ao commit](https://github.com/TheRuralTeam/agrilinks/runs/147366125443) | **success** |
+
+Os dois replays executaram o job `Rebuild Supabase database from zero` e terminaram com conclusão `success`. Os dois workflows de CI concluíram com sucesso tanto o build como os testes SQL de integração em fixtures PostgreSQL isoladas.
+
+### Conclusão técnica actualizada
+
+- **Clean replay:** aprovado duas vezes consecutivas no commit acima.
+- **Build e testes SQL de integração:** aprovados duas vezes no mesmo commit.
+- **Reconciliação integral entre schema reconstruído e produção:** ainda não certificada.
+- **Upgrade/migrations em produção:** não executados nem autorizados por esta validação.
+- **Fluxo financeiro/logístico E2E com perfis reais:** continua pendente.
+- **Deploy Web:** não confirmado; o status Vercel do commit está em falha por limite diário de deployments (`api-deployments-free-per-day`, tentar novamente após 24 horas).
+
+### Revisão de integração
+
+A PR #107 continua em draft. A comparação com a `main` actual indica 61 commits à frente e 6 atrás; os seis commits da `main` são documentação/templates de contribuição introduzidos pela PR #110. O diff da PR #107 contém 40 ficheiros, incluindo baselines históricos de reconstrução, alterações de segurança/RLS, uma alteração Web de despacho de cargas e uma nova migration de notificações de motoristas.
+
+Por esse motivo, o replay verde não é, isoladamente, autorização para integrar todo o diff. Antes do merge devem ser revistos os baselines legacy e as alterações funcionais incluídas, actualizada a branch face à `main`, e resolvido ou formalmente dispensado o status Vercel falhado. Não foi feito merge nesta actualização.
+
+### Estado operacional
+
+| Item | Estado |
+|---|---|
+| Duplo replay limpo | **Aprovado** |
+| CI build + SQL integration | **Aprovado** |
+| CodeQL | **Aprovado** |
+| Schema diff produção vs reconstrução | Pendente |
+| Branch sincronizada com main | Pendente (6 commits atrás) |
+| Vercel status | Falhou por rate limit diário |
+| PR #107 pronta para merge | **Não — revisão/sincronização pendentes** |
+| Produção Supabase alterada | **Não** |
+| Deploy de produção confirmado | **Não** |
+
+**Próximo passo:** reconciliar as baselines com a origem autoritativa, sincronizar os seis commits de documentação da `main`, repetir CI/replay no novo SHA e só então decidir o merge. Não executar `db push`, migration repair ou libertação de fundos como parte deste processo.
