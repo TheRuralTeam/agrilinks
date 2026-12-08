@@ -19,14 +19,16 @@ FOR INSERT
 TO authenticated
 WITH CHECK (auth.uid() = user_id);
 
--- Allow users to update their own fichas
+-- Replace the broader policy created by the 2025-11 baseline.
+DROP POLICY IF EXISTS "Usuários podem atualizar suas próprias fichas" ON public.fichas_recebimento;
 CREATE POLICY "Usuários podem atualizar suas próprias fichas"
 ON public.fichas_recebimento
 FOR UPDATE
 TO authenticated
 USING (auth.uid() = user_id);
 
--- Allow users to delete their own fichas
+-- Replace the broader policy created by the 2025-11 baseline.
+DROP POLICY IF EXISTS "Usuários podem deletar suas próprias fichas" ON public.fichas_recebimento;
 CREATE POLICY "Usuários podem deletar suas próprias fichas"
 ON public.fichas_recebimento
 FOR DELETE
