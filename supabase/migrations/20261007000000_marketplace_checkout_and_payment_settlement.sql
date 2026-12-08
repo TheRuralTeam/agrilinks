@@ -5,7 +5,8 @@
 -- 4) marks the pre-order paid only after a verified provider webhook.
 
 ALTER TABLE public.payment_intents
-  ADD COLUMN IF NOT EXISTS pre_order_id uuid REFERENCES public.pre_orders(id) ON DELETE RESTRICT;
+  ADD COLUMN IF NOT EXISTS pre_order_id uuid REFERENCES public.pre_orders(id) ON DELETE RESTRICT,
+  ADD COLUMN IF NOT EXISTS purpose text NOT NULL DEFAULT 'order_payment';
 
 CREATE UNIQUE INDEX IF NOT EXISTS ux_payment_intents_pre_order_active
   ON public.payment_intents(pre_order_id)
