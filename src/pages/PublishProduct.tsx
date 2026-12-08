@@ -30,6 +30,7 @@ import {
   User,
   Upload,
   X,
+  type LucideIcon,
 } from 'lucide-react';
 import { angolaProvinces } from '../data/angola-locations';
 import { useAuth } from '../contexts/AuthContext';
@@ -140,7 +141,7 @@ const InputIcon = ({
   icon: Icon,
   children,
 }: {
-  icon: React.ComponentType<{ size?: number; color?: string }>;
+  icon: LucideIcon;
   children: React.ReactNode;
 }) => (
   <div style={{ position: 'relative' }}>
