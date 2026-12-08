@@ -11,53 +11,53 @@
 
 ## 1. Resultado verificado mais recente
 
-Workflow: [Supabase clean migration replay — run 47867415231](https://github.com/TheRuralTeam/agrilinks/actions/runs/47867415231)  
-Job: `Rebuild Supabase database from zero` (job ID `146797696269`).
+Workflow: [Supabase clean migration replay — run 47944919454 (#719)](https://github.com/TheRuralTeam/agrilinks/actions/runs/47944919454)  
+Job: `Rebuild Supabase database from zero` (job ID `147067809178`).
 
 | Etapa | Resultado |
 |---|---|
 | Checkout do commit auditado | Sucesso |
 | Instalação Supabase CLI 3.5.0 | Sucesso |
 | Verificação Docker | Sucesso |
-| Arranque da stack local isolada | Falhou durante a aplicação automática das migrations |
-| Replay completo | Não executado/concluído |
+| Arranque da stack local isolada | Sucesso |
+| Aplicação das migrations | Falhou em `20261009112947_restrict_public_user_data_and_profile_writes.sql` |
 | Verificação do ledger final | Ignorada |
-
-A stack local iniciou e começou a aplicar migrations. A execução parou em:
-
-`20261008215000_restringir_purgador_lixeira_pedidos.sql`
 
 Erro PostgreSQL:
 
 ```
-ERROR: function public.purge_expired_pre_order_trash() does not exist
-SQLSTATE 42883
-At statement: 0
-REVOKE ALL ON FUNCTION public.purge_expired_pre_order_trash()
-FROM PUBLIC, anon, authenticated;
+ERROR: column "load_capacity_kg" of relation "users" does not exist
+SQLSTATE 42703
+At statement: 4
+GRANT UPDATE (..., load_capacity_kg, ...)
+ON TABLE public.users TO authenticated
 ```
 
-A migration seguinte pretende conceder EXECUTE a `service_role` para a mesma função. Como a função não existe no estado reconstruído até esse ponto, o comando REVOKE falha e a cadeia é interrompida.
+A cadeia já ultrapassa o bloqueio anterior de `purge_expired_pre_order_trash()`, mas ainda não conclui o replay.
 
-**Conclusão:** o bloqueio actual é uma dependência de função ausente no replay. Ainda não existe evidência de que as migrations posteriores sejam aplicáveis; podem existir outros bloqueios que só serão revelados após corrigir este primeiro.
+## 2. Diagnóstico específico da coluna em falta
 
-## 2. Diagnóstico específico da função em falta
+Consultas estritamente read-only ao projecto Supabase de produção `oqcrfqtlfqwrxxmsjpaf` confirmaram:
 
-Evidência encontrada:
-- A migration `20261008215000_restringir_purgador_lixeira_pedidos.sql` revoga permissões de `public.purge_expired_pre_order_trash()` a `PUBLIC`, `anon` e `authenticated`, e concede EXECUTE a `service_role`.
-- O tipo gerado em `src/integrations/supabase/types.ts` declara `purge_expired_pre_order_trash: { Args: never; Returns: number }`.
-- A existência da declaração TypeScript não prova que a função esteja criada por uma migration activa, nem comprova a implementação ou o comportamento da rotina.
-- A pesquisa do código não identificou, até ao momento, a migration criadora correspondente. A origem tem de ser confirmada no histórico completo, migrations arquivadas e ledger/schema real antes de qualquer alteração.
+- `public.users.load_capacity_kg` existe em produção.
+- Tipo: `numeric`; nullable; sem default.
+- A função `purge_expired_pre_order_trash()` existe em produção e a sua definição foi recuperada com `pg_get_functiondef()`.
+- `driver_vehicles` e `driver_licenses` também existem em produção.
+- O histórico remoto contém 243 migrations, da versão `20251022110852` até `20261205230617`.
 
-### Trabalho necessário
+A migração inicial versionada no repositório (`20250922091452_...`) cria `public.users` sem `load_capacity_kg`, apesar de migrations posteriores e do código dependerem da coluna. A migration `20260901045803_...` já a utiliza no trigger de criação de utilizadores; a migration `20261009112947_...` tenta conceder UPDATE sobre ela. Não foi localizada no histórico versionado do repositório uma migration que acrescente explicitamente a coluna.
 
-1. Localizar a definição original da função em todo o histórico Git, migrations arquivadas e snapshots disponíveis.
-2. Confirmar a implementação esperada: tabelas afectadas, critério de expiração, retenção, auditoria, idempotência e tipo de retorno.
-3. Comparar a definição com o schema/ledger de produção através de consultas estritamente read-only.
-4. Se a função existir em produção, identificar qual migration ou operação a criou e porque não está representada correctamente na sequência activa de migrations.
-5. Restaurar a origem correcta no fluxo de migrations de forma reproduzível. Não criar uma função vazia ou aproximada apenas para fazer o replay avançar.
-6. Confirmar permissões finais: execução apenas pelo papel de serviço, sem exposição a `PUBLIC`, `anon` ou `authenticated`, e rever se a função usa privilégios elevados.
-7. Reexecutar o replay desde uma base vazia, sem reaproveitar o estado parcial da execução anterior.
+### Correcção QA iniciada
+
+No commit `913f76a4eabce64ce475ea92659500ff430b0c8d`, a baseline inicial de `public.users` na branch de auditoria foi reconstruída com `load_capacity_kg NUMERIC`, nullable e sem default, de acordo com o catálogo real de produção.
+
+Esta alteração é exclusivamente para reconstrução do ambiente limpo. Não é uma migration forward, não foi aplicada à produção e não autoriza a promoção de baselines QA. O replay #720 foi automaticamente colocado em fila para testar o commit corrigido.
+
+### Bloqueio anterior resolvido na reconstrução
+
+A função `purge_expired_pre_order_trash()` foi restaurada na migration `20261006230818_admin_pre_order_15_day_trash.sql` com a definição recuperada do catálogo de produção. A função elimina apenas pré-compras expiradas na lixeira sem `payment_intents` associados e mantém EXECUTE restrito a `service_role`. A tentativa #719 passou por essa migration, pelo que este já não é o bloqueio actual.
+
+**Conclusão actual:** o replay integral continua bloqueado até o run #720 e as execuções seguintes aplicarem todas as migrations desde uma base vazia e validarem o ledger final. Cada novo erro deve ser investigado contra o catálogo e histórico reais, sem criar stubs ou estruturas aproximadas para apenas avançar a execução.
 
 ## 3. Histórico consolidado de bloqueios do replay
 
@@ -71,7 +71,7 @@ Os seguintes problemas foram reportados e tratados durante as tentativas anterio
 | Pagamentos | `payment_providers` ausente | Foi adicionada baseline QA; comparar estrutura, constraints, índices, RLS e dados de referência com a origem autoritativa. |
 | Rate limiting | `consume_api_rate_limit(text,integer,integer)` ausente | Foi adicionada baseline QA; validar assinatura, semântica de limites, segurança e grants. |
 | P2P | `p2p_beneficiary_applications` e outras estruturas P2P ausentes | Foi adicionada baseline QA para o schema P2P; comparar todos os campos, tipos, constraints, índices, policies e relações com a implementação original. |
-| Lixeira de pré-pedidos | `purge_expired_pre_order_trash()` ausente | **Bloqueio actual confirmado** em `20261008215000_restringir_purgador_lixeira_pedidos.sql`; origem da função por localizar. |
+| Lixeira de pré-pedidos | `purge_expired_pre_order_trash()` ausente no replay inicial | **Resolvido na branch QA**: definição recuperada do catálogo de produção em `20261006230818_admin_pre_order_15_day_trash.sql`; execução restrita a `service_role`. |
 
 ### Baselines QA presentes na branch de auditoria
 
