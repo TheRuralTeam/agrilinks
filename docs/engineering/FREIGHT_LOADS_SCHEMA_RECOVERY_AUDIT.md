@@ -113,6 +113,34 @@ These functions depend on other objects including `email_outbox`, `users`, `pre_
 3. The October 3 migration assumes the base relation already exists.
 4. Later migrations add columns and constraints to the table. A baseline containing all 42 current columns would conflict with those later `ADD COLUMN` operations unless the migration history is carefully normalized and each change is reconciled.
 
+
+## Confirmed later schema evolution
+
+A source scan of migrations that explicitly alter `public.freight_loads` established these later additions:
+
+| Migration | Confirmed change |
+|---|---|
+| `20261007070000_freight_load_qr_access_and_pdf.sql` | Adds `qr_token` |
+| `20261014110000_driver_accept_load_pickup_and_gps_workflow.sql` | Adds `driver_arrived_at` |
+| `20261123120000_purchase_delivery_evidence.sql` | Adds `driver_arrived_at`, `supplier_handover_confirmed_at`, `driver_delivery_confirmed_at`, `buyer_receipt_confirmed_at`; installs delivery-evidence guards |
+| `20261124180000_three_party_freight_negotiation.sql` | Adds `buyer_quote_approved` and `supplier_quote_approved`; installs negotiation/notification triggers |
+| `20261126180102_driver_vehicle_registration.sql` | Adds `vehicle_id` referencing `driver_vehicles(id)` |
+| `20261126233809_remove_daily_driver_limit_and_enforce_vehicle_maintenance.sql` | Adds `driver_commitment_confirmed_at` |
+
+This confirms that a baseline containing all 42 present-day columns would collide with later migrations unless those migrations are deliberately normalized and tested. Several current fields (including `pre_order_id`, `driver_offered_price`, `driver_price_method`, `driver_quote_status`, route metrics, `supplier_id` and `buyer_id`) still have no verified original-addition migration in the repository scan. Their historical origin remains unresolved.
+
+### Reconstruction status
+
+| Work item | Result |
+|---|---|
+| Current production catalog | Captured read-only |
+| Current indexes, constraints and RLS policy names | Captured read-only |
+| Trigger names and function dependencies | Captured read-only |
+| Later migration additions listed above | Confirmed from source migrations |
+| Original base `CREATE TABLE` | Not found in Git history/code search so far |
+| Initial RLS policy/trigger definitions | Not yet attributed to source migrations |
+| Safe baseline migration | **Not authored** — insufficient historical provenance |
+
 ## Decision
 
 **Do not author or apply a speculative baseline yet.** The live catalog snapshot describes the current endpoint, not the original table at the point before September 18. The historical DDL must be recovered from an old branch, PR patch, backup/export, or other source artifact. If unavailable, a reconstructed baseline must be explicitly labelled and paired with reviewed, replay-safe amendments for every later schema change.
