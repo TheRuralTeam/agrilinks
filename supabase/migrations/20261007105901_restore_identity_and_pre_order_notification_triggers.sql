@@ -77,6 +77,7 @@ $function$;
 REVOKE ALL ON FUNCTION public.enforce_identity_for_market_action() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.enforce_identity_for_market_action() TO authenticated;
 REVOKE ALL ON FUNCTION public.notify_pre_order_acceptance() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.notify_pre_order_acceptance() TO authenticated;
 
 DROP TRIGGER IF EXISTS notify_pre_order_accepted ON public.pre_orders;
 CREATE TRIGGER notify_pre_order_accepted
