@@ -114,3 +114,16 @@ Root cause: the reconstructed November notifications baseline pre-created an adm
 Correction: removed only that administrative policy from the reconstructed baseline. The December 15 migration remains authoritative for creating it, and the later December 15 migration retains its explicit replacement. Recipient-scoped baseline policies remain intact. This is a provenance correction, not an `IF NOT EXISTS` workaround.
 
 Validation: CI for the previous commit passed; the clean replay is pending rerun on this correction. Production remains unchanged.
+
+
+## Next clean-replay blocker — missing conversations baseline (2026-12-08)
+
+After removing the duplicate administrative notification policy from the reconstructed notifications baseline, replay run [47975183382](https://github.com/TheRuralTeam/agrilinks/actions/runs/47975183382) passed migrations through `20251210131755` and entered `20251215032037_a0129d1c-25fd-4ff8-b851-971c24937315.sql`. It then failed with `SQLSTATE 42P01`: relation `public.conversations` does not exist.
+
+The same migration creates the administrative SELECT policy for conversations, so the missing relation must exist before that migration. Repository search found no committed `CREATE TABLE public.conversations` migration. The user-provided schema-only dump supplies its 10-column current shape; the linked database catalog was queried read-only to verify exact column defaults, five foreign keys (including the duplicate auth/public user references), five secondary indexes, RLS state and current policies.
+
+A reconstructed baseline was added as `20251106120748_conversations_reconstructed_baseline.sql`, before the December 15 policy migration. It restores the table, observed FK actions, indexes and recipient-scoped owner policy. It deliberately leaves `Admins podem ver todas as conversas` to its existing owner migration `20251215032037`. The baseline is labelled reconstructed, not original historical DDL.
+
+The replay runner also encountered transient Docker registry `toomanyrequests: Rate exceeded` responses; retries recovered and the migration replay proceeded. That registry throttle was not the terminal failure.
+
+Validation pending: replay from an empty database on the new commit. Production schema and migration ledger remain read-only.
