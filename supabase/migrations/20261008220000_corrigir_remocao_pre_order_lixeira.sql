@@ -1,3 +1,12 @@
+-- The pre_orders trash lifecycle fields are part of the live schema but
+-- were missing from the committed clean-replay chain. Create them before
+-- defining the RPCs that read and update those fields.
+ALTER TABLE public.pre_orders
+  ADD COLUMN IF NOT EXISTS deleted_at timestamptz,
+  ADD COLUMN IF NOT EXISTS deleted_until timestamptz,
+  ADD COLUMN IF NOT EXISTS deleted_by uuid REFERENCES public.users(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS deletion_reason text;
+
 CREATE OR REPLACE FUNCTION public.admin_remove_pre_order(p_order_id uuid, p_reason text DEFAULT NULL::text)
 RETURNS TABLE(id uuid, deleted_at timestamptz, deleted_until timestamptz)
 LANGUAGE plpgsql
