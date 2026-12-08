@@ -127,3 +127,14 @@ A reconstructed baseline was added as `20251106120748_conversations_reconstructe
 The replay runner also encountered transient Docker registry `toomanyrequests: Rate exceeded` responses; retries recovered and the migration replay proceeded. That registry throttle was not the terminal failure.
 
 Validation pending: replay from an empty database on the new commit. Production schema and migration ledger remain read-only.
+
+
+## Next clean-replay blocker — identity-specific root-admin seed (2026-12-08)
+
+Replay run [47975800616](https://github.com/TheRuralTeam/agrilinks/actions/runs/47975800616) passed the reconstructed conversations baseline and the December 15 policy migrations. It then failed in `20251229091713_1618a93c-efd7-4d88-853c-c513f27ba224.sql` with `SQLSTATE 23503`: the migration inserted a hard-coded production user UUID into `user_roles` even though that identity is absent from a clean database.
+
+The linked project's read-only check confirmed the referenced identity exists in the populated project, but it is not the support identity used by the earlier bootstrap migration. The migration is now conditional: it promotes and grants the legacy identity only when the matching `public.users` and `auth.users` records both exist. It does not create an auth or public user in a clean database, and it does not grant the role to a substitute account.
+
+Repository search of all `INSERT INTO [public.]user_roles` migration statements found this as the remaining UUID-specific seed; the other role insertions derive from existing root-admin users or the configured support email.
+
+Validation pending: rerun the complete empty-database chain on the updated branch. No remote data or migration ledger was modified.
