@@ -88,3 +88,18 @@ Validation pending: rerun the full empty-database migration chain and record the
 
 
 The subsequent replay reached the same December policy migration and exposed two additional duplicate policy names: `Usuários podem atualizar suas próprias fichas` and `Usuários podem deletar suas próprias fichas`. Both are created by the November 5 baseline and recreated by the December 3 migration. The December migration now explicitly drops each prior policy before recreating it with `TO authenticated`, matching the already-applied SELECT-policy replacement. The insert policy is differently named (`inserir` in the November baseline versus `criar` in December), so it is intentionally not dropped. Replay remains pending after this correction.
+
+
+## Recovered schema evidence supplied for freight baseline (2026-12-08)
+
+A user-provided schema-only dump (`Texto colado(20261208-024932).txt`) contains 93 `CREATE TABLE public.*` definitions. Its `public.freight_loads` definition has exactly 42 columns, matching the previously captured linked-catalog column count. It also exposes the current table's primary key and eight named foreign-key constraints, including the late-added `vehicle_id`, `supplier_id` and `buyer_id` references. This is useful current-state structural evidence for reconstructing the missing table history.
+
+The dump explicitly warns that it is context-only and table/constraint order may not be executable. It contains no `CREATE INDEX`, `CREATE POLICY`, `CREATE TRIGGER`, `CREATE FUNCTION`, `ALTER TABLE` or type definitions. It therefore cannot safely be applied as a migration or used alone to infer the historical initial `freight_loads` shape. The initial baseline must be separated from columns introduced by later migrations and cross-checked against their exact SQL before authoring a migration.
+
+## Next clean-replay blocker — seeded production admin identity (2026-12-08)
+
+Replay passed the notifications and receipt-policy migrations and then failed in `20251210131755_a3d28d84-9e7c-41af-8982-84e7221b1b9a.sql` with `SQLSTATE 23503`: it inserts hard-coded production UUID `eb918895-0477-4bba-b0b7-b12f23e15f9a` into `user_roles`, but no such user exists in the empty local database.
+
+The migration now grants the bootstrap `admin` role using an `INSERT ... SELECT` from existing `public.users` joined to `auth.users`, matching the known admin email. This preserves the grant when the account exists in a populated environment while making a clean replay independent of production identities. `ON CONFLICT DO NOTHING` preserves idempotency without assuming a particular conflict target. No user or auth record is seeded by the migration.
+
+Validation pending: rerun the full empty-database migration chain from zero.
