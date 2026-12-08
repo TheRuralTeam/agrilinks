@@ -77,7 +77,16 @@ AS $$
 $$;
 
 REVOKE ALL ON FUNCTION public.handle_new_user() FROM PUBLIC, anon, authenticated;
-REVOKE ALL ON FUNCTION public.request_email_confirmation(text) FROM PUBLIC, anon, authenticated;
+-- This RPC is referenced by legacy generated types but is not created by the
+-- clean migration chain. Revoke access when it exists (e.g. older installations),
+-- without making a fresh database replay depend on an absent function.
+DO $migration$
+BEGIN
+  IF to_regprocedure('public.request_email_confirmation(text)') IS NOT NULL THEN
+    EXECUTE 'REVOKE ALL ON FUNCTION public.request_email_confirmation(text) FROM PUBLIC, anon, authenticated';
+  END IF;
+END;
+$migration$;
 REVOKE EXECUTE ON FUNCTION public.sync_user_email_verified(uuid) FROM PUBLIC, anon;
 REVOKE EXECUTE ON FUNCTION public.has_role(uuid, app_role) FROM PUBLIC, anon;
 REVOKE EXECUTE ON FUNCTION public.is_root_admin(uuid) FROM PUBLIC, anon;
