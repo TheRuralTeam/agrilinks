@@ -37,7 +37,7 @@ These branches are engineering work areas, not separate release tracks. Integrat
 - [ ] Every remote ledger entry reconciled to a source migration or explicitly explained.
 - [ ] Freight base schema restored at the correct historical point.
 - [ ] Later migrations apply without hiding missing core objects.
-- [ ] Empty-database replay and migration-ledger verification pass.
+- [x] Empty-database replay and migration-ledger verification pass (run [48028081314](https://github.com/TheRuralTeam/agrilinks/actions/runs/48028081314)).
 - [ ] Schema checks cover columns, constraints, indexes, policies and triggers.
 - [ ] CI is green and an independent review is complete.
 - [ ] Production remains unchanged.
@@ -161,7 +161,7 @@ The next replay exposed the next missing relation in that same grant statement: 
 - [x] Cross-checked definitions against the user-provided schema snapshot and linked catalog.
 - [x] Added narrowly scoped, provenance-labelled baselines in timestamp order.
 - [x] CI passed for the preceding commit (`b67faa5a4e53c8546f809a27333d58071946de03`).
-- [ ] Clean replay on commit `5a76d393611343acc3707f975f760a2a23292ad2` is running.
-- [ ] Full migration ledger and schema verification remain pending.
+- [x] Clean replay on commit `04c71dbc2dfce1b708d03b5112553beac6041df1` passed in [run 48028081314](https://github.com/TheRuralTeam/agrilinks/actions/runs/48028081314).
+- [x] The workflow's post-replay migration-ledger verification passed.
 
 **Safety:** These changes are confined to the recovery branch and isolated CI replay. No remote DDL, migration-ledger repair, production data mutation, merge to `main`, or deployment was performed.
