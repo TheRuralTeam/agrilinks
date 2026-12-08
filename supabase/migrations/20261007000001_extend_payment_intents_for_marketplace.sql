@@ -9,8 +9,3 @@ ALTER TABLE public.payment_intents
   ADD COLUMN IF NOT EXISTS provider_payload jsonb NOT NULL DEFAULT '{}'::jsonb,
   ADD COLUMN IF NOT EXISTS refunded_amount numeric(15,2) NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS succeeded_at timestamptz;
-
-ALTER TABLE public.payment_intents
-  DROP CONSTRAINT IF EXISTS payment_intents_refunded_amount_check,
-  ADD CONSTRAINT payment_intents_refunded_amount_check
-    CHECK (refunded_amount >= 0 AND refunded_amount <= amount);
