@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Check, Package, Phone, RefreshCw, ShoppingCart, Trash2 } from 'lucide-react';
+import { ArrowLeft, Check, MapPin, Package, Phone, RefreshCw, ShoppingCart, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../integrations/supabase/client';
@@ -37,6 +37,7 @@ export default function SupplierOrders() {
   const [orders, setOrders] = useState<SupplierOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [tab, setTab] = useState<'pending' | 'closed'>('pending');
 
   const loadOrders = useCallback(async () => {
     if (!user?.id) {
@@ -61,14 +62,18 @@ export default function SupplierOrders() {
 
       const { data, error } = await supabase
         .from('pre_orders')
-        .select('id,product_id,user_id,quantity,location,status,payment_status,total_price,created_at')
+        .select(
+          'id,product_id,user_id,quantity,location,status,payment_status,total_price,created_at'
+        )
         .in('product_id', productIds)
         .is('deleted_at', null)
         .order('created_at', { ascending: false });
       if (error) throw error;
 
       const buyerIds = [...new Set((data || []).map((order) => order.user_id).filter(Boolean))];
-      const productNames = new Map((products || []).map((product) => [product.id, product.product_type]));
+      const productNames = new Map(
+        (products || []).map((product) => [product.id, product.product_type])
+      );
       let buyerNames = new Map<string, { full_name: string; phone: string }>();
 
       if (buyerIds.length > 0) {
@@ -77,18 +82,25 @@ export default function SupplierOrders() {
           .select('id,full_name,phone')
           .in('id', buyerIds);
         if (buyerError) throw buyerError;
-        buyerNames = new Map((buyers || []).map((buyer) => [buyer.id, { full_name: buyer.full_name, phone: buyer.phone || '' }]));
+        buyerNames = new Map(
+          (buyers || []).map((buyer) => [
+            buyer.id,
+            { full_name: buyer.full_name, phone: buyer.phone || '' },
+          ])
+        );
       }
 
-      setOrders((data || []).map((order) => {
-        const buyer = buyerNames.get(order.user_id);
-        return {
-          ...order,
-          product_name: productNames.get(order.product_id) || 'Produto',
-          buyer_name: buyer?.full_name || 'Comprador',
-          buyer_phone: buyer?.phone || '',
-        } as SupplierOrder;
-      }));
+      setOrders(
+        (data || []).map((order) => {
+          const buyer = buyerNames.get(order.user_id);
+          return {
+            ...order,
+            product_name: productNames.get(order.product_id) || 'Produto',
+            buyer_name: buyer?.full_name || 'Comprador',
+            buyer_phone: buyer?.phone || '',
+          } as SupplierOrder;
+        })
+      );
     } catch (error) {
       console.error('Erro ao carregar pedidos do fornecedor:', error);
       toast.error(error instanceof Error ? error.message : 'Não foi possível carregar os pedidos.');
@@ -106,11 +118,9 @@ export default function SupplierOrders() {
 
     const channel = supabase
       .channel(`supplier-preorders-${user.id}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'pre_orders' },
-        () => { void loadOrders(); },
-      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'pre_orders' }, () => {
+        void loadOrders();
+      })
       .subscribe();
 
     return () => {
@@ -132,83 +142,495 @@ export default function SupplierOrders() {
     }
   };
 
-  const pending = orders.filter((order) => order.status === 'pending' || order.status === 'aguardando');
-  const closed = orders.filter((order) => !['pending', 'aguardando'].includes(order.status));
+  const isPending = (order: SupplierOrder) => ['pending', 'aguardando'].includes(order.status);
+  const pending = useMemo(() => orders.filter(isPending), [orders]);
+  const closed = useMemo(() => orders.filter((order) => !isPending(order)), [orders]);
+  const acceptedCount = orders.filter(
+    (order) => order.status === 'accepted' || order.status === 'completed'
+  ).length;
+  const pendingValue = pending.reduce((sum, order) => sum + Number(order.total_price || 0), 0);
+  const visible = tab === 'pending' ? pending : closed;
 
-  const orderCard = (order: SupplierOrder) => (
-    <article
-      key={order.id}
-      className="overflow-hidden"
-      style={{ background: T.white, border: `1px solid ${T.rule}`, borderRadius: R.md }}
-    >
-      <div className="p-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-sm font-semibold" style={{ color: T.g600 }}>Pedido de compra</p>
-            <h3 className="mt-1 font-bold" style={{ color: T.ink }}>{order.product_name}</h3>
-            <p className="mt-1 text-sm" style={{ color: T.muted }}>{order.buyer_name}{order.buyer_phone ? ` · ${order.buyer_phone}` : ''}</p>
+  const tone = (status: string) =>
+    status === 'accepted' || status === 'completed'
+      ? { bg: T.g50, fg: T.g600 }
+      : status === 'rejected' || status === 'cancelled'
+        ? { bg: T.dangerBg, fg: T.danger }
+        : { bg: T.goldBg, fg: T.gold };
+
+  const stats = [
+    { label: 'Pendentes', value: String(pending.length) },
+    { label: 'Aceites', value: String(acceptedCount) },
+    { label: 'Em espera', value: `${pendingValue.toLocaleString('pt-AO')} Kz` },
+  ];
+
+  const tabs = [
+    {
+      id: 'pending' as const,
+      title: 'Pendentes',
+      hint: 'A aguardar a sua resposta',
+      count: pending.length,
+      icon: ShoppingCart,
+    },
+    {
+      id: 'closed' as const,
+      title: 'Histórico',
+      hint: 'Pedidos já respondidos',
+      count: closed.length,
+      icon: Package,
+    },
+  ];
+
+  const orderCard = (order: SupplierOrder) => {
+    const t = tone(order.status);
+    const busy = busyId === order.id;
+    return (
+      <article
+        key={order.id}
+        style={{
+          background: T.white,
+          borderRadius: R.md,
+          padding: 16,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 14,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+          <div
+            aria-hidden="true"
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: R.md,
+              background: T.g50,
+              color: T.g600,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontWeight: 800,
+              fontSize: 17,
+              flexShrink: 0,
+            }}
+          >
+            {order.product_name.trim().charAt(0).toUpperCase()}
           </div>
-          <span className="flex min-h-11 shrink-0 items-center rounded-full px-3 text-sm font-semibold" style={{ background: order.status === 'accepted' ? T.g50 : order.status === 'rejected' ? T.dangerBg : T.goldBg, color: order.status === 'accepted' ? T.g600 : order.status === 'rejected' ? T.danger : T.gold }}>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <h3
+              style={{
+                margin: 0,
+                fontSize: 16,
+                fontWeight: 800,
+                color: T.ink,
+                letterSpacing: '-0.01em',
+              }}
+            >
+              {order.product_name}
+            </h3>
+            <p
+              style={{
+                margin: '3px 0 0',
+                fontSize: 13.5,
+                color: T.mid,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {order.buyer_name} ·{' '}
+              {new Date(order.created_at).toLocaleDateString('pt-AO', {
+                day: '2-digit',
+                month: 'short',
+              })}
+            </p>
+          </div>
+          <span
+            style={{
+              flexShrink: 0,
+              padding: '6px 12px',
+              borderRadius: 999,
+              background: t.bg,
+              color: t.fg,
+              fontSize: 12.5,
+              fontWeight: 700,
+            }}
+          >
             {statusLabel[order.status] || order.status}
           </span>
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          <div className="rounded-lg p-3" style={{ background: T.canvas, border: `1px solid ${T.rule}` }}>
-            <p className="text-sm" style={{ color: T.faint }}>Quantidade</p>
-            <p className="mt-1 font-bold" style={{ color: T.ink }}>{Number(order.quantity).toLocaleString('pt-AO')} kg</p>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+          <div style={{ background: T.g50, borderRadius: R.md, padding: '10px 12px' }}>
+            <p style={{ margin: 0, fontSize: 12.5, color: T.mid, fontWeight: 600 }}>Quantidade</p>
+            <p style={{ margin: '3px 0 0', fontSize: 16, fontWeight: 800, color: T.ink }}>
+              {Number(order.quantity).toLocaleString('pt-AO')} kg
+            </p>
           </div>
-          <div className="rounded-lg p-3" style={{ background: T.canvas, border: `1px solid ${T.rule}` }}>
-            <p className="text-sm" style={{ color: T.faint }}>Total estimado</p>
-            <p className="mt-1 font-bold" style={{ color: T.ink }}>{Number(order.total_price || 0).toLocaleString('pt-AO')} Kz</p>
+          <div style={{ background: T.g50, borderRadius: R.md, padding: '10px 12px' }}>
+            <p style={{ margin: 0, fontSize: 12.5, color: T.mid, fontWeight: 600 }}>
+              Total estimado
+            </p>
+            <p style={{ margin: '3px 0 0', fontSize: 16, fontWeight: 800, color: T.g900 }}>
+              {Number(order.total_price || 0).toLocaleString('pt-AO')} Kz
+            </p>
           </div>
         </div>
 
-        <p className="mt-3 text-sm leading-relaxed" style={{ color: T.muted }}>Entrega: {order.location || 'A combinar'}</p>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            flexWrap: 'wrap',
+          }}
+        >
+          <p
+            style={{
+              margin: 0,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              fontSize: 13.5,
+              color: T.mid,
+              minWidth: 0,
+              flex: '1 1 160px',
+            }}
+          >
+            <MapPin size={15} color={T.g600} aria-hidden="true" style={{ flexShrink: 0 }} />
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              Entrega: {order.location || 'A combinar'}
+            </span>
+          </p>
+          {order.buyer_phone && (
+            <a
+              href={`tel:${order.buyer_phone}`}
+              style={{
+                minHeight: 40,
+                padding: '0 14px',
+                borderRadius: R.md,
+                background: T.g50,
+                color: T.g900,
+                fontSize: 13.5,
+                fontWeight: 700,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 6,
+                textDecoration: 'none',
+              }}
+            >
+              <Phone size={15} aria-hidden="true" /> {order.buyer_phone}
+            </a>
+          )}
+        </div>
 
-        {['pending', 'aguardando'].includes(order.status) && (
-          <div className="mt-4 flex gap-2">
-            <button type="button" disabled={busyId === order.id} onClick={() => void respond(order, 'rejected')} className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border text-sm font-bold" style={{ borderColor: T.danger, color: T.danger, background: T.white }}>
-              <Trash2 size={15} /> Recusar
+        {isPending(order) && (
+          <div style={{ display: 'flex', gap: 10 }}>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void respond(order, 'rejected')}
+              style={{
+                flex: 1,
+                minHeight: 48,
+                border: 0,
+                borderRadius: R.md,
+                background: T.dangerBg,
+                color: T.danger,
+                fontFamily: 'inherit',
+                fontSize: 14.5,
+                fontWeight: 700,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+                cursor: busy ? 'wait' : 'pointer',
+                opacity: busy ? 0.6 : 1,
+              }}
+            >
+              <X size={16} aria-hidden="true" /> Recusar
             </button>
-            <button type="button" disabled={busyId === order.id} onClick={() => void respond(order, 'accepted')} className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg text-sm font-bold text-white" style={{ background: T.g600 }}>
-              <Check size={15} /> Aceitar
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void respond(order, 'accepted')}
+              style={{
+                flex: 1.4,
+                minHeight: 48,
+                border: 0,
+                borderRadius: R.md,
+                background: T.g600,
+                color: T.white,
+                fontFamily: 'inherit',
+                fontSize: 14.5,
+                fontWeight: 800,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+                cursor: busy ? 'wait' : 'pointer',
+                opacity: busy ? 0.6 : 1,
+              }}
+            >
+              <Check size={16} aria-hidden="true" /> {busy ? 'A enviar…' : 'Aceitar pedido'}
             </button>
           </div>
         )}
-      </div>
-    </article>
-  );
+      </article>
+    );
+  };
 
   return (
-    <main className="min-h-screen pb-8" style={{ background: T.canvas, fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif" }}>
-      <header className="sticky top-0 z-30 border-b" style={{ background: T.white, borderColor: T.rule }}>
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <button type="button" aria-label="Voltar" onClick={() => navigate('/app')} className="flex h-11 w-11 items-center justify-center rounded-lg" style={{ background: T.g50, color: T.g600 }}><ArrowLeft size={17} /></button>
-            <div>
-              <p className="text-sm font-semibold" style={{ color: T.g600 }}>AgriLink fornecedor</p>
-              <h1 className="text-xl font-bold" style={{ color: T.ink }}>Pedidos de compra</h1>
-            </div>
+    <main
+      style={{
+        minHeight: '100vh',
+        background: T.canvas,
+        fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
+        paddingBottom: 32,
+      }}
+    >
+      <header style={{ position: 'sticky', top: 0, zIndex: 30, background: T.canvas }}>
+        <div
+          style={{
+            maxWidth: 760,
+            margin: '0 auto',
+            padding: '10px 16px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            minHeight: 64,
+          }}
+        >
+          <button
+            type="button"
+            aria-label="Voltar"
+            onClick={() => navigate('/app')}
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: R.md,
+              border: 0,
+              background: T.g50,
+              color: T.g900,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            <ArrowLeft size={19} aria-hidden="true" />
+          </button>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: T.g600 }}>
+              AgriLink fornecedor
+            </p>
+            <h1
+              style={{
+                margin: '1px 0 0',
+                fontSize: 20,
+                fontWeight: 800,
+                color: T.ink,
+                letterSpacing: '-0.02em',
+              }}
+            >
+              Pedidos de compra
+            </h1>
           </div>
-          <button type="button" onClick={() => void loadOrders()} className="flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm font-bold" style={{ borderColor: T.rule, color: T.mid }}><RefreshCw size={16} /> Actualizar</button>
+          <button
+            type="button"
+            aria-label="Actualizar pedidos"
+            onClick={() => void loadOrders()}
+            disabled={loading}
+            style={{
+              width: 44,
+              height: 44,
+              borderRadius: R.md,
+              border: 0,
+              background: T.white,
+              color: T.g900,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            <RefreshCw size={18} aria-hidden="true" className={loading ? 'so-spin' : undefined} />
+          </button>
         </div>
       </header>
 
-      {loading ? (
-        <div className="mx-auto flex max-w-7xl items-center justify-center py-20" style={{ color: T.muted }}>A carregar pedidos…</div>
-      ) : (
-        <div className="mx-auto grid max-w-7xl gap-5 px-4 py-5 sm:px-6 lg:grid-cols-2">
-          <section>
-            <div className="mb-3 flex items-center gap-2"><ShoppingCart size={17} color={T.g600} /><h2 className="font-bold" style={{ color: T.ink }}>Pendentes ({pending.length})</h2></div>
-            <div className="grid gap-3">{pending.length ? pending.map(orderCard) : <div className="rounded-xl border p-8 text-center" style={{ borderColor: T.rule, background: T.white, color: T.muted }}><Package className="mx-auto mb-3 h-7 w-7" />Nenhum pedido pendente.</div>}</div>
-          </section>
-          <section>
-            <div className="mb-3 flex items-center gap-2"><Package size={17} color={T.g600} /><h2 className="font-bold" style={{ color: T.ink }}>Histórico ({closed.length})</h2></div>
-            <div className="grid gap-3">{closed.length ? closed.map(orderCard) : <div className="rounded-xl border p-8 text-center" style={{ borderColor: T.rule, background: T.white, color: T.muted }}>Nenhum pedido fechado.</div>}</div>
-          </section>
+      <div
+        style={{
+          maxWidth: 760,
+          margin: '0 auto',
+          padding: '4px 16px 0',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 14,
+        }}
+      >
+        {/* Resumo */}
+        <section
+          aria-label="Resumo"
+          style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}
+        >
+          {stats.map((item) => (
+            <div
+              key={item.label}
+              style={{ background: T.white, borderRadius: R.md, padding: '12px 14px' }}
+            >
+              <p style={{ margin: 0, fontSize: 12.5, color: T.mid, fontWeight: 600 }}>
+                {item.label}
+              </p>
+              <p
+                style={{
+                  margin: '4px 0 0',
+                  fontSize: 17,
+                  fontWeight: 800,
+                  color: T.ink,
+                  letterSpacing: '-0.01em',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {loading ? '—' : item.value}
+              </p>
+            </div>
+          ))}
+        </section>
+
+        {/* Abas, como na home */}
+        <div
+          role="tablist"
+          aria-label="Estado dos pedidos"
+          style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}
+        >
+          {tabs.map((item) => {
+            const active = tab === item.id;
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setTab(item.id)}
+                style={{
+                  minHeight: 60,
+                  border: 0,
+                  borderRadius: R.md,
+                  padding: '10px 14px',
+                  fontFamily: 'inherit',
+                  textAlign: 'left',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  background: active ? T.g600 : T.white,
+                  color: active ? T.white : T.ink,
+                }}
+              >
+                <span
+                  style={{
+                    width: 34,
+                    height: 34,
+                    borderRadius: 10,
+                    flexShrink: 0,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    background: active ? 'rgba(255,255,255,0.2)' : T.g50,
+                    color: active ? T.white : T.g600,
+                  }}
+                >
+                  <Icon size={17} aria-hidden="true" />
+                </span>
+                <span style={{ minWidth: 0 }}>
+                  <span style={{ display: 'block', fontSize: 14.5, fontWeight: 800 }}>
+                    {item.title} ({item.count})
+                  </span>
+                  <span
+                    style={{
+                      display: 'block',
+                      fontSize: 12,
+                      opacity: 0.8,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {item.hint}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
         </div>
-      )}
+
+        {/* Lista */}
+        {loading ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }} aria-busy="true">
+            {[0, 1].map((n) => (
+              <div
+                key={n}
+                className="so-skeleton"
+                style={{ height: 210, borderRadius: R.md, background: T.white }}
+              />
+            ))}
+          </div>
+        ) : visible.length ? (
+          <div role="tabpanel" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {visible.map(orderCard)}
+          </div>
+        ) : (
+          <div
+            role="tabpanel"
+            style={{
+              background: T.white,
+              borderRadius: R.md,
+              padding: '36px 20px',
+              textAlign: 'center',
+              color: T.mid,
+            }}
+          >
+            <div
+              style={{
+                width: 52,
+                height: 52,
+                margin: '0 auto 12px',
+                borderRadius: '50%',
+                background: T.g50,
+                color: T.g600,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Package size={24} aria-hidden="true" />
+            </div>
+            <p style={{ margin: 0, fontSize: 16, fontWeight: 800, color: T.ink }}>
+              {tab === 'pending' ? 'Nenhum pedido pendente' : 'Ainda sem histórico'}
+            </p>
+            <p style={{ margin: '6px 0 0', fontSize: 14, lineHeight: 1.5 }}>
+              {tab === 'pending'
+                ? 'Quando um comprador fizer um pedido aos seus produtos, aparece aqui em tempo real.'
+                : 'Os pedidos aceites ou recusados ficam guardados aqui.'}
+            </p>
+          </div>
+        )}
+      </div>
+
+      <style>{`
+        @keyframes soSpin { to { transform: rotate(360deg) } }
+        @keyframes soPulse { 0%,100% { opacity: 1 } 50% { opacity: .55 } }
+        .so-spin { animation: soSpin 0.9s linear infinite; }
+        .so-skeleton { animation: soPulse 1.4s ease-in-out infinite; }
+        button:focus-visible, a:focus-visible { outline: 3px solid #08803C; outline-offset: 2px; }
+        @media (prefers-reduced-motion: reduce) { .so-spin, .so-skeleton { animation: none; } }
+      `}</style>
     </main>
   );
 }
