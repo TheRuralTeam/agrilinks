@@ -49,7 +49,7 @@ $$;
 
 drop function if exists public.create_sourcing_supplier_quote(uuid,uuid,numeric,text,numeric,text,date,text,text);
 
-create function public.create_sourcing_supplier_quote(
+create or replace function public.create_sourcing_supplier_quote(
   p_sourcing_request_id uuid,
   p_supplier_id uuid,
   p_available_quantity numeric,

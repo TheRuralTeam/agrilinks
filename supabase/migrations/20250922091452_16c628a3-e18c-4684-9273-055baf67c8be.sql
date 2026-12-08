@@ -13,7 +13,9 @@ CREATE TABLE IF NOT EXISTS public.users (
   email_verified BOOLEAN DEFAULT false,
   phone_verified BOOLEAN DEFAULT false,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  -- Reconstructed from the production catalog: numeric, nullable, no default.
+  load_capacity_kg NUMERIC
 );
 
 -- Tabela de produtos
@@ -31,6 +33,8 @@ CREATE TABLE IF NOT EXISTS public.products (
   contact TEXT NOT NULL,
   photos TEXT[],
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive', 'removed')),
+  -- Legacy commercial unit retained for compatibility with marketplace migrations.
+  unit TEXT NOT NULL DEFAULT 'kg',
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );

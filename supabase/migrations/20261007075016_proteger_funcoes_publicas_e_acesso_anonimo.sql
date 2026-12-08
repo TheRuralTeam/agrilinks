@@ -24,8 +24,24 @@ BEGIN
 END
 $$;
 
-GRANT EXECUTE ON FUNCTION public.submit_public_contact(text, text, text, text) TO anon;
-GRANT EXECUTE ON FUNCTION public.verify_email_otp(text, text) TO anon;
-GRANT EXECUTE ON FUNCTION public.get_public_user_profile(uuid) TO anon;
-GRANT EXECUTE ON FUNCTION public.get_agent_id_by_code(text) TO anon;
-GRANT EXECUTE ON FUNCTION public.validate_agent_code(text) TO anon;
+DO $$
+BEGIN
+  -- Public endpoints are optional across historical schema snapshots.
+  -- Grant anonymous execution only when the exact RPC signature exists.
+  IF to_regprocedure('public.submit_public_contact(text,text,text,text)') IS NOT NULL THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.submit_public_contact(text, text, text, text) TO anon';
+  END IF;
+  IF to_regprocedure('public.verify_email_otp(text,text)') IS NOT NULL THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.verify_email_otp(text, text) TO anon';
+  END IF;
+  IF to_regprocedure('public.get_public_user_profile(uuid)') IS NOT NULL THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.get_public_user_profile(uuid) TO anon';
+  END IF;
+  IF to_regprocedure('public.get_agent_id_by_code(text)') IS NOT NULL THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.get_agent_id_by_code(text) TO anon';
+  END IF;
+  IF to_regprocedure('public.validate_agent_code(text)') IS NOT NULL THEN
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.validate_agent_code(text) TO anon';
+  END IF;
+END;
+$$;
