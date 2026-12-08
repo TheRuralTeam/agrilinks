@@ -19,6 +19,7 @@ Todas as consultas foram encapsuladas em transacções `READ ONLY`. Não foram e
   - `20251203044747` — notifications baseline;
   - `20261123150000` — payment allocations legacy baseline;
   - `20261123160000` — marketplace payment allocations and release;
+  - `20261130100000` — financial P0 reconciliation and immutable snapshot (repository filename/version candidate; remote ledger has a different applied sequence of financial migrations, so content equivalence remains unproven);
   - `20261202223852` — Agrilink ads schema baseline.
 
 Apesar da ausência destas versões, as respectivas relações/estruturas estão presentes no catálogo de produção. Isto demonstra divergência entre o estado físico do schema e o histórico registado; não se deve inferir que uma migration está por aplicar apenas porque a sua versão não aparece no ledger.
@@ -69,7 +70,7 @@ Os nomes e definições dos cinco índices observados coincidem com o baseline `
 
 ### 5.1 Prova de divergência entre o ficheiro histórico e produção
 
-A versão `20261123160000` não consta do ledger remoto. O ficheiro histórico, porém, não é equivalente ao estado actual: contém uma função e trigger de libertação automática por confirmação de recepção do comprador.
+A versão `20261123160000` não consta do ledger remoto. O ficheiro histórico, porém, não é equivalente ao estado actual: contém uma função e trigger de libertação automática por confirmação de recepção do comprador. A migration `20261130100000_financial_p0_reconciliation_and_snapshot.sql` também não aparece como versão no ledger remoto. O ledger contém migrations posteriores com nomes/versões diferentes — incluindo `20261202123954`, `20261203195752` e `20261205230617` — e produção contém as tabelas e RPCs financeiras correspondentes. Isto é evidência de uma cadeia de implementação/reparação com versões divergentes, mas não prova que todos os statements de `20261130100000` tenham sido aplicados. Essa migration exige comparação integral de efeitos antes de qualquer decisão de repair.
 
 | Objecto | Ficheiro histórico `20261123160000` | Produção observada |
 |---|---|---|
@@ -128,7 +129,7 @@ No PostgreSQL, policies permissivas da mesma operação são combinadas por OR. 
 Plano seguro:
 
 1. Tratar `20261123160000` como migration histórica cujo efeito foi posteriormente substituído/retirado, e não como migration pendente para aplicação directa.
-2. Fazer inventário objecto-a-objecto das migrations ausentes e das migrations posteriores já registadas, incluindo tabelas, constraints, índices, funções, triggers, policies, grants e storage.
+2. Fazer inventário objecto-a-objecto das migrations ausentes — incluindo `20261130100000` — e das migrations posteriores já registadas, incluindo tabelas, constraints, índices, funções, triggers, policies, grants e storage.
 3. Determinar para cada versão ausente se todos os efeitos pretendidos já existem, se foram substituídos por versões posteriores, ou se falta algum efeito não destrutivo.
 4. Só depois propor reconciliação de ledger. Não marcar versões como aplicadas sem prova objecto-a-objecto e sem confirmar que o replay limpo continua a construir o estado final esperado.
 5. Manter a produção sem alterações enquanto não existir backup recuperável ou plano de reversão testado. O projecto está no plano Free e não foi identificado PITR disponível.
