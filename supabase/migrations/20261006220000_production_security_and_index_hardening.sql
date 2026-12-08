@@ -22,11 +22,19 @@ BEGIN
     ALTER FUNCTION public.send_message(uuid, uuid, uuid, text)
       SET search_path = public;
   END IF;
+
+  -- These helper functions also exist only in some deployed schema histories.
+  -- Pin the path when present; a clean replay must not depend on manual RPCs.
+  IF to_regprocedure('public.set_updated_at()') IS NOT NULL THEN
+    ALTER FUNCTION public.set_updated_at() SET search_path = public;
+  END IF;
+
+  IF to_regprocedure('public.payment_status_transition_allowed(text,text)') IS NOT NULL THEN
+    ALTER FUNCTION public.payment_status_transition_allowed(text, text)
+      SET search_path = public;
+  END IF;
 END;
 $$;
-
-ALTER FUNCTION public.set_updated_at() SET search_path = public;
-ALTER FUNCTION public.payment_status_transition_allowed(text, text) SET search_path = public;
 
 -- Confirmed identical indexes.
 DROP INDEX IF EXISTS public.idx_conversations_participant_id;
