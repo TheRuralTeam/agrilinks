@@ -27,7 +27,13 @@ SET search_path = ''
 AS $$
 BEGIN
   INSERT INTO public.public_user_profiles (id, full_name, user_type, avatar_url, verified)
-  VALUES (NEW.id, NEW.full_name, NEW.user_type, NEW.avatar_url, COALESCE(NEW.verified, false))
+  VALUES (
+    NEW.id,
+    NEW.full_name,
+    NEW.user_type::public.user_type_enum,
+    NEW.avatar_url,
+    COALESCE(NEW.verified, false)
+  )
   ON CONFLICT (id) DO UPDATE SET
     full_name = EXCLUDED.full_name,
     user_type = EXCLUDED.user_type,
@@ -47,7 +53,12 @@ FOR EACH ROW
 EXECUTE FUNCTION public.sync_public_user_profile();
 
 INSERT INTO public.public_user_profiles (id, full_name, user_type, avatar_url, verified)
-SELECT id, full_name, user_type, avatar_url, COALESCE(verified, false)
+SELECT
+  id,
+  full_name,
+  user_type::public.user_type_enum,
+  avatar_url,
+  COALESCE(verified, false)
 FROM public.users
 ON CONFLICT (id) DO UPDATE SET
   full_name = EXCLUDED.full_name,
