@@ -13,3 +13,5 @@ CREATE TABLE IF NOT EXISTS public.api_rate_limits (
   request_count integer NOT NULL DEFAULT 0,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.api_rate_limits ENABLE ROW LEVEL SECURITY;
