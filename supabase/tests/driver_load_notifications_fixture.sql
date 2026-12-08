@@ -64,5 +64,7 @@ CREATE TABLE public.freight_loads (
   product_name text NOT NULL,
   weight_kg numeric NOT NULL,
   origin_label text NOT NULL,
-  destination_label text NOT NULL
+  destination_label text NOT NULL,
+  driver_id uuid,
+  vehicle_id uuid
 );
