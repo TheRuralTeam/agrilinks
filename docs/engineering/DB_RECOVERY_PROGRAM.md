@@ -103,3 +103,14 @@ Replay passed the notifications and receipt-policy migrations and then failed in
 The migration now grants the bootstrap `admin` role using an `INSERT ... SELECT` from existing `public.users` joined to `auth.users`, matching the known admin email. This preserves the grant when the account exists in a populated environment while making a clean replay independent of production identities. `ON CONFLICT DO NOTHING` preserves idempotency without assuming a particular conflict target. No user or auth record is seeded by the migration.
 
 Validation pending: rerun the full empty-database migration chain from zero.
+
+
+## Latest clean-replay blocker — duplicate admin notification policy (2026-12-08)
+
+The replay run [47974383675](https://github.com/TheRuralTeam/agrilinks/actions/runs/47974383675) successfully started the isolated Supabase stack and applied migrations through `20251210131755`. It then failed in `20251215032037_a0129d1c-25fd-4ff8-b851-971c24937315.sql` with `SQLSTATE 42710`: policy `Admins podem ver todas as notificações` already exists on `public.notifications`.
+
+Root cause: the reconstructed November notifications baseline pre-created an administrative SELECT policy that is explicitly owned by the December 15 migration. The subsequent `20251215113901` migration already drops and recreates that policy, confirming that its intended lifecycle belongs to the later migration rather than the reconstructed baseline.
+
+Correction: removed only that administrative policy from the reconstructed baseline. The December 15 migration remains authoritative for creating it, and the later December 15 migration retains its explicit replacement. Recipient-scoped baseline policies remain intact. This is a provenance correction, not an `IF NOT EXISTS` workaround.
+
+Validation: CI for the previous commit passed; the clean replay is pending rerun on this correction. Production remains unchanged.
