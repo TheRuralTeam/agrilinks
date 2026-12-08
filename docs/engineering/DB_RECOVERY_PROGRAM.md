@@ -138,3 +138,30 @@ The linked project's read-only check confirmed the referenced identity exists in
 Repository search of all `INSERT INTO [public.]user_roles` migration statements found this as the remaining UUID-specific seed; the other role insertions derive from existing root-admin users or the configured support email.
 
 Validation pending: rerun the complete empty-database chain on the updated branch. No remote data or migration ledger was modified.
+
+## Reconstructed missing public directory tables — ads and Green Points (2026-12-08)
+
+The clean replay advanced through the earlier auth, notifications, conversations, freight, sourcing and payment migrations. It then reached `20261202223853_restrict_anonymous_table_read_surface.sql` and failed because `public.agrilink_ads` was absent (`SQLSTATE 42P01`). The migration's single `GRANT SELECT` statement names multiple public relations; PostgreSQL aborts the statement at the first missing relation.
+
+Read-only catalog inspection confirmed that `agrilink_ads` exists in the linked project with 13 columns, its check and FK constraints, an active-listing partial index, RLS enabled and four policies. The user-provided schema-only dump independently contains the same table shape. Repository search found no table-creation migration. A reconstructed baseline was added immediately before the grant migration:
+
+- `20261202223852_agrilink_ads_reconstructed_baseline.sql`
+- Recreates the catalog-observed columns, checks, cascading `auth.users` FK, partial index and four RLS policies.
+- The baseline is explicitly marked reconstructed, not original historical DDL.
+
+The next replay exposed the next missing relation in that same grant statement: `public.green_point_products`. Repository search found no creation migrations for either Green Points table. The supplied schema dump contains both definitions; read-only catalog queries confirmed their current constraints, FK action, index and RLS policies. Added:
+
+- `20261202223851_green_points_reconstructed_baseline.sql`, ordered before the ads baseline.
+- It restores `green_points` and `green_point_products`, their catalog-observed checks, cascading FK, availability index, RLS and four policies.
+- No production rows or user data are copied.
+
+### Validation checkpoint
+
+- [x] Confirmed the exact missing relation from the clean-replay job log.
+- [x] Cross-checked definitions against the user-provided schema snapshot and linked catalog.
+- [x] Added narrowly scoped, provenance-labelled baselines in timestamp order.
+- [x] CI passed for the preceding commit (`b67faa5a4e53c8546f809a27333d58071946de03`).
+- [ ] Clean replay on commit `5a76d393611343acc3707f975f760a2a23292ad2` is running.
+- [ ] Full migration ledger and schema verification remain pending.
+
+**Safety:** These changes are confined to the recovery branch and isolated CI replay. No remote DDL, migration-ledger repair, production data mutation, merge to `main`, or deployment was performed.
