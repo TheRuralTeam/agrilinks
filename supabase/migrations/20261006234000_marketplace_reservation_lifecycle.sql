@@ -2,6 +2,7 @@
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS reserved_quantity numeric NOT NULL DEFAULT 0;
 ALTER TABLE public.pre_orders
   ADD COLUMN IF NOT EXISTS reservation_expires_at timestamptz,
+  ADD COLUMN IF NOT EXISTS stock_reserved boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS unit_price numeric,
   ADD COLUMN IF NOT EXISTS idempotency_key uuid;
 
