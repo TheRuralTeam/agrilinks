@@ -46,8 +46,8 @@ CREATE INDEX idx_notifications_user_type_read
 
 ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
 
--- Re-establish the recipient-scoped access contract present in the live
--- catalog. Later migrations may tighten or replace these policies.
+-- Re-establish only recipient-scoped base policies. Administrative SELECT
+-- access is intentionally owned by 20251215032037; do not pre-create it here.
 CREATE POLICY "Users can create own notifications"
   ON public.notifications
   FOR INSERT
@@ -65,12 +65,6 @@ CREATE POLICY "Usuários podem ver suas próprias notificações"
   FOR SELECT
   TO public
   USING (auth.uid() = user_id);
-
-CREATE POLICY "Admins podem ver todas as notificações"
-  ON public.notifications
-  FOR SELECT
-  TO public
-  USING (public.has_role(auth.uid(), 'admin'::app_role));
 
 CREATE POLICY "Definer can insert notifications"
   ON public.notifications
