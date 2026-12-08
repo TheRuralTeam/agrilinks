@@ -183,6 +183,7 @@ export type Database = {
       agrilink_ads: {
         Row: {
           created_at: string
+          advertiser_name: string | null
           created_by: string
           description: string
           id: string
@@ -196,6 +197,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          advertiser_name?: string | null
           created_at?: string
           created_by: string
           description: string
@@ -210,6 +212,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          advertiser_name?: string | null
           created_at?: string
           created_by?: string
           description?: string

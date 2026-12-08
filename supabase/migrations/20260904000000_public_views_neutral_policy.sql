@@ -5,7 +5,7 @@ CREATE OR REPLACE VIEW public.users_public AS
 SELECT
   u.id,
   u.full_name,
-  COALESCE(u.display_name, u.full_name) AS display_name,
+  COALESCE(to_jsonb(u)->>'display_name', u.full_name) AS display_name,
   u.avatar_url,
   u.user_type,
   u.province_id,
@@ -13,8 +13,8 @@ SELECT
   u.created_at,
   u.verified,
   u.email_verified,
-  u.bio,
-  u.description
+  to_jsonb(u)->>'bio' AS bio,
+  to_jsonb(u)->>'description' AS description
 FROM public.users u;
 
 CREATE OR REPLACE VIEW public.products_public AS
