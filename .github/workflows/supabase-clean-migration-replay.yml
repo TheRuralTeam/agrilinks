@@ -6,7 +6,6 @@ on:
   push:
     branches:
       - 'audit/**'
-      - 'docs/db-recovery-program'
   workflow_dispatch:
 
 permissions:
