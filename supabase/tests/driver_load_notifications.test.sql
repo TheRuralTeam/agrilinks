@@ -46,7 +46,7 @@ INSERT INTO public.freight_loads (
   'Milho', 1000, 'Huambo', 'Luanda'
 );
 
-DO $$$
+DO $$
 BEGIN
   IF to_regprocedure('public.submit_freight_quote(uuid,text,numeric,numeric,integer)') IS NOT NULL THEN
     RAISE EXCEPTION 'Legacy quote RPC was not removed';
