@@ -1,5 +1,7 @@
+-- Preserve the existing BOOLEAN RPC contract. PostgreSQL cannot change
+-- a function's return type through CREATE OR REPLACE FUNCTION.
 CREATE OR REPLACE FUNCTION public.sync_user_email_verified(p_user_id UUID)
-RETURNS void
+RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
@@ -10,6 +12,8 @@ BEGIN
       updated_at = NOW()
   WHERE id = p_user_id
     AND (email_verified IS DISTINCT FROM true OR updated_at IS NULL);
+
+  RETURN FOUND;
 END;
 $$;
 
