@@ -33,6 +33,13 @@ CREATE TABLE IF NOT EXISTS public.fichas_recebimento (
 );
 ALTER TABLE public.fichas_recebimento ENABLE ROW LEVEL SECURITY;
 
+-- Production already contains some of these policies outside the migration ledger.
+-- Recreate the exact policy set deterministically on both clean and existing schemas.
+DROP POLICY IF EXISTS "Usuários podem ver suas próprias fichas" ON public.fichas_recebimento;
+DROP POLICY IF EXISTS "Usuários podem inserir suas próprias fichas" ON public.fichas_recebimento;
+DROP POLICY IF EXISTS "Usuários podem atualizar suas próprias fichas" ON public.fichas_recebimento;
+DROP POLICY IF EXISTS "Usuários podem deletar suas próprias fichas" ON public.fichas_recebimento;
+
 CREATE POLICY "Usuários podem ver suas próprias fichas"
 ON public.fichas_recebimento
 FOR SELECT
