@@ -41,3 +41,28 @@ These branches are engineering work areas, not separate release tracks. Integrat
 - [ ] Schema checks cover columns, constraints, indexes, policies and triggers.
 - [ ] CI is green and an independent review is complete.
 - [ ] Production remains unchanged.
+
+
+## Additional clean-replay blocker — notifications (2026-12-08)
+
+The latest isolated replay run [47968516496](https://github.com/TheRuralTeam/agrilinks/actions/runs/47968516496) started the local Supabase stack and began applying migrations. It stopped at:
+
+- Migration: `20251203044748_466a806e-bdbb-47d8-a3ec-424c1692b1ae.sql`
+- Statement: `CREATE POLICY "Admins can insert notifications for any user" ON public.notifications`
+- Error: `relation "public.notifications" does not exist` (`SQLSTATE 42P01`)
+
+The job log includes a transient container-registry rate-limit message during image pulls, but the stack subsequently started PostgreSQL and applied migrations. The terminal failure was the missing relation above, not Docker startup or registry throttling.
+
+The failing migration contains only the policy definition; it does not create `public.notifications`. The later `20261007103000_notification_push_queue.sql` creates `notification_push_queue` with a foreign key to `public.notifications(id)` and installs an AFTER INSERT trigger on `public.notifications`, so the missing relation is a prerequisite for later notification infrastructure too.
+
+Repository code search did not identify a trustworthy historical base-table migration for `public.notifications`. A later migration (`20260207115921_5c144e77-2893-46ec-83bf-ca216eeab750.sql`) references the table in an admin user-deletion function, but does not create it. Therefore, do not fix this by adding `IF EXISTS` to the policy, creating a guessed table, or moving the policy migration without proving the original schema and its consumers.
+
+### Required next steps
+
+1. Trace the original notifications table DDL through historical branches, PR patches, repository objects and retained schema artifacts.
+2. Capture the live table contract read-only: columns/defaults, PK/FKs, indexes, RLS policies, grants, triggers and trigger functions.
+3. Compare the recovered contract with every migration that reads or alters `public.notifications`.
+4. If the original DDL cannot be recovered, document a reconstructed baseline explicitly and review its compatibility with all later migrations before adding it to the replay chain.
+5. Re-run from an empty local database; continue only after this blocker is resolved, and record the next first failure without bypassing it.
+
+**Status:** Not fixed; replay remains uncertified. No production database, migration ledger, payment data, or deployment was changed.
