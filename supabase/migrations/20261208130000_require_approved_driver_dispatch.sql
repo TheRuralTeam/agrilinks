@@ -1,6 +1,8 @@
 -- Enforce administrative approval at the database boundary for every new freight assignment.
 -- This protects both current RPCs and any future write path that assigns a driver.
-CREATE OR REPLACE FUNCTION public.enforce_approved_driver_freight_assignment()
+CREATE SCHEMA IF NOT EXISTS private;
+
+CREATE OR REPLACE FUNCTION private.enforce_approved_driver_freight_assignment()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -97,7 +99,7 @@ BEGIN
 END;
 $function$;
 
-REVOKE ALL ON FUNCTION public.enforce_approved_driver_freight_assignment()
+REVOKE ALL ON FUNCTION private.enforce_approved_driver_freight_assignment()
   FROM PUBLIC, anon, authenticated;
 
 DROP TRIGGER IF EXISTS trg_enforce_approved_driver_freight_assignment
@@ -107,9 +109,9 @@ CREATE TRIGGER trg_enforce_approved_driver_freight_assignment
   BEFORE INSERT OR UPDATE OF driver_id, vehicle_id, status
   ON public.freight_loads
   FOR EACH ROW
-  EXECUTE FUNCTION public.enforce_approved_driver_freight_assignment();
+  EXECUTE FUNCTION private.enforce_approved_driver_freight_assignment();
 
-COMMENT ON FUNCTION public.enforce_approved_driver_freight_assignment() IS
+COMMENT ON FUNCTION private.enforce_approved_driver_freight_assignment() IS
   'Database-boundary guard: a new freight assignment requires an email-verified driver, approved current licence, and approved active safe vehicle with sufficient capacity and valid documents.';
 
 -- Notifications must match the same approval rule as assignment.
