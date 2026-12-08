@@ -24,7 +24,7 @@ BEGIN
 END
 $$;
 
-GRANT EXECUTE ON FUNCTION public.submit_public_contact(text, text, text, text) TO anon;
+-- submit_public_contact is created and granted by the following migration.
 GRANT EXECUTE ON FUNCTION public.verify_email_otp(text, text) TO anon;
 GRANT EXECUTE ON FUNCTION public.get_public_user_profile(uuid) TO anon;
 GRANT EXECUTE ON FUNCTION public.get_agent_id_by_code(text) TO anon;
