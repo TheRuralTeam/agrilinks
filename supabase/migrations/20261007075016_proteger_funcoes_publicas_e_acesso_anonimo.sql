@@ -26,6 +26,5 @@ $$;
 
 -- submit_public_contact is granted after its creation in 20261007100000_public_contact_submission.sql.
 GRANT EXECUTE ON FUNCTION public.verify_email_otp(text, text) TO anon;
-GRANT EXECUTE ON FUNCTION public.get_public_user_profile(uuid) TO anon;
 GRANT EXECUTE ON FUNCTION public.get_agent_id_by_code(text) TO anon;
 GRANT EXECUTE ON FUNCTION public.validate_agent_code(text) TO anon;
