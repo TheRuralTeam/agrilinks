@@ -46,7 +46,7 @@ INSERT INTO public.freight_loads (
   'Milho', 1000, 'Huambo', 'Luanda'
 );
 
-DO $$
+DO $$$
 BEGIN
   IF to_regprocedure('public.submit_freight_quote(uuid,text,numeric,numeric,integer)') IS NOT NULL THEN
     RAISE EXCEPTION 'Legacy quote RPC was not removed';
@@ -73,7 +73,7 @@ BEGIN
     RAISE EXCEPTION 'Driver with pending review, expired documents, or pending vehicle received a freight notification';
   END IF;
 END;
-$;
+$$;
 
 -- Approved driver + approved vehicle can be assigned.
 UPDATE public.freight_loads
@@ -83,7 +83,7 @@ SET driver_id = '10000000-0000-0000-0000-000000000002',
 WHERE id = '20000000-0000-0000-0000-000000000001';
 
 -- A pending licence must be rejected even when the vehicle is approved.
-DO $
+DO $$
 BEGIN
   BEGIN
     UPDATE public.freight_loads
@@ -120,6 +120,6 @@ BEGIN
     NULL;
   END;
 END;
-$;
+$$;
 
 ROLLBACK;
