@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: supabase-migration-replay-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   clean-replay:
@@ -27,7 +27,7 @@ jobs:
           ref: ${{ github.head_ref || github.ref }}
 
       - name: Install pinned Supabase CLI
-        uses: supabase/setup-cli@v1
+        uses: supabase/setup-cli@v3
         with:
           version: 3.5.0
 
@@ -42,6 +42,9 @@ jobs:
 
       - name: Replay every migration against an empty database
         run: supabase db reset
+
+      - name: Verify public profile enum compatibility
+        run: supabase db query --file supabase/tests/public_user_profile_type_compatibility.test.sql
 
       - name: Verify migration ledger after replay
         run: |
