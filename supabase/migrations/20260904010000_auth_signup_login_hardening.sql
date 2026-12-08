@@ -3,7 +3,7 @@ RETURNS boolean
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
-AS $
+AS $function$
 BEGIN
   UPDATE public.users
   SET email_verified = true,
@@ -13,7 +13,7 @@ BEGIN
 
   RETURN FOUND;
 END;
-$;
+$function$;
 
 GRANT EXECUTE ON FUNCTION public.sync_user_email_verified(UUID) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.sync_user_email_verified(UUID) TO service_role;
