@@ -32,6 +32,13 @@ REVOKE EXECUTE ON FUNCTION public.claim_email_outbox(integer) FROM PUBLIC, anon,
 REVOKE EXECUTE ON FUNCTION public.complete_email_outbox(uuid, text) FROM PUBLIC, anon, authenticated;
 REVOKE EXECUTE ON FUNCTION public.fail_email_outbox(uuid, text, boolean) FROM PUBLIC, anon, authenticated;
 
--- Rate limiter: somente backend privilegiado deve consumir buckets diretamente.
-REVOKE EXECUTE ON FUNCTION public.consume_api_rate_limit(text, integer, integer) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.consume_api_rate_limit(text, integer, integer) TO service_role;
+-- Rate limiter legado: a função pode não existir na cadeia versionada.
+-- Se estiver presente, limitar a execução ao backend privilegiado.
+DO $function$
+BEGIN
+  IF to_regprocedure('public.consume_api_rate_limit(text,integer,integer)') IS NOT NULL THEN
+    EXECUTE 'REVOKE EXECUTE ON FUNCTION public.consume_api_rate_limit(text, integer, integer) FROM PUBLIC, anon, authenticated';
+    EXECUTE 'GRANT EXECUTE ON FUNCTION public.consume_api_rate_limit(text, integer, integer) TO service_role';
+  END IF;
+END;
+$function$;
