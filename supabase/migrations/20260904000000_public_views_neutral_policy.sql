@@ -12,9 +12,7 @@ SELECT
   u.municipality_id,
   u.created_at,
   u.verified,
-  u.email_verified,
-  u.bio,
-  u.description
+  u.email_verified
 FROM public.users u;
 
 CREATE OR REPLACE VIEW public.products_public AS
