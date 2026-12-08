@@ -10,12 +10,12 @@ CREATE TABLE IF NOT EXISTS public.agrilink_ads (
   image_urls text[] NOT NULL CHECK (cardinality(image_urls) >= 3),
   status text NOT NULL DEFAULT 'active'
     CHECK (status IN ('draft', 'active', 'paused')),
-  created_by uuid NOT NULL REFERENCES auth.users(id),
+  created_by uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   rating_sum integer NOT NULL DEFAULT 0 CHECK (rating_sum >= 0),
   rating_count integer NOT NULL DEFAULT 0 CHECK (rating_count >= 0),
-  rating_average numeric NOT NULL DEFAULT 0
+  rating_average numeric(3,2) NOT NULL DEFAULT 0
     CHECK (rating_average >= 0 AND rating_average <= 5),
   advertiser_name text
     CHECK (
@@ -32,6 +32,10 @@ CREATE TABLE IF NOT EXISTS public.agrilink_ad_ratings (
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (ad_id, user_id)
 );
+
+CREATE INDEX IF NOT EXISTS agrilink_ads_active_created_idx
+  ON public.agrilink_ads (created_at DESC)
+  WHERE status = 'active';
 
 ALTER TABLE public.agrilink_ads ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.agrilink_ad_ratings ENABLE ROW LEVEL SECURITY;
