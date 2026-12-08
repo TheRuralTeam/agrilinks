@@ -66,3 +66,28 @@ Repository code search did not identify a trustworthy historical base-table migr
 5. Re-run from an empty local database; continue only after this blocker is resolved, and record the next first failure without bypassing it.
 
 **Status:** Not fixed; replay remains uncertified. No production database, migration ledger, payment data, or deployment was changed.
+
+
+### Read-only production catalog recovered for notifications
+
+A read-only catalog snapshot of the linked project confirms that `public.notifications` currently exists and has 8 columns:
+
+- `id uuid NOT NULL DEFAULT gen_random_uuid()`
+- `user_id uuid NOT NULL`
+- `type text NOT NULL`
+- `title text NOT NULL`
+- `message text NOT NULL`
+- `read boolean NOT NULL DEFAULT false`
+- `metadata jsonb NULL`
+- `created_at timestamptz NOT NULL DEFAULT now()`
+
+The live relation has a primary key on `id`, six indexes (including `notifications_user_id_read` and `notifications_user_type_read`), RLS enabled (not forced), and eight policies. The catalog reports **two foreign keys on the same `user_id` column**: one to `public.users(id)` and one to `auth.users(id)`, both cascading on delete. This dual-FK design must be verified against the actual identity model before a baseline is authored; do not silently collapse either constraint.
+
+Three non-internal triggers are present:
+- `enqueue_notification_email_trigger` → `enqueue_notification_email()`
+- `enqueue_notification_push_trigger` → `enqueue_notification_push()`
+- `trg_normalize_buyer_freight_quote_notification` → `normalize_buyer_freight_quote_notification()`
+
+The trigger functions were read from `pg_get_functiondef`. All three are SECURITY DEFINER, owned by `postgres`; their search paths differ (`public, pg_temp` for the email/push enqueue functions and empty for the freight-quote normalizer). The email enqueue function depends on `users` and `email_outbox`; the push enqueue function depends on `notification_push_queue`; the normalizer rewrites freight quote notification type/path metadata.
+
+This is a current-state catalog contract only. It does not prove the original creation timestamp, initial RLS expressions, grants, or historical trigger installation order. The full exact policy expressions and function bodies must be retained in the audit artifact before reconstructing the missing baseline.
