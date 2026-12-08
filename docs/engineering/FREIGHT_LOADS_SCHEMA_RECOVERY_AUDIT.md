@@ -156,3 +156,10 @@ This confirms that a baseline containing all 42 present-day columns would collid
 ## Safety boundary
 
 All catalog reads used for this audit were read-only. No production DDL, data, payments, migration ledger or deployment was changed.
+
+
+## Reproducible catalog audit
+
+The repository now includes a read-only query at [`supabase/audits/freight_loads_schema_snapshot.sql`](../../supabase/audits/freight_loads_schema_snapshot.sql). It exports the relation definition metadata (columns/defaults, constraints, indexes, RLS policies, triggers and trigger function definitions) as JSON without reading application rows or changing the database.
+
+The query was validated against the linked project's catalog using an independent count query: **42 columns, 15 constraints, 5 indexes, 6 policies, 10 non-internal triggers, RLS enabled**. This validates the inventory counts, not the historical origin of the DDL.
