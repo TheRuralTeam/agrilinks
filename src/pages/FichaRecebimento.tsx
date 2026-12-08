@@ -1,26 +1,33 @@
-import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import SimpleLeafletMap from "../components/SimpleLeafletMap";
-import { Card, CardContent } from "../components/ui/card";
-import { Input } from "../components/ui/input";
-import { Label } from "../components/ui/label";
-import { Button } from "../components/ui/button";
-import { Textarea } from "../components/ui/textarea";
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import SimpleLeafletMap from '../components/SimpleLeafletMap';
+import { Card, CardContent } from '../components/ui/card';
+import { Input } from '../components/ui/input';
+import { Label } from '../components/ui/label';
+import { Button } from '../components/ui/button';
+import { Textarea } from '../components/ui/textarea';
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "../components/ui/select";
-import { supabase } from "../integrations/supabase/client";
-import { AGRICULTURAL_PRODUCT_GROUPS, AGRICULTURAL_PRODUCTS } from "../lib/agriculturalProducts";
-import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover";
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "../components/ui/command";
-import { toast } from "sonner";
-import { useCanAct } from "../hooks/useCanAct";
-import { useAuth } from "../contexts/AuthContext";
-import IdentityActionDialog from "../components/IdentityActionDialog";
+} from '../components/ui/select';
+import { supabase } from '../integrations/supabase/client';
+import { AGRICULTURAL_PRODUCT_GROUPS, AGRICULTURAL_PRODUCTS } from '../lib/agriculturalProducts';
+import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover';
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from '../components/ui/command';
+import { toast } from 'sonner';
+import { useCanAct } from '../hooks/useCanAct';
+import { useAuth } from '../contexts/AuthContext';
+import IdentityActionDialog from '../components/IdentityActionDialog';
 import {
   ArrowLeft,
   ArrowRight,
@@ -35,14 +42,14 @@ import {
   Plus,
   CheckCircle2,
   ChevronsUpDown,
-} from "lucide-react";
+} from 'lucide-react';
 
 const STEPS = [
-  { id: 0, label: "Negócio", icon: Building2 },
-  { id: 1, label: "Produto", icon: Package },
-  { id: 2, label: "Entrega", icon: Truck },
-  { id: 3, label: "Contacto", icon: Phone },
-  { id: 4, label: "Resumo", icon: FileText },
+  { id: 0, label: 'Negócio', icon: Building2 },
+  { id: 1, label: 'Produto', icon: Package },
+  { id: 2, label: 'Entrega', icon: Truck },
+  { id: 3, label: 'Contacto', icon: Phone },
+  { id: 4, label: 'Resumo', icon: FileText },
 ];
 
 const FichaRecebimento = () => {
@@ -51,20 +58,31 @@ const FichaRecebimento = () => {
   const { requireAct } = useCanAct();
   const [step, setStep] = useState(0);
   const [formData, setFormData] = useState({
-    nomeFicha: "",
-    tipoNegocio: "",
-    produtos: [{ key: crypto.randomUUID(), produto: "", quantidade: "", unidade: "kg", qualidade: "", embalagem: "", transporte: "", detalhes: "" }],
+    nomeFicha: '',
+    tipoNegocio: '',
+    produtos: [
+      {
+        key: crypto.randomUUID(),
+        produto: '',
+        quantidade: '',
+        unidade: 'kg',
+        qualidade: '',
+        embalagem: '',
+        transporte: '',
+        detalhes: '',
+      },
+    ],
     locaisEntrega: [] as {
       descricao: string;
       coordenadas: { lat: number; lng: number } | null;
     }[],
-    telefone: "",
-    descricaoFinal: "",
-    observacoes: "",
+    telefone: '',
+    descricaoFinal: '',
+    observacoes: '',
   });
 
   const [localTemp, setLocalTemp] = useState({
-    descricao: "",
+    descricao: '',
     coordenadas: null as { lat: number; lng: number } | null,
   });
   const [mapError] = useState<string | null>(null);
@@ -78,10 +96,10 @@ const FichaRecebimento = () => {
         ...prev,
         locaisEntrega: [...prev.locaisEntrega, localTemp],
       }));
-      setLocalTemp({ descricao: "", coordenadas: null });
-      toast.success("Local adicionado!");
+      setLocalTemp({ descricao: '', coordenadas: null });
+      toast.success('Local adicionado!');
     } else {
-      toast.error("Preencha a descrição e clique no mapa para marcar o local.");
+      toast.error('Preencha a descrição e clique no mapa para marcar o local.');
     }
   };
 
@@ -97,8 +115,14 @@ const FichaRecebimento = () => {
       case 0:
         return formData.nomeFicha.trim() && formData.tipoNegocio;
       case 1:
-        return formData.produtos.length > 0 && formData.produtos.every((item) => AGRICULTURAL_PRODUCTS.includes(item.produto as (typeof AGRICULTURAL_PRODUCTS)[number]))
-          && new Set(formData.produtos.map((item) => item.produto.trim().toLocaleLowerCase("pt-AO"))).size === formData.produtos.length;
+        return (
+          formData.produtos.length > 0 &&
+          formData.produtos.every((item) =>
+            AGRICULTURAL_PRODUCTS.includes(item.produto as (typeof AGRICULTURAL_PRODUCTS)[number])
+          ) &&
+          new Set(formData.produtos.map((item) => item.produto.trim().toLocaleLowerCase('pt-AO')))
+            .size === formData.produtos.length
+        );
       case 2:
         return true; // delivery locations are optional
       case 3:
@@ -118,11 +142,11 @@ const FichaRecebimento = () => {
         error: userError,
       } = await supabase.auth.getUser();
       if (userError || !user) {
-        toast.error("Inicie sessão para criar uma ficha de recebimento.");
+        toast.error('Inicie sessão para criar uma ficha de recebimento.');
         setLoading(false);
         return;
       }
-      if (!requireAct("criar uma ficha de recebimento")) {
+      if (!requireAct('criar uma ficha de recebimento')) {
         setLoading(false);
         return;
       }
@@ -138,47 +162,59 @@ const FichaRecebimento = () => {
         locais_entrega: formData.locaisEntrega,
         telefone: formData.telefone.trim(),
         descricao_final: [
-          item.quantidade.trim() ? `Quantidade pretendida: ${item.quantidade.trim()} ${item.unidade}` : "",
-          item.detalhes.trim() ? `Especificações adicionais para ${item.produto.trim()}: ${item.detalhes.trim()}` : "",
-          formData.descricaoFinal.trim() ? `Requisitos gerais do pedido: ${formData.descricaoFinal.trim()}` : "",
-        ].filter(Boolean).join("\n\n"),
+          item.quantidade.trim()
+            ? `Quantidade pretendida: ${item.quantidade.trim()} ${item.unidade}`
+            : '',
+          item.detalhes.trim()
+            ? `Especificações adicionais para ${item.produto.trim()}: ${item.detalhes.trim()}`
+            : '',
+          formData.descricaoFinal.trim()
+            ? `Requisitos gerais do pedido: ${formData.descricaoFinal.trim()}`
+            : '',
+        ]
+          .filter(Boolean)
+          .join('\n\n'),
         observacoes: formData.observacoes.trim(),
       }));
       const { data: insertedFichas, error } = await supabase
-        .from("fichas_recebimento")
+        .from('fichas_recebimento')
         .insert(payload)
-        .select("id");
+        .select('id');
       if (error) throw error;
 
       // Cada produto tem a sua ficha e especificações próprias.
       // A verificação é iniciada individualmente, sem bloquear a submissão do grupo.
       for (const ficha of insertedFichas || []) {
-        void supabase.functions.invoke("verify-product-ficha", {
-          body: { ficha_id: ficha.id },
-        }).catch((e) => console.error("Erro ao verificar ficha:", e));
+        void supabase.functions
+          .invoke('verify-product-ficha', {
+            body: { ficha_id: ficha.id },
+          })
+          .catch((e) => console.error('Erro ao verificar ficha:', e));
       }
 
-      toast.success(`${payload.length} ficha(s) criada(s) no grupo “${formData.nomeFicha.trim()}”.`);
+      toast.success(
+        `${payload.length} ficha(s) criada(s) no grupo “${formData.nomeFicha.trim()}”.`
+      );
       navigate(-1);
     } catch (err) {
       console.error(err);
-      toast.error("Erro ao salvar ficha.");
+      toast.error('Erro ao salvar ficha.');
     } finally {
       setLoading(false);
     }
   };
 
   const T = {
-    green: "#2c863b",
-    greenLight: "#2c863b",
-    greenPale: "#E8F5E9",
-    charcoal: "#1C2B1E",
-    muted: "#6B7C6E",
-    border: "#D4E8D1",
-    earth: "#7B4F2E",
-    gold: "#C8860A",
-    cream: "#FAFAF7",
-    white: "#FFFFFF",
+    green: '#2c863b',
+    greenLight: '#2c863b',
+    greenPale: '#E8F5E9',
+    charcoal: '#1C2B1E',
+    muted: '#6B7C6E',
+    border: '#D4E8D1',
+    earth: '#7B4F2E',
+    gold: '#C8860A',
+    cream: '#FAFAF7',
+    white: '#FFFFFF',
   };
 
   const renderStepContent = () => {
@@ -213,7 +249,18 @@ const FichaRecebimento = () => {
                   <SelectValue placeholder="Selecione o tipo de negócio" />
                 </SelectTrigger>
                 <SelectContent>
-                  {["Restaurante", "Bar", "Supermercado", "Minimercado", "Armazém", "Mercado Informal", "Hotel", "Fábrica", "Exportação", "Distribuição"].map((t) => (
+                  {[
+                    'Restaurante',
+                    'Bar',
+                    'Supermercado',
+                    'Minimercado',
+                    'Armazém',
+                    'Mercado Informal',
+                    'Hotel',
+                    'Fábrica',
+                    'Exportação',
+                    'Distribuição',
+                  ].map((t) => (
                     <SelectItem key={t.toLowerCase()} value={t.toLowerCase()}>
                       {t}
                     </SelectItem>
@@ -227,35 +274,85 @@ const FichaRecebimento = () => {
       case 1:
         return (
           <div className="space-y-5">
-            <div className="rounded-xl border p-3 text-sm" style={{ background: T.greenPale, borderColor: T.border, color: T.charcoal }}>
-              Adicione todos os produtos que pretende comprar. Cada produto terá a sua própria ficha, qualidade, embalagem e transporte, mas ficará organizado no mesmo grupo para a equipa AgriLink.
+            <div
+              className="rounded-xl border p-3 text-sm"
+              style={{ background: T.greenPale, borderColor: T.border, color: T.charcoal }}
+            >
+              Adicione todos os produtos que pretende comprar. Cada produto terá a sua própria
+              ficha, qualidade, embalagem e transporte, mas ficará organizado no mesmo grupo para a
+              equipa AgriLink.
             </div>
             {formData.produtos.map((item, index) => {
-              const updateProduct = (field: "produto" | "quantidade" | "unidade" | "qualidade" | "embalagem" | "transporte" | "detalhes", value: string) => {
-                setFormData((prev) => ({ ...prev, produtos: prev.produtos.map((product) => product.key === item.key ? { ...product, [field]: value } : product) }));
+              const updateProduct = (
+                field:
+                  | 'produto'
+                  | 'quantidade'
+                  | 'unidade'
+                  | 'qualidade'
+                  | 'embalagem'
+                  | 'transporte'
+                  | 'detalhes',
+                value: string
+              ) => {
+                setFormData((prev) => ({
+                  ...prev,
+                  produtos: prev.produtos.map((product) =>
+                    product.key === item.key ? { ...product, [field]: value } : product
+                  ),
+                }));
               };
-              const selectedNames = formData.produtos.filter((p) => p.key !== item.key).map((p) => p.produto.trim().toLocaleLowerCase("pt-AO"));
-              const query = item.produto.trim().toLocaleLowerCase("pt-AO");
+              const selectedNames = formData.produtos
+                .filter((p) => p.key !== item.key)
+                .map((p) => p.produto.trim().toLocaleLowerCase('pt-AO'));
+              const query = item.produto.trim().toLocaleLowerCase('pt-AO');
               const matches = AGRICULTURAL_PRODUCT_GROUPS.map((group) => ({
                 ...group,
-                products: group.products.filter((name) => name.toLocaleLowerCase("pt-AO").includes(query) && !selectedNames.includes(name.toLocaleLowerCase("pt-AO"))),
+                products: group.products.filter(
+                  (name) =>
+                    name.toLocaleLowerCase('pt-AO').includes(query) &&
+                    !selectedNames.includes(name.toLocaleLowerCase('pt-AO'))
+                ),
               })).filter((group) => group.products.length > 0);
               return (
-                <div key={item.key} className="space-y-4 rounded-2xl border p-4" style={{ borderColor: T.border, background: T.white }}>
+                <div
+                  key={item.key}
+                  className="space-y-4 rounded-2xl border p-4"
+                  style={{ borderColor: T.border, background: T.white }}
+                >
                   <div className="flex items-center justify-between gap-3">
                     <div>
-                      <p className="text-sm font-extrabold" style={{ color: T.charcoal }}>Produto {index + 1}</p>
-                      <p className="text-xs" style={{ color: T.muted }}>Especificações independentes</p>
+                      <p className="text-sm font-extrabold" style={{ color: T.charcoal }}>
+                        Produto {index + 1}
+                      </p>
+                      <p className="text-xs" style={{ color: T.muted }}>
+                        Especificações independentes
+                      </p>
                     </div>
                     {formData.produtos.length > 1 && (
-                      <Button type="button" variant="ghost" size="sm" onClick={() => setFormData((prev) => ({ ...prev, produtos: prev.produtos.filter((p) => p.key !== item.key) }))} aria-label={`Remover produto ${index + 1}`}>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() =>
+                          setFormData((prev) => ({
+                            ...prev,
+                            produtos: prev.produtos.filter((p) => p.key !== item.key),
+                          }))
+                        }
+                        aria-label={`Remover produto ${index + 1}`}
+                      >
                         <X size={15} className="mr-1" /> Remover
                       </Button>
                     )}
                   </div>
                   <div>
-                    <Label className="mb-2 block text-sm font-bold" style={{ color: T.charcoal }}>Produto *</Label>
-                    <Popover open={openProductPicker === item.key} onOpenChange={(open) => setOpenProductPicker(open ? item.key : null)}>
+                    <Label className="mb-2 block text-sm font-bold" style={{ color: T.charcoal }}>
+                      Produto *
+                    </Label>
+                    <Popover
+                      open={openProductPicker === item.key}
+                      onOpenChange={(open) => setOpenProductPicker(open ? item.key : null)}
+                    >
                       <PopoverTrigger asChild>
                         <Button
                           type="button"
@@ -264,20 +361,37 @@ const FichaRecebimento = () => {
                           aria-expanded={openProductPicker === item.key}
                           aria-label={`Selecionar produto ${index + 1}`}
                           className="h-12 w-full justify-between text-left text-base font-normal"
-                          style={{ borderColor: T.border, color: item.produto ? T.charcoal : T.muted }}
+                          style={{
+                            borderColor: T.border,
+                            color: item.produto ? T.charcoal : T.muted,
+                          }}
                         >
-                          <span className="truncate">{item.produto || "Selecione um produto do campo"}</span>
+                          <span className="truncate">
+                            {item.produto || 'Selecione um produto do campo'}
+                          </span>
                           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-60" />
                         </Button>
                       </PopoverTrigger>
-                      <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] min-w-[280px] p-0" style={{ zIndex: 1200 }}>
+                      <PopoverContent
+                        align="start"
+                        className="w-[var(--radix-popover-trigger-width)] min-w-[280px] p-0"
+                        style={{ zIndex: 1200 }}
+                      >
                         <Command>
-                          <CommandInput placeholder="Pesquisar produto..." aria-label="Pesquisar no catálogo de produtos" />
+                          <CommandInput
+                            placeholder="Pesquisar produto..."
+                            aria-label="Pesquisar no catálogo de produtos"
+                          />
                           <CommandList>
-                            <CommandEmpty>Nenhum produto encontrado no catálogo agrícola.</CommandEmpty>
+                            <CommandEmpty>
+                              Nenhum produto encontrado no catálogo agrícola.
+                            </CommandEmpty>
                             {AGRICULTURAL_PRODUCT_GROUPS.map((group) => {
-                              const availableProducts = group.products.filter((name) =>
-                                !formData.produtos.some((other) => other.key !== item.key && other.produto === name)
+                              const availableProducts = group.products.filter(
+                                (name) =>
+                                  !formData.produtos.some(
+                                    (other) => other.key !== item.key && other.produto === name
+                                  )
                               );
                               if (availableProducts.length === 0) return null;
                               return (
@@ -287,11 +401,13 @@ const FichaRecebimento = () => {
                                       key={name}
                                       value={name}
                                       onSelect={() => {
-                                        updateProduct("produto", name);
+                                        updateProduct('produto', name);
                                         setOpenProductPicker(null);
                                       }}
                                     >
-                                      <Check className={`mr-2 h-4 w-4 ${item.produto === name ? "opacity-100" : "opacity-0"}`} />
+                                      <Check
+                                        className={`mr-2 h-4 w-4 ${item.produto === name ? 'opacity-100' : 'opacity-0'}`}
+                                      />
                                       {name}
                                     </CommandItem>
                                   ))}
@@ -302,51 +418,137 @@ const FichaRecebimento = () => {
                         </Command>
                       </PopoverContent>
                     </Popover>
-                    {selectedNames.includes(item.produto.trim().toLocaleLowerCase("pt-AO")) && item.produto.trim() && (
-                      <p className="mt-1 text-xs text-red-600">Este produto já foi seleccionado. Escolha outro.</p>
-                    )}
+                    {selectedNames.includes(item.produto.trim().toLocaleLowerCase('pt-AO')) &&
+                      item.produto.trim() && (
+                        <p className="mt-1 text-xs text-red-600">
+                          Este produto já foi seleccionado. Escolha outro.
+                        </p>
+                      )}
                     <p className="mt-1.5 text-xs" style={{ color: T.muted }}>
-                      Seleccione no botão. A pesquisa mostra apenas produtos do catálogo agrícola da AgriLink.
+                      Seleccione no botão. A pesquisa mostra apenas produtos do catálogo agrícola da
+                      AgriLink.
                     </p>
                   </div>
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
-                      <Label className="mb-2 block text-sm font-bold" style={{ color: T.charcoal }}>Quantidade pretendida</Label>
-                      <Input type="number" min="0.01" step="0.01" inputMode="decimal" placeholder="Ex.: 500" value={item.quantidade} onChange={(e) => updateProduct("quantidade", e.target.value)} className="h-12" style={{ borderColor: T.border }} />
+                      <Label className="mb-2 block text-sm font-bold" style={{ color: T.charcoal }}>
+                        Quantidade pretendida
+                      </Label>
+                      <Input
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                        inputMode="decimal"
+                        placeholder="Ex.: 500"
+                        value={item.quantidade}
+                        onChange={(e) => updateProduct('quantidade', e.target.value)}
+                        className="h-12"
+                        style={{ borderColor: T.border }}
+                      />
                     </div>
                     <div>
-                      <Label className="mb-2 block text-sm font-bold" style={{ color: T.charcoal }}>Unidade</Label>
-                      <Select value={item.unidade} onValueChange={(v) => updateProduct("unidade", v)}>
-                        <SelectTrigger className="h-12" style={{ borderColor: T.border }}><SelectValue placeholder="Unidade de medida" /></SelectTrigger>
+                      <Label className="mb-2 block text-sm font-bold" style={{ color: T.charcoal }}>
+                        Unidade
+                      </Label>
+                      <Select
+                        value={item.unidade}
+                        onValueChange={(v) => updateProduct('unidade', v)}
+                      >
+                        <SelectTrigger className="h-12" style={{ borderColor: T.border }}>
+                          <SelectValue placeholder="Unidade de medida" />
+                        </SelectTrigger>
                         <SelectContent>
-                          {[{v:"kg",l:"Quilogramas (kg)"},{v:"t",l:"Toneladas (t)"},{v:"sacos",l:"Sacos"},{v:"caixas",l:"Caixas"},{v:"unidades",l:"Unidades"},{v:"litros",l:"Litros"},{v:"cestos",l:"Cestos"},{v:"molhos",l:"Molhos"}].map((o) => <SelectItem key={o.v} value={o.v}>{o.l}</SelectItem>)}
+                          {[
+                            { v: 'kg', l: 'Quilogramas (kg)' },
+                            { v: 't', l: 'Toneladas (t)' },
+                            { v: 'sacos', l: 'Sacos' },
+                            { v: 'caixas', l: 'Caixas' },
+                            { v: 'unidades', l: 'Unidades' },
+                            { v: 'litros', l: 'Litros' },
+                            { v: 'cestos', l: 'Cestos' },
+                            { v: 'molhos', l: 'Molhos' },
+                          ].map((o) => (
+                            <SelectItem key={o.v} value={o.v}>
+                              {o.l}
+                            </SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
                     </div>
                   </div>
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <div>
-                      <Label className="mb-2 block text-sm font-bold" style={{ color: T.charcoal }}>Padrões de qualidade</Label>
-                      <Input placeholder="Ex.: calibre, maturação, frescura…" value={item.qualidade} onChange={(e) => updateProduct("qualidade", e.target.value)} className="h-12" style={{ borderColor: T.border }} />
+                      <Label className="mb-2 block text-sm font-bold" style={{ color: T.charcoal }}>
+                        Padrões de qualidade
+                      </Label>
+                      <Input
+                        placeholder="Ex.: calibre, maturação, frescura…"
+                        value={item.qualidade}
+                        onChange={(e) => updateProduct('qualidade', e.target.value)}
+                        className="h-12"
+                        style={{ borderColor: T.border }}
+                      />
                     </div>
                     <div>
-                      <Label className="mb-2 block text-sm font-bold" style={{ color: T.charcoal }}>Embalagem</Label>
-                      <Select value={item.embalagem} onValueChange={(v) => updateProduct("embalagem", v)}>
-                        <SelectTrigger className="h-12" style={{ borderColor: T.border }}><SelectValue placeholder="Tipo de embalagem" /></SelectTrigger>
+                      <Label className="mb-2 block text-sm font-bold" style={{ color: T.charcoal }}>
+                        Embalagem
+                      </Label>
+                      <Select
+                        value={item.embalagem}
+                        onValueChange={(v) => updateProduct('embalagem', v)}
+                      >
+                        <SelectTrigger className="h-12" style={{ borderColor: T.border }}>
+                          <SelectValue placeholder="Tipo de embalagem" />
+                        </SelectTrigger>
                         <SelectContent>
-                          {[{v:"saco10",l:"Saco 10 kg"},{v:"saco25",l:"Saco 25 kg"},{v:"saco30",l:"Saco 30 kg"},{v:"saco50",l:"Saco 50 kg"},{v:"saco1t",l:"Saco de 1 tonelada"},{v:"cesta10",l:"Cesta 10 kg"},{v:"caixa5",l:"Caixa 5 kg"},{v:"caixa10",l:"Caixa 10 kg"},{v:"caixa20",l:"Caixa 20 kg"},{v:"vacuo",l:"Embalagem a vácuo"},{v:"rede",l:"Rede"},{v:"garrafa",l:"Garrafa"},{v:"bidon",l:"Bidão"},{v:"granel",l:"A granel"},{v:"outro",l:"Outra (indicar nas observações)"}].map((o) => <SelectItem key={o.v} value={o.v}>{o.l}</SelectItem>)}
+                          {[
+                            { v: 'saco10', l: 'Saco 10 kg' },
+                            { v: 'saco25', l: 'Saco 25 kg' },
+                            { v: 'saco30', l: 'Saco 30 kg' },
+                            { v: 'saco50', l: 'Saco 50 kg' },
+                            { v: 'saco1t', l: 'Saco de 1 tonelada' },
+                            { v: 'cesta10', l: 'Cesta 10 kg' },
+                            { v: 'caixa5', l: 'Caixa 5 kg' },
+                            { v: 'caixa10', l: 'Caixa 10 kg' },
+                            { v: 'caixa20', l: 'Caixa 20 kg' },
+                            { v: 'vacuo', l: 'Embalagem a vácuo' },
+                            { v: 'rede', l: 'Rede' },
+                            { v: 'garrafa', l: 'Garrafa' },
+                            { v: 'bidon', l: 'Bidão' },
+                            { v: 'granel', l: 'A granel' },
+                            { v: 'outro', l: 'Outra (indicar nas observações)' },
+                          ].map((o) => (
+                            <SelectItem key={o.v} value={o.v}>
+                              {o.l}
+                            </SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
                     </div>
                   </div>
                   <div>
-                    <Label className="mb-2 block text-sm font-bold" style={{ color: T.charcoal }}>Especificações adicionais deste produto</Label>
-                    <Textarea rows={3} placeholder="Ex.: milho seco, humidade máxima, calibre, maturação, origem ou certificação…" value={item.detalhes} onChange={(e) => updateProduct("detalhes", e.target.value)} style={{ borderColor: T.border }} />
+                    <Label className="mb-2 block text-sm font-bold" style={{ color: T.charcoal }}>
+                      Especificações adicionais deste produto
+                    </Label>
+                    <Textarea
+                      rows={3}
+                      placeholder="Ex.: milho seco, humidade máxima, calibre, maturação, origem ou certificação…"
+                      value={item.detalhes}
+                      onChange={(e) => updateProduct('detalhes', e.target.value)}
+                      style={{ borderColor: T.border }}
+                    />
                   </div>
                   <div>
-                    <Label className="mb-2 block text-sm font-bold" style={{ color: T.charcoal }}>Transporte preferido</Label>
-                    <Select value={item.transporte} onValueChange={(v) => updateProduct("transporte", v)}>
-                      <SelectTrigger className="h-12" style={{ borderColor: T.border }}><SelectValue placeholder="Selecione o transporte" /></SelectTrigger>
+                    <Label className="mb-2 block text-sm font-bold" style={{ color: T.charcoal }}>
+                      Transporte preferido
+                    </Label>
+                    <Select
+                      value={item.transporte}
+                      onValueChange={(v) => updateProduct('transporte', v)}
+                    >
+                      <SelectTrigger className="h-12" style={{ borderColor: T.border }}>
+                        <SelectValue placeholder="Selecione o transporte" />
+                      </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="proprio">Transporte próprio</SelectItem>
                         <SelectItem value="terceiros">Transportadora / terceiros</SelectItem>
@@ -358,10 +560,36 @@ const FichaRecebimento = () => {
                 </div>
               );
             })}
-            <Button type="button" variant="outline" className="h-12 w-full" style={{ borderColor: T.border, color: T.green }} onClick={() => setFormData((prev) => ({ ...prev, produtos: [...prev.produtos, { key: crypto.randomUUID(), produto: "", quantidade: "", unidade: "kg", qualidade: "", embalagem: "", transporte: "", detalhes: "" }] }))}>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-12 w-full"
+              style={{ borderColor: T.border, color: T.green }}
+              onClick={() =>
+                setFormData((prev) => ({
+                  ...prev,
+                  produtos: [
+                    ...prev.produtos,
+                    {
+                      key: crypto.randomUUID(),
+                      produto: '',
+                      quantidade: '',
+                      unidade: 'kg',
+                      qualidade: '',
+                      embalagem: '',
+                      transporte: '',
+                      detalhes: '',
+                    },
+                  ],
+                }))
+              }
+            >
               <Plus size={16} className="mr-2" /> Adicionar outro produto
             </Button>
-            <p className="text-xs" style={{ color: T.muted }}>Pode adicionar vários produtos. Cada ficha será guardada separadamente e todas ficarão agrupadas pelo nome desta solicitação.</p>
+            <p className="text-xs" style={{ color: T.muted }}>
+              Pode adicionar vários produtos. Cada ficha será guardada separadamente e todas ficarão
+              agrupadas pelo nome desta solicitação.
+            </p>
           </div>
         );
 
@@ -393,13 +621,26 @@ const FichaRecebimento = () => {
                 {mapError}
               </div>
             ) : (
-              <div className="w-full rounded-xl overflow-hidden" style={{ height: 280, border: `1.5px solid ${T.border}` }}>
+              <div
+                className="w-full rounded-xl overflow-hidden"
+                style={{ height: 280, border: `1.5px solid ${T.border}` }}
+              >
                 <SimpleLeafletMap
                   center={{ lat: -8.838, lng: 13.235 }}
                   zoom={10}
                   height={280}
                   onClick={(c) => setLocalTemp((prev) => ({ ...prev, coordenadas: c }))}
-                  markers={localTemp.coordenadas ? [{ lat: localTemp.coordenadas.lat, lng: localTemp.coordenadas.lng, color: '#2c863b' }] : []}
+                  markers={
+                    localTemp.coordenadas
+                      ? [
+                          {
+                            lat: localTemp.coordenadas.lat,
+                            lng: localTemp.coordenadas.lng,
+                            color: '#2c863b',
+                          },
+                        ]
+                      : []
+                  }
                   clickMarkerColor="#2c863b"
                 />
               </div>
@@ -407,7 +648,7 @@ const FichaRecebimento = () => {
 
             {localTemp.coordenadas && (
               <p className="text-xs font-mono" style={{ color: T.green }}>
-                Coordenadas: {localTemp.coordenadas.lat.toFixed(5)},{" "}
+                Coordenadas: {localTemp.coordenadas.lat.toFixed(5)},{' '}
                 {localTemp.coordenadas.lng.toFixed(5)}
               </p>
             )}
@@ -506,10 +747,10 @@ const FichaRecebimento = () => {
             </p>
 
             {[
-              { label: "Nome da Ficha", value: formData.nomeFicha },
-              { label: "Tipo de Negócio", value: formData.tipoNegocio },
-              { label: "Quantidade de produtos", value: String(formData.produtos.length) },
-              { label: "Telefone", value: formData.telefone || "—" },
+              { label: 'Nome da Ficha', value: formData.nomeFicha },
+              { label: 'Tipo de Negócio', value: formData.tipoNegocio },
+              { label: 'Quantidade de produtos', value: String(formData.produtos.length) },
+              { label: 'Telefone', value: formData.telefone || '—' },
             ].map((item) => (
               <div
                 key={item.label}
@@ -526,12 +767,29 @@ const FichaRecebimento = () => {
             ))}
 
             <div className="space-y-2">
-              <p className="text-sm font-extrabold" style={{ color: T.charcoal }}>Produtos e especificações</p>
+              <p className="text-sm font-extrabold" style={{ color: T.charcoal }}>
+                Produtos e especificações
+              </p>
               {formData.produtos.map((item, index) => (
-                <div key={item.key} className="rounded-xl border p-3" style={{ borderColor: T.border, background: T.greenPale }}>
-                  <p className="text-sm font-bold capitalize" style={{ color: T.charcoal }}>{index + 1}. {item.produto || "Produto por definir"}</p>
-                  <p className="mt-1 text-xs" style={{ color: T.muted }}>Quantidade: {item.quantidade ? `${item.quantidade} ${item.unidade}` : "A combinar"} · Qualidade: {item.qualidade || "A combinar"} · Embalagem: {item.embalagem || "A combinar"} · Transporte: {item.transporte || "A combinar"}</p>
-                  {item.detalhes && <p className="mt-1 whitespace-pre-wrap text-xs" style={{ color: T.muted }}>{item.detalhes}</p>}
+                <div
+                  key={item.key}
+                  className="rounded-xl border p-3"
+                  style={{ borderColor: T.border, background: T.greenPale }}
+                >
+                  <p className="text-sm font-bold capitalize" style={{ color: T.charcoal }}>
+                    {index + 1}. {item.produto || 'Produto por definir'}
+                  </p>
+                  <p className="mt-1 text-xs" style={{ color: T.muted }}>
+                    Quantidade:{' '}
+                    {item.quantidade ? `${item.quantidade} ${item.unidade}` : 'A combinar'} ·
+                    Qualidade: {item.qualidade || 'A combinar'} · Embalagem:{' '}
+                    {item.embalagem || 'A combinar'} · Transporte: {item.transporte || 'A combinar'}
+                  </p>
+                  {item.detalhes && (
+                    <p className="mt-1 whitespace-pre-wrap text-xs" style={{ color: T.muted }}>
+                      {item.detalhes}
+                    </p>
+                  )}
                 </div>
               ))}
             </div>
@@ -577,8 +835,6 @@ const FichaRecebimento = () => {
         className="sticky top-0 z-50 px-4 py-3 flex items-center gap-3"
         style={{
           background: T.white,
-          borderBottom: `1px solid ${T.border}`,
-          boxShadow: "0 2px 8px rgba(0,0,0,0.06)",
         }}
       >
         <Button
@@ -616,21 +872,14 @@ const FichaRecebimento = () => {
                   <div
                     className="w-9 h-9 rounded-full flex items-center justify-center transition-all"
                     style={{
-                      background: isDone
-                        ? T.green
-                        : isActive
-                        ? T.greenPale
-                        : "#f0f0f0",
-                      border: isActive ? `2px solid ${T.green}` : "none",
+                      background: isDone ? T.green : isActive ? T.greenPale : '#f0f0f0',
+                      border: isActive ? `2px solid ${T.green}` : 'none',
                     }}
                   >
                     {isDone ? (
                       <Check size={16} color={T.white} />
                     ) : (
-                      <Icon
-                        size={16}
-                        color={isActive ? T.green : T.muted}
-                      />
+                      <Icon size={16} color={isActive ? T.green : T.muted} />
                     )}
                   </div>
                   <span
@@ -647,7 +896,7 @@ const FichaRecebimento = () => {
                     className="flex-1 h-0.5 mx-1"
                     style={{
                       background: i < step ? T.green : T.border,
-                      transition: "background 0.3s",
+                      transition: 'background 0.3s',
                     }}
                   />
                 )}
@@ -661,10 +910,8 @@ const FichaRecebimento = () => {
       <div className="px-4 py-6 max-w-lg mx-auto pb-32">
         <Card
           style={{
-            border: `1px solid ${T.border}`,
             borderRadius: 12,
-            overflow: "hidden",
-            boxShadow: "0 2px 12px rgba(0,0,0,0.04)",
+            overflow: 'hidden',
           }}
         >
           <CardContent className="p-5 pt-6">{renderStepContent()}</CardContent>
@@ -676,8 +923,6 @@ const FichaRecebimento = () => {
         className="fixed bottom-0 left-0 right-0 px-4 py-4 flex gap-3"
         style={{
           background: T.white,
-          borderTop: `1px solid ${T.border}`,
-          boxShadow: "0 -4px 16px rgba(0,0,0,0.06)",
         }}
       >
         {step > 0 && (
@@ -715,7 +960,7 @@ const FichaRecebimento = () => {
             }}
           >
             {loading ? (
-              "Salvando..."
+              'Salvando...'
             ) : (
               <>
                 <CheckCircle2 size={16} className="mr-2" />
