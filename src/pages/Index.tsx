@@ -2,12 +2,16 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
+  Download,
   Handshake,
   MapPin,
+  Megaphone,
   Menu,
+  MessageCircle,
   PackageCheck,
   ShieldCheck,
   ShoppingBasket,
+  Smartphone,
   Sprout,
   Truck,
   UserCheck,
@@ -39,6 +43,9 @@ type ParticipantMetric = {
 };
 
 const MINIMUM_PUBLIC_COUNT = 5;
+const SUPPORT_PHONE_LABEL = '+244 937 577 782';
+const WHATSAPP_SUPPORT = `https://wa.me/244937577782?text=${encodeURIComponent('Olá, preciso de ajuda com a AgriLink.')}`;
+const WHATSAPP_CHANNEL = 'https://whatsapp.com/channel/0029VbC3GFWLtOjH5AC9Xs45';
 const highPriorityImage = { fetchpriority: 'high' };
 
 const roles = [
@@ -159,6 +166,7 @@ function GoogleMark() {
 export default function AgriLinkLanding() {
   const navigate = useNavigate();
   const { signInWithGoogle } = useAuth();
+  const isAndroid = typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
   const [menuOpen, setMenuOpen] = useState(false);
   const [contact, setContact] = useState('');
   const [authError, setAuthError] = useState('');
@@ -318,7 +326,7 @@ export default function AgriLinkLanding() {
     <main className="landing" style={{ fontFamily: FONT }}>
       <style>{`
         .landing, .landing *, .landing *::before, .landing *::after { box-sizing: border-box; }
-        .landing { --field:#06582C; --green:#08803C; --sprout:#6CC24A; --amber:${AMBER}; --tomato:${TOMATO}; --ink:#1E2A24; --linen:#FAF8F3; --line:rgba(30,42,36,.16); color:var(--ink); background:var(--linen); overflow:hidden; }
+        .landing { --field:#06582C; --green:#08803C; --sprout:#6CC24A; --amber:${AMBER}; --tomato:${TOMATO}; --ink:#1E2A24; --linen:#FAF8F3; --tint:#EAF5ED; --amber-soft:#FDF0DC; --tomato-soft:#FBE9E5; --line:rgba(30,42,36,.16); color:var(--ink); background:var(--linen); overflow:hidden; }
         .landing a { color:inherit; text-decoration:none; }
         .landing button, .landing input { font:inherit; }
         .landing :focus-visible { outline:3px solid var(--green); outline-offset:3px; }
@@ -336,7 +344,7 @@ export default function AgriLinkLanding() {
         .ticker-bar .daily-price-refresh { color:#fff; }
         .ticker-bar .daily-price-heading > svg { color:var(--sprout); }
         .ticker-bar .daily-price-live { color:#fff; background:rgba(255,255,255,.14); }
-        .site-header { position:sticky; top:0; z-index:20; background:rgba(250,248,243,.96); border-bottom:1px solid var(--line); backdrop-filter:blur(12px); }
+        .site-header { position:sticky; top:0; z-index:20; background:rgba(250,248,243,.96); backdrop-filter:blur(12px); }
         .site-nav { display:flex; align-items:center; gap:30px; min-height:72px; }
         .brand-logo { display:flex; align-items:center; flex:0 0 auto; }
         .brand-logo img { display:block; width:124px; height:auto; }
@@ -345,13 +353,13 @@ export default function AgriLinkLanding() {
         .nav-links a:hover, .footer-links a:hover { color:var(--green); }
         .nav-actions { display:flex; align-items:center; gap:10px; }
         .menu-toggle { display:none; }
-        .landing-btn { min-height:46px; display:inline-flex; justify-content:center; align-items:center; gap:9px; padding:0 18px; border:1px solid transparent; border-radius:10px; font-size:14px; font-weight:700; cursor:pointer; transition:background .18s ease, transform .18s ease; }
+        .landing-btn { min-height:46px; display:inline-flex; justify-content:center; align-items:center; gap:9px; padding:0 18px; border:0; border-radius:10px; font-size:14px; font-weight:700; cursor:pointer; transition:background .18s ease, transform .18s ease; }
         .landing-btn:hover { transform:translateY(-1px); }
         .landing-btn:disabled { cursor:wait; opacity:.7; }
         .landing-btn-primary { background:var(--green); color:#fff !important; }
         .landing-btn-primary:hover { background:var(--field); }
-        .landing-btn-outline { border-color:var(--line); background:transparent; color:var(--ink); }
-        .landing-btn-outline:hover { background:rgba(30,42,36,.05); }
+        .landing-btn-outline { background:var(--tint); color:var(--field); }
+        .landing-btn-outline:hover { background:#DCEFE1; }
         .hero { min-height:calc(100svh - 118px); display:flex; align-items:center; padding:48px 0 56px; }
         .hero-grid { display:grid; grid-template-columns:minmax(0,1.04fr) minmax(0,.96fr); grid-template-rows:auto auto auto; align-items:center; column-gap:56px; row-gap:12px; }
         .hero-copy { grid-column:1; grid-row:1; max-width:540px; }
@@ -360,46 +368,69 @@ export default function AgriLinkLanding() {
         .hero-description { max-width:530px; margin:22px 0 0; color:rgba(30,42,36,.78); font-size:17px; line-height:1.55; }
         .signup-card { max-width:460px; margin-top:30px; }
         .contact-label { display:block; margin-bottom:8px; font-size:13px; font-weight:700; }
-        .contact-input { width:100%; min-height:52px; padding:0 15px; border:1px solid var(--line); border-radius:10px; color:var(--ink); background:#fff; }
+        .contact-input { width:100%; min-height:52px; padding:0 15px; border:2px solid transparent; border-radius:10px; color:var(--ink); background:#fff; }
+        .contact-input:focus { border-color:var(--green); outline:none; }
         .contact-input::placeholder { color:rgba(30,42,36,.58); }
         .continue-btn { width:100%; margin-top:10px; min-height:52px; }
         .divider { display:flex; align-items:center; gap:12px; margin:14px 0; color:rgba(30,42,36,.68); font-size:13px; }
         .divider::before, .divider::after { content:""; height:1px; flex:1; background:var(--line); }
-        .google-btn { width:100%; min-height:52px; gap:10px; border-color:var(--line); background:#fff; color:var(--ink); }
+        .google-btn { width:100%; min-height:52px; gap:10px; background:#fff; color:var(--ink); }
         .google-btn:hover { background:rgba(30,42,36,.04); }
         .login-note { margin:13px 0 0; color:rgba(30,42,36,.76); font-size:13px; }
         .login-note a { color:var(--green); font-weight:700; text-decoration:underline !important; text-underline-offset:3px; }
-        .hero-error { margin:12px 0 0; padding-left:9px; border-left:3px solid var(--tomato); color:var(--ink); font-size:13px; line-height:1.5; }
+        .hero-error { margin:12px 0 0; padding:10px 12px; border-radius:8px; background:var(--tomato-soft); color:#B8341E; font-size:13px; line-height:1.5; }
         .social-proof { grid-column:1; grid-row:2; display:flex; flex-wrap:wrap; gap:7px 16px; margin:0; padding:0; list-style:none; color:rgba(30,42,36,.78); font-size:13px; font-weight:600; }
         .legal-note { grid-column:1; grid-row:3; margin:0; color:rgba(30,42,36,.68); font-size:11px; line-height:1.5; }
         .legal-note a { display:inline-flex; min-height:44px; align-items:center; text-decoration:underline; text-underline-offset:2px; }
         .hero-visual { position:relative; grid-column:2; grid-row:1 / span 3; min-width:0; height:min(590px, calc(100svh - 180px)); min-height:430px; overflow:hidden; border-radius:22px; background:var(--field); }
         .hero-photo { display:block; width:100%; height:100%; object-fit:cover; }
         .hero-visual::after { content:""; position:absolute; inset:0; background:linear-gradient(145deg,rgba(6,88,44,.24),rgba(8,128,60,.06) 48%,rgba(6,88,44,.48)); pointer-events:none; }
-        .offer-card { position:absolute; z-index:1; right:22px; bottom:22px; left:22px; padding:19px; border:1px solid rgba(255,255,255,.72); border-radius:16px; background:rgba(250,248,243,.96); box-shadow:0 16px 40px rgba(30,42,36,.18); }
+        .offer-card { position:absolute; z-index:1; right:22px; bottom:22px; left:22px; padding:19px; border-radius:16px; background:rgba(250,248,243,.97); }
         .offer-heading { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:14px; }
         .live-badge, .available-badge { display:inline-flex; align-items:center; gap:7px; color:var(--field); font-size:12px; font-weight:700; }
         .live-dot { width:8px; height:8px; border-radius:50%; background:var(--sprout); }
         .available-badge { padding:6px 9px; border-radius:999px; background:rgba(108,194,74,.18); }
-        .available-badge.is-future { color:var(--ink); background:var(--amber); }
+        .available-badge.is-future { color:#7A4A06; background:var(--amber-soft); }
         .offer-name { margin:0; font-size:22px; line-height:1.25; letter-spacing:-.02em; }
         .offer-price { margin:7px 0 0; color:var(--green); font-size:18px; font-weight:800; }
         .offer-details { display:flex; flex-wrap:wrap; gap:8px 16px; margin-top:13px; color:rgba(30,42,36,.76); font-size:12px; }
         .offer-details span { display:inline-flex; align-items:center; gap:5px; }
         .offer-empty { position:relative; z-index:1; display:flex; flex-direction:column; justify-content:center; height:100%; padding:28px; color:#fff; }
-        .offer-empty[role="alert"] { border-left:3px solid var(--tomato); }
         .offer-empty p { max-width:300px; margin:8px 0 0; line-height:1.55; }
         .how-section { padding:34px 0; color:#fff; background:var(--field); }
         .how-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:20px; }
         .how-step { display:grid; grid-template-columns:38px 1fr; align-items:start; column-gap:12px; }
-        .how-icon { grid-row:span 2; display:grid; place-items:center; width:38px; height:38px; border:1px solid rgba(255,255,255,.3); border-radius:10px; color:var(--sprout); }
+        .how-icon { grid-row:span 2; display:grid; place-items:center; width:38px; height:38px; border-radius:10px; color:var(--sprout); background:rgba(255,255,255,.12); }
         .how-number { color:rgba(255,255,255,.68); font-size:11px; font-weight:700; }
         .how-step h2 { margin:3px 0 0; font-size:15px; line-height:1.3; }
         .how-step p { grid-column:2; margin:5px 0 0; color:rgba(255,255,255,.84); font-size:12px; line-height:1.5; }
+        .app-section { padding:56px 0; background:#fff; }
+        .app-card { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start; gap:32px; padding:32px; border-radius:18px; background:var(--linen); }
+        .app-kicker { display:inline-flex; align-items:center; gap:7px; color:var(--green); font-size:13px; font-weight:700; }
+        .app-title { margin:12px 0 0; font-size:clamp(26px,3vw,36px); letter-spacing:-.04em; }
+        .app-description { margin:12px 0 16px; color:rgba(30,42,36,.78); font-size:15px; line-height:1.6; }
+        .app-facts { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 20px; padding:0; list-style:none; }
+        .app-facts li { padding:6px 12px; border-radius:999px; background:var(--tint); color:var(--field); font-size:12px; font-weight:700; }
+        .app-download { min-height:52px; width:100%; max-width:340px; }
+        .app-download-note { margin:12px 0 0; color:rgba(30,42,36,.72); font-size:13px; line-height:1.5; }
+        .app-help { margin-top:24px; }
+        .app-help p { margin:0 0 10px; color:rgba(30,42,36,.78); font-size:13px; font-weight:600; }
+        .app-help-links { display:flex; flex-wrap:wrap; gap:10px; }
+        .app-side { padding:24px; border-radius:14px; background:#fff; }
+        .app-steps-title { margin:0 0 16px; font-size:17px; letter-spacing:-.02em; }
+        .app-steps { display:grid; gap:16px; margin:0; padding:0; list-style:none; }
+        .app-steps li { display:grid; grid-template-columns:32px 1fr; align-items:start; column-gap:12px; }
+        .app-step-num { display:grid; place-items:center; width:32px; height:32px; border-radius:50%; background:var(--green); color:#fff; font-size:14px; font-weight:800; }
+        .app-steps strong { display:block; margin-top:5px; font-size:14px; line-height:1.3; }
+        .app-steps p { margin:3px 0 0; color:rgba(30,42,36,.78); font-size:13px; line-height:1.5; }
+        .app-steps details { margin-top:4px; }
+        .app-steps summary { display:flex; align-items:center; min-height:44px; color:var(--green); font-size:13px; font-weight:700; cursor:pointer; }
+        .app-steps details p { padding:10px 12px; border-radius:8px; background:var(--linen); }
+        .app-security-note { margin:18px 0 0; padding:12px 14px; border-radius:8px; background:var(--amber-soft); color:#7A4A06; font-size:12px; line-height:1.55; }
         .roles-section { padding:54px 0 62px; }
         .roles-heading { margin:0 0 20px; font-size:clamp(24px,3vw,34px); letter-spacing:-.035em; }
         .roles-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }
-        .role-card { display:flex; flex-direction:column; align-items:flex-start; min-height:210px; padding:22px; border:1px solid var(--line); border-radius:14px; background:rgba(255,255,255,.56); }
+        .role-card { display:flex; flex-direction:column; align-items:flex-start; min-height:210px; padding:22px; border-radius:14px; background:#fff; }
         .role-icon { display:grid; place-items:center; width:42px; height:42px; border-radius:11px; color:var(--green); background:rgba(108,194,74,.16); }
         .role-card h3 { margin:15px 0 0; font-size:18px; }
         .role-card p { margin:8px 0 18px; color:rgba(30,42,36,.78); font-size:14px; line-height:1.5; }
@@ -424,6 +455,7 @@ export default function AgriLinkLanding() {
         .footer-location { display:inline-flex; align-items:center; gap:6px; color:rgba(255,255,255,.9); font-size:12px; }
         .footer-copy { color:rgba(255,255,255,.72); font-size:11px; }
         @media (max-width:900px) {
+          .app-card { grid-template-columns:1fr; }
           .site-nav { gap:18px; }
           .nav-links { gap:12px; }
           .hero-grid { grid-template-columns:minmax(0,1fr) minmax(0,.9fr); gap:28px; }
@@ -440,9 +472,9 @@ export default function AgriLinkLanding() {
           .site-nav { position:relative; min-height:64px; gap:8px; }
           .brand-logo img { width:105px; }
           .nav-links { display:none; }
-          .nav-links.open { position:absolute; top:100%; right:0; left:0; display:flex; flex-direction:column; align-items:stretch; gap:0; padding:6px 16px; border:1px solid var(--line); border-top:0; border-radius:0 0 12px 12px; background:var(--linen); box-shadow:0 12px 24px rgba(30,42,36,.12); }
+          .nav-links.open { position:absolute; top:100%; right:0; left:0; display:flex; flex-direction:column; align-items:stretch; gap:0; padding:6px 16px; border-radius:0 0 12px 12px; background:#fff; }
           .nav-links.open a { min-height:46px; }
-          .menu-toggle { width:44px; min-height:44px; display:inline-flex; align-items:center; justify-content:center; padding:0; border:1px solid var(--line); border-radius:10px; background:transparent; color:var(--ink); }
+          .menu-toggle { width:44px; min-height:44px; display:inline-flex; align-items:center; justify-content:center; padding:0; border:0; border-radius:10px; background:var(--tint); color:var(--field); }
           .nav-actions { margin-left:auto; gap:7px; }
           .nav-actions .landing-btn { min-height:44px; padding:0 12px; font-size:13px; }
           .hero { min-height:unset; padding:22px 0 24px; }
@@ -470,6 +502,11 @@ export default function AgriLinkLanding() {
           .how-step { grid-template-columns:36px 1fr; }
           .how-icon { width:36px; height:36px; }
           .how-step p { margin-top:2px; }
+          .app-section { padding:34px 0; }
+          .app-card { grid-template-columns:1fr; gap:22px; padding:20px; }
+          .app-side { padding:18px; }
+          .app-download { max-width:none; }
+          .app-help-links .landing-btn { flex:1 1 100%; }
           .roles-section { padding:34px 0 40px; }
           .roles-grid { grid-template-columns:1fr; gap:10px; }
           .partners-section { padding:0 0 44px; }
@@ -517,6 +554,7 @@ export default function AgriLinkLanding() {
           >
             <a href="#mercado">Mercado</a>
             <a href="#como-funciona">Como funciona</a>
+            <a href="#app-android">App Android</a>
           </nav>
           <div className="nav-actions">
             <button
@@ -674,6 +712,117 @@ export default function AgriLinkLanding() {
         </div>
       </section>
 
+      <section className="app-section" id="app-android" aria-labelledby="app-title">
+        <div className="landing-wrap app-card">
+          <div>
+            <span className="app-kicker">
+              <Smartphone size={16} aria-hidden="true" /> Aplicação Android
+            </span>
+            <h2 className="app-title" id="app-title">
+              Leva a AgriLink contigo.
+            </h2>
+            <p className="app-description">
+              Instala diretamente no telemóvel, sem loja. A aplicação ainda não está na Play Store.
+            </p>
+            <ul className="app-facts" aria-label="Sobre o ficheiro">
+              <li>Android</li>
+              <li>Cerca de 54 MB</li>
+              <li>Instalação direta</li>
+            </ul>
+            <a
+              className="landing-btn landing-btn-primary app-download"
+              href="/downloads/agrilink-android.apk"
+              download="agrilink-android.apk"
+            >
+              <Download size={18} aria-hidden="true" /> Descarregar para Android
+            </a>
+            {!isAndroid && (
+              <p className="app-download-note">
+                Estás num computador? Abre esta página no telemóvel Android, ou descarrega aqui e
+                envia o ficheiro para o telemóvel.
+              </p>
+            )}
+            <div className="app-help">
+              <p>Precisas de ajuda a instalar?</p>
+              <div className="app-help-links">
+                <a
+                  className="landing-btn landing-btn-outline"
+                  href={WHATSAPP_SUPPORT}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <MessageCircle size={17} aria-hidden="true" /> Suporte no WhatsApp
+                </a>
+                <a
+                  className="landing-btn landing-btn-outline"
+                  href={WHATSAPP_CHANNEL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <Megaphone size={17} aria-hidden="true" /> Canal AgriLink
+                </a>
+              </div>
+            </div>
+          </div>
+          <div className="app-side">
+            <h3 className="app-steps-title">Como instalar</h3>
+            <ol className="app-steps">
+              <li>
+                <span className="app-step-num" aria-hidden="true">
+                  1
+                </span>
+                <div>
+                  <strong>Descarrega o ficheiro</strong>
+                  <p>Abre-o nas notificações ou na pasta Transferências.</p>
+                </div>
+              </li>
+              <li>
+                <span className="app-step-num" aria-hidden="true">
+                  2
+                </span>
+                <div>
+                  <strong>Permite a instalação</strong>
+                  <p>
+                    Se o Android pedir, ativa “Permitir desta origem” para o navegador ou gestor de
+                    ficheiros que estás a usar.
+                  </p>
+                  <details>
+                    <summary>Onde fica esta opção?</summary>
+                    <p>
+                      Definições &gt; Aplicações &gt; Acesso especial a aplicações &gt; Instalar
+                      aplicações desconhecidas. Os nomes dos menus podem variar conforme o
+                      dispositivo.
+                    </p>
+                  </details>
+                </div>
+              </li>
+              <li>
+                <span className="app-step-num" aria-hidden="true">
+                  3
+                </span>
+                <div>
+                  <strong>Confirma e abre</strong>
+                  <p>Volta ao instalador e confirma a instalação da AgriLink.</p>
+                </div>
+              </li>
+              <li>
+                <span className="app-step-num" aria-hidden="true">
+                  4
+                </span>
+                <div>
+                  <strong>Desativa a permissão</strong>
+                  <p>Depois de instalar, desativa novamente a permissão para essa origem.</p>
+                </div>
+              </li>
+            </ol>
+            <p className="app-security-note">
+              Instala apenas o APK descarregado desta página. Não desatives o Play Protect; se
+              aparecer um alerta de segurança, interrompe a instalação e contacta a AgriLink.
+            </p>
+          </div>
+        </div>
+      </section>
+
       <section className="roles-section" aria-labelledby="roles-title">
         <div className="landing-wrap">
           <h2 className="roles-heading" id="roles-title">
@@ -734,6 +883,12 @@ export default function AgriLinkLanding() {
           <nav className="footer-links" aria-label="Informações">
             <a href="mailto:contacto@agrilink.ao">contacto@agrilink.ao</a>
             <a href="mailto:daf@agrilink.ao">daf@agrilink.ao</a>
+            <a href={WHATSAPP_SUPPORT} target="_blank" rel="noopener noreferrer">
+              WhatsApp {SUPPORT_PHONE_LABEL}
+            </a>
+            <a href={WHATSAPP_CHANNEL} target="_blank" rel="noopener noreferrer">
+              Canal no WhatsApp
+            </a>
             <Link to="/ajuda">Ajuda</Link>
             <Link to="/termos-publicidade">Termos de publicação</Link>
             <Link to="/privacidade">Privacidade</Link>

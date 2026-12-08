@@ -24,20 +24,46 @@ describe('AppLayout navigation visibility', () => {
 
   it.each(['/app', '/app/'])('shows the bottom navigation on %s', (pathname) => {
     mockLocation.pathname = pathname;
-    render(<AppLayout><div>Início</div></AppLayout>);
+    render(
+      <AppLayout>
+        <div>Início</div>
+      </AppLayout>
+    );
 
     expect(screen.getByRole('navigation', { name: 'Navegação inferior de teste' })).toBeVisible();
     expect(screen.getByText('Início')).toBeVisible();
   });
 
-  it.each(['/notificacoes', '/mapa-app', '/messages/thread-1', '/search', '/mercado', '/minhas-compras', '/perfil'])(
-    'hides the bottom navigation on %s',
-    (pathname) => {
-      mockLocation.pathname = pathname;
-      const { unmount } = render(<AppLayout><div>Conteúdo</div></AppLayout>);
-      expect(screen.queryByRole('navigation', { name: 'Navegação inferior de teste' })).not.toBeInTheDocument();
-      expect(screen.getByText('Conteúdo')).toBeVisible();
-      unmount();
-    },
-  );
+  it('applies the shared AgriLink page shell', () => {
+    mockLocation.pathname = '/perfil';
+    render(
+      <AppLayout>
+        <div>Perfil</div>
+      </AppLayout>
+    );
+
+    expect(screen.getByText('Perfil').parentElement).toHaveClass('ag-app-shell');
+  });
+
+  it.each([
+    '/notificacoes',
+    '/mapa-app',
+    '/messages/thread-1',
+    '/search',
+    '/mercado',
+    '/minhas-compras',
+    '/perfil',
+  ])('hides the bottom navigation on %s', (pathname) => {
+    mockLocation.pathname = pathname;
+    const { unmount } = render(
+      <AppLayout>
+        <div>Conteúdo</div>
+      </AppLayout>
+    );
+    expect(
+      screen.queryByRole('navigation', { name: 'Navegação inferior de teste' })
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('Conteúdo')).toBeVisible();
+    unmount();
+  });
 });

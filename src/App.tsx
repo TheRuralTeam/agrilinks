@@ -519,7 +519,9 @@ const AppRoutes = () => {
           path="/contratos-futuros/novo"
           element={
             <ProtectedRoute>
-              <CriarContratoFuturos />
+              <AppLayout>
+                <CriarContratoFuturos />
+              </AppLayout>
             </ProtectedRoute>
           }
         />
@@ -557,7 +559,9 @@ const AppRoutes = () => {
           path="/contratos-futuros"
           element={
             <ProtectedRoute>
-              <ContratosFuturos />
+              <AppLayout>
+                <ContratosFuturos />
+              </AppLayout>
             </ProtectedRoute>
           }
         />
@@ -565,7 +569,9 @@ const AppRoutes = () => {
           path="/ficharecebimento"
           element={
             <OpenRoute>
-              <FichaRecebimento />
+              <AppLayout>
+                <FichaRecebimento />
+              </AppLayout>
             </OpenRoute>
           }
         />
@@ -573,7 +579,9 @@ const AppRoutes = () => {
           path="/ficha-tecnica/:id"
           element={
             <ProtectedRoute allowIncomplete>
-              <TechnicalSheet />
+              <AppLayout>
+                <TechnicalSheet />
+              </AppLayout>
             </ProtectedRoute>
           }
         />
@@ -582,7 +590,9 @@ const AppRoutes = () => {
           path="/completar-perfil"
           element={
             <ProtectedRoute allowIncomplete>
-              <CompletarPerfil />
+              <AppLayout>
+                <CompletarPerfil />
+              </AppLayout>
             </ProtectedRoute>
           }
         />
