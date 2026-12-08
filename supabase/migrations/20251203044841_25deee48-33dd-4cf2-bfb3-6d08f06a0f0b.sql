@@ -2,6 +2,10 @@
 ALTER TABLE public.fichas_recebimento ENABLE ROW LEVEL SECURITY;
 
 -- Allow users to see their own fichas
+-- The earlier 20251105095534 migration already creates this policy.
+-- Replace it so the authenticated-only scope below is deterministic on replay.
+DROP POLICY IF EXISTS "Usuários podem ver suas próprias fichas" ON public.fichas_recebimento;
+
 CREATE POLICY "Usuários podem ver suas próprias fichas"
 ON public.fichas_recebimento
 FOR SELECT
