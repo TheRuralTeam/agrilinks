@@ -13,7 +13,9 @@ CREATE TABLE IF NOT EXISTS public.users (
   email_verified BOOLEAN DEFAULT false,
   phone_verified BOOLEAN DEFAULT false,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  -- Reconstructed from the production catalog: numeric, nullable, no default.
+  load_capacity_kg NUMERIC
 );
 
 -- Tabela de produtos
