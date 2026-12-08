@@ -15,6 +15,12 @@ Esta pasta reúne documentação de arquitectura, operação, segurança, QA e p
 | [Segurança e dados](operations/SECURITY_AND_DATA_HANDLING.md) | Regras de acesso, GPS, dados pessoais, pagamentos e segredos |
 | [QA e release checklist](qa/RELEASE_QA_CHECKLIST.md) | Critérios mínimos para validar alterações e releases |
 
+## Arquitectura e engenharia
+
+- [Princípios de arquitectura e ADRs](architecture/README.md)
+- [Modelo de ADR](templates/ADR_TEMPLATE.md)
+- [Estratégia de testes de engenharia](qa/ENGINEERING_TEST_STRATEGY.md)
+
 ## Convenções de estado
 
 - **Integrado:** código incluído na branch indicada.

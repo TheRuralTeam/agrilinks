@@ -5,16 +5,14 @@ CREATE OR REPLACE VIEW public.users_public AS
 SELECT
   u.id,
   u.full_name,
-  COALESCE(u.display_name, u.full_name) AS display_name,
+  u.full_name AS display_name,
   u.avatar_url,
   u.user_type,
   u.province_id,
   u.municipality_id,
   u.created_at,
   u.verified,
-  u.email_verified,
-  u.bio,
-  u.description
+  u.email_verified
 FROM public.users u;
 
 CREATE OR REPLACE VIEW public.products_public AS
