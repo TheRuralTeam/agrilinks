@@ -99,15 +99,15 @@ export default function PayoutBankDetailsSection({
     const bank = form.bank.trim();
     const holder = form.holder.trim();
     const identifier = form.type === "nib"
-      ? form.identifier.replace(/\\D/g, "")
-      : form.identifier.trim().replace(/[\\s-]/g, "");
-    const bic = form.bic.trim().replace(/\\s/g, "").toUpperCase();
+      ? form.identifier.replace(/\D/g, "")
+      : form.identifier.trim().replace(/[\s-]/g, "");
+    const bic = form.bic.trim().replace(/\s/g, "").toUpperCase();
 
     if (!bank || !holder || !identifier) {
       toast.error("Preencha o banco, o titular e o identificador da conta.");
       return;
     }
-    if (form.type === "nib" && !/^\\d{21}$/.test(identifier)) {
+    if (form.type === "nib" && !/^\d{21}$/.test(identifier)) {
       toast.error("O NIB angolano deve conter exactamente 21 algarismos.");
       return;
     }
@@ -236,7 +236,7 @@ export default function PayoutBankDetailsSection({
               value={form.bic}
               maxLength={11}
               autoComplete="off"
-              onChange={(event) => update("bic", event.target.value.replace(/\\s/g, "").toUpperCase())}
+              onChange={(event) => update("bic", event.target.value.replace(/\s/g, "").toUpperCase())}
             />
           </label>
           <label className="text-sm">
