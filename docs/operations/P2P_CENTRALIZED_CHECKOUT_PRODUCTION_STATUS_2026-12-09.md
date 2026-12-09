@@ -53,3 +53,14 @@ Os dois destinatários activos ainda têm custody_model = unverified; não têm 
 7. Confirmar o deploy Vercel no projecto correcto da equipa e executar smoke tests web.
 
 **Estado de release:** backend centralizado preparado e com gates activos; checkout real ainda bloqueado por ausência de destinatário institucional elegível. Não certificar P2P/E2E como funcional em produção até concluir os passos acima.
+
+## Representante de cobrança BAI — 2026-12-09
+
+A administração confirmou que Feliciano Cassoma está formalmente autorizado a receber transferências BAI como representante de cobrança da AgriLink. O modelo de dados e o painel foram estendidos com `authorized_representative`, distinguindo:
+- titular bancário efectivo: Feliciano Cassoma;
+- entidade representada/principal: AgriLink - Comércio e Prestação de Serviços;
+- referência documental de autorização: `008885642LA042`.
+
+O registo BAI previamente verificado foi preparado em produção com estes dados. Continua **inactivo** e sem verificação de custódia, porque a autoria da configuração deve ser gravada por um administrador autenticado no painel e a revisão deve ser feita por um segundo administrador. A activação exige ainda o terceiro actor previsto pela política financeira. Não foi alterado o titular bancário nem criada qualquer confirmação fictícia de crédito.
+
+O painel em `/admindashboard/contas-agrilink` agora disponibiliza o modelo “Conta de representante de cobrança autorizado da AgriLink”. O administrador responsável deve registar o enquadramento; outro administrador verifica a autorização; um terceiro activa a conta depois das verificações. Só depois o destino poderá tornar-se elegível para o checkout centralizado.
