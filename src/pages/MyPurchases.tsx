@@ -418,7 +418,7 @@ export default function MyPurchases() {
 
                   {canStartPayment && (
                     <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-4 dark:border-amber-900 dark:bg-amber-950/20">
-                      <div className="flex items-start gap-2"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /><div><p className="font-semibold">Próximo passo: confirmar o pagamento</p><p className="mt-1 text-sm text-muted-foreground">As instruções são mostradas apenas quando existe um destinatário de pagamento autorizado e o checkout confirma que esta compra está pronta.</p></div></div>
+                      <div className="flex items-start gap-2"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /><div><p className="font-semibold">Próximo passo: confirmar o pagamento</p><p className="mt-1 text-sm text-muted-foreground">As instruções P2P são mostradas apenas quando existe um destinatário institucional AgriLink verificado e o checkout confirma que esta compra está pronta.</p></div></div>
                       <Button className="mt-3 min-h-11" onClick={() => void openPaymentOptions(purchase)} disabled={state?.loading || busyId === purchase.id}><CreditCard className="mr-2 h-4 w-4" />{state?.loading ? 'A consultar…' : 'Consultar opções de pagamento'}</Button>
                       {state?.error && <p className="mt-2 text-sm text-destructive">{state.error}</p>}
                       {state?.summary && (
@@ -432,8 +432,8 @@ export default function MyPurchases() {
                           {state.summary.payment_ready && (
                             <div className="space-y-2 rounded-md border bg-background p-3">
                               <div>
-                                <p className="font-semibold">Pagamento por transferência manual</p>
-                                <p className="mt-1 text-sm text-muted-foreground">Nesta primeira fase, os pagamentos são confirmados por reconciliação bancária independente. Não será iniciada uma cobrança automática por gateway.</p>
+                                <p className="font-semibold">Pagamento único P2P AgriLink</p>
+                                <p className="mt-1 text-sm text-muted-foreground">O comprador faz uma única transferência para o destinatário institucional AgriLink. A plataforma calcula as parcelas do fornecedor, do motorista e da comissão AgriLink. Não faças pagamentos separados.</p>
                               </div>
                             </div>
                           )}
