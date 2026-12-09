@@ -31,7 +31,7 @@ export default function PayoutBankDetailsSection({ accountHolder }: { userId:str
   const locked=record?.status==="verified"||record?.status==="disabled";
   const labels={pending:"Em verificação",verified:"Verificado",rejected:"Requer correcção",disabled:"Desactivado"};
   return <section className="space-y-4 rounded-2xl border bg-white p-5">
-    <header className="flex items-center gap-3"><Landmark className="h-5 w-5"/><div><h2 className="font-semibold">Destino bancário para recebimentos</h2><p className="text-sm text-muted-foreground">A equipa financeira verifica a titularidade antes de qualquer pagamento.</p></div></header>
+    <header className="flex items-center gap-3"><Landmark className="h-5 w-5"/><div><h2 className="font-semibold">Destino bancário para recebimentos</h2><p className="text-sm text-muted-foreground">A equipa financeira verifica a titularidade antes de qualquer pagamento. A aprovação final exige também o perfil AgriLink verificado.</p></div></header>
     {loading?<p className="text-sm text-muted-foreground">A consultar estado…</p>:record&&<div className="rounded-lg border p-3 text-sm">
       <p className="flex items-center gap-2 font-medium">{record.status==="verified"?<ShieldCheck className="h-4 w-4"/>:record.status==="rejected"?<AlertCircle className="h-4 w-4"/>:<Clock3 className="h-4 w-4"/>}{labels[record.status]}</p>
       <p>{record.masked_account_label} · Titular: {record.account_holder}</p>
