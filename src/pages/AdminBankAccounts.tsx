@@ -9,8 +9,8 @@ import { toast } from "sonner";
 type Institution = { id: string; code: string; name: string; institution_type: "bank" | "mobile_money" | "payment_provider"; active: boolean; sort_order: number; archived_at: string | null };
 type Recipient = { id: string; display_name: string; channel: string; bank_name: string | null; account_identifier: string; account_holder: string; instructions: string | null; currency: string; active: boolean; verified_at: string | null; verified_by: string | null; verification_reference?: string | null; max_amount: number | null; sort_order: number; archived_at: string | null; created_at: string; updated_at: string };
 type WorkflowSettings = { verification_method: "manual_review"; require_verification_reference: boolean; auto_check_duplicate_identifiers: boolean; auto_normalize_identifiers: boolean; require_independent_creator_verifier_activator: true; required_distinct_actors: 3 };
-type CustodyRecord = { recipient_id: string; custody_model: "unverified" | "agrilink_account" | "licensed_partner"; custody_owner_legal_name: string | null; custody_partner_name: string | null; custody_authorization_reference: string | null; custody_created_by: string | null; custody_verified_by: string | null; custody_verified_at: string | null };
-type CustodyDraft = { model: "agrilink_account" | "licensed_partner"; owner: string; partner: string; reference: string };
+type CustodyRecord = { recipient_id: string; custody_model: "unverified" | "agrilink_account" | "licensed_partner" | "authorized_representative"; custody_owner_legal_name: string | null; custody_partner_name: string | null; custody_principal_legal_name: string | null; custody_authorization_reference: string | null; custody_created_by: string | null; custody_verified_by: string | null; custody_verified_at: string | null };
+type CustodyDraft = { model: "agrilink_account" | "licensed_partner" | "authorized_representative"; owner: string; partner: string; reference: string };
 
 const CHANNELS = [
   { value: "bank_transfer", label: "Transferência bancária" },
@@ -203,13 +203,13 @@ export default function AdminBankAccounts() {
   const custodyDraft = (recipientId: string): CustodyDraft => custodyDrafts[recipientId] ?? {
     model: "agrilink_account",
     owner: custodyRecords.find((item) => item.recipient_id === recipientId)?.custody_owner_legal_name ?? "",
-    partner: custodyRecords.find((item) => item.recipient_id === recipientId)?.custody_partner_name ?? "",
+    partner: (() => { const record = custodyRecords.find((item) => item.recipient_id === recipientId); return record?.custody_model === "authorized_representative" ? record.custody_principal_legal_name ?? "" : record?.custody_partner_name ?? ""; })(),
     reference: custodyRecords.find((item) => item.recipient_id === recipientId)?.custody_authorization_reference ?? "",
   };
 
   const configureCustody = async (item: Recipient) => {
     const draft = custodyDraft(item.id);
-    if (!draft.owner.trim() || !draft.reference.trim() || (draft.model === "licensed_partner" && !draft.partner.trim())) {
+    if (!draft.owner.trim() || !draft.reference.trim() || (draft.model !== "agrilink_account" && !draft.partner.trim())) {
       toast.error("Indique o titular legal, a referência de autorização e o parceiro quando aplicável.");
       return;
     }
@@ -219,7 +219,7 @@ export default function AdminBankAccounts() {
         p_recipient_id: item.id,
         p_custody_model: draft.model,
         p_owner_legal_name: draft.owner.trim(),
-        p_partner_name: draft.model === "licensed_partner" ? draft.partner.trim() : null,
+        p_partner_name: draft.model !== "agrilink_account" ? draft.partner.trim() : null,
         p_authorization_reference: draft.reference.trim(),
       });
       if (error) throw error;
@@ -340,11 +340,11 @@ export default function AdminBankAccounts() {
                   <p className="text-sm font-semibold md:col-span-2">Enquadramento de custódia institucional</p>
                   <select aria-label="Modelo de custódia" className="h-10 rounded-md border bg-white px-3 text-sm" value={draft.model} onChange={(e) => setCustodyDrafts((v) => ({ ...v, [item.id]: { ...draft, model: e.target.value as CustodyDraft["model"] } }))}>
                     <option value="agrilink_account">Conta em nome da entidade AgriLink</option>
-                    <option value="licensed_partner">Conta de salvaguarda de parceiro autorizado</option>
+                    <option value="licensed_partner">Conta de salvaguarda de parceiro autorizado</option>\n                    <option value="authorized_representative">Conta de representante de cobrança autorizado da AgriLink</option>
                   </select>
-                  <Input placeholder="Titular legal exacto da conta" value={draft.owner} onChange={(e) => setCustodyDrafts((v) => ({ ...v, [item.id]: { ...draft, owner: e.target.value } }))} />
-                  {draft.model === "licensed_partner" && <Input placeholder="Nome legal do parceiro financeiro" value={draft.partner} onChange={(e) => setCustodyDrafts((v) => ({ ...v, [item.id]: { ...draft, partner: e.target.value } }))} />}
-                  <Input placeholder="Referência documental da titularidade / licença / contrato" value={draft.reference} onChange={(e) => setCustodyDrafts((v) => ({ ...v, [item.id]: { ...draft, reference: e.target.value } }))} />
+                  <Input placeholder="Titular bancário exacto (ex.: Feliciano Cassoma)" value={draft.owner} onChange={(e) => setCustodyDrafts((v) => ({ ...v, [item.id]: { ...draft, owner: e.target.value } }))} />
+                  {draft.model !== "agrilink_account" && <Input placeholder={draft.model === "authorized_representative" ? "Entidade representada (AgriLink - Comércio e Prestação de Serviços)" : "Nome legal do parceiro financeiro"} value={draft.partner} onChange={(e) => setCustodyDrafts((v) => ({ ...v, [item.id]: { ...draft, partner: e.target.value } }))} />}
+                  <Input placeholder="Referência documental da autorização de cobrança / licença / contrato" value={draft.reference} onChange={(e) => setCustodyDrafts((v) => ({ ...v, [item.id]: { ...draft, reference: e.target.value } }))} />
                   <div className="flex flex-wrap gap-2 md:col-span-2">
                     <Button size="sm" variant="outline" disabled={saving} onClick={() => void configureCustody(item)}>Registar enquadramento</Button>
                     {!custody?.custody_verified_at && <Button size="sm" disabled={saving || !custody?.custody_created_by} onClick={() => void verifyCustody(item)}>Verificar por segundo administrador</Button>}
