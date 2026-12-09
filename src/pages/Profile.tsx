@@ -72,6 +72,7 @@ import {
   SOURCING_UNITS,
 } from '../features/sourcing/sourcingCatalog';
 import ProfileReceiptButton from '../components/ProfileReceiptButton';
+import PayoutBankDetailsSection from '../features/payments/PayoutBankDetailsSection';
 
 /* ─── Shared AgriLink design tokens ───────────────────────────────────────── */
 import { FONT, R, T } from '../lib/brand';
@@ -2722,6 +2723,15 @@ const Profile = () => {
               {quickAction.icon} {quickAction.label}
             </Btn>
           </div>
+
+          {user && !isGuest && user.id === userProfile?.id && (isAgricultor || userProfile?.user_type === 'motorista') && (
+            <div className="mb-5">
+              <PayoutBankDetailsSection
+                userId={user.id}
+                accountHolder={profileDisplayName}
+              />
+            </div>
+          )}
 
           {/* Separadores */}
           <div role="tablist" className="ag-tabs">
