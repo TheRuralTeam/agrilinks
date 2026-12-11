@@ -58,6 +58,9 @@ jobs:
       - name: Verificar tipos da Edge Function de notificações push
         run: deno check --node-modules-dir=none supabase/functions/dispatch-push-notification/index.ts
 
+      - name: Testar classificação de falhas de notificações push
+        run: deno test --node-modules-dir=none supabase/functions/_shared/push-error.test.ts
+
       - name: Testar validação das tarefas multiagente
         run: deno test --node-modules-dir=none supabase/functions/_shared/agent-task-validation.test.ts
 
