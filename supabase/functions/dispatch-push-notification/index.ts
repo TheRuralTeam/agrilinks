@@ -135,9 +135,19 @@ Deno.serve(async (req) => {
         );
         successes += 1;
       } catch (error: unknown) {
-        const e = error as { statusCode?: number; message?: string };
-        errors.push(e?.message || "Push delivery failed");
-        if (e?.statusCode === 404 || e?.statusCode === 410) {
+        const e = error as { statusCode?: number; code?: string; message?: string };
+        const statusCode = Number.isInteger(e?.statusCode) ? e.statusCode : null;
+        const code = typeof e?.code === "string" ? e.code.slice(0, 80) : null;
+
+        // Never log push endpoints or subscription keys. Keep only transport
+        // diagnostics so transient provider failures can be distinguished
+        // from expired subscriptions and VAPID/authentication failures.
+        errors.push([
+          statusCode ? `HTTP ${statusCode}` : "HTTP_UNKNOWN",
+          code ? `code=${code}` : null,
+          e?.message ? e.message.slice(0, 240) : "Push delivery failed",
+        ].filter(Boolean).join(" "));
+        if (statusCode === 404 || statusCode === 410) {
           await supabase.from("push_subscriptions").delete().eq("id", sub.id);
         }
       }
