@@ -2,6 +2,10 @@
 
 Esta pasta reúne documentação de arquitectura, operação, segurança, QA, publicação e normas oficiais. O [README principal](../README.md) continua a ser o painel executivo; os documentos especializados guardam procedimentos e critérios.
 
+## Documento oficial consolidado
+
+[AGRILINK_OFFICIAL_DOCUMENTATION.md](AGRILINK_OFFICIAL_DOCUMENTATION.md) — documento único com os sete capítulos normativos completos.
+
 ## Normas oficiais de produto, design e engenharia
 
 A partir desta documentação, todas as novas funcionalidades e alterações devem seguir os padrões definidos em [docs/standards](standards/README.md).
