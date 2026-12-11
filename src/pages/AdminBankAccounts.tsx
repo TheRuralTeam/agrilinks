@@ -9,7 +9,7 @@ import { toast } from "sonner";
 type Institution = { id: string; code: string; name: string; institution_type: "bank" | "mobile_money" | "payment_provider"; active: boolean; sort_order: number; archived_at: string | null };
 type Recipient = { id: string; display_name: string; channel: string; bank_name: string | null; account_identifier: string; account_holder: string; instructions: string | null; currency: string; active: boolean; verified_at: string | null; verified_by: string | null; verification_reference?: string | null; max_amount: number | null; sort_order: number; archived_at: string | null; created_at: string; updated_at: string };
 type WorkflowSettings = { verification_method: "manual_review"; require_verification_reference: boolean; auto_check_duplicate_identifiers: boolean; auto_normalize_identifiers: boolean; require_independent_creator_verifier_activator: true; required_distinct_actors: 3 };
-type CustodyRecord = { recipient_id: string; custody_model: "unverified" | "agrilink_account" | "licensed_partner" | "authorized_representative"; custody_owner_legal_name: string | null; custody_partner_name: string | null; custody_principal_legal_name: string | null; custody_authorization_reference: string | null; custody_created_by: string | null; custody_verified_by: string | null; custody_verified_at: string | null };
+type CustodyRecord = { recipient_id: string; custody_model: "unverified" | "agrilink_account" | "licensed_partner" | "authorized_representative"; custody_owner_legal_name: string | null; custody_partner_name: string | null; custody_authorization_reference: string | null; custody_created_by: string | null; custody_verified_by: string | null; custody_verified_at: string | null };
 type CustodyDraft = { model: "agrilink_account" | "licensed_partner" | "authorized_representative"; owner: string; partner: string; reference: string };
 
 const CHANNELS = [
@@ -203,7 +203,7 @@ export default function AdminBankAccounts() {
   const custodyDraft = (recipientId: string): CustodyDraft => custodyDrafts[recipientId] ?? {
     model: "agrilink_account",
     owner: custodyRecords.find((item) => item.recipient_id === recipientId)?.custody_owner_legal_name ?? "",
-    partner: (() => { const record = custodyRecords.find((item) => item.recipient_id === recipientId); return record?.custody_model === "authorized_representative" ? record.custody_principal_legal_name ?? "" : record?.custody_partner_name ?? ""; })(),
+    partner: (() => { const record = custodyRecords.find((item) => item.recipient_id === recipientId); return record?.custody_partner_name ?? ""; })(),
     reference: custodyRecords.find((item) => item.recipient_id === recipientId)?.custody_authorization_reference ?? "",
   };
 
