@@ -55,6 +55,12 @@ jobs:
       - name: Verificar tipos das Edge Functions multiagente
         run: deno check --node-modules-dir=none supabase/functions/agent-task-submit/index.ts supabase/functions/agent-orchestrator-worker/index.ts
 
+      - name: Verificar tipos da Edge Function de notificações push
+        run: deno check --node-modules-dir=none supabase/functions/dispatch-push-notification/index.ts
+
+      - name: Testar classificação de falhas de notificações push
+        run: deno test --node-modules-dir=none supabase/functions/_shared/push-error.test.ts
+
       - name: Testar validação das tarefas multiagente
         run: deno test --node-modules-dir=none supabase/functions/_shared/agent-task-validation.test.ts
 
@@ -62,6 +68,13 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: |
+          # GitHub-hosted images may include the Microsoft package feed; it can
+          # intermittently return 403 and prevent unrelated PostgreSQL tests from starting.
+          for source in /etc/apt/sources.list.d/*; do
+            if [ -f "$source" ] && grep -q "packages.microsoft.com" "$source"; then
+              sudo rm -f "$source"
+            fi
+          done
           sudo apt-get update
           sudo apt-get install -y postgresql-client
           psql -h localhost -U postgres -d email_outbox_test -v ON_ERROR_STOP=1 <<'SQL'
@@ -207,6 +220,13 @@ jobs:
 
       - name: Install PostgreSQL client
         run: |
+          # GitHub-hosted images may include the Microsoft package feed; it can
+          # intermittently return 403 and prevent unrelated PostgreSQL tests from starting.
+          for source in /etc/apt/sources.list.d/*; do
+            if [ -f "$source" ] && grep -q "packages.microsoft.com" "$source"; then
+              sudo rm -f "$source"
+            fi
+          done
           sudo apt-get update
           sudo apt-get install -y postgresql-client
 
