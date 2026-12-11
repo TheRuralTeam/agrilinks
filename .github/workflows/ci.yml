@@ -55,6 +55,9 @@ jobs:
       - name: Verificar tipos das Edge Functions multiagente
         run: deno check --node-modules-dir=none supabase/functions/agent-task-submit/index.ts supabase/functions/agent-orchestrator-worker/index.ts
 
+      - name: Verificar tipos da Edge Function de notificações push
+        run: deno check --node-modules-dir=none supabase/functions/dispatch-push-notification/index.ts
+
       - name: Testar validação das tarefas multiagente
         run: deno test --node-modules-dir=none supabase/functions/_shared/agent-task-validation.test.ts
 
