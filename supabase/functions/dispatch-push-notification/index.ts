@@ -145,7 +145,6 @@ Deno.serve(async (req) => {
         errors.push([
           statusCode ? `HTTP ${statusCode}` : "HTTP_UNKNOWN",
           code ? `code=${code}` : null,
-          e?.message ? e.message.slice(0, 240) : "Push delivery failed",
         ].filter(Boolean).join(" "));
         if (statusCode === 404 || statusCode === 410) {
           await supabase.from("push_subscriptions").delete().eq("id", sub.id);
