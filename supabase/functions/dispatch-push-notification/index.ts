@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { corsHeaders } from "../_shared/http.ts";
+import { classifyPushFailure } from "../_shared/push-error.ts";
 
 const webpush = await import("npm:web-push@3.6.7").then((m) => m.default);
 
@@ -10,18 +11,6 @@ const supabase = createClient(
   { auth: { autoRefreshToken: false, persistSession: false } },
 );
 
-type WebPushError = { statusCode?: number; code?: string };
-
-function classifyPushFailure(error: unknown): { kind: "expired" | "retryable" | "permanent"; diagnostic: string } {
-  const e = (error ?? {}) as WebPushError;
-  const status = Number.isInteger(e.statusCode) ? Number(e.statusCode) : null;
-  const code = typeof e.code === "string" ? e.code.replace(/[^A-Z0-9_]/gi, "").slice(0, 40) : "";
-  if (status === 404 || status === 410) return { kind: "expired", diagnostic: `HTTP_${status}` };
-  if (status === 401 || status === 403) return { kind: "permanent", diagnostic: `HTTP_${status}` };
-  if (status === 400 || status === 413) return { kind: "permanent", diagnostic: `HTTP_${status}` };
-  if (status === 429 || status === null || status >= 500) return { kind: "retryable", diagnostic: status ? `HTTP_${status}` : `NETWORK_${code || "UNKNOWN"}` };
-  return { kind: "permanent", diagnostic: status ? `HTTP_${status}` : `NETWORK_${code || "UNKNOWN"}` };
-}
 
 function resolveNotificationPath(type: string, metadata: Record<string, unknown> | null): string {
   const data = metadata ?? {};
@@ -149,20 +138,18 @@ Deno.serve(async (req) => {
       }
     }));
 
-    if (successes > 0 || failures.every((failure) => failure.kind === "expired")) {
-      const partial = failures.length > 0;
-      if (partial) {
-        await supabase.rpc("fail_notification_push_queue", {
-          p_id: queue.id,
-          p_error: failures.map((failure) => failure.diagnostic).join(","),
-          p_retry: false,
-        });
-        // At least one endpoint received the notification; never retry the
-        // whole notification and risk sending duplicates to successful endpoints.
-        return json({ success: true, sent: successes, failed: failures.length, partial: true });
+    if (successes > 0) {
+      if (failures.length > 0) {
+        await supabase.from("notification_push_queue")
+          .update({ last_error: "PARTIAL_DELIVERY:" + failures.map((failure) => failure.diagnostic).join(",") })
+          .eq("id", queue.id);
       }
       await supabase.rpc("complete_notification_push_queue", { p_id: queue.id });
-      return json({ success: true, sent: successes, failed: 0 });
+      return json({ success: true, sent: successes, failed: failures.length, partial: failures.length > 0 });
+    }
+    if (failures.every((failure) => failure.kind === "expired")) {
+      await supabase.rpc("complete_notification_push_queue", { p_id: queue.id });
+      return json({ success: true, sent: 0, failed: failures.length, reason: "all_subscriptions_expired" });
     }
 
     const retryable = failures.some((failure) => failure.kind === "retryable");
