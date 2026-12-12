@@ -104,7 +104,19 @@ const parseEncryptedAttachments = (value: unknown): ChatAttachmentMetadata[] => 
       typeof candidate.mime_type !== "string" ||
       typeof candidate.iv !== "string" ||
       typeof candidate.sender_id !== "string" ||
-      typeof candidate.recipient_id !== "string"
+      typeof candidate.recipient_id !== "string" ||
+      typeof candidate.size !== "number" ||
+      !Number.isFinite(candidate.size) ||
+      candidate.size <= 0 ||
+      candidate.size > MAX_FILE_SIZE ||
+      typeof candidate.sender_public_key !== "object" ||
+      candidate.sender_public_key === null ||
+      typeof candidate.recipient_public_key !== "object" ||
+      candidate.recipient_public_key === null ||
+      (candidate.duration_seconds !== undefined &&
+        (typeof candidate.duration_seconds !== "number" ||
+          candidate.duration_seconds <= 0 ||
+          candidate.duration_seconds > MAX_AUDIO_DURATION_SECONDS))
     ) return [];
     return [candidate as unknown as ChatAttachmentMetadata];
   });
