@@ -50,6 +50,19 @@ alter table public.chat_attachment_deletion_queue enable row level security;
 revoke all on public.chat_attachment_deletion_queue from public, anon, authenticated;
 grant all on public.chat_attachment_deletion_queue to service_role;
 
+create policy "Participants can read tombstoned attachment cleanup jobs"
+  on public.chat_attachment_deletion_queue
+  for select to authenticated
+  using (
+    exists (
+      select 1 from public.messages m
+      where m.id = chat_attachment_deletion_queue.message_id
+        and m.deleted_for_everyone_at is not null
+        and auth.uid() in (m.sender_id, m.receiver_id)
+    )
+  );
+grant select on public.chat_attachment_deletion_queue to authenticated;
+
 create or replace function public.delete_chat_message_for_everyone(p_message_id uuid)
 returns uuid
 language plpgsql
