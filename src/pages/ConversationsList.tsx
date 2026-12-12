@@ -106,6 +106,12 @@ const ConversationsList = () => {
         profileById = new Map(((profiles || []) as UserProfile[]).map((profile) => [profile.id, profile]));
       }
 
+      const { data: unreadCounts, error: unreadCountsError } = await supabase.rpc("get_my_unread_message_counts");
+      if (unreadCountsError) throw unreadCountsError;
+      const unreadCountByConversation = new Map(
+        (unreadCounts ?? []).map(({ conversation_id, unread_count }) => [conversation_id, unread_count]),
+      );
+
       setAllConversations(rows.map((conversation) => {
         const peerId = conversation.user_id === user.id
           ? (conversation.participant_id || conversation.peer_user_id)
@@ -115,6 +121,7 @@ const ConversationsList = () => {
           ...conversation,
           title: peerProfile?.full_name?.trim() || conversation.title || "Conversa AgriLink",
           avatar: peerProfile?.avatar_url || conversation.avatar,
+          unread_count: unreadCountByConversation.get(conversation.id) ?? 0,
         };
       }));
       setConversationLoadError(null);
@@ -131,18 +138,19 @@ const ConversationsList = () => {
     if (!user) return;
 
     const channel = supabase
-      .channel("conversations-updates")
+      .channel(`conversations-updates:${user.id}`)
+      // RLS already limits conversation rows to this user. An OR-like comma filter
+      // is not a valid Postgres Changes filter and missed participant-side updates.
       .on(
         "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "conversations",
-          filter: `user_id=eq.${user.id},participant_id=eq.${user.id}`, 
-        },
-        () => {
-          loadConversations();
-        }
+        { event: "*", schema: "public", table: "conversations" },
+        () => { void loadConversations(); }
+      )
+      // Recalculate this user's unread badge after an incoming message or read receipt.
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "messages", filter: `receiver_id=eq.${user.id}` },
+        () => { void loadConversations(); }
       )
       .subscribe();
 

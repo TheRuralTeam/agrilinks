@@ -4559,6 +4559,10 @@ export type Database = {
       }
     }
     Functions: {
+      get_my_unread_message_counts: {
+        Args: Record<PropertyKey, never>
+        Returns: { conversation_id: string; unread_count: number }[]
+      }
       confirm_freight_receipt: {
         Args: { p_freight_load_id: string }
         Returns: undefined
