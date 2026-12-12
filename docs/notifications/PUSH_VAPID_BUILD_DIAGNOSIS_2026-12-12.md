@@ -54,7 +54,7 @@ A validação estrutural não comprova que a chave pública corresponde à chave
 
 Ficheiro: `vite.config.ts`.
 
-Para `command === "build"` e `mode === "production"`, o Vite carrega as variáveis do ambiente e valida `VITE_VAPID_PUBLIC_KEY`. Se estiver ausente ou inválida, o build termina com erro claro. O valor nunca é impresso.
+Para `command === "build"` e `mode === "production"`, o Vite valida `VITE_VAPID_PUBLIC_KEY` nos builds locais e nos deployments Vercel de produção. Deployments Vercel Preview ficam isentos desta exigência, porque a chave foi configurada pelo projecto apenas para Production e previews podem não disponibilizar Push. Se a chave estiver ausente ou inválida num build que deva suportar Push, o build termina com erro claro. O valor nunca é impresso.
 
 Não foi adicionado `define` manual para substituir `import.meta.env`: o mecanismo nativo do Vite continua responsável por incorporar a variável.
 
@@ -76,7 +76,7 @@ O workflow não precisa de acesso aos secrets de produção para validar a lógi
 
 No projecto Vercel que serve o domínio de produção:
 - Nome: `VITE_VAPID_PUBLIC_KEY`
-- Ambiente: Production (e Preview/Development apenas se esses ambientes também precisarem de Push).
+- Ambiente: Production. Configurar Preview apenas se também for necessário testar Push em deployments Preview; o build Preview não é bloqueado quando essa variável não existe.
 - Valor: a chave pública já existente e correspondente à chave privada do servidor.
 - O valor tem de estar disponível no momento de executar `vite build`; adicionar/editar a variável depois de um build não altera o bundle já criado.
 - Criar um novo deployment de produção depois de qualquer alteração da variável.
