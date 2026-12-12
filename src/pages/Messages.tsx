@@ -134,7 +134,7 @@ const parseEncryptedAttachments = (value: unknown): ChatAttachmentMetadata[] => 
 };
 
 async function processPendingChatAttachmentDeletions(): Promise<boolean> {
-  const { data: jobs, error } = await supabase.rpc("claim_my_chat_attachment_deletions");
+  const { data: jobs, error } = await supabase.rpc("claim_chat_attachment_deletions_for_participant");
   if (error) throw error;
   let pending = false;
   for (const job of jobs ?? []) {
@@ -143,13 +143,13 @@ async function processPendingChatAttachmentDeletions(): Promise<boolean> {
         const { error: removeError } = await supabase.storage.from(job.bucket_id).remove(job.object_paths);
         if (removeError) throw removeError;
       }
-      const { data: completed, error: completeError } = await supabase.rpc("complete_my_chat_attachment_deletion", { p_queue_id: job.queue_id });
+      const { data: completed, error: completeError } = await supabase.rpc("complete_chat_attachment_deletion_for_participant", { p_queue_id: job.queue_id });
       if (completeError) throw completeError;
       if (completed !== true) throw new Error("A limpeza do anexo não foi confirmada.");
     } catch (cause) {
       pending = true;
       const reason = cause instanceof Error ? cause.message : "Falha ao remover anexo do Storage.";
-      const { error: failError } = await supabase.rpc("fail_my_chat_attachment_deletion", {
+      const { error: failError } = await supabase.rpc("fail_chat_attachment_deletion_for_participant", {
         p_queue_id: job.queue_id,
         p_error: reason.slice(0, 500),
       });
