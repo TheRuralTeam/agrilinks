@@ -84,7 +84,7 @@ grant execute on function public.get_chat_last_seen(uuid) to authenticated;
 -- Enforce the chat attachment cap at the Storage service, not only in the browser.
 update storage.buckets
 set public = false,
-    file_size_limit = 2097152
+    file_size_limit = 2097180
 where id in ('chat-files', 'chatfiles');
 
 do $$
