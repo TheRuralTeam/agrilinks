@@ -1,59 +1,79 @@
 # Decisão técnica — E2EE para grupos AgriLink
 
-**Estado:** não aprovado para produção; avaliação documentada em 12-12-2026.
+**Estado:** protocolo escolhido para protótipo isolado; ainda não aprovado para produção.
+**Última revisão:** 13-12-2026.
 
-## Requisito
+## Requisito inegociável
 
-Os grupos têm de manter E2EE integral. O servidor pode transportar ciphertext, KeyPackages, Welcome e commits MLS, mas não pode possuir chaves de grupo nem plaintext. A remoção de um membro deve impedir que esse membro descifre épocas posteriores. Novos membros não devem obter automaticamente o histórico anterior, salvo uma operação explícita e autorizada.
+Os grupos têm de manter E2EE integral. O servidor pode transportar ciphertext MLS, KeyPackages, Welcome e commits, mas nunca deve possuir chaves privadas, segredos de grupo ou plaintext. A identidade criptográfica é por **dispositivo**, não apenas por conta.
 
-## Protocolo de referência
+## Protocolo
 
-Usar Messaging Layer Security (MLS), padronizado no RFC 9420, em vez de criar uma criptografia de grupo proprietária.
+Adotar **Messaging Layer Security (MLS), RFC 9420**, e a arquitetura complementar RFC 9750. Não criar criptografia de grupo proprietária e não reutilizar ECDH pairwise como se fosse criptografia de grupo.
 
-Referências:
-- RFC 9420: https://www.rfc-editor.org/rfc/rfc9420
-- Registo IANA de MLS e cipher suites: https://www.iana.org/assignments/mls
+MLS fornece evolução assíncrona de grupos, forward secrecy e post-compromise security. A aplicação continua responsável por autenticação/credenciais, entrega, persistência de estado, política de histórico e gestão de dispositivos. Referências: [RFC 9420](https://www.rfc-editor.org/rfc/rfc9420.html), [RFC 9750](https://www.rfc-editor.org/rfc/rfc9750.html).
 
-## Avaliação inicial de implementações
+## Avaliação de implementações (13-12-2026)
 
-### OpenMLS (Rust, possível WebAssembly)
-- Projeto mantido por Phoenix R&D e Cryspen; biblioteca Rust para MLS.
-- O projeto declara suporte a compilação para WebAssembly, mas a documentação de plataformas distingue targets WASM construídos em CI de targets suportados/testados.
-- A integração no browser exigiria wrapper WASM próprio, persistência de estado local, gestão de KeyPackages/credenciais e testes de interoperabilidade.
-- Referências: https://openmls.tech/ e https://github.com/openmls/openmls
+### Candidata principal: OpenMLS 0.10.0
 
-### ts-mls (TypeScript)
-- Tem implementação TypeScript para browser e Node e API de alto nível.
-- **Não aprovado para produção nesta avaliação.** A própria política declara ausência de auditoria profissional e recomenda revisão independente.
-- A página Security do projeto apresenta vários advisories publicados em novembro de 2026, incluindo um High relativo a retenção de segredos de ratchet e outros problemas de validação/gestão de epochs.
-- Não adicionar a dependência nem basear a segurança dos grupos nesta implementação até que os advisories relevantes estejam corrigidos, exista revisão independente e os testes MLS/interoperabilidade sejam aprovados.
-- Referências: https://github.com/LukaJCB/ts-mls e https://github.com/LukaJCB/ts-mls/security
+- Projeto Rust mantido por Phoenix R&D e Cryspen; implementação MLS com suporte de compilação WASM.
+- O guia WASM requer runtime com APIs JavaScript para aleatoriedade segura e tempo (web_sys).
+- O release 0.10.0 foi publicado em 23-11-2026 e introduz modo async de storage. A release notes mais recente também contém correções ainda não publicadas relacionadas com limpeza de chaves privadas de epochs anteriores e update leaf nodes.
+- A equipa publicou resultados de auditoria independente SRLabs em 27-05-2026: oito findings, um High; sete correções foram publicadas e o finding Low restante estava em tratamento nessa data.
+- **Decisão:** OpenMLS é a candidata prioritária para um spike WASM isolado, mas não está aprovada para produção nesta data. É necessário confirmar o estado do finding Low, analisar o relatório completo, confirmar que os fixes relevantes estão numa release estável e não depender de código unreleased. O target WASM ser compilável não prova que o bundle browser foi testado funcionalmente.
+- A escolha do crypto provider é gate separado: não usar provider marcado experimental para produção. Confirmar compatibilidade do provider escolhido com WASM e browsers suportados.
 
-## Decisão
+Fontes:
+- [OpenMLS releases/changelog](https://github.com/openmls/openmls/blob/main/CHANGELOG.md)
+- [OpenMLS WASM guide](https://book.openmls.tech/user_manual/wasm.html)
+- [OpenMLS independent audit update — SRLabs, 27-05-2026](https://blog.phoenixrd.com/openmls-independent-security-audit/)
+- [OpenMLS repository](https://github.com/openmls/openmls)
 
-1. Não introduzir uma implementação MLS experimental como feature de produção nesta PR.
-2. Não reutilizar o ECDH pairwise atual como criptografia de grupo.
-3. Manter grupos E2EE bloqueados até existir implementação com estado de segurança aceitável, revisão independente e testes de conformidade/interoperabilidade.
-4. Antes de ativar grupos, definir:
-   - identidade e credenciais autenticadas por dispositivo;
-   - ciclo de vida e expiração de KeyPackages;
-   - criação do grupo e entrega de Welcome;
-   - serialização e transporte de MLS proposals/commits/application messages;
-   - persistência cifrada do estado MLS local, com rollback/fork protection;
-   - rotação de época e remoção efetiva de membros;
-   - política de histórico para novos membros;
-   - recuperação de estado e comportamento multi-dispositivo;
-   - limites de tamanho, rate limits e proteção contra replay/DoS;
-   - testes de vectors, interop, remoção de membros e forward secrecy.
+### Alternativa: mls-rs
 
-## Critérios de aprovação
+- Implementa RFC 9420 e anuncia suporte WASM, armazenamento configurável e testes de interoperabilidade.
+- A documentação declara que ainda não recebeu auditoria de segurança completa por terceiro.
+- Não é a primeira escolha para produção sem auditoria independente e validação browser equivalente.
+- Fonte: [AWS Labs mls-rs](https://github.com/awslabs/mls-rs).
 
-- Não existe chave de grupo ou plaintext no servidor.
-- Membro removido não consegue descifrar mensagens posteriores à remoção.
-- Novos membros não descifram épocas anteriores sem concessão explícita.
-- Testes de conformidade MLS e interoperabilidade com pelo menos outra implementação.
-- Persistência local resistente a perda/rollback de estado.
-- Auditoria/revisão independente dos fluxos críticos e de gestão de chaves.
-- CI, migration replay e testes E2E com contas de teste passam.
+### ts-mls
 
-**Conclusão:** a arquitetura-alvo é MLS, mas a disponibilidade de uma biblioteca não equivale a segurança de produção. A decisão de não ativar grupos nesta fase protege a prioridade E2EE do AgriLink.
+- Não aprovado para produção nesta avaliação. Não adicionar como dependência do cliente sem rever advisories, maturidade e auditoria independente.
+- A decisão anterior de bloquear a dependência mantém-se até revisão técnica atualizada.
+
+## Plano de protótipo — sem ativar grupos no produto
+
+1. Criar pacote Rust/WASM isolado, sem ligação ao Supabase de produção e sem tocar no E2EE atual de conversas diretas.
+2. Fixar versões estáveis e hashes de dependências; gerar SBOM e executar auditoria de advisories.
+3. Definir uma suite mínima e explícita de cipher suites interoperáveis, começando por uma suite RFC 9420 recomendada e suportada pelo provider estável escolhido.
+4. Implementar identidade e credenciais assinadas por dispositivo; cada browser/dispositivo tem o seu próprio leaf MLS e material privado local.
+5. Definir KeyPackage lifecycle, expiração, consumo único e prevenção de replay.
+6. Persistir estado MLS local cifrado, com escrita atómica, controlo de epoch, proteção contra rollback/fork e recuperação de falhas.
+7. Definir transporte opaco para KeyPackages, Welcome, Proposal, Commit e PrivateMessage. O servidor valida apenas envelope, autorização e limites; nunca descifra conteúdo.
+8. Testar Add, Remove, Update, SelfUpdate, Welcome, Commit, rejoin, dispositivo perdido, revogação e concorrência de commits.
+9. Quando um dispositivo é removido, todos os membros restantes devem processar o Commit de remoção e avançar de epoch. O dispositivo removido não pode descifrar mensagens posteriores.
+10. Novos membros só recebem o estado/Welcome da epoch autorizada; não recebem epochs anteriores nem histórico antigo por defeito.
+11. Validar vectors RFC, interop real com pelo menos uma implementação MLS independente e E2E entre browsers/dispositivos.
+12. Obter revisão criptográfica independente do wrapper, do armazenamento e do protocolo de identidade/credenciais antes de qualquer ativação.
+
+## Gestão de dispositivos e revogação
+
+- Conta AgriLink e dispositivo criptográfico são entidades distintas.
+- Um novo dispositivo não herda automaticamente a chave privada de outro dispositivo.
+- Aprovação de novo dispositivo tem de ser autenticada por um dispositivo já confiável ou por recuperação explicitamente desenhada; não confiar apenas na sessão Supabase.
+- Revogar um dispositivo implica remover o leaf correspondente por Commit MLS, rodar a epoch e invalidar o acesso futuro.
+- O histórico já recebido por um dispositivo comprometido não pode ser apagado retroativamente. A garantia é sobre epochs futuras, não sobre dados previamente copiados.
+- Perda de estado local não pode ser resolvida inventando ou regenerando silenciosamente segredos.
+
+## Gates para aprovação de produção
+
+- Auditoria externa e findings resolvidos/documentados.
+- Nenhuma chave privada, plaintext ou estado secreto no servidor, logs, analytics ou push.
+- Interoperabilidade RFC 9420 verificada.
+- Remoção de membros/dispositivos e forward secrecy comprovadas por testes.
+- Persistência segura contra corrupção, rollback e commits concorrentes.
+- Multi-device, recuperação e expiração de KeyPackages testadas.
+- CI, browser matrix, E2E com pelo menos três identidades e revisão humana de segurança aprovados.
+
+**Conclusão:** OpenMLS 0.10.0 é a candidata para spike técnico, não uma aprovação automática. Grupos permanecem desativados até todos os gates acima passarem. Nenhuma dependência MLS foi adicionada ao runtime de produção.
