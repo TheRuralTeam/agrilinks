@@ -13,7 +13,8 @@ import {
   Paperclip,
   Mic,
   StopCircle,
-  Reply
+  Reply,
+  Trash2
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { supabase } from "../integrations/supabase/client";
@@ -57,6 +58,7 @@ interface MessageBubbleProps {
   currentUserId: string;
   replyToMessage?: Message | null;
   onReply: (message: Message) => void;
+  onDelete: (message: Message) => void;
 }
 
 interface Conversation {
@@ -148,7 +150,8 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
   conversationId,
   currentUserId,
   replyToMessage,
-  onReply
+  onReply,
+  onDelete
 }) => {
   const formatTime = (timestamp: string) => {
     const date = new Date(timestamp);
@@ -207,7 +210,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
           </div>
 
           <div className="flex items-center gap-2 mt-1 px-1">
-            <button type="button" onClick={() => onReply(message)} className="inline-flex min-h-7 items-center gap-1 rounded-md px-1.5 text-[11px] font-semibold opacity-70 hover:opacity-100" style={{ color: T.muted }} aria-label="Responder a esta mensagem">
+            <button type="button" onClick={() => onDelete(message)} className="inline-flex min-h-7 items-center gap-1 rounded-md px-1.5 text-[11px] font-semibold opacity-70 hover:opacity-100" style={{ color: T.muted }} aria-label="Apagar mensagem apenas para mim">\n              <Trash2 size={12} /> Apagar\n            </button>\n            <button type="button" onClick={() => onReply(message)} className="inline-flex min-h-7 items-center gap-1 rounded-md px-1.5 text-[11px] font-semibold opacity-70 hover:opacity-100" style={{ color: T.muted }} aria-label="Responder a esta mensagem">
               <Reply size={13} /> Responder
             </button>
             <span className="text-sm font-medium" style={{ color: T.faint }}>
@@ -431,6 +434,21 @@ const Messages = () => {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
+
+  const deleteMessageForMe = useCallback(async (message: Message) => {
+    if (!user || message.conversation_id !== id) return;
+    if (!window.confirm("Apagar esta mensagem apenas da tua conversa? O outro participante continuará a vê-la.")) return;
+    try {
+      const { error } = await supabase.rpc("hide_chat_message_for_me", { p_message_id: message.id });
+      if (error) throw error;
+      setMessages((previous) => previous.filter((item) => item.id !== message.id));
+      if (replyingTo?.id === message.id) setReplyingTo(null);
+      toast({ title: "Mensagem apagada para ti", description: "O outro participante mantém a mensagem e os anexos." });
+    } catch (error) {
+      console.error("Não foi possível ocultar a mensagem:", error);
+      toast({ title: "Não foi possível apagar a mensagem", description: error instanceof Error ? error.message : "Tenta novamente.", variant: "destructive" });
+    }
+  }, [user, id, replyingTo, toast]);
 
   const sendMessage = useCallback(async () => {
     if (!user || !conversation || !id) return;
@@ -741,6 +759,7 @@ const Messages = () => {
                   currentUserId={user.id}
                   replyToMessage={messages.find((candidate) => candidate.id === msg.reply_to_message_id) ?? null}
                   onReply={setReplyingTo}
+                  onDelete={deleteMessageForMe}
                 />
               ))}
             </div>
