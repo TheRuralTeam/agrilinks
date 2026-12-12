@@ -1701,6 +1701,8 @@ export type Database = {
           content: string
           conversation_id: string | null
           created_at: string | null
+          deleted_by: string | null
+          deleted_for_everyone_at: string | null
           files: Json | null
           id: string
           read: boolean | null
@@ -1712,6 +1714,8 @@ export type Database = {
           content: string
           conversation_id?: string | null
           created_at?: string | null
+          deleted_by?: string | null
+          deleted_for_everyone_at?: string | null
           files?: Json | null
           id?: string
           read?: boolean | null
@@ -1723,6 +1727,8 @@ export type Database = {
           content?: string
           conversation_id?: string | null
           created_at?: string | null
+          deleted_by?: string | null
+          deleted_for_everyone_at?: string | null
           files?: Json | null
           id?: string
           read?: boolean | null
@@ -1837,6 +1843,76 @@ export type Database = {
           {
             foreignKeyName: "chat_message_hidden_user_id_fkey"
             columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      chat_attachment_deletion_queue: {
+        Row: {
+          attempts: number
+          bucket_id: string
+          completed_at: string | null
+          conversation_id: string
+          created_at: string
+          id: string
+          last_error: string | null
+          locked_at: string | null
+          message_id: string
+          object_paths: string[]
+          requested_by: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          attempts?: number
+          bucket_id?: string
+          completed_at?: string | null
+          conversation_id: string
+          created_at?: string
+          id?: string
+          last_error?: string | null
+          locked_at?: string | null
+          message_id: string
+          object_paths?: string[]
+          requested_by: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          bucket_id?: string
+          completed_at?: string | null
+          conversation_id?: string
+          created_at?: string
+          id?: string
+          last_error?: string | null
+          locked_at?: string | null
+          message_id?: string
+          object_paths?: string[]
+          requested_by?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_attachment_deletion_queue_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_attachment_deletion_queue_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: true
+            referencedRelation: "messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_attachment_deletion_queue_requested_by_fkey"
+            columns: ["requested_by"]
             isOneToOne: false
             referencedRelation: "users"
             referencedColumns: ["id"]
@@ -4616,6 +4692,22 @@ export type Database = {
       }
       hide_chat_message_for_me: {
         Args: { p_message_id: string }
+        Returns: boolean
+      }
+      delete_chat_message_for_everyone: {
+        Args: { p_message_id: string }
+        Returns: string
+      }
+      claim_chat_attachment_deletion: {
+        Args: { p_queue_id: string }
+        Returns: { bucket_id: string; object_paths: string[]; queue_id: string }[]
+      }
+      complete_chat_attachment_deletion: {
+        Args: { p_queue_id: string }
+        Returns: boolean
+      }
+      fail_chat_attachment_deletion: {
+        Args: { p_error: string; p_queue_id: string }
         Returns: boolean
       }
       confirm_freight_receipt: {
