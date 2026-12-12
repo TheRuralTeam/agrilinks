@@ -241,6 +241,7 @@ jobs:
           createdb -h 127.0.0.1 -U postgres purchase_delivery
           createdb -h 127.0.0.1 -U postgres marketplace_finance
           createdb -h 127.0.0.1 -U postgres direct_chat
+          createdb -h 127.0.0.1 -U postgres chat_presence
 
       - name: Test direct chat conversation unification
         run: |
@@ -249,6 +250,14 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/direct_chat_conversation_fixture.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261212233000_unify_direct_chat_conversations.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/direct_chat_conversation.test.sql
+
+      - name: Test global chat presence and encrypted attachment limits
+        run: |
+          set -euo pipefail
+          DB_URL="postgresql://postgres:postgres@127.0.0.1:5432/chat_presence"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/chat_presence_and_attachment_limits_fixture.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261212235000_chat_presence_and_attachment_limits.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/chat_presence_and_attachment_limits.test.sql
 
       - name: Test supplier handover, delivery evidence and buyer receipt
         run: |
