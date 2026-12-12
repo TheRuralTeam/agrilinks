@@ -79,10 +79,7 @@ const ChatAttachment: React.FC<ChatAttachmentProps> = ({ attachment, conversatio
       if (canPreview && !hasExpectedSignature(signature, kind)) {
         throw new Error("O conteúdo não corresponde ao formato declarado. A pré-visualização foi bloqueada.");
       }
-      if (!canPreview) {
-        throw new Error("Este formato não tem pré-visualização segura disponível. O ficheiro não será executado.");
-      }
-      const safeBlob = new Blob([decrypted], { type: kind === "pdf" ? "application/pdf" : attachment.mime_type });
+      const safeBlob = new Blob([decrypted], { type: kind === "download" ? "application/octet-stream" : kind === "pdf" ? "application/pdf" : attachment.mime_type });
       setObjectUrl(URL.createObjectURL(safeBlob));
     } catch (cause) {
       console.error("Não foi possível preparar o anexo E2EE:", cause);
@@ -116,16 +113,17 @@ const ChatAttachment: React.FC<ChatAttachmentProps> = ({ attachment, conversatio
       </div>
 
       {!objectUrl ? (
-        <button type="button" onClick={() => void prepareAttachment()} disabled={loading || !canPreview}
+        <button type="button" onClick={() => void prepareAttachment()} disabled={loading}
           className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-current/20 px-3 text-xs font-semibold hover:bg-black/5 disabled:cursor-not-allowed disabled:opacity-50">
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
-          {loading ? "A descifrar no dispositivo…" : canPreview ? "Pré-visualizar no chat" : "Pré-visualização bloqueada"}
+          {loading ? "A descifrar no dispositivo…" : canPreview ? "Pré-visualizar no chat" : "Descifrar e descarregar em segurança"}
         </button>
       ) : (
         <div className="min-w-0 space-y-2">
           {kind === "image" && <img src={objectUrl} alt={attachment.name} loading="lazy" className="max-h-80 w-full rounded-lg object-contain" />}
           {kind === "audio" && <audio controls preload="metadata" src={objectUrl} className="w-full" />}
           {kind === "pdf" && <iframe title={`Pré-visualização de ${attachment.name}`} src={objectUrl} sandbox="" loading="lazy" className="h-[min(65vh,34rem)] w-full rounded-lg border bg-white" />}
+          {kind === "download" && <p className="text-xs opacity-70">Formato sem pré-visualização. O conteúdo será descarregado como ficheiro, sem execução no chat.</p>}
           <button type="button" onClick={downloadPrepared} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-current/20 px-3 text-xs font-semibold hover:bg-black/5">
             <Download className="h-4 w-4" /> Descarregar cópia
           </button>
