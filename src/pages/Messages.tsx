@@ -156,7 +156,13 @@ async function processPendingChatAttachmentDeletions(): Promise<boolean> {
       if (failError) console.error("Não foi possível devolver a limpeza à fila:", failError);
     }
   }
-  return pending;
+  const { data: remaining, error: remainingError } = await supabase
+    .from("chat_attachment_deletion_queue")
+    .select("id")
+    .neq("status", "completed")
+    .limit(1);
+  if (remainingError) throw remainingError;
+  return pending || (remaining?.length ?? 0) > 0;
 }
 
 const AGRO_EMOJIS = [
