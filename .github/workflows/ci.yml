@@ -243,6 +243,7 @@ jobs:
           createdb -h 127.0.0.1 -U postgres direct_chat
           createdb -h 127.0.0.1 -U postgres chat_presence
           createdb -h 127.0.0.1 -U postgres chat_replies
+          createdb -h 127.0.0.1 -U postgres chat_delete_everyone
 
       - name: Test direct chat conversation unification
         run: |
@@ -268,6 +269,14 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213000000_add_e2ee_chat_replies.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213000100_add_chat_delete_for_me.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/chat_replies_and_hide.test.sql
+
+      - name: Test E2EE delete-for-everyone and Storage access revocation
+        run: |
+          set -euo pipefail
+          DB_URL="postgresql://postgres:postgres@127.0.0.1:5432/chat_delete_everyone"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/chat_delete_everyone_fixture.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213000200_add_chat_delete_for_everyone.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/chat_delete_everyone.test.sql
 
       - name: Test supplier handover, delivery evidence and buyer receipt
         run: |
