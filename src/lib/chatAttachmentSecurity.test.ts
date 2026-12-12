@@ -21,6 +21,9 @@ describe("chat attachment security", () => {
     expect(hasExpectedChatAttachmentSignature(new TextEncoder().encode("%PDF-1.7"), "pdf")).toBe(true);
     expect(hasExpectedChatAttachmentSignature(new TextEncoder().encode("<html"), "pdf")).toBe(false);
     expect(hasExpectedChatAttachmentSignature(new TextEncoder().encode("<svg "), "image")).toBe(false);
+    expect(hasExpectedChatAttachmentSignature(new Uint8Array([0x52,0x49,0x46,0x46,0x04,0,0,0,0x57,0x41,0x56,0x45]), "audio")).toBe(true);
+    expect(hasExpectedChatAttachmentSignature(new Uint8Array([0,0,0,0,0x66,0x74,0x79,0x70,0x69,0x73,0x6f,0x6d]), "audio")).toBe(true);
+    expect(hasExpectedChatAttachmentSignature(new Uint8Array([0x52,0x49,0x46,0x46,0x04,0,0,0,0x57,0x45,0x42,0x50]), "audio")).toBe(false);
     expect(hasExpectedChatAttachmentSignature(new TextEncoder().encode("MZ\x90\x00"), "download")).toBe(false);
   });
 
