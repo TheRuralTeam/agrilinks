@@ -63,6 +63,47 @@ create policy "Participants can read tombstoned attachment cleanup jobs"
   );
 grant select on public.chat_attachment_deletion_queue to authenticated;
 
+create or replace function public.enforce_chat_message_tombstone()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+begin
+  if old.deleted_for_everyone_at is null and new.deleted_for_everyone_at is not null then
+    if new.deleted_by is distinct from auth.uid()
+      or new.sender_id is distinct from auth.uid()
+      or new.content is distinct from 'agrilink-e2ee:deleted:v1'
+      or new.files is not null
+      or not exists (
+        select 1
+        from public.chat_attachment_deletion_queue q
+        where q.message_id = old.id
+          and q.requested_by = auth.uid()
+          and q.status = 'pending'
+      ) then
+      raise exception 'Message tombstones must be created through the authorized delete RPC'
+        using errcode = '23514';
+    end if;
+  elsif old.deleted_for_everyone_at is not null then
+    if new.deleted_for_everyone_at is distinct from old.deleted_for_everyone_at
+      or new.deleted_by is distinct from old.deleted_by
+      or new.content is distinct from 'agrilink-e2ee:deleted:v1'
+      or new.files is not null then
+      raise exception 'A deleted message cannot be restored or modified'
+        using errcode = '23514';
+    end if;
+  end if;
+  return new;
+end;
+$;
+
+revoke all on function public.enforce_chat_message_tombstone() from public, anon, authenticated;
+drop trigger if exists enforce_chat_message_tombstone on public.messages;
+create trigger enforce_chat_message_tombstone
+before update on public.messages
+for each row execute function public.enforce_chat_message_tombstone();
+
 create or replace function public.delete_chat_message_for_everyone(p_message_id uuid)
 returns uuid
 language plpgsql
