@@ -1,0 +1,156 @@
+-- Delete-for-everyone for direct E2EE chat.
+-- The database only tombstones ciphertext/metadata and queues opaque Storage paths.
+-- Object bytes are removed exclusively through the Supabase Storage API by a service-role Edge Function.
+begin;
+
+alter table public.messages
+  add column if not exists deleted_for_everyone_at timestamptz,
+  add column if not exists deleted_by uuid references auth.users(id) on delete set null;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'messages_delete_for_everyone_pair_check'
+      and conrelid = 'public.messages'::regclass
+  ) then
+    alter table public.messages
+      add constraint messages_delete_for_everyone_pair_check
+      check (
+        (deleted_for_everyone_at is null and deleted_by is null)
+        or
+        (deleted_for_everyone_at is not null and deleted_by is not null)
+      );
+  end if;
+end;
+$$;
+
+create table if not exists public.chat_attachment_deletion_queue (
+  id uuid primary key default gen_random_uuid(),
+  message_id uuid not null unique references public.messages(id) on delete cascade,
+  conversation_id uuid not null references public.conversations(id) on delete cascade,
+  requested_by uuid not null references auth.users(id) on delete restrict,
+  bucket_id text not null default 'chat-files' check (bucket_id = 'chat-files'),
+  object_paths text[] not null default '{}',
+  status text not null default 'pending'
+    check (status in ('pending','processing','completed','failed')),
+  attempts integer not null default 0 check (attempts >= 0),
+  last_error text,
+  locked_at timestamptz,
+  completed_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_chat_attachment_deletion_queue_retry
+  on public.chat_attachment_deletion_queue(status, updated_at)
+  where status in ('pending','failed','processing');
+
+alter table public.chat_attachment_deletion_queue enable row level security;
+revoke all on public.chat_attachment_deletion_queue from public, anon, authenticated;
+grant all on public.chat_attachment_deletion_queue to service_role;
+
+create or replace function public.delete_chat_message_for_everyone(p_message_id uuid)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_actor uuid := auth.uid();
+  v_message public.messages%rowtype;
+  v_paths text[] := '{}';
+  v_queue_id uuid;
+  v_file jsonb;
+  v_path text;
+begin
+  if v_actor is null or p_message_id is null then
+    raise exception 'Authentication required' using errcode = '42501';
+  end if;
+
+  select * into v_message
+  from public.messages
+  where id = p_message_id
+  for update;
+
+  if not found or v_message.sender_id is distinct from v_actor then
+    raise exception 'Only the original sender can delete this message for everyone'
+      using errcode = '42501';
+  end if;
+
+  if v_message.deleted_for_everyone_at is not null then
+    select id into v_queue_id
+    from public.chat_attachment_deletion_queue
+    where message_id = p_message_id;
+    return v_queue_id;
+  end if;
+
+  if v_message.conversation_id is null then
+    raise exception 'Message has no valid conversation' using errcode = '23514';
+  end if;
+
+  if v_message.files is not null then
+    if jsonb_typeof(v_message.files) <> 'array' then
+      raise exception 'Attachment metadata is invalid; deletion was not applied'
+        using errcode = '23514';
+    end if;
+
+    for v_file in select value from jsonb_array_elements(v_message.files)
+    loop
+      v_path := v_file ->> 'path';
+      if v_path is null
+        or (v_file ->> 'encrypted') is distinct from 'true'
+        or (v_file ->> 'sender_id') is distinct from v_actor::text
+        or v_path !~ ('^' || v_actor::text || '/' || v_message.conversation_id::text || '/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$') then
+        raise exception 'Attachment path is not a valid encrypted chat object; deletion was not applied'
+          using errcode = '23514';
+      end if;
+      v_paths := array_append(v_paths, v_path);
+    end loop;
+  end if;
+
+  insert into public.chat_attachment_deletion_queue(
+    message_id, conversation_id, requested_by, bucket_id, object_paths
+  ) values (
+    p_message_id, v_message.conversation_id, v_actor, 'chat-files', v_paths
+  )
+  returning id into v_queue_id;
+
+  -- Tombstone is visible to both participants immediately. The E2EE plaintext is
+  -- never available to this function; only the ciphertext envelope is replaced.
+  update public.messages
+  set content = 'agrilink-e2ee:deleted:v1',
+      files = null,
+      deleted_for_everyone_at = clock_timestamp(),
+      deleted_by = v_actor
+  where id = p_message_id;
+
+  return v_queue_id;
+end;
+$$;
+
+revoke all on function public.delete_chat_message_for_everyone(uuid) from public, anon;
+grant execute on function public.delete_chat_message_for_everyone(uuid) to authenticated;
+
+-- An attachment remains downloadable only while a live message still references it.
+-- This immediately blocks reads after the DB tombstone, even if physical deletion is pending.
+drop policy if exists "Conversation participants can read private chat files" on storage.objects;
+create policy "Conversation participants can read referenced private chat files"
+on storage.objects
+for select
+to authenticated
+using (
+  bucket_id = 'chat-files'
+  and exists (
+    select 1
+    from public.conversations c
+    join public.messages m on m.conversation_id = c.id
+    where c.id::text = (storage.foldername(name))[2]
+      and auth.uid() in (c.user_id, c.participant_id, c.peer_user_id)
+      and m.deleted_for_everyone_at is null
+      and m.files @> jsonb_build_array(jsonb_build_object('path', storage.objects.name))
+  )
+);
+
+-- Legacy flat objects remain uploader-only, unchanged.
+commit;
