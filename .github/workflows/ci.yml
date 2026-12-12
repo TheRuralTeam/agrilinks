@@ -7,6 +7,7 @@ on:
     branches:
       - main
       - 'audit/**'
+      - 'fix/**'
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -37,6 +38,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Validar formato da chave pública VAPID
+        run: npm run test:vapid-config
 
       - name: Diagnosticar e exigir auditoria npm limpa
         run: |
@@ -156,8 +160,8 @@ jobs:
               RAISE EXCEPTION 'retry did not preserve payload and schedule backoff';
             END IF;
 
-            INSERT INTO public.email_outbox (dedupe_key, recipient, subject, template, attempts, payload)
-            VALUES ('test-terminal', 'test@example.com', 'Terminal', 'auth-otp', 7, '{"otp_code":"000000"}')
+            INSERT INTO public.email_outbox (dedupe_key, recipient, subject, template, payload)
+            VALUES ('test-terminal', 'test@example.com', 'Terminal', 'auth-otp', '{"otp_code":"000000"}')
             RETURNING id INTO job_id;
             SELECT * INTO job FROM public.claim_email_outbox(10) WHERE id = job_id;
             PERFORM public.fail_email_outbox(job_id, 'terminal failure', true);
@@ -189,7 +193,10 @@ jobs:
       - name: Run tests
         run: npm test -- --run
 
-      - name: Build
+      - name: Build de produção com chave VAPID de teste
+        env:
+          # Public P-256 generator point fixture for CI only; never use in production.
+          VITE_VAPID_PUBLIC_KEY: ${{ vars.CI_VAPID_PUBLIC_KEY || 'BGsX0fLhLEJH-Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU' }}
         run: npm run build
 
 
