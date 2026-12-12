@@ -3,11 +3,13 @@
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',false);
 SET ROLE authenticated;
 DO $$
-DECLARE object_count integer;
+DECLARE object_count integer; legacy_count integer;
 BEGIN
   SELECT count(*) INTO object_count FROM storage.objects
   WHERE bucket_id='chat-files';
   IF object_count <> 1 THEN RAISE EXCEPTION 'attachment must be readable before deletion'; END IF;
+  SELECT count(*) INTO legacy_count FROM storage.objects WHERE bucket_id='chatfiles';
+  IF legacy_count <> 1 THEN RAISE EXCEPTION 'legacy chatfiles access was not preserved'; END IF;
 END;
 $$;
 RESET ROLE;
