@@ -133,6 +133,32 @@ const parseEncryptedAttachments = (value: unknown): ChatAttachmentMetadata[] => 
   });
 };
 
+async function processPendingChatAttachmentDeletions(): Promise<boolean> {
+  const { data: jobs, error } = await supabase.rpc("claim_my_chat_attachment_deletions");
+  if (error) throw error;
+  let pending = false;
+  for (const job of jobs ?? []) {
+    try {
+      if (job.object_paths.length > 0) {
+        const { error: removeError } = await supabase.storage.from(job.bucket_id).remove(job.object_paths);
+        if (removeError) throw removeError;
+      }
+      const { data: completed, error: completeError } = await supabase.rpc("complete_my_chat_attachment_deletion", { p_queue_id: job.queue_id });
+      if (completeError) throw completeError;
+      if (completed !== true) throw new Error("A limpeza do anexo não foi confirmada.");
+    } catch (cause) {
+      pending = true;
+      const reason = cause instanceof Error ? cause.message : "Falha ao remover anexo do Storage.";
+      const { error: failError } = await supabase.rpc("fail_my_chat_attachment_deletion", {
+        p_queue_id: job.queue_id,
+        p_error: reason.slice(0, 500),
+      });
+      if (failError) console.error("Não foi possível devolver a limpeza à fila:", failError);
+    }
+  }
+  return pending;
+}
+
 const AGRO_EMOJIS = [
   "🌾", "🌽", "🍅", "🥕", "🥬", "🥦", "🍆", "🥒", 
   "🌱", "🌿", "🍃", "🌻", "🌳", "🍎", "🍊", "🍋",
@@ -411,7 +437,7 @@ const Messages = () => {
     if (!user || !id) return;
     setIsLoading(true);
     setLoadError(null);
-    void supabase.functions.invoke("delete-chat-attachments", { body: { retry_pending: true } })
+    void processPendingChatAttachmentDeletions()
       .catch((error) => console.error("Não foi possível repetir a limpeza pendente do chat:", error));
     const fetchMessages = async () => {
       try {
@@ -473,7 +499,7 @@ const Messages = () => {
         }));
         if (updated.deleted_for_everyone_at) {
           setReplyingTo((current) => current?.id === updated.id ? null : current);
-          void supabase.functions.invoke("delete-chat-attachments", { body: { retry_pending: true } })
+          void processPendingChatAttachmentDeletions()
             .catch((error) => console.error("Limpeza de anexos do chat será repetida:", error));
         }
       })
@@ -532,10 +558,9 @@ const Messages = () => {
       } : item));
       if (replyingTo?.id === message.id) setReplyingTo(null);
 
-      const { data: cleanup, error: cleanupError } = await supabase.functions.invoke("delete-chat-attachments", {
-        body: { queue_id: queueId },
-      });
-      if (cleanupError || cleanup?.pending > 0) {
+      if (!queueId) throw new Error("A fila segura de remoção não foi criada.");
+      const cleanupPending = await processPendingChatAttachmentDeletions();
+      if (cleanupPending) {
         toast({
           title: "Mensagem apagada para todos",
           description: "Os anexos já estão inacessíveis. A remoção física ficou na fila segura e será repetida quando a conversa voltar a ser aberta.",
