@@ -10,7 +10,11 @@ export function validateVapidPublicKey(value) {
     throw new Error("está ausente");
   }
 
-  const key = value.trim();
+  if (value !== value.trim()) {
+    throw new Error("contém espaços no início ou no fim");
+  }
+
+  const key = value;
   if (!/^[A-Za-z0-9_-]+$/.test(key)) {
     throw new Error("não está em base64url válido");
   }
