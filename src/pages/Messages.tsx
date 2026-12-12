@@ -411,6 +411,8 @@ const Messages = () => {
     if (!user || !id) return;
     setIsLoading(true);
     setLoadError(null);
+    void supabase.functions.invoke("delete-chat-attachments", { body: { retry_pending: true } })
+      .catch((error) => console.error("Não foi possível repetir a limpeza pendente do chat:", error));
     const fetchMessages = async () => {
       try {
         const { data, error } = await supabase.from("messages").select("*").eq("conversation_id", id).order("created_at", { ascending: true });
@@ -418,8 +420,10 @@ const Messages = () => {
         if (data) {
           const formattedMsgs = await Promise.all(data.map(async (msg) => ({
             ...msg,
-            content: await decryptChatMessage(msg.content, id, user.id),
-            files: parseEncryptedAttachments(msg.files)
+            content: msg.deleted_for_everyone_at
+              ? CHAT_MESSAGE_DELETED_LABEL
+              : await decryptChatMessage(msg.content, id, user.id),
+            files: msg.deleted_for_everyone_at ? [] : parseEncryptedAttachments(msg.files)
           }))) as Message[];
           setMessages(formattedMsgs);
           const unread = formattedMsgs.filter(m => m.receiver_id === user.id && !m.read);
@@ -443,8 +447,10 @@ const Messages = () => {
           void (async () => {
             const newMsg: Message = {
               ...rawMessage,
-              content: await decryptChatMessage(rawMessage.content, id, user.id),
-              files: parseEncryptedAttachments(rawMessage.files),
+              content: rawMessage.deleted_for_everyone_at
+                ? CHAT_MESSAGE_DELETED_LABEL
+                : await decryptChatMessage(rawMessage.content, id, user.id),
+              files: rawMessage.deleted_for_everyone_at ? [] : parseEncryptedAttachments(rawMessage.files),
             };
             setMessages((prev) => prev.some((message) => message.id === newMsg.id) ? prev : [...prev, newMsg]);
             if (newMsg.sender_id !== user.id) {
@@ -452,7 +458,26 @@ const Messages = () => {
             }
           })().catch((error) => console.error("Não foi possível processar a mensagem recebida:", error));
         }
-      ).subscribe();
+      )
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "messages", filter: "conversation_id=eq." + id }, (payload) => {
+        const updated = payload.new as Message;
+        setMessages((previous) => previous.map((message) => message.id !== updated.id ? message : {
+          ...message,
+          read: updated.read,
+          ...(updated.deleted_for_everyone_at ? {
+            content: CHAT_MESSAGE_DELETED_LABEL,
+            files: [],
+            deleted_for_everyone_at: updated.deleted_for_everyone_at,
+            deleted_by: updated.deleted_by,
+          } : {}),
+        }));
+        if (updated.deleted_for_everyone_at) {
+          setReplyingTo((current) => current?.id === updated.id ? null : current);
+          void supabase.functions.invoke("delete-chat-attachments", { body: { retry_pending: true } })
+            .catch((error) => console.error("Limpeza de anexos do chat será repetida:", error));
+        }
+      })
+      .subscribe();
 
     const hiddenMessagesChannel = supabase.channel(`hidden-chat-messages:${user.id}`)
       .on("postgres_changes", {
@@ -489,6 +514,42 @@ const Messages = () => {
     } catch (error) {
       console.error("Não foi possível ocultar a mensagem:", error);
       toast({ title: "Não foi possível apagar a mensagem", description: error instanceof Error ? error.message : "Tenta novamente.", variant: "destructive" });
+    }
+  }, [user, id, replyingTo, toast]);
+
+  const deleteMessageForEveryone = useCallback(async (message: Message) => {
+    if (!user || message.conversation_id !== id || message.sender_id !== user.id || message.deleted_for_everyone_at) return;
+    if (!window.confirm("Apagar esta mensagem para todos? O conteúdo deixará de estar disponível para ambos e os anexos serão removidos do Storage.")) return;
+    try {
+      const { data: queueId, error } = await supabase.rpc("delete_chat_message_for_everyone", { p_message_id: message.id });
+      if (error) throw error;
+      setMessages((previous) => previous.map((item) => item.id === message.id ? {
+        ...item,
+        content: CHAT_MESSAGE_DELETED_LABEL,
+        files: [],
+        deleted_for_everyone_at: new Date().toISOString(),
+        deleted_by: user.id,
+      } : item));
+      if (replyingTo?.id === message.id) setReplyingTo(null);
+
+      const { data: cleanup, error: cleanupError } = await supabase.functions.invoke("delete-chat-attachments", {
+        body: { queue_id: queueId },
+      });
+      if (cleanupError || cleanup?.pending > 0) {
+        toast({
+          title: "Mensagem apagada para todos",
+          description: "Os anexos já estão inacessíveis. A remoção física ficou na fila segura e será repetida quando a conversa voltar a ser aberta.",
+        });
+      } else {
+        toast({ title: "Mensagem apagada para todos", description: "A mensagem foi ocultada para ambos e a limpeza dos anexos foi concluída." });
+      }
+    } catch (error) {
+      console.error("Não foi possível apagar a mensagem para todos:", error);
+      toast({
+        title: "Não foi possível apagar para todos",
+        description: error instanceof Error ? error.message : "Verifica a ligação e tenta novamente.",
+        variant: "destructive",
+      });
     }
   }, [user, id, replyingTo, toast]);
 
@@ -815,6 +876,7 @@ const Messages = () => {
                   replyToMessage={messages.find((candidate) => candidate.id === msg.reply_to_message_id) ?? null}
                   onReply={setReplyingTo}
                   onDelete={deleteMessageForMe}
+                  onDeleteForEveryone={deleteMessageForEveryone}
                 />
               ))}
             </div>
