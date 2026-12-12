@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { Download, FileAudio, FileText, Loader2 } from "lucide-react";
 import { supabase } from "../integrations/supabase/client";
-import { ChatAttachmentMetadata, decryptChatAttachment } from "../lib/chatEncryption";
+import { decryptChatAttachment } from "../lib/chatEncryption";
+import type { ChatAttachmentMetadata } from "../lib/chatEncryption";
 
 interface ChatAttachmentProps {
   attachment: ChatAttachmentMetadata;
