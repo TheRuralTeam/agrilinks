@@ -47,15 +47,40 @@ BEGIN
     RAISE EXCEPTION 'participant_id legacy conversation was not reused';
   END IF;
 
-  -- A new pair is stored canonically and subsequent calls return the same ID.
+  -- A malformed legacy row with owner duplicated in peer_user_id is recovered
+  -- from sender/receiver metadata without reading or rewriting message content.
   PERFORM set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000005', true);
-  v_id := public.get_or_create_conversation(
+  INSERT INTO public.conversations (user_id, peer_user_id, title)
+  VALUES (
     '00000000-0000-4000-8000-000000000005',
-    '00000000-0000-4000-8000-000000000006'
+    '00000000-0000-4000-8000-000000000005',
+    'Malformed legacy'
+  )
+  RETURNING id INTO v_id;
+  INSERT INTO public.messages (conversation_id, sender_id, receiver_id, content)
+  VALUES (
+    v_id,
+    '00000000-0000-4000-8000-000000000005',
+    '00000000-0000-4000-8000-000000000006',
+    'encrypted-fixture'
   );
   v_again := public.get_or_create_conversation(
     '00000000-0000-4000-8000-000000000006',
     '00000000-0000-4000-8000-000000000005'
+  );
+  IF v_again IS DISTINCT FROM v_id THEN
+    RAISE EXCEPTION 'malformed legacy conversation was not recovered from message participants';
+  END IF;
+
+  -- A new pair is stored canonically and subsequent calls return the same ID.
+  PERFORM set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000007', true);
+  v_id := public.get_or_create_conversation(
+    '00000000-0000-4000-8000-000000000007',
+    '00000000-0000-4000-8000-000000000008'
+  );
+  v_again := public.get_or_create_conversation(
+    '00000000-0000-4000-8000-000000000008',
+    '00000000-0000-4000-8000-000000000007'
   );
   IF v_again IS DISTINCT FROM v_id THEN
     RAISE EXCEPTION 'new conversation was not idempotent';
@@ -64,9 +89,9 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM public.conversations
     WHERE id = v_id
-      AND user_id = '00000000-0000-4000-8000-000000000005'
-      AND participant_id = '00000000-0000-4000-8000-000000000006'
-      AND peer_user_id = '00000000-0000-4000-8000-000000000006'
+      AND user_id = '00000000-0000-4000-8000-000000000007'
+      AND participant_id = '00000000-0000-4000-8000-000000000008'
+      AND peer_user_id = '00000000-0000-4000-8000-000000000008'
   ) THEN
     RAISE EXCEPTION 'new conversation participants were not stored canonically';
   END IF;
