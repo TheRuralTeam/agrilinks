@@ -50,7 +50,33 @@ BEGIN
     RAISE EXCEPTION 'attachment cleanup was not queued atomically';
   END IF;
 END;
-$$;
+$;
+
+-- Clients cannot bypass the RPC to tombstone a message without a queue or restore a deleted one.
+DO $
+BEGIN
+  BEGIN
+    UPDATE public.messages
+    SET deleted_for_everyone_at=clock_timestamp(),
+        deleted_by=auth.uid(),
+        content='agrilink-e2ee:deleted:v1',
+        files=null
+    WHERE id='20000000-0000-4000-8000-000000000002';
+    RAISE EXCEPTION 'direct tombstone update unexpectedly succeeded';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  BEGIN
+    UPDATE public.messages
+    SET files='[{"path":"00000000-0000-4000-8000-000000000001/10000000-0000-4000-8000-000000000001/30000000-0000-4000-8000-000000000001","encrypted":true,"sender_id":"00000000-0000-4000-8000-000000000001"}]'::jsonb
+    WHERE id='20000000-0000-4000-8000-000000000001';
+    RAISE EXCEPTION 'deleted message resurrection unexpectedly succeeded';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+END;
+$;
 RESET ROLE;
 
 -- The receiver immediately loses Storage read access while physical deletion is pending.
