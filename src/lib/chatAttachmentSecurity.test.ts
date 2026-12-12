@@ -18,6 +18,8 @@ describe("chat attachment security", () => {
 
   it("checks signatures rather than trusting MIME metadata", () => {
     expect(hasExpectedChatAttachmentSignature(new Uint8Array([0xff, 0xd8, 0xff, 0]), "image")).toBe(true);
+    expect(hasExpectedChatAttachmentSignature(new Uint8Array([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]), "image")).toBe(true);
+    expect(hasExpectedChatAttachmentSignature(new Uint8Array([0x89,0x50,0x4e,0x47,0,0,0,0]), "image")).toBe(false);
     expect(hasExpectedChatAttachmentSignature(new TextEncoder().encode("%PDF-1.7"), "pdf")).toBe(true);
     expect(hasExpectedChatAttachmentSignature(new TextEncoder().encode("<html"), "pdf")).toBe(false);
     expect(hasExpectedChatAttachmentSignature(new TextEncoder().encode("<svg "), "image")).toBe(false);
