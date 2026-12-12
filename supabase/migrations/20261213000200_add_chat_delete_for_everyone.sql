@@ -5,7 +5,7 @@ begin;
 
 alter table public.messages
   add column if not exists deleted_for_everyone_at timestamptz,
-  add column if not exists deleted_by uuid references auth.users(id) on delete restrict;
+  add column if not exists deleted_by uuid;
 
 do $$
 begin
@@ -29,7 +29,7 @@ create table if not exists public.chat_attachment_deletion_queue (
   id uuid primary key default gen_random_uuid(),
   message_id uuid not null unique references public.messages(id) on delete cascade,
   conversation_id uuid not null references public.conversations(id) on delete cascade,
-  requested_by uuid not null references auth.users(id) on delete restrict,
+  requested_by uuid not null,
   bucket_id text not null default 'chat-files' check (bucket_id = 'chat-files'),
   object_paths text[] not null default '{}',
   status text not null default 'pending'
@@ -132,7 +132,7 @@ $$;
 revoke all on function public.delete_chat_message_for_everyone(uuid) from public, anon;
 grant execute on function public.delete_chat_message_for_everyone(uuid) to authenticated;
 
-create or replace function public.claim_my_chat_attachment_deletions()
+create or replace function public.claim_chat_attachment_deletions_for_participant()
 returns table(queue_id uuid, bucket_id text, object_paths text[])
 language plpgsql
 security definer
@@ -149,7 +149,12 @@ begin
   with candidates as (
     select q.id
     from public.chat_attachment_deletion_queue q
-    where q.requested_by = v_actor
+    where exists (
+        select 1 from public.messages m
+        where m.id = q.message_id
+          and m.deleted_for_everyone_at is not null
+          and v_actor in (m.sender_id, m.receiver_id)
+      )
       and (
         q.status in ('pending','failed')
         or (q.status = 'processing' and (q.locked_at is null or q.locked_at < clock_timestamp() - interval '5 minutes'))
@@ -170,7 +175,7 @@ begin
 end;
 $$;
 
-create or replace function public.complete_my_chat_attachment_deletion(p_queue_id uuid)
+create or replace function public.complete_chat_attachment_deletion_for_participant(p_queue_id uuid)
 returns boolean
 language plpgsql
 security definer
@@ -184,13 +189,18 @@ begin
       last_error = null,
       updated_at = clock_timestamp()
   where id = p_queue_id
-    and requested_by = auth.uid()
-    and status = 'processing';
+    and status = 'processing'
+    and exists (
+      select 1 from public.messages m
+      where m.id = public.chat_attachment_deletion_queue.message_id
+        and m.deleted_for_everyone_at is not null
+        and auth.uid() in (m.sender_id, m.receiver_id)
+    );
   return found;
 end;
 $$;
 
-create or replace function public.fail_my_chat_attachment_deletion(p_queue_id uuid, p_error text)
+create or replace function public.fail_chat_attachment_deletion_for_participant(p_queue_id uuid, p_error text)
 returns boolean
 language plpgsql
 security definer
@@ -203,18 +213,43 @@ begin
       last_error = left(coalesce(p_error, 'Storage deletion failed'), 500),
       updated_at = clock_timestamp()
   where id = p_queue_id
-    and requested_by = auth.uid()
-    and status = 'processing';
+    and status = 'processing'
+    and exists (
+      select 1 from public.messages m
+      where m.id = public.chat_attachment_deletion_queue.message_id
+        and m.deleted_for_everyone_at is not null
+        and auth.uid() in (m.sender_id, m.receiver_id)
+    );
   return found;
 end;
 $$;
 
-revoke all on function public.claim_my_chat_attachment_deletions() from public, anon;
-revoke all on function public.complete_my_chat_attachment_deletion(uuid) from public, anon;
-revoke all on function public.fail_my_chat_attachment_deletion(uuid, text) from public, anon;
-grant execute on function public.claim_my_chat_attachment_deletions() to authenticated;
-grant execute on function public.complete_my_chat_attachment_deletion(uuid) to authenticated;
-grant execute on function public.fail_my_chat_attachment_deletion(uuid, text) to authenticated;
+revoke all on function public.claim_chat_attachment_deletions_for_participant() from public, anon;
+revoke all on function public.complete_chat_attachment_deletion_for_participant(uuid) from public, anon;
+revoke all on function public.fail_chat_attachment_deletion_for_participant(uuid, text) from public, anon;
+grant execute on function public.claim_chat_attachment_deletions_for_participant() to authenticated;
+grant execute on function public.complete_chat_attachment_deletion_for_participant(uuid) to authenticated;
+grant execute on function public.fail_chat_attachment_deletion_for_participant(uuid, text) to authenticated;
+
+-- Either participant may remove a queued object after the sender has tombstoned
+-- the message. This lets the recipient finish cleanup if the sender goes offline.
+drop policy if exists "Participants can delete tombstoned chat attachments" on storage.objects;
+create policy "Participants can delete tombstoned chat attachments"
+on storage.objects
+for delete
+to authenticated
+using (
+  bucket_id = 'chat-files'
+  and exists (
+    select 1
+    from public.chat_attachment_deletion_queue q
+    join public.messages m on m.id = q.message_id
+    where q.bucket_id = storage.objects.bucket_id
+      and storage.objects.name = any(q.object_paths)
+      and m.deleted_for_everyone_at is not null
+      and auth.uid() in (m.sender_id, m.receiver_id)
+  )
+);
 
 -- An attachment remains downloadable only while a live message still references it.
 -- This immediately blocks reads after the DB tombstone, even if physical deletion is pending.
