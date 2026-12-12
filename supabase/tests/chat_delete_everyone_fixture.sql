@@ -63,6 +63,9 @@ INSERT INTO storage.objects(bucket_id,name,owner_id) VALUES
  ('chat-files','00000000-0000-4000-8000-000000000001/10000000-0000-4000-8000-000000000001/30000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001');
 
 ALTER TABLE public.messages ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Participants can read fixture messages"
+ON public.messages FOR SELECT TO authenticated
+USING (auth.uid() IN (sender_id, receiver_id));
 CREATE POLICY "Conversation participants can read private chat files"
 ON storage.objects FOR SELECT TO authenticated
 USING (
