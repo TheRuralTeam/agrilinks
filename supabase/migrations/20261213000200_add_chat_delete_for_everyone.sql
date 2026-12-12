@@ -132,35 +132,50 @@ $$;
 revoke all on function public.delete_chat_message_for_everyone(uuid) from public, anon;
 grant execute on function public.delete_chat_message_for_everyone(uuid) to authenticated;
 
-create or replace function public.claim_chat_attachment_deletion(p_queue_id uuid)
+create or replace function public.claim_my_chat_attachment_deletions()
 returns table(queue_id uuid, bucket_id text, object_paths text[])
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
+declare
+  v_actor uuid := auth.uid();
 begin
+  if v_actor is null then
+    raise exception 'Authentication required' using errcode = '42501';
+  end if;
+
   return query
+  with candidates as (
+    select q.id
+    from public.chat_attachment_deletion_queue q
+    where q.requested_by = v_actor
+      and (
+        q.status in ('pending','failed')
+        or (q.status = 'processing' and (q.locked_at is null or q.locked_at < clock_timestamp() - interval '5 minutes'))
+      )
+    order by q.created_at
+    for update skip locked
+    limit 20
+  )
   update public.chat_attachment_deletion_queue q
   set status = 'processing',
       attempts = q.attempts + 1,
       locked_at = clock_timestamp(),
       updated_at = clock_timestamp(),
       last_error = null
-  where q.id = p_queue_id
-    and (
-      q.status in ('pending','failed')
-      or (q.status = 'processing' and (q.locked_at is null or q.locked_at < clock_timestamp() - interval '5 minutes'))
-    )
+  from candidates c
+  where q.id = c.id
   returning q.id, q.bucket_id, q.object_paths;
 end;
-$;
+$$;
 
-create or replace function public.complete_chat_attachment_deletion(p_queue_id uuid)
+create or replace function public.complete_my_chat_attachment_deletion(p_queue_id uuid)
 returns boolean
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 begin
   update public.chat_attachment_deletion_queue
   set status = 'completed',
@@ -168,34 +183,38 @@ begin
       locked_at = null,
       last_error = null,
       updated_at = clock_timestamp()
-  where id = p_queue_id and status = 'processing';
+  where id = p_queue_id
+    and requested_by = auth.uid()
+    and status = 'processing';
   return found;
 end;
-$;
+$$;
 
-create or replace function public.fail_chat_attachment_deletion(p_queue_id uuid, p_error text)
+create or replace function public.fail_my_chat_attachment_deletion(p_queue_id uuid, p_error text)
 returns boolean
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 begin
   update public.chat_attachment_deletion_queue
   set status = 'failed',
       locked_at = null,
       last_error = left(coalesce(p_error, 'Storage deletion failed'), 500),
       updated_at = clock_timestamp()
-  where id = p_queue_id and status = 'processing';
+  where id = p_queue_id
+    and requested_by = auth.uid()
+    and status = 'processing';
   return found;
 end;
-$;
+$$;
 
-revoke all on function public.claim_chat_attachment_deletion(uuid) from public, anon, authenticated;
-revoke all on function public.complete_chat_attachment_deletion(uuid) from public, anon, authenticated;
-revoke all on function public.fail_chat_attachment_deletion(uuid, text) from public, anon, authenticated;
-grant execute on function public.claim_chat_attachment_deletion(uuid) to service_role;
-grant execute on function public.complete_chat_attachment_deletion(uuid) to service_role;
-grant execute on function public.fail_chat_attachment_deletion(uuid, text) to service_role;
+revoke all on function public.claim_my_chat_attachment_deletions() from public, anon;
+revoke all on function public.complete_my_chat_attachment_deletion(uuid) from public, anon;
+revoke all on function public.fail_my_chat_attachment_deletion(uuid, text) from public, anon;
+grant execute on function public.claim_my_chat_attachment_deletions() to authenticated;
+grant execute on function public.complete_my_chat_attachment_deletion(uuid) to authenticated;
+grant execute on function public.fail_my_chat_attachment_deletion(uuid, text) to authenticated;
 
 -- An attachment remains downloadable only while a live message still references it.
 -- This immediately blocks reads after the DB tombstone, even if physical deletion is pending.
