@@ -565,7 +565,12 @@ const Messages = () => {
       if (replyingTo?.id === message.id) setReplyingTo(null);
 
       if (!queueId) throw new Error("A fila segura de remoção não foi criada.");
-      const cleanupPending = await processPendingChatAttachmentDeletions();
+      let cleanupPending = true;
+      try {
+        cleanupPending = await processPendingChatAttachmentDeletions();
+      } catch (cleanupError) {
+        console.error("A mensagem foi apagada, mas a limpeza física será repetida:", cleanupError);
+      }
       if (cleanupPending) {
         toast({
           title: "Mensagem apagada para todos",
