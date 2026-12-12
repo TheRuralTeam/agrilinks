@@ -3,6 +3,7 @@ import { Download, FileAudio, FileImage, FileText, Loader2, Eye, ShieldCheck } f
 import { supabase } from "../integrations/supabase/client";
 import { decryptChatAttachment } from "../lib/chatEncryption";
 import type { ChatAttachmentMetadata } from "../lib/chatEncryption";
+import { getChatAttachmentPreviewKind, hasExpectedChatAttachmentSignature, isValidChatAttachmentPath, MAX_CHAT_ATTACHMENT_BYTES } from "../lib/chatAttachmentSecurity";
 
 interface ChatAttachmentProps {
   attachment: ChatAttachmentMetadata;
@@ -10,42 +11,11 @@ interface ChatAttachmentProps {
   currentUserId: string;
 }
 
-const MAX_FILE_SIZE = 2 * 1024 * 1024;
-type SafePreview = "image" | "pdf" | "audio" | "download";
-
-const getPreviewKind = (mime: string): SafePreview => {
-  const normalized = mime.toLowerCase().split(";")[0].trim();
-  if (["image/jpeg", "image/png", "image/gif", "image/webp"].includes(normalized)) return "image";
-  if (normalized === "application/pdf") return "pdf";
-  if (["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/mp3", "audio/wav"].includes(normalized)) return "audio";
-  return "download";
-};
-
-const hasExpectedSignature = (bytes: Uint8Array, kind: SafePreview): boolean => {
-  if (kind === "image") {
-    const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
-    const isPng = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
-    const isGif = String.fromCharCode(...bytes.slice(0, 6)) === "GIF87a" || String.fromCharCode(...bytes.slice(0, 6)) === "GIF89a";
-    const isWebp = String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" && String.fromCharCode(...bytes.slice(8, 12)) === "WEBP";
-    return isJpeg || isPng || isGif || isWebp;
-  }
-  if (kind === "pdf") return String.fromCharCode(...bytes.slice(0, 5)) === "%PDF-";
-  if (kind === "audio") {
-    const ascii = String.fromCharCode(...bytes.slice(0, 4));
-    return ascii === "RIFF" || ascii === "OggS" || ascii === "fLaC" ||
-      (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) ||
-      (bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) ||
-      (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0) ||
-      (ascii === "ftyp");
-  }
-  return false;
-};
-
 const ChatAttachment: React.FC<ChatAttachmentProps> = ({ attachment, conversationId, currentUserId }) => {
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const kind = getPreviewKind(attachment.mime_type);
+  const kind = getChatAttachmentPreviewKind(attachment.mime_type);
   const canPreview = kind !== "download";
 
   useEffect(() => () => {
@@ -57,27 +27,33 @@ const ChatAttachment: React.FC<ChatAttachmentProps> = ({ attachment, conversatio
     setLoading(true);
     setError(null);
     try {
-      const segments = attachment.path.split("/");
       if (
-        segments.length !== 3 ||
-        segments[0] !== attachment.sender_id ||
-        segments[1] !== conversationId ||
-        !/^[0-9a-f-]{36}$/i.test(segments[2]) ||
+        !isValidChatAttachmentPath(attachment.path, attachment.sender_id, conversationId) ||
         !Number.isSafeInteger(attachment.size) ||
         attachment.size <= 0 ||
-        attachment.size > MAX_FILE_SIZE ||
+        attachment.size > MAX_CHAT_ATTACHMENT_BYTES ||
         attachment.encrypted !== true
       ) throw new Error("Metadados de anexo inválidos.");
 
       const { data, error: downloadError } = await supabase.storage.from("chat-files").download(attachment.path);
       if (downloadError || !data) throw downloadError ?? new Error("Ficheiro indisponível.");
-      if (data.size > MAX_FILE_SIZE + 16) throw new Error("O ficheiro cifrado excede o limite permitido.");
+      if (data.size > MAX_CHAT_ATTACHMENT_BYTES + 16) throw new Error("O ficheiro cifrado excede o limite permitido.");
 
       const decrypted = await decryptChatAttachment(data, attachment, conversationId, currentUserId);
       if (decrypted.size !== attachment.size) throw new Error("O tamanho do ficheiro não corresponde aos metadados.");
       const signature = new Uint8Array(await decrypted.slice(0, 16).arrayBuffer());
-      if (canPreview && !hasExpectedSignature(signature, kind)) {
+      if (canPreview && !hasExpectedChatAttachmentSignature(signature, kind)) {
         throw new Error("O conteúdo não corresponde ao formato declarado. A pré-visualização foi bloqueada.");
+      }
+      if (kind === "image" && typeof createImageBitmap === "function") {
+        const bitmap = await createImageBitmap(decrypted);
+        const pixels = bitmap.width * bitmap.height;
+        const width = bitmap.width;
+        const height = bitmap.height;
+        bitmap.close();
+        if (pixels > 12_000_000 || width > 8000 || height > 8000) {
+          throw new Error("A imagem excede os limites de pré-visualização deste dispositivo.");
+        }
       }
       const safeBlob = new Blob([decrypted], { type: kind === "download" ? "application/octet-stream" : kind === "pdf" ? "application/pdf" : attachment.mime_type });
       setObjectUrl(URL.createObjectURL(safeBlob));
