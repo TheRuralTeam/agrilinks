@@ -68,7 +68,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 begin
   if old.deleted_for_everyone_at is null and new.deleted_for_everyone_at is not null then
     if new.deleted_by is distinct from auth.uid()
@@ -96,7 +96,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 
 revoke all on function public.enforce_chat_message_tombstone() from public, anon, authenticated;
 drop trigger if exists enforce_chat_message_tombstone on public.messages;
