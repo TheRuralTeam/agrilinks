@@ -118,7 +118,7 @@ const ConversationsList = () => {
           .order("created_at", { ascending: false });
         if (peerMessagesError) throw peerMessagesError;
         for (const message of peerMessages || []) {
-          if (peerByConversationId.has(message.conversation_id)) continue;
+          if (!message.conversation_id || peerByConversationId.has(message.conversation_id)) continue;
           const peerId = message.sender_id === user.id
             ? message.receiver_id
             : message.receiver_id === user.id
