@@ -8,13 +8,14 @@ import {
   MessageSquare, 
   Clock,
   CheckCheck,
-  Smile
+  Smile,
+  ShieldAlert
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { supabase } from "../integrations/supabase/client";
 import { useToast } from "../hooks/use-toast";
 import Loader from "../components/ui/Loader";
-import { decryptChatMessage, encryptChatMessage, ensureChatEncryptionKey } from "../lib/chatEncryption";
+import { CHAT_DECRYPTION_UNAVAILABLE, decryptChatMessage, encryptChatMessage } from "../lib/chatEncryption";
 
 // --- Branding Tokens ---
 import { FONT, R, T } from '../lib/brand';
@@ -98,10 +99,10 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
 
         <div className={`flex flex-col ${isOwn ? "items-end" : "items-start"}`}>
           <div
-            className={`px-4 py-2.5 shadow-sm transition-all ${
+            className={`px-4 py-3 shadow-sm transition-all ${
               isOwn
-                ? "rounded-[12px] rounded-tr-none"
-                : "rounded-[12px] rounded-tl-none"
+                ? "rounded-2xl rounded-tr-sm"
+                : "rounded-2xl rounded-tl-sm"
             }`}
             style={{ 
               backgroundColor: isOwn ? T.g600 : T.white,
@@ -109,7 +110,14 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
               border: isOwn ? 'none' : `1px solid ${T.rule}`
             }}
           >
-            <p className="text-[14px] leading-relaxed break-words font-medium">{message.content}</p>
+            {message.content === CHAT_DECRYPTION_UNAVAILABLE ? (
+              <div className="flex max-w-[min(20rem,70vw)] items-start gap-2 text-[13px] leading-relaxed" role="status">
+                <ShieldAlert className="mt-0.5 h-4 w-4 flex-shrink-0 opacity-80" aria-hidden="true" />
+                <span>Mensagem protegida. Não foi possível abri-la neste dispositivo.</span>
+              </div>
+            ) : (
+              <p className="max-w-[min(32rem,75vw)] whitespace-pre-wrap break-words text-[14px] leading-relaxed font-normal">{message.content}</p>
+            )}
 
           </div>
 
@@ -263,7 +271,6 @@ const Messages = () => {
     setLoadError(null);
     const fetchMessages = async () => {
       try {
-        await ensureChatEncryptionKey(user.id);
         const { data, error } = await supabase.from("messages").select("*").eq("conversation_id", id).order("created_at", { ascending: true });
         if (error) throw error;
         if (data) {
