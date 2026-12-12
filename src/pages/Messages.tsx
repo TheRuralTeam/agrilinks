@@ -433,7 +433,24 @@ const Messages = () => {
           })().catch((error) => console.error("Não foi possível processar a mensagem recebida:", error));
         }
       ).subscribe();
-    return () => { supabase.removeChannel(channel); };
+
+    const hiddenMessagesChannel = supabase.channel(`hidden-chat-messages:${user.id}`)
+      .on("postgres_changes", {
+        event: "INSERT",
+        schema: "public",
+        table: "chat_message_hidden",
+        filter: `user_id=eq.${user.id}`,
+      }, (payload) => {
+        const hiddenMessageId = (payload.new as { message_id: string }).message_id;
+        setMessages((previous) => previous.filter((message) => message.id !== hiddenMessageId));
+        setReplyingTo((current) => current?.id === hiddenMessageId ? null : current);
+      })
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+      void supabase.removeChannel(hiddenMessagesChannel);
+    };
   }, [user, id, reloadToken]);
 
   useEffect(() => {
