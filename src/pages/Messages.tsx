@@ -405,7 +405,7 @@ const Messages = () => {
       toast({ title: "Destinatário indisponível", description: "Não foi possível identificar o outro participante desta conversa.", variant: "destructive" });
       return;
     }
-    if (!newMessage.trim()) return;
+    if (!newMessage.trim() || isUploading || isRecording) return;
     setIsSending(true);
     try {
       const plainContent = newMessage.trim();
@@ -430,7 +430,7 @@ const Messages = () => {
     } finally {
       setIsSending(false);
     }
-  }, [user, conversation, id, newMessage, toast]);
+  }, [user, conversation, id, newMessage, isUploading, isRecording, toast]);
 
   const uploadAttachment = useCallback(async (
     file: Blob,
@@ -713,7 +713,7 @@ const Messages = () => {
             placeholder="Escreve a tua mensagem..."
               value={newMessage}
               onChange={(e) => setNewMessage(e.target.value.slice(0, MAX_MESSAGE_LENGTH))}
-              onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && !isSending && (e.preventDefault(), sendMessage())}
+              onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && !isSending && !isUploading && !isRecording && (e.preventDefault(), sendMessage())}
               className="min-h-11 flex-1 resize-none border-none bg-transparent px-2 py-2.5 text-sm font-medium outline-none focus:ring-0"
               rows={1}
               style={{ color: T.ink }}
