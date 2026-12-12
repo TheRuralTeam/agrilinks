@@ -12,7 +12,8 @@ import {
   ShieldAlert,
   Paperclip,
   Mic,
-  StopCircle
+  StopCircle,
+  Reply
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { supabase } from "../integrations/supabase/client";
@@ -42,6 +43,7 @@ interface Message {
   created_at: string;
   read: boolean;
   files?: ChatAttachmentMetadata[] | null;
+  reply_to_message_id?: string | null;
 }
 
 interface MessageBubbleProps {
@@ -53,6 +55,8 @@ interface MessageBubbleProps {
   avatarUrl?: string | null;
   conversationId: string;
   currentUserId: string;
+  replyToMessage?: Message | null;
+  onReply: (message: Message) => void;
 }
 
 interface Conversation {
@@ -142,7 +146,9 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
   showAvatar,
   avatarUrl,
   conversationId,
-  currentUserId
+  currentUserId,
+  replyToMessage,
+  onReply
 }) => {
   const formatTime = (timestamp: string) => {
     const date = new Date(timestamp);
@@ -176,6 +182,12 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
               border: isOwn ? 'none' : `1px solid ${T.rule}`
             }}
           >
+            {replyToMessage && (
+              <div className="mb-2 rounded-lg border-l-2 px-2 py-1 text-xs" style={{ borderColor: isOwn ? "rgba(255,255,255,.7)" : T.g500, backgroundColor: isOwn ? "rgba(255,255,255,.10)" : T.g50 }}>
+                <p className="font-semibold">{replyToMessage.sender_id === currentUserId ? "Tu" : senderName}</p>
+                <p className="line-clamp-2 opacity-80">{replyToMessage.content === CHAT_DECRYPTION_UNAVAILABLE ? "Mensagem protegida" : replyToMessage.content || (replyToMessage.files?.length ? "Anexo" : "Mensagem")}</p>
+              </div>
+            )}
             {message.content === CHAT_DECRYPTION_UNAVAILABLE ? (
               <div className="flex max-w-[min(20rem,70vw)] items-start gap-2 text-[13px] leading-relaxed" role="status">
                 <ShieldAlert className="mt-0.5 h-4 w-4 flex-shrink-0 opacity-80" aria-hidden="true" />
@@ -194,7 +206,10 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
             ))}
           </div>
 
-          <div className="flex items-center gap-1.5 mt-1 px-1">
+          <div className="flex items-center gap-2 mt-1 px-1">
+            <button type="button" onClick={() => onReply(message)} className="inline-flex min-h-7 items-center gap-1 rounded-md px-1.5 text-[11px] font-semibold opacity-70 hover:opacity-100" style={{ color: T.muted }} aria-label="Responder a esta mensagem">
+              <Reply size={13} /> Responder
+            </button>
             <span className="text-sm font-medium" style={{ color: T.faint }}>
               {formatTime(message.created_at)}
             </span>
@@ -239,6 +254,7 @@ const Messages = () => {
   const [previewAudio, setPreviewAudio] = useState<Blob | null>(null);
   const [previewAudioUrl, setPreviewAudioUrl] = useState<string | null>(null);
   const [previewAudioDuration, setPreviewAudioDuration] = useState(0);
+  const [replyingTo, setReplyingTo] = useState<Message | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
@@ -432,14 +448,16 @@ const Messages = () => {
       const encryptedContent = await encryptChatMessage(plainContent, id, user.id, recipientId);
       const { data, error } = await supabase.from("messages").insert([{
         conversation_id: id, sender_id: user.id, receiver_id: recipientId,
-        content: encryptedContent, read: false
+        content: encryptedContent, read: false,
+        reply_to_message_id: replyingTo?.id ?? null,
       }]).select().single();
       if (error) throw error;
       setSentMessageIds((prev) => new Set([...prev, data.id]));
       setMessages((previous) => previous.some((message) => message.id === data.id)
         ? previous
-        : [...previous, { ...data, content: plainContent, files: [] } as Message]);
+        : [...previous, { ...data, content: plainContent, files: [], reply_to_message_id: replyingTo?.id ?? null } as Message]);
       setNewMessage("");
+      setReplyingTo(null);
     } catch (err) {
       console.error("Erro ao enviar mensagem segura:", err);
       toast({
@@ -450,7 +468,7 @@ const Messages = () => {
     } finally {
       setIsSending(false);
     }
-  }, [user, conversation, id, newMessage, isUploading, isRecording, previewAudio, toast]);
+  }, [user, conversation, id, newMessage, isUploading, isRecording, previewAudio, replyingTo, toast]);
 
   const uploadAttachment = useCallback(async (
     file: Blob,
@@ -507,6 +525,7 @@ const Messages = () => {
         content: encryptedContent,
         files: JSON.parse(JSON.stringify([metadata])),
         read: false,
+        reply_to_message_id: replyingTo?.id ?? null,
       }]).select().single();
       if (error) throw error;
 
@@ -517,7 +536,9 @@ const Messages = () => {
             ...data,
             content: durationSeconds ? "🎤 Áudio enviado" : "📎 Ficheiro enviado",
             files: [metadata],
+            reply_to_message_id: replyingTo?.id ?? null,
           } as Message]);
+      setReplyingTo(null);
       if (durationSeconds) discardAudioPreview();
     } catch (error) {
       if (uploadedPath) {
@@ -532,7 +553,7 @@ const Messages = () => {
     } finally {
       setIsUploading(false);
     }
-  }, [user, conversation, id, toast, discardAudioPreview]);
+  }, [user, conversation, id, toast, discardAudioPreview, replyingTo]);
 
   const handleFileSelection = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -718,6 +739,8 @@ const Messages = () => {
                   avatarUrl={conversation?.avatar}
                   conversationId={id || ""}
                   currentUserId={user.id}
+                  replyToMessage={messages.find((candidate) => candidate.id === msg.reply_to_message_id) ?? null}
+                  onReply={setReplyingTo}
                 />
               ))}
             </div>
@@ -740,6 +763,15 @@ const Messages = () => {
             <p className="px-2 text-xs font-semibold" style={{ color: T.g700 }}>
               {isUploading ? "A cifrar e enviar ficheiro…" : `A gravar áudio · ${recordingSeconds}s / 240s`}
             </p>
+          )}
+          {replyingTo && (
+            <div className="flex items-center justify-between gap-3 rounded-lg border-l-4 bg-white px-3 py-2 shadow-sm" style={{ borderColor: T.g500 }}>
+              <div className="min-w-0">
+                <p className="text-xs font-bold" style={{ color: T.g700 }}>A responder a {replyingTo.sender_id === user.id ? "ti" : conversation?.title || "participante"}</p>
+                <p className="truncate text-xs" style={{ color: T.muted }}>{replyingTo.content === CHAT_DECRYPTION_UNAVAILABLE ? "Mensagem protegida" : replyingTo.content || (replyingTo.files?.length ? "Anexo" : "Mensagem")}</p>
+              </div>
+              <Button type="button" size="icon" variant="ghost" onClick={() => setReplyingTo(null)} aria-label="Cancelar resposta">×</Button>
+            </div>
           )}
           {previewAudioUrl && previewAudio && (
             <div className="flex flex-col gap-3 rounded-xl border bg-white p-3 shadow-sm" style={{ borderColor: T.rule }}>
