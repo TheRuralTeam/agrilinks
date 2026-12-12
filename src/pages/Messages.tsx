@@ -334,10 +334,6 @@ const Messages = () => {
       setMessages((previous) => previous.some((message) => message.id === data.id)
         ? previous
         : [...previous, { ...data, content: plainContent, files: [] } as Message]);
-      const { error: conversationUpdateError } = await supabase.from("conversations")
-        .update({ last_message: "🔒 Mensagem encriptada", last_timestamp: new Date().toISOString() })
-        .eq("id", id);
-      if (conversationUpdateError) console.error("Mensagem enviada, mas a lista de conversas não foi actualizada:", conversationUpdateError);
       setNewMessage("");
     } catch (err) {
       console.error("Erro ao enviar mensagem segura:", err);
