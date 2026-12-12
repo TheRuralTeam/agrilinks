@@ -63,6 +63,50 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const appliedSessionRef = useRef<string | null>(null)
   const activeSessionUserIdRef = useRef<string | null>(null)
 
+  // Presença global da conta: o participante continua Online mesmo quando navega
+  // para fora da página de mensagens. O timestamp persistido alimenta o estado Offline.
+  useEffect(() => {
+    if (!user?.id) return;
+
+    let active = true;
+    const channel = supabase.channel(`user-presence:${user.id}`, {
+      config: { presence: { key: user.id }, private: true },
+    });
+
+    channel.subscribe(async (status) => {
+      if (!active || status !== "SUBSCRIBED") return;
+      try {
+        const { error } = await supabase.rpc("touch_chat_presence");
+        if (error) throw error;
+        await channel.track({
+          user_id: user.id,
+          online_at: new Date().toISOString(),
+        });
+      } catch (error) {
+        console.error("Não foi possível iniciar a presença global:", error);
+      }
+    });
+
+    const heartbeat = window.setInterval(() => {
+      void supabase.rpc("touch_chat_presence").then(({ error }) => {
+        if (error) console.error("Falha no heartbeat de presença:", error);
+      });
+    }, 20_000);
+
+    const onPageHide = () => {
+      void supabase.rpc("touch_chat_presence");
+    };
+    window.addEventListener("pagehide", onPageHide);
+
+    return () => {
+      active = false;
+      window.clearInterval(heartbeat);
+      window.removeEventListener("pagehide", onPageHide);
+      void supabase.rpc("touch_chat_presence");
+      void supabase.removeChannel(channel);
+    };
+  }, [user?.id]);
+
   const checkAdminRole = async (userId: string) => {
     try {
       const [admin, root, superRoot, support, permissionRows] = await Promise.all([
