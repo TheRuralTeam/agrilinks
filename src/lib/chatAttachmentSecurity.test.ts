@@ -30,9 +30,9 @@ describe("chat attachment security", () => {
   });
 
   it("accepts only the exact sender/conversation/UUID object path", () => {
-    const sender = "00000000-0000-4000-8000-000000000001";
-    const conversation = "10000000-0000-4000-8000-000000000001";
-    const objectId = "20000000-0000-4000-8000-000000000001";
+    const sender = "a0000000-0000-4000-8000-000000000001";
+    const conversation = "b0000000-0000-4000-8000-000000000001";
+    const objectId = "c0000000-0000-4000-8000-000000000001";
     expect(isValidChatAttachmentPath(`${sender}/${conversation}/${objectId}`, sender, conversation)).toBe(true);
     expect(isValidChatAttachmentPath(`${sender}/${conversation}/../${objectId}`, sender, conversation)).toBe(false);
     expect(isValidChatAttachmentPath(`${sender}/${conversation}/not-a-uuid`, sender, conversation)).toBe(false);
