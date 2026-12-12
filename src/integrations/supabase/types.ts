@@ -4581,6 +4581,10 @@ export type Database = {
         Args: { p_user_id: string }
         Returns: string | null
       }
+      hide_chat_message_for_me: {
+        Args: { p_message_id: string }
+        Returns: boolean
+      }
       confirm_freight_receipt: {
         Args: { p_freight_load_id: string }
         Returns: undefined
