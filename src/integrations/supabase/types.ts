@@ -4563,6 +4563,14 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: { conversation_id: string; unread_count: number }[]
       }
+      touch_chat_presence: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      get_chat_last_seen: {
+        Args: { p_user_id: string }
+        Returns: string | null
+      }
       confirm_freight_receipt: {
         Args: { p_freight_load_id: string }
         Returns: undefined
