@@ -29,7 +29,8 @@ Deno.serve(async (req) => {
     auth: { autoRefreshToken: false, persistSession: false },
     global: { headers: { Authorization: authorization } },
   });
-  const { data: authData, error: authError } = await userClient.auth.getUser();
+  const accessToken = authorization.slice("Bearer ".length);
+  const { data: authData, error: authError } = await userClient.auth.getUser(accessToken);
   if (authError || !authData.user) return json({ error: "Sessão inválida." }, 401);
   const actorId = authData.user.id;
 
@@ -45,7 +46,7 @@ Deno.serve(async (req) => {
       .order("created_at", { ascending: true })
       .limit(20);
     if (requestedQueueId) query = query.eq("id", requestedQueueId);
-    else query = query.eq("requested_by", actorId);
+    
     const { data: queueItems, error: queueError } = await query;
     if (queueError) throw queueError;
 
