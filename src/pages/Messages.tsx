@@ -258,8 +258,8 @@ const Messages = () => {
     loadConversation();
   }, [id, user, reloadToken]);
 
-  // Presença em tempo real + heartbeat persistido para apresentar a última actividade
-  // quando o participante já não está ligado ao canal.
+  // Consulta a presença global do interlocutor: o estado não depende de ele
+  // estar dentro desta conversa, mas de estar ligado à AgriLink.
   useEffect(() => {
     if (!user?.id || !conversation || !id) {
       setIsOnline(null);
@@ -279,18 +279,14 @@ const Messages = () => {
     }
 
     let active = true;
-    const updateOwnHeartbeat = async () => {
-      const { error } = await supabase.rpc("touch_chat_presence");
-      if (error) console.error("Não foi possível actualizar a presença:", error);
-    };
     const refreshLastSeen = async () => {
       const { data, error } = await supabase.rpc("get_chat_last_seen", {
         p_user_id: otherParticipantId,
       });
       if (!error && active) setLastSeenAt(data);
     };
-    const presenceChannel = supabase.channel(`chat-presence:${id}`, {
-      config: { presence: { key: user.id }, private: true },
+    const presenceChannel = supabase.channel(`user-presence:${otherParticipantId}`, {
+      config: { presence: { key: otherParticipantId }, private: true },
     });
 
     const refreshPresence = () => {
@@ -304,44 +300,24 @@ const Messages = () => {
       .on("presence", { event: "sync" }, refreshPresence)
       .on("presence", { event: "join" }, refreshPresence)
       .on("presence", { event: "leave" }, refreshPresence)
-      .subscribe(async (status) => {
+      .subscribe((status) => {
         if (!active) return;
         if (status === "SUBSCRIBED") {
-          await updateOwnHeartbeat();
-          try {
-            await presenceChannel.track({
-              user_id: user.id,
-              online_at: new Date().toISOString(),
-            });
-            refreshPresence();
-            void refreshLastSeen();
-          } catch (error) {
-            console.error("Não foi possível publicar a presença do chat:", error);
-            if (active) setIsOnline(null);
-          }
+          refreshPresence();
+          void refreshLastSeen();
         } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
-          if (active) setIsOnline(null);
+          setIsOnline(null);
         }
       });
 
-    const heartbeatTimer = window.setInterval(() => {
-      void updateOwnHeartbeat();
+    const refreshTimer = window.setInterval(() => {
       void refreshLastSeen();
-    }, 20_000);
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        void updateOwnHeartbeat();
-        void refreshLastSeen();
-      }
-    };
-    document.addEventListener("visibilitychange", onVisibilityChange);
-
+    }, 30_000);
     void refreshLastSeen();
+
     return () => {
       active = false;
-      window.clearInterval(heartbeatTimer);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-      void updateOwnHeartbeat();
+      window.clearInterval(refreshTimer);
       void supabase.removeChannel(presenceChannel);
       setIsOnline(null);
     };
