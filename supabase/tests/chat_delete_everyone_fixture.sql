@@ -87,6 +87,7 @@ USING (
   )
 );
 ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+GRANT USAGE ON SCHEMA storage TO authenticated;
 GRANT SELECT ON public.messages, public.conversations, storage.objects TO authenticated;
 GRANT UPDATE ON public.messages TO authenticated;
 GRANT SELECT ON storage.buckets TO authenticated;
