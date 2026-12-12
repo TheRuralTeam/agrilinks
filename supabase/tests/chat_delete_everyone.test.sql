@@ -71,13 +71,13 @@ SET ROLE service_role;
 DO $$
 DECLARE claimed record; completed boolean;
 BEGIN
-  SELECT * INTO claimed FROM public.claim_chat_attachment_deletion(:'queue_id'::uuid);
+  SELECT * INTO claimed FROM public.claim_chat_attachment_deletion((SELECT id FROM public.chat_attachment_deletion_queue WHERE message_id='20000000-0000-4000-8000-000000000001'));
   IF claimed.queue_id IS NULL OR cardinality(claimed.object_paths) <> 1 THEN
     RAISE EXCEPTION 'service role could not claim queued object cleanup';
   END IF;
-  completed := public.complete_chat_attachment_deletion(:'queue_id'::uuid);
+  completed := public.complete_chat_attachment_deletion((SELECT id FROM public.chat_attachment_deletion_queue WHERE message_id='20000000-0000-4000-8000-000000000001'));
   IF completed IS NOT TRUE THEN RAISE EXCEPTION 'cleanup completion was not recorded'; END IF;
-  IF public.complete_chat_attachment_deletion(:'queue_id'::uuid) IS TRUE THEN
+  IF public.complete_chat_attachment_deletion((SELECT id FROM public.chat_attachment_deletion_queue WHERE message_id='20000000-0000-4000-8000-000000000001')) IS TRUE THEN
     RAISE EXCEPTION 'completed queue item must not complete twice';
   END IF;
 END;
