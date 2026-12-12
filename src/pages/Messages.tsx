@@ -546,10 +546,6 @@ const Messages = () => {
         mediaStreamRef.current = null;
         mediaRecorderRef.current = null;
         setIsRecording(false);
-        const duration = Math.min(
-          MAX_AUDIO_DURATION_SECONDS,
-          Math.max(1, Math.ceil((Date.now() - (recordingStartedAtRef.current ?? Date.now())) / 1000)),
-        );
         recordingStartedAtRef.current = null;
         setRecordingSeconds(0);
         const audioBlob = new Blob(audioChunksRef.current, { type: recorder.mimeType || "audio/webm" });
