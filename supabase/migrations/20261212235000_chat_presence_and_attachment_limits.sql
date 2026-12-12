@@ -121,7 +121,7 @@ grant execute on function public.get_chat_last_seen(uuid) to authenticated;
 update storage.buckets
 set public = false,
     file_size_limit = 2097168
-where id in ('chat-files', 'chatfiles');
+where id = 'chat-files';
 
 do $$
 begin
