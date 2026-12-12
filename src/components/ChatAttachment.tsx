@@ -38,8 +38,12 @@ const ChatAttachment: React.FC<ChatAttachmentProps> = ({
     setLoading(true);
     setError(null);
     try {
+      const pathSegments = attachment.path.split("/");
       if (
-        !attachment.path.startsWith(`${attachment.sender_id}/${conversationId}/`) ||
+        pathSegments.length !== 3 ||
+        pathSegments[0] !== attachment.sender_id ||
+        pathSegments[1] !== conversationId ||
+        !/^[0-9a-f-]{36}$/i.test(pathSegments[2]) ||
         attachment.size <= 0 ||
         attachment.size > 2 * 1024 * 1024
       ) {
