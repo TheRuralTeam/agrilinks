@@ -93,7 +93,12 @@ function fromBase64(value: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-async function deriveAesKey(privateKey: CryptoKey, peerPublicJwk: JsonWebKey, conversationId: string): Promise<CryptoKey> {
+async function deriveAesKey(
+  privateKey: CryptoKey,
+  peerPublicJwk: JsonWebKey,
+  conversationId: string,
+  purpose: "message" | "attachment" = "message",
+): Promise<CryptoKey> {
   const peerPublicKey = await crypto.subtle.importKey(
     "jwk",
     peerPublicJwk,
@@ -112,7 +117,7 @@ async function deriveAesKey(privateKey: CryptoKey, peerPublicJwk: JsonWebKey, co
       name: "HKDF",
       hash: "SHA-256",
       salt: encoder.encode(conversationId),
-      info: encoder.encode("AgriLink chat E2EE v1"),
+      info: encoder.encode(purpose === "attachment" ? "AgriLink chat attachments E2EE v1" : "AgriLink chat E2EE v1"),
     },
     hkdfKey,
     { name: "AES-GCM", length: 256 },
@@ -243,7 +248,7 @@ export async function encryptChatAttachment(
   const stored = await readStoredKeyPair(senderId);
   if (!stored) throw new Error("A chave privada local não está disponível.");
 
-  const key = await deriveAesKey(stored.privateKey, recipientPublicKey, conversationId);
+  const key = await deriveAesKey(stored.privateKey, recipientPublicKey, conversationId, "attachment");
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ciphertext = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv },
@@ -283,7 +288,7 @@ export async function decryptChatAttachment(
   const peerPublicKey = metadata.sender_id === currentUserId
     ? metadata.recipient_public_key
     : metadata.sender_public_key;
-  const key = await deriveAesKey(localPair.privateKey, peerPublicKey, conversationId);
+  const key = await deriveAesKey(localPair.privateKey, peerPublicKey, conversationId, "attachment");
   const plaintext = await crypto.subtle.decrypt(
     { name: "AES-GCM", iv: fromBase64(metadata.iv) },
     key,
