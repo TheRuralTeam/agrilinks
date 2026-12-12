@@ -256,7 +256,7 @@ jobs:
           set -euo pipefail
           DB_URL="postgresql://postgres:postgres@127.0.0.1:5432/chat_presence"
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/chat_presence_and_attachment_limits_fixture.sql
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261212235000_chat_presence_and_attachment_limits.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261212214852_chat_presence_and_attachment_limits.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/chat_presence_and_attachment_limits.test.sql
 
       - name: Test supplier handover, delivery evidence and buyer receipt
