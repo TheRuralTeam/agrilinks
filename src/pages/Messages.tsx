@@ -32,6 +32,7 @@ import { formatChatLastSeen } from "../lib/chatPresence";
 
 // --- Branding Tokens ---
 import { FONT, R, T } from '../lib/brand';
+import officialAgriLinkLogo from '../assets/LogoAgriLinkOfficiallNoBackground.png';
 
 // --- Tipos ---
 
@@ -748,7 +749,20 @@ const Messages = () => {
       </header>
 
       {/* Chat Area */}
-      <div ref={messagesContainerRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 pb-8 sm:px-4 md:px-8 md:py-6 space-y-5 custom-scrollbar">
+      <div ref={messagesContainerRef} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 pb-8 sm:px-4 md:px-8 md:py-6 space-y-5 custom-scrollbar">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-6 left-1/2 z-0 w-[min(70vw,335px)] -translate-x-1/2"
+          style={{
+            aspectRatio: "0.8375",
+            opacity: 0.045,
+            backgroundImage: `url(${officialAgriLinkLogo})`,
+            backgroundRepeat: "no-repeat",
+            backgroundSize: "373.13% 312.5%",
+            backgroundPosition: "53% 33.8%",
+          }}
+        />
+        <div className="relative z-10">
         {isLoading ? (
           <div className="flex flex-col items-center justify-center h-full py-20">
             <Loader compact />
@@ -790,6 +804,7 @@ const Messages = () => {
             </div>
           ))
         )}
+        </div>
         <div ref={messagesEndRef} />
       </div>
 
