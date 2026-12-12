@@ -132,6 +132,71 @@ $$;
 revoke all on function public.delete_chat_message_for_everyone(uuid) from public, anon;
 grant execute on function public.delete_chat_message_for_everyone(uuid) to authenticated;
 
+create or replace function public.claim_chat_attachment_deletion(p_queue_id uuid)
+returns table(queue_id uuid, bucket_id text, object_paths text[])
+language plpgsql
+security definer
+set search_path = ''
+as $
+begin
+  return query
+  update public.chat_attachment_deletion_queue q
+  set status = 'processing',
+      attempts = q.attempts + 1,
+      locked_at = clock_timestamp(),
+      updated_at = clock_timestamp(),
+      last_error = null
+  where q.id = p_queue_id
+    and (
+      q.status in ('pending','failed')
+      or (q.status = 'processing' and q.locked_at < clock_timestamp() - interval '5 minutes')
+    )
+  returning q.id, q.bucket_id, q.object_paths;
+end;
+$;
+
+create or replace function public.complete_chat_attachment_deletion(p_queue_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $
+begin
+  update public.chat_attachment_deletion_queue
+  set status = 'completed',
+      completed_at = clock_timestamp(),
+      locked_at = null,
+      last_error = null,
+      updated_at = clock_timestamp()
+  where id = p_queue_id and status = 'processing';
+  return found;
+end;
+$;
+
+create or replace function public.fail_chat_attachment_deletion(p_queue_id uuid, p_error text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $
+begin
+  update public.chat_attachment_deletion_queue
+  set status = 'failed',
+      locked_at = null,
+      last_error = left(coalesce(p_error, 'Storage deletion failed'), 500),
+      updated_at = clock_timestamp()
+  where id = p_queue_id and status = 'processing';
+  return found;
+end;
+$;
+
+revoke all on function public.claim_chat_attachment_deletion(uuid) from public, anon, authenticated;
+revoke all on function public.complete_chat_attachment_deletion(uuid) from public, anon, authenticated;
+revoke all on function public.fail_chat_attachment_deletion(uuid, text) from public, anon, authenticated;
+grant execute on function public.claim_chat_attachment_deletion(uuid) to service_role;
+grant execute on function public.complete_chat_attachment_deletion(uuid) to service_role;
+grant execute on function public.fail_chat_attachment_deletion(uuid, text) to service_role;
+
 -- An attachment remains downloadable only while a live message still references it.
 -- This immediately blocks reads after the DB tombstone, even if physical deletion is pending.
 drop policy if exists "Conversation participants can read private chat files" on storage.objects;
