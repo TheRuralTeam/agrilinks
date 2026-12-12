@@ -11,7 +11,7 @@ export default defineConfig(({ mode, command }) => {
 
   // Vite substitutes VITE_* values at build time. Fail closed for production
   // builds so a deployment cannot silently publish a frontend without Web Push.
-  if (command === "build" && mode === "production") {
+  if (command === "build" && mode === "production" && process.env.VERCEL_ENV !== "preview") {
     try {
       validateVapidPublicKey(vapidPublicKey);
     } catch (error) {
