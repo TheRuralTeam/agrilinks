@@ -41,10 +41,11 @@ Deno.serve(async (req) => {
 
     let query = service.from("chat_attachment_deletion_queue")
       .select("id,message_id,conversation_id,requested_by,object_paths,bucket_id,status")
-      .in("status", ["pending", "failed"])
+      .in("status", ["pending", "failed", "processing"])
       .order("created_at", { ascending: true })
       .limit(20);
     if (requestedQueueId) query = query.eq("id", requestedQueueId);
+    else query = query.eq("requested_by", actorId);
     const { data: queueItems, error: queueError } = await query;
     if (queueError) throw queueError;
 
