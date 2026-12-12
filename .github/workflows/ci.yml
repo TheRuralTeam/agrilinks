@@ -240,6 +240,15 @@ jobs:
         run: |
           createdb -h 127.0.0.1 -U postgres purchase_delivery
           createdb -h 127.0.0.1 -U postgres marketplace_finance
+          createdb -h 127.0.0.1 -U postgres direct_chat
+
+      - name: Test direct chat conversation unification
+        run: |
+          set -euo pipefail
+          DB_URL="postgresql://postgres:postgres@127.0.0.1:5432/direct_chat"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/direct_chat_conversation_fixture.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261212233000_unify_direct_chat_conversations.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/direct_chat_conversation.test.sql
 
       - name: Test supplier handover, delivery evidence and buyer receipt
         run: |
