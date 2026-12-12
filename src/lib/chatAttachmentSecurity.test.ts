@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import {
+  getChatAttachmentPreviewKind,
+  hasExpectedChatAttachmentSignature,
+  isValidChatAttachmentPath,
+  MAX_CHAT_ATTACHMENT_BYTES,
+} from "./chatAttachmentSecurity";
+
+describe("chat attachment security", () => {
+  it("only enables previews for the explicit passive-format allowlist", () => {
+    expect(getChatAttachmentPreviewKind("image/jpeg")).toBe("image");
+    expect(getChatAttachmentPreviewKind("application/pdf")).toBe("pdf");
+    expect(getChatAttachmentPreviewKind("audio/webm; codecs=opus")).toBe("audio");
+    expect(getChatAttachmentPreviewKind("image/svg+xml")).toBe("download");
+    expect(getChatAttachmentPreviewKind("text/html")).toBe("download");
+    expect(getChatAttachmentPreviewKind("application/x-msdownload")).toBe("download");
+  });
+
+  it("checks signatures rather than trusting MIME metadata", () => {
+    expect(hasExpectedChatAttachmentSignature(new Uint8Array([0xff, 0xd8, 0xff, 0]), "image")).toBe(true);
+    expect(hasExpectedChatAttachmentSignature(new TextEncoder().encode("%PDF-1.7"), "pdf")).toBe(true);
+    expect(hasExpectedChatAttachmentSignature(new TextEncoder().encode("<html"), "pdf")).toBe(false);
+    expect(hasExpectedChatAttachmentSignature(new TextEncoder().encode("<svg "), "image")).toBe(false);
+    expect(hasExpectedChatAttachmentSignature(new TextEncoder().encode("MZ\x90\x00"), "download")).toBe(false);
+  });
+
+  it("accepts only the exact sender/conversation/UUID object path", () => {
+    const sender = "00000000-0000-4000-8000-000000000001";
+    const conversation = "10000000-0000-4000-8000-000000000001";
+    const objectId = "20000000-0000-4000-8000-000000000001";
+    expect(isValidChatAttachmentPath(`${sender}/${conversation}/${objectId}`, sender, conversation)).toBe(true);
+    expect(isValidChatAttachmentPath(`${sender}/${conversation}/../${objectId}`, sender, conversation)).toBe(false);
+    expect(isValidChatAttachmentPath(`${sender}/${conversation}/not-a-uuid`, sender, conversation)).toBe(false);
+    expect(isValidChatAttachmentPath(`${sender}/${conversation.toUpperCase()}/${objectId}`, sender, conversation)).toBe(false);
+  });
+
+  it("keeps the existing encrypted-object size ceiling", () => {
+    expect(MAX_CHAT_ATTACHMENT_BYTES).toBe(2 * 1024 * 1024);
+  });
+});
