@@ -50,10 +50,10 @@ BEGIN
     RAISE EXCEPTION 'attachment cleanup was not queued atomically';
   END IF;
 END;
-$;
+$tombstone_guard$;
 
 -- Clients cannot bypass the RPC to tombstone a message without a queue or restore a deleted one.
-DO $
+DO $tombstone_guard$
 BEGIN
   BEGIN
     UPDATE public.messages
@@ -76,7 +76,7 @@ BEGIN
     NULL;
   END;
 END;
-$;
+$tombstone_guard$;
 RESET ROLE;
 
 -- The receiver immediately loses Storage read access while physical deletion is pending.
