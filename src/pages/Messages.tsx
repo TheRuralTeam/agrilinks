@@ -46,6 +46,8 @@ interface Message {
   read: boolean;
   files?: ChatAttachmentMetadata[] | null;
   reply_to_message_id?: string | null;
+  deleted_for_everyone_at?: string | null;
+  deleted_by?: string | null;
 }
 
 interface MessageBubbleProps {
@@ -60,6 +62,7 @@ interface MessageBubbleProps {
   replyToMessage?: Message | null;
   onReply: (message: Message) => void;
   onDelete: (message: Message) => void;
+  onDeleteForEveryone: (message: Message) => void;
 }
 
 interface Conversation {
@@ -78,6 +81,7 @@ interface Conversation {
 const MAX_FILE_SIZE = 2 * 1024 * 1024; // 2 MB por ficheiro
 const MAX_AUDIO_DURATION_SECONDS = 240;
 const MAX_MESSAGE_LENGTH = 5000;
+const CHAT_MESSAGE_DELETED_LABEL = "Esta mensagem foi apagada para todos.";
 
 const readAudioDuration = (blob: Blob): Promise<number> => new Promise((resolve, reject) => {
   const url = URL.createObjectURL(blob);
@@ -152,7 +156,8 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
   currentUserId,
   replyToMessage,
   onReply,
-  onDelete
+  onDelete,
+  onDeleteForEveryone
 }) => {
   const formatTime = (timestamp: string) => {
     const date = new Date(timestamp);
@@ -192,7 +197,9 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
                 <p className="line-clamp-2 opacity-80">{replyToMessage.content === CHAT_DECRYPTION_UNAVAILABLE ? "Mensagem protegida" : replyToMessage.content || (replyToMessage.files?.length ? "Anexo" : "Mensagem")}</p>
               </div>
             )}
-            {message.content === CHAT_DECRYPTION_UNAVAILABLE ? (
+            {message.deleted_for_everyone_at ? (
+              <p className="text-[13px] italic opacity-75" role="status">{CHAT_MESSAGE_DELETED_LABEL}</p>
+            ) : message.content === CHAT_DECRYPTION_UNAVAILABLE ? (
               <div className="flex max-w-[min(20rem,70vw)] items-start gap-2 text-[13px] leading-relaxed" role="status">
                 <ShieldAlert className="mt-0.5 h-4 w-4 flex-shrink-0 opacity-80" aria-hidden="true" />
                 <span>Mensagem protegida. Não foi possível abri-la neste dispositivo.</span>
@@ -200,7 +207,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
             ) : (
               <p className="max-w-[min(32rem,75vw)] whitespace-pre-wrap break-words text-[14px] leading-relaxed font-normal">{message.content}</p>
             )}
-            {message.files?.map((attachment) => (
+            {!message.deleted_for_everyone_at && message.files?.map((attachment) => (
               <ChatAttachment
                 key={attachment.path}
                 attachment={attachment}
@@ -211,12 +218,21 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
           </div>
 
           <div className="flex items-center gap-2 mt-1 px-1">
-            <button type="button" onClick={() => onDelete(message)} className="inline-flex min-h-7 items-center gap-1 rounded-md px-1.5 text-[11px] font-semibold opacity-70 hover:opacity-100" style={{ color: T.muted }} aria-label="Apagar mensagem apenas para mim">
-              <Trash2 size={12} /> Apagar
-            </button>
-            <button type="button" onClick={() => onReply(message)} className="inline-flex min-h-7 items-center gap-1 rounded-md px-1.5 text-[11px] font-semibold opacity-70 hover:opacity-100" style={{ color: T.muted }} aria-label="Responder a esta mensagem">
+            {!message.deleted_for_everyone_at && (
+              <>
+                <button type="button" onClick={() => onDelete(message)} className="inline-flex min-h-7 items-center gap-1 rounded-md px-1.5 text-[11px] font-semibold opacity-70 hover:opacity-100" style={{ color: T.muted }} aria-label="Apagar mensagem apenas para mim">
+                  <Trash2 size={12} /> Apagar para mim
+                </button>
+                {isOwn && (
+                  <button type="button" onClick={() => onDeleteForEveryone(message)} className="inline-flex min-h-7 items-center gap-1 rounded-md px-1.5 text-[11px] font-semibold opacity-70 hover:opacity-100" style={{ color: T.muted }} aria-label="Apagar mensagem para todos">
+                    <Trash2 size={12} /> Apagar para todos
+                  </button>
+                )}
+              </>
+            )}
+            {!message.deleted_for_everyone_at && <button type="button" onClick={() => onReply(message)} className="inline-flex min-h-7 items-center gap-1 rounded-md px-1.5 text-[11px] font-semibold opacity-70 hover:opacity-100" style={{ color: T.muted }} aria-label="Responder a esta mensagem">
               <Reply size={13} /> Responder
-            </button>
+            </button>}
             <span className="text-sm font-medium" style={{ color: T.faint }}>
               {formatTime(message.created_at)}
             </span>
