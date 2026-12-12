@@ -16,6 +16,10 @@ test("rejects a missing key", () => {
   assert.throws(() => validateVapidPublicKey(""), /ausente/);
 });
 
+test("rejects surrounding whitespace", () => {
+  assert.throws(() => validateVapidPublicKey(` ${VALID_TEST_PUBLIC_KEY}`), /espaços/);
+});
+
 test("rejects non-base64url characters", () => {
   assert.throws(() => validateVapidPublicKey("not a key!"), /base64url válido/);
 });
