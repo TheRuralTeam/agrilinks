@@ -24,11 +24,13 @@ export function hasExpectedChatAttachmentSignature(bytes: Uint8Array, kind: Safe
   if (kind === "pdf") return String.fromCharCode(...bytes.slice(0, 5)) === "%PDF-";
   if (kind === "audio") {
     const header = String.fromCharCode(...bytes.slice(0, 4));
-    return header === "RIFF" || header === "OggS" || header === "fLaC" ||
+    const riffForm = String.fromCharCode(...bytes.slice(8, 12));
+    const mp4Brand = String.fromCharCode(...bytes.slice(4, 8));
+    return (header === "RIFF" && riffForm === "WAVE") || header === "OggS" || header === "fLaC" ||
       (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) ||
       (bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) ||
       (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0) ||
-      header === "ftyp";
+      mp4Brand === "ftyp";
   }
   return false;
 }
