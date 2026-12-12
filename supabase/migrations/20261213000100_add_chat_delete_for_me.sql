@@ -17,6 +17,21 @@ create policy "Users can read their own hidden chat messages"
   using (user_id = auth.uid());
 grant select on public.chat_message_hidden to authenticated;
 
+-- Publish per-user hide events so the user's other active devices can update immediately.
+do $publication$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+    and not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime'
+        and schemaname = 'public'
+        and tablename = 'chat_message_hidden'
+    ) then
+    execute 'alter publication supabase_realtime add table public.chat_message_hidden';
+  end if;
+end;
+$publication$;
+
 drop policy if exists "Participantes podem ler as suas mensagens" on public.messages;
 create policy "Participantes podem ler as suas mensagens"
   on public.messages for select to authenticated
