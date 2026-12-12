@@ -38,6 +38,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Validar formato da chave pública VAPID
+        run: npm run test:vapid-config
+
       - name: Diagnosticar e exigir auditoria npm limpa
         run: |
           npm audit --json > /tmp/npm-audit.json || true
@@ -189,7 +192,10 @@ jobs:
       - name: Run tests
         run: npm test -- --run
 
-      - name: Build
+      - name: Build de produção com chave VAPID de teste
+        env:
+          # Public P-256 generator point fixture for CI only; never use in production.
+          VITE_VAPID_PUBLIC_KEY: ${{ vars.CI_VAPID_PUBLIC_KEY || 'BGsX0fLhLEJH-Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT-NC4v4af5uO5-tKfA-eFivOM1drMV7Oy7ZAaDe_UfU' }}
         run: npm run build
 
 

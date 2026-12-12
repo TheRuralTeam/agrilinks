@@ -11,6 +11,7 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "test": "vitest",
+    "test:vapid-config": "node --test scripts/vapid-public-key.test.mjs",
     "type-check:strict": "tsc -p tsconfig.strict.json --noEmit",
     "design:check": "node scripts/check-design-tokens.mjs",
     "format": "prettier --write .",
