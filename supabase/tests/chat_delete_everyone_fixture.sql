@@ -76,3 +76,4 @@ USING (
 ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
 GRANT SELECT ON public.messages, public.conversations, storage.objects TO authenticated;
 GRANT SELECT ON storage.buckets TO authenticated;
+GRANT DELETE ON storage.objects TO authenticated;
