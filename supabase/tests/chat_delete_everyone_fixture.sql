@@ -72,6 +72,10 @@ ALTER TABLE public.messages ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Participants can read fixture messages"
 ON public.messages FOR SELECT TO authenticated
 USING (auth.uid() IN (sender_id, receiver_id));
+CREATE POLICY "Participants can update fixture messages"
+ON public.messages FOR UPDATE TO authenticated
+USING (auth.uid() IN (sender_id, receiver_id))
+WITH CHECK (auth.uid() IN (sender_id, receiver_id));
 CREATE POLICY "Conversation participants can read private chat files"
 ON storage.objects FOR SELECT TO authenticated
 USING (
@@ -84,5 +88,6 @@ USING (
 );
 ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
 GRANT SELECT ON public.messages, public.conversations, storage.objects TO authenticated;
+GRANT UPDATE ON public.messages TO authenticated;
 GRANT SELECT ON storage.buckets TO authenticated;
 GRANT DELETE ON storage.objects TO authenticated;
