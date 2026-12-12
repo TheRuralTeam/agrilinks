@@ -48,3 +48,8 @@ values ('10000000-0000-4000-8000-000000000001',
         '00000000-0000-4000-8000-000000000001',
         '00000000-0000-4000-8000-000000000002');
 insert into realtime.messages (id, payload) values (1, 'presence');
+
+grant usage on schema auth, realtime to authenticated;
+grant execute on function auth.uid() to authenticated;
+grant execute on function realtime.topic() to authenticated;
+grant select on realtime.messages, public.conversations, public.messages to authenticated;
