@@ -655,9 +655,9 @@ const Messages = () => {
   if (!user) return null;
 
   return (
-    <div className="min-h-screen flex flex-col" style={{ backgroundColor: T.canvas, fontFamily: FONT }}>
+    <div className="h-[100dvh] min-h-0 flex flex-col overflow-hidden" style={{ backgroundColor: T.canvas, fontFamily: FONT }}>
       {/* Header */}
-      <header className="sticky top-0 z-20 border-b" style={{ backgroundColor: T.canvas, borderColor: T.rule }}>
+      <header className="z-20 shrink-0 border-b" style={{ backgroundColor: T.canvas, borderColor: T.rule }}>
         <div className="flex items-center justify-between px-4 py-3 md:px-6">
           <div className="flex items-center gap-3">
             <Button variant="ghost" size="icon" aria-label="Voltar" onClick={() => navigate('/app')} className="min-h-11 min-w-11 rounded-full hover:bg-white/50">
@@ -684,7 +684,7 @@ const Messages = () => {
       </header>
 
       {/* Chat Area */}
-      <div className="flex-1 overflow-y-auto px-4 py-6 md:px-8 space-y-6 custom-scrollbar">
+      <div ref={messagesContainerRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 pb-8 sm:px-4 md:px-8 md:py-6 space-y-5 custom-scrollbar">
         {isLoading ? (
           <div className="flex flex-col items-center justify-center h-full py-20">
             <Loader compact />
@@ -727,7 +727,7 @@ const Messages = () => {
       </div>
 
       {/* Input Footer */}
-      <footer className="p-4 md:p-6" style={{ backgroundColor: T.canvas }}>
+      <footer className="shrink-0 p-3 sm:p-4 md:p-6" style={{ backgroundColor: T.canvas, paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
         <div className="max-w-4xl mx-auto flex flex-col gap-3">
           <input
             ref={fileInputRef}
@@ -762,7 +762,7 @@ const Messages = () => {
               value={newMessage}
               onChange={(e) => setNewMessage(e.target.value.slice(0, MAX_MESSAGE_LENGTH))}
               onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && !isSending && !isUploading && !isRecording && (e.preventDefault(), sendMessage())}
-              className="min-h-11 flex-1 resize-none border-none bg-transparent px-2 py-2.5 text-sm font-medium outline-none focus:ring-0"
+              className="min-h-11 max-h-36 flex-1 resize-none border-none bg-transparent px-2 py-2.5 text-sm font-medium outline-none focus:ring-0"
               rows={1}
               style={{ color: T.ink }}
             />
