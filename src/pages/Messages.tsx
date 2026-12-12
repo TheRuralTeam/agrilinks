@@ -445,7 +445,7 @@ const Messages = () => {
     setIsUploading(true);
     let uploadedPath: string | null = null;
     try {
-      const safeName = fileName.replaceAll("/", "_").replaceAll("\\\\", "_").replaceAll("\\0", "_").slice(0, 120) || "anexo";
+      const safeName = fileName.replaceAll("/", "_").replaceAll(String.fromCharCode(92), "_").replaceAll(String.fromCharCode(0), "_").slice(0, 120) || "anexo";
       const path = `${user.id}/${id}/${crypto.randomUUID()}`;
       const { encryptedBlob, metadata } = await encryptChatAttachment(file, {
         path,
