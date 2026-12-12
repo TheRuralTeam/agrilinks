@@ -1705,6 +1705,7 @@ export type Database = {
           id: string
           read: boolean | null
           receiver_id: string
+          reply_to_message_id: string | null
           sender_id: string | null
         }
         Insert: {
@@ -1715,6 +1716,7 @@ export type Database = {
           id?: string
           read?: boolean | null
           receiver_id: string
+          reply_to_message_id?: string | null
           sender_id?: string | null
         }
         Update: {
@@ -1725,6 +1727,7 @@ export type Database = {
           id?: string
           read?: boolean | null
           receiver_id?: string
+          reply_to_message_id?: string | null
           sender_id?: string | null
         }
         Relationships: [
@@ -1782,6 +1785,13 @@ export type Database = {
             columns: ["receiver_id"]
             isOneToOne: false
             referencedRelation: "users_public"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "messages_reply_to_message_id_fkey"
+            columns: ["reply_to_message_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
             referencedColumns: ["id"]
           },
           {
