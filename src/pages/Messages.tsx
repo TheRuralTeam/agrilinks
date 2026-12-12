@@ -72,6 +72,24 @@ const MAX_FILE_SIZE = 2 * 1024 * 1024; // 2 MB por ficheiro
 const MAX_AUDIO_DURATION_SECONDS = 60;
 const MAX_MESSAGE_LENGTH = 5000;
 
+const parseEncryptedAttachments = (value: unknown): ChatAttachmentMetadata[] => {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    if (typeof item !== "object" || item === null) return [];
+    const candidate = item as Record<string, unknown>;
+    if (
+      candidate.encrypted !== true ||
+      typeof candidate.path !== "string" ||
+      typeof candidate.name !== "string" ||
+      typeof candidate.mime_type !== "string" ||
+      typeof candidate.iv !== "string" ||
+      typeof candidate.sender_id !== "string" ||
+      typeof candidate.recipient_id !== "string"
+    ) return [];
+    return [candidate as unknown as ChatAttachmentMetadata];
+  });
+};
+
 const AGRO_EMOJIS = [
   "🌾", "🌽", "🍅", "🥕", "🥬", "🥦", "🍆", "🥒", 
   "🌱", "🌿", "🍃", "🌻", "🌳", "🍎", "🍊", "🍋",
@@ -341,7 +359,7 @@ const Messages = () => {
           const formattedMsgs = await Promise.all(data.map(async (msg) => ({
             ...msg,
             content: await decryptChatMessage(msg.content, id, user.id),
-            files: Array.isArray(msg.files) ? msg.files as unknown as ChatAttachmentMetadata[] : []
+            files: parseEncryptedAttachments(msg.files)
           }))) as Message[];
           setMessages(formattedMsgs);
           const unread = formattedMsgs.filter(m => m.receiver_id === user.id && !m.read);
@@ -366,7 +384,7 @@ const Messages = () => {
             const newMsg: Message = {
               ...rawMessage,
               content: await decryptChatMessage(rawMessage.content, id, user.id),
-              files: Array.isArray(rawMessage.files) ? rawMessage.files as unknown as ChatAttachmentMetadata[] : [],
+              files: parseEncryptedAttachments(rawMessage.files),
             };
             setMessages((prev) => prev.some((message) => message.id === newMsg.id) ? prev : [...prev, newMsg]);
             if (newMsg.sender_id !== user.id) {
