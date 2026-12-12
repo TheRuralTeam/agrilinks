@@ -39,8 +39,11 @@
 - A referência é metadado não secreto; o conteúdo original e a resposta permanecem cifrados pelo envelope E2EE existente.
 - Trigger PostgreSQL rejeita referências inexistentes, auto-referências e mensagens de outra conversa.
 - Apagar para mim: RPC autenticada `hide_chat_message_for_me(uuid)` e tabela privada `chat_message_hidden`; a mensagem desaparece persistentemente apenas na vista do utilizador que pediu a eliminação; eventos Realtime sincronizam essa ocultação com outras sessões autenticadas da mesma conta.
-- O outro participante continua a receber e a ver a mensagem original e os anexos cifrados. A operação não elimina ciphertext nem objetos partilhados.
-- A PR inclui fixture e testes SQL isolados para resposta same-conversation, rejeição cross-conversation e ocultação por utilizador.
+- O outro participante continua a receber e a ver a mensagem original e os anexos cifrados na operação “apagar para mim”.
+- “Apagar para todos” foi acrescentado com RPC transacional: bloqueio da mensagem, validação de paths, fila persistente e tombstone comum para os dois participantes.
+- O tombstone limpa os metadados de anexos e bloqueia imediatamente a leitura Storage por RLS; ambos os participantes podem reclamar a fila e remover os objetos através de Storage API sob JWT/RLS. Nenhum service-role é enviado ao browser.
+- A fila suporta idempotência, leases expiradas e retry; objetos pendentes permanecem inacessíveis e rastreados. A limpeza física depende de um dos participantes voltar a abrir uma conversa; ainda não existe worker agendado independente.
+- A PR inclui fixtures e testes SQL isolados para replies, ocultação por utilizador, autorização de eliminação global, tombstone, bloqueio de leitura Storage e policy de remoção.
 
 ### Ainda não implementado / não certificado
 - Eliminação para todos e remoção segura dos objetos Storage ainda não implementadas. A função atual é deliberadamente apenas “apagar para mim”.
@@ -48,7 +51,7 @@
 - Watermark: asset oficial ainda carece de inspeção visual; não usar logo incompleto ou inventar recorte.
 - Preview específico de formatos Office e outros documentos complexos: ainda não existe; o fallback é download inerte.
 - Testes de integração com duas contas e dispositivos reais ainda pendentes.
-- Não houve alteração de schema, policies, Storage, secrets ou dados de produção.
+- Foram criadas migrations e fixtures apenas na branch. Nenhuma migration foi aplicada em produção, nenhum secret foi alterado e nenhum dado real foi criado/modificado.
 
 ### Limites técnicos atuais
 - O áudio mantém o limite original do bucket de 2 MiB por objeto cifrado. O bitrate de 24 kbit/s é uma solicitação ao browser, não garantia universal; se o browser produzir um ficheiro acima do limite, o envio é recusado sem aumentar o bucket.
@@ -59,10 +62,12 @@
 ### Próxima sequência
 1. Aguardar e corrigir todos os checks do PR.
 2. Adicionar testes unitários para magic bytes, paths inválidos, limites e ciclo de vida de object URLs.
-3. Implementar eliminação para todos apenas com operação server-side transacional e remoção de anexos via Storage API, sem service-role no cliente.
-4. Selecionar protocolo de grupos e obter revisão criptográfica antes de codificar.
-5. Fazer QA cross-browser e E2E com duas contas de teste autorizadas.
-6. Atualizar este documento com resultados efetivamente observados; só então retirar draft e propor merge.
+3. Passar os testes isolados da migration delete-for-everyone e replay completo desde zero.
+4. Fazer E2E com duas contas autorizadas para tombstone, revogação imediata de leitura, Storage API remove e retry de fila.
+5. Fazer QA cross-browser e rever o watermark em desktop/mobile.
+6. Fazer spike WASM isolado de OpenMLS 0.10.0 e obter revisão criptográfica independente antes de implementar grupos.
+7. Avaliar worker agendado server-side para limpar filas mesmo quando ambos os participantes não voltarem ao chat.
+8. Atualizar este documento com resultados efetivamente observados; só então retirar Draft e propor merge.
 
 ---
 
