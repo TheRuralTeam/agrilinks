@@ -53,8 +53,3 @@ grant usage on schema auth, realtime to authenticated;
 grant execute on function auth.uid() to authenticated;
 grant execute on function realtime.topic() to authenticated;
 grant select on realtime.messages, public.conversations, public.messages to authenticated;
-
-grant usage on schema auth, realtime to authenticated;
-grant execute on function auth.uid() to authenticated;
-grant execute on function realtime.topic() to authenticated;
-grant select on realtime.messages, public.conversations, public.messages to authenticated;
