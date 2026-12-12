@@ -99,7 +99,7 @@ RESET ROLE;
 -- Production clients must use supabase.storage.from(...).remove(...), never SQL DELETE.
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',false);
 SET ROLE authenticated;
-DO $
+DO $storage_delete_policy$
 DECLARE deleted_count integer;
 BEGIN
   DELETE FROM storage.objects
@@ -110,7 +110,7 @@ BEGIN
     RAISE EXCEPTION 'participant DELETE policy did not authorize tombstoned attachment cleanup';
   END IF;
 END;
-$;
+$storage_delete_policy$;
 RESET ROLE;
 
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
