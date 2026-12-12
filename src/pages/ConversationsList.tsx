@@ -55,6 +55,19 @@ const debounce = <T extends (...args: unknown[]) => void>(func: T, delay = 300) 
   };
 };
 
+const getConversationPeerId = (
+  conversation: Conversation,
+  currentUserId: string,
+  fallbackPeerId?: string | null,
+): string | null => {
+  const candidates = conversation.user_id === currentUserId
+    ? [conversation.participant_id, conversation.peer_user_id]
+    : [conversation.user_id, conversation.peer_user_id, conversation.participant_id];
+  return candidates.find((candidate): candidate is string => Boolean(candidate && candidate !== currentUserId))
+    || fallbackPeerId
+    || null;
+};
+
 // --- Componente Principal ---
 
 const ConversationsList = () => {
@@ -90,11 +103,36 @@ const ConversationsList = () => {
 
       if (error) throw error;
       const rows = (data as Conversation[]) || [];
-      const peerIds = [...new Set(rows.map((conversation) =>
-        conversation.user_id === user.id
-          ? (conversation.participant_id || conversation.peer_user_id)
-          : conversation.user_id
-      ).filter((peerId): peerId is string => Boolean(peerId && peerId !== user.id)))];
+      const unresolvedConversationIds = rows
+        .filter((conversation) => !getConversationPeerId(conversation, user.id))
+        .map((conversation) => conversation.id);
+      const peerByConversationId = new Map<string, string>();
+
+      // Alguns registos antigos guardaram o próprio owner em peer_user_id.
+      // Recupera o interlocutor apenas pelos IDs de remetente/destinatário, sem ler conteúdo.
+      if (unresolvedConversationIds.length > 0) {
+        const { data: peerMessages, error: peerMessagesError } = await supabase
+          .from("messages")
+          .select("conversation_id, sender_id, receiver_id, created_at")
+          .in("conversation_id", unresolvedConversationIds)
+          .order("created_at", { ascending: false });
+        if (peerMessagesError) throw peerMessagesError;
+        for (const message of peerMessages || []) {
+          if (!message.conversation_id || peerByConversationId.has(message.conversation_id)) continue;
+          const peerId = message.sender_id === user.id
+            ? message.receiver_id
+            : message.receiver_id === user.id
+              ? message.sender_id
+              : null;
+          if (peerId && peerId !== user.id) peerByConversationId.set(message.conversation_id, peerId);
+        }
+      }
+
+      const getPeerId = (conversation: Conversation) =>
+        getConversationPeerId(conversation, user.id, peerByConversationId.get(conversation.id));
+
+      const peerIds = [...new Set(rows.map(getPeerId)
+        .filter((peerId): peerId is string => Boolean(peerId)))];
 
       let profileById = new Map<string, UserProfile>();
       if (peerIds.length > 0) {
@@ -112,10 +150,8 @@ const ConversationsList = () => {
         (unreadCounts ?? []).map(({ conversation_id, unread_count }) => [conversation_id, unread_count]),
       );
 
-      setAllConversations(rows.map((conversation) => {
-        const peerId = conversation.user_id === user.id
-          ? (conversation.participant_id || conversation.peer_user_id)
-          : conversation.user_id;
+      const hydratedConversations = rows.map((conversation) => {
+        const peerId = getPeerId(conversation);
         const peerProfile = peerId ? profileById.get(peerId) : undefined;
         return {
           ...conversation,
@@ -123,7 +159,23 @@ const ConversationsList = () => {
           avatar: peerProfile?.avatar_url || conversation.avatar,
           unread_count: unreadCountByConversation.get(conversation.id) ?? 0,
         };
-      }));
+      });
+
+      // Uma entrada visual por contacto, mesmo que existam registos legados com
+      // participant_id ou peer_user_id. Mantém a conversa com atividade mais recente.
+      const latestConversationByPeer = new Map<string, Conversation>();
+      for (const conversation of hydratedConversations) {
+        const peerId = getPeerId(conversation);
+        if (!peerId) continue;
+        const current = latestConversationByPeer.get(peerId);
+        if (!current || new Date(conversation.last_timestamp).getTime() >
+          new Date(current.last_timestamp).getTime()) {
+          latestConversationByPeer.set(peerId, conversation);
+        }
+      }
+      setAllConversations([...latestConversationByPeer.values()].sort(
+        (a, b) => new Date(b.last_timestamp).getTime() - new Date(a.last_timestamp).getTime()
+      ));
       setConversationLoadError(null);
     } catch (error) {
       console.error("Erro ao carregar conversas:", error);
@@ -213,18 +265,8 @@ const ConversationsList = () => {
     }
 
     try {
-      // Preserve conversations created by older clients that only populated peer_user_id.
-      const { data: legacyConversation, error: legacyError } = await supabase
-        .from("conversations")
-        .select("id")
-        .or(`and(user_id.eq.${user.id},peer_user_id.eq.${participantId}),and(user_id.eq.${participantId},peer_user_id.eq.${user.id})`)
-        .limit(1);
-      if (legacyError) throw legacyError;
-      if (legacyConversation?.[0]?.id) {
-        navigate(`/messages/${legacyConversation[0].id}`);
-        return;
-      }
-
+      // Todos os pontos de entrada usam a mesma operação transacional no servidor.
+      // A RPC reconhece os formatos antigos participant_id e peer_user_id.
       const { data: conversationId, error: createError } = await supabase.rpc("get_or_create_conversation", {
         p_user_id: user.id,
         p_other_user_id: participantId,

@@ -109,6 +109,8 @@ async function deriveAesKey(privateKey: CryptoKey, peerPublicJwk: JsonWebKey, co
 async function initializeChatEncryptionKey(userId: string): Promise<JsonWebKey> {
   const existing = await readStoredKeyPair(userId);
   if (existing) {
+    // Um dispositivo antigo mantém a sua chave privada mesmo que outro dispositivo
+    // tenha publicado uma chave diferente. Não bloquear a leitura do histórico.
     await publishPublicKey(userId, existing.publicKey);
     return existing.publicKey;
   }
@@ -119,8 +121,11 @@ async function initializeChatEncryptionKey(userId: string): Promise<JsonWebKey> 
     ["deriveBits"],
   ) as CryptoKeyPair;
   const publicKey = await crypto.subtle.exportKey("jwk", pair.publicKey);
+  const published = await publishPublicKey(userId, publicKey);
+  if (!published) {
+    throw new Error("Esta conta já tem uma chave de chat noutro dispositivo. Por segurança, não substituímos essa chave. Utilize o dispositivo que já tem o histórico ou solicite um processo seguro de recuperação.");
+  }
   await storeKeyPair({ userId, privateKey: pair.privateKey, publicKey });
-  await publishPublicKey(userId, publicKey);
   return publicKey;
 }
 
@@ -137,14 +142,33 @@ export async function ensureChatEncryptionKey(userId: string): Promise<JsonWebKe
   }
 }
 
-async function publishPublicKey(userId: string, publicKey: JsonWebKey): Promise<void> {
+async function publishPublicKey(userId: string, publicKey: JsonWebKey): Promise<boolean> {
+  // A conta tem uma chave por utilizador. Nunca substituir silenciosamente a chave
+  // publicada: isso faria os outros dispositivos cifrar para uma chave sem a privada local.
   const { error } = await supabase.from("chat_encryption_keys").upsert({
     user_id: userId,
     public_key: JSON.parse(JSON.stringify(publicKey)),
     key_version: KEY_VERSION,
     updated_at: new Date().toISOString(),
-  }, { onConflict: "user_id" });
+  }, { onConflict: "user_id", ignoreDuplicates: true });
+
   if (error) throw new Error("Não foi possível registar a chave pública de segurança do chat.");
+
+  const { data, error: readError } = await supabase
+    .from("chat_encryption_keys")
+    .select("public_key")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (readError || !data?.public_key) {
+    throw new Error("Não foi possível confirmar a chave pública de segurança do chat.");
+  }
+
+  const published = data.public_key as JsonWebKey;
+  const matchesLocalKey = published.kty === publicKey.kty &&
+    published.crv === publicKey.crv &&
+    published.x === publicKey.x &&
+    published.y === publicKey.y;
+  return matchesLocalKey;
 }
 
 async function getPublicKey(userId: string): Promise<JsonWebKey> {
@@ -192,14 +216,15 @@ export async function encryptChatMessage(
   return ENVELOPE_PREFIX + toBase64(encoder.encode(JSON.stringify(envelope)));
 }
 
+export const CHAT_DECRYPTION_UNAVAILABLE = "__AGRILINK_CHAT_DECRYPTION_UNAVAILABLE__";
+
 export async function decryptChatMessage(
   storedContent: string,
   conversationId: string,
   currentUserId: string,
 ): Promise<string> {
-  if (!storedContent?.startsWith(ENVELOPE_PREFIX)) {
-    return storedContent ? `[Mensagem antiga — não cifrada] ${storedContent}` : "";
-  }
+  // Mensagens legadas continuam legíveis sem acrescentar rótulos técnicos ao texto.
+  if (!storedContent?.startsWith(ENVELOPE_PREFIX)) return storedContent || "";
 
   try {
     const envelopeBytes = fromBase64(storedContent.slice(ENVELOPE_PREFIX.length));
@@ -225,7 +250,7 @@ export async function decryptChatMessage(
     );
     return decoder.decode(plaintext);
   } catch {
-    return "[Não foi possível decifrar esta mensagem neste dispositivo]";
+    return CHAT_DECRYPTION_UNAVAILABLE;
   }
 }
 
