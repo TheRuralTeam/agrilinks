@@ -34,10 +34,18 @@
 - O áudio só é enviado após confirmação; gravação parada não cria automaticamente mensagem nem objeto no Storage.
 - Layout do chat: altura dinâmica `100dvh`, área de mensagens com scroll próprio, footer fixo no fluxo e respeito pela safe area inferior em dispositivos móveis.
 
+### Implementado adicionalmente nesta continuação
+- Responder a uma mensagem: coluna `reply_to_message_id`, referência persistida no mesmo registo de conversa, quote local no balão e indicação da mensagem respondida no compositor.
+- A referência é metadado não secreto; o conteúdo original e a resposta permanecem cifrados pelo envelope E2EE existente.
+- Trigger PostgreSQL rejeita referências inexistentes, auto-referências e mensagens de outra conversa.
+- Apagar para mim: RPC autenticada `hide_chat_message_for_me(uuid)` e tabela privada `chat_message_hidden`; a mensagem desaparece persistentemente apenas na vista do utilizador que pediu a eliminação.
+- O outro participante continua a receber e a ver a mensagem original e os anexos cifrados. A operação não elimina ciphertext nem objetos partilhados.
+- A PR inclui fixture e testes SQL isolados para resposta same-conversation, rejeição cross-conversation e ocultação por utilizador.
+
 ### Ainda não implementado / não certificado
 - Reply/resposta a mensagem com metadados cifrados e validação same-conversation.
 - Eliminação de mensagens e anexos, incluindo distinção entre eliminar para mim e para todos.
-- Grupos E2EE: bloqueado até escolha e integração de protocolo de grupo auditável (preferência por MLS ou alternativa padronizada); não criar criptografia caseira.
+- Grupos E2EE: bloqueado até integração de protocolo de grupo auditável (preferência por MLS ou alternativa padronizada), incluindo identidade por dispositivo, convites, remoções, rotação e gestão de histórico; não criar criptografia caseira.
 - Watermark: asset oficial ainda carece de inspeção visual; não usar logo incompleto ou inventar recorte.
 - Preview específico de formatos Office e outros documentos complexos: ainda não existe; o fallback é download inerte.
 - Testes de integração com duas contas e dispositivos reais ainda pendentes.
@@ -52,11 +60,10 @@
 ### Próxima sequência
 1. Aguardar e corrigir todos os checks do PR.
 2. Adicionar testes unitários para magic bytes, paths inválidos, limites e ciclo de vida de object URLs.
-3. Implementar replies com payload cifrado versionado e compatibilidade com mensagens históricas.
-4. Definir desenho de eliminação/tombstones e respetiva autorização de Storage.
-5. Selecionar protocolo de grupos e obter revisão criptográfica antes de codificar.
-6. Fazer QA cross-browser e E2E com duas contas de teste autorizadas.
-7. Atualizar este documento com resultados efetivamente observados; só então retirar draft e propor merge.
+3. Implementar eliminação para todos apenas com operação server-side transacional e remoção de anexos via Storage API, sem service-role no cliente.
+4. Selecionar protocolo de grupos e obter revisão criptográfica antes de codificar.
+5. Fazer QA cross-browser e E2E com duas contas de teste autorizadas.
+6. Atualizar este documento com resultados efetivamente observados; só então retirar draft e propor merge.
 
 ---
 
