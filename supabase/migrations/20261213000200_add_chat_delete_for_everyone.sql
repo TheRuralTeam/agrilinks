@@ -149,7 +149,7 @@ begin
   where q.id = p_queue_id
     and (
       q.status in ('pending','failed')
-      or (q.status = 'processing' and q.locked_at < clock_timestamp() - interval '5 minutes')
+      or (q.status = 'processing' and (q.locked_at is null or q.locked_at < clock_timestamp() - interval '5 minutes'))
     )
   returning q.id, q.bucket_id, q.object_paths;
 end;
