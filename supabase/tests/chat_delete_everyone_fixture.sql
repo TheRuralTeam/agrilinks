@@ -58,9 +58,10 @@ INSERT INTO public.messages(id,conversation_id,sender_id,receiver_id,content,fil
   '00000000-0000-4000-8000-000000000002',
   'agrilink-e2ee:fixture-ciphertext',
   '[{"path":"00000000-0000-4000-8000-000000000001/10000000-0000-4000-8000-000000000001/30000000-0000-4000-8000-000000000001","encrypted":true,"sender_id":"00000000-0000-4000-8000-000000000001"}]'::jsonb);
-INSERT INTO storage.buckets(id,public) VALUES ('chat-files',false);
+INSERT INTO storage.buckets(id,public) VALUES ('chat-files',false),('chatfiles',false);
 INSERT INTO storage.objects(bucket_id,name,owner_id) VALUES
- ('chat-files','00000000-0000-4000-8000-000000000001/10000000-0000-4000-8000-000000000001/30000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001');
+ ('chat-files','00000000-0000-4000-8000-000000000001/10000000-0000-4000-8000-000000000001/30000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001'),
+ ('chatfiles','00000000-0000-4000-8000-000000000001/10000000-0000-4000-8000-000000000001/40000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001');
 
 ALTER TABLE public.messages ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Participants can read fixture messages"
@@ -69,7 +70,7 @@ USING (auth.uid() IN (sender_id, receiver_id));
 CREATE POLICY "Conversation participants can read private chat files"
 ON storage.objects FOR SELECT TO authenticated
 USING (
-  bucket_id='chat-files'
+  bucket_id IN ('chat-files','chatfiles')
   AND EXISTS (
     SELECT 1 FROM public.conversations c
     WHERE c.id::text=(storage.foldername(name))[2]
