@@ -20,6 +20,21 @@ type MessageEnvelope = {
   ciphertext: string;
 };
 
+export interface ChatAttachmentMetadata {
+  path: string;
+  name: string;
+  mime_type: string;
+  size: number;
+  iv: string;
+  sender_id: string;
+  recipient_id: string;
+  sender_public_key: JsonWebKey;
+  recipient_public_key: JsonWebKey;
+  encrypted: true;
+  duration_seconds?: number;
+}
+
+
 function openKeyDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === "undefined") {
@@ -214,6 +229,67 @@ export async function encryptChatMessage(
     ciphertext: toBase64(new Uint8Array(ciphertext)),
   };
   return ENVELOPE_PREFIX + toBase64(encoder.encode(JSON.stringify(envelope)));
+}
+
+export async function encryptChatAttachment(
+  file: Blob,
+  metadata: Omit<ChatAttachmentMetadata, "iv" | "sender_public_key" | "recipient_public_key" | "sender_id" | "recipient_id" | "encrypted">,
+  conversationId: string,
+  senderId: string,
+  recipientId: string,
+): Promise<{ encryptedBlob: Blob; metadata: ChatAttachmentMetadata }> {
+  const senderPublicKey = await ensureChatEncryptionKey(senderId);
+  const recipientPublicKey = await getPublicKey(recipientId);
+  const stored = await readStoredKeyPair(senderId);
+  if (!stored) throw new Error("A chave privada local não está disponível.");
+
+  const key = await deriveAesKey(stored.privateKey, recipientPublicKey, conversationId);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ciphertext = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv },
+    key,
+    await file.arrayBuffer(),
+  );
+
+  return {
+    encryptedBlob: new Blob([ciphertext], { type: "application/octet-stream" }),
+    metadata: {
+      ...metadata,
+      iv: toBase64(iv),
+      sender_id: senderId,
+      recipient_id: recipientId,
+      sender_public_key: senderPublicKey,
+      recipient_public_key: recipientPublicKey,
+      encrypted: true,
+    },
+  };
+}
+
+export async function decryptChatAttachment(
+  encryptedBlob: Blob,
+  metadata: ChatAttachmentMetadata,
+  conversationId: string,
+  currentUserId: string,
+): Promise<Blob> {
+  if (
+    metadata.encrypted !== true ||
+    (metadata.sender_id !== currentUserId && metadata.recipient_id !== currentUserId)
+  ) {
+    throw new Error("O ficheiro não pertence a esta conversa ou não está cifrado.");
+  }
+
+  const localPair = await readStoredKeyPair(currentUserId);
+  if (!localPair) throw new Error("A chave privada deste dispositivo não está disponível.");
+  const peerPublicKey = metadata.sender_id === currentUserId
+    ? metadata.recipient_public_key
+    : metadata.sender_public_key;
+  const key = await deriveAesKey(localPair.privateKey, peerPublicKey, conversationId);
+  const plaintext = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: fromBase64(metadata.iv) },
+    key,
+    await encryptedBlob.arrayBuffer(),
+  );
+  return new Blob([plaintext], { type: metadata.mime_type || "application/octet-stream" });
 }
 
 export const CHAT_DECRYPTION_UNAVAILABLE = "__AGRILINK_CHAT_DECRYPTION_UNAVAILABLE__";
