@@ -5,7 +5,7 @@ begin;
 
 alter table public.messages
   add column if not exists deleted_for_everyone_at timestamptz,
-  add column if not exists deleted_by uuid references auth.users(id) on delete set null;
+  add column if not exists deleted_by uuid references auth.users(id) on delete restrict;
 
 do $$
 begin
