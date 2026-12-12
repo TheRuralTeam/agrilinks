@@ -69,7 +69,7 @@ interface Conversation {
 // --- Constantes ---
 
 const MAX_FILE_SIZE = 2 * 1024 * 1024; // 2 MB por ficheiro
-const MAX_AUDIO_DURATION_SECONDS = 60;
+const MAX_AUDIO_DURATION_SECONDS = 240;
 const MAX_MESSAGE_LENGTH = 5000;
 
 const readAudioDuration = (blob: Blob): Promise<number> => new Promise((resolve, reject) => {
@@ -236,6 +236,9 @@ const Messages = () => {
   const [isUploading, setIsUploading] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [previewAudio, setPreviewAudio] = useState<Blob | null>(null);
+  const [previewAudioUrl, setPreviewAudioUrl] = useState<string | null>(null);
+  const [previewAudioDuration, setPreviewAudioDuration] = useState(0);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
@@ -245,6 +248,11 @@ const Messages = () => {
   const audioChunksRef = useRef<BlobPart[]>([]);
   const recordingStartedAtRef = useRef<number | null>(null);
   const recordingTimerRef = useRef<number | null>(null);
+  const discardAudioPreview = useCallback(() => {
+    setPreviewAudio(null);
+    setPreviewAudioDuration(0);
+    setPreviewAudioUrl((current) => { if (current) URL.revokeObjectURL(current); return null; });
+  }, []);
 
   useEffect(() => {
     if (!id || !user) return;
@@ -417,7 +425,7 @@ const Messages = () => {
       toast({ title: "Destinatário indisponível", description: "Não foi possível identificar o outro participante desta conversa.", variant: "destructive" });
       return;
     }
-    if (!newMessage.trim() || isUploading || isRecording) return;
+    if (!newMessage.trim() || isUploading || isRecording || previewAudio) return;
     setIsSending(true);
     try {
       const plainContent = newMessage.trim();
@@ -442,7 +450,7 @@ const Messages = () => {
     } finally {
       setIsSending(false);
     }
-  }, [user, conversation, id, newMessage, isUploading, isRecording, toast]);
+  }, [user, conversation, id, newMessage, isUploading, isRecording, previewAudio, toast]);
 
   const uploadAttachment = useCallback(async (
     file: Blob,
@@ -510,6 +518,7 @@ const Messages = () => {
             content: durationSeconds ? "🎤 Áudio enviado" : "📎 Ficheiro enviado",
             files: [metadata],
           } as Message]);
+      if (durationSeconds) discardAudioPreview();
     } catch (error) {
       if (uploadedPath) {
         await supabase.storage.from("chat-files").remove([uploadedPath]);
@@ -523,7 +532,7 @@ const Messages = () => {
     } finally {
       setIsUploading(false);
     }
-  }, [user, conversation, id, toast]);
+  }, [user, conversation, id, toast, discardAudioPreview]);
 
   const handleFileSelection = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -546,7 +555,8 @@ const Messages = () => {
       const preferredMime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
         ? "audio/webm;codecs=opus"
         : MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "";
-      const recorder = new MediaRecorder(stream, preferredMime ? { mimeType: preferredMime } : undefined);
+      const recorderOptions: MediaRecorderOptions = { audioBitsPerSecond: 24000, ...(preferredMime ? { mimeType: preferredMime } : {}) };
+      const recorder = new MediaRecorder(stream, recorderOptions);
       mediaRecorderRef.current = recorder;
       recorder.ondataavailable = (event) => {
         if (event.data.size > 0) audioChunksRef.current.push(event.data);
@@ -564,16 +574,17 @@ const Messages = () => {
         audioChunksRef.current = [];
         void readAudioDuration(audioBlob).then((actualDuration) => {
           if (!Number.isFinite(actualDuration) || actualDuration <= 0 || actualDuration > MAX_AUDIO_DURATION_SECONDS) {
-            toast({
-              title: "Áudio demasiado longo",
-              description: "A gravação tem de ter no máximo 60 segundos.",
-              variant: "destructive",
-            });
+            toast({ title: "Áudio demasiado longo", description: "A gravação tem de ter no máximo 4 minutos.", variant: "destructive" });
             return;
           }
-          const extension = audioBlob.type.includes("mp4") ? "m4a" : audioBlob.type.includes("ogg") ? "ogg" : "webm";
-          const fileName = `audio-${new Date().toISOString().replace(/[:.]/g, "-")}.${extension}`;
-          void uploadAttachment(audioBlob, fileName, audioBlob.type, Math.ceil(actualDuration));
+          if (audioBlob.size > MAX_FILE_SIZE) {
+            toast({ title: "Áudio acima do limite", description: "A gravação excedeu 2 MB. Tente reduzir o ruído ou gravar uma mensagem mais curta.", variant: "destructive" });
+            return;
+          }
+          if (previewAudioUrl) URL.revokeObjectURL(previewAudioUrl);
+          setPreviewAudio(audioBlob);
+          setPreviewAudioUrl(URL.createObjectURL(audioBlob));
+          setPreviewAudioDuration(Math.ceil(actualDuration));
         }).catch((error: unknown) => {
           toast({
             title: "Não foi possível validar o áudio",
@@ -607,6 +618,17 @@ const Messages = () => {
   const stopAudioRecording = () => {
     if (mediaRecorderRef.current?.state === "recording") mediaRecorderRef.current.stop();
   };
+
+  const sendAudioPreview = () => {
+    if (!previewAudio || !previewAudioUrl || isUploading) return;
+    const extension = previewAudio.type.includes("mp4") ? "m4a" : previewAudio.type.includes("ogg") ? "ogg" : "webm";
+    const fileName = `audio-${new Date().toISOString().replace(/[:.]/g, "-")}.${extension}`;
+    void uploadAttachment(previewAudio, fileName, previewAudio.type, previewAudioDuration);
+  };
+
+  useEffect(() => () => {
+    if (previewAudioUrl) URL.revokeObjectURL(previewAudioUrl);
+  }, [previewAudioUrl]);
 
   useEffect(() => () => {
     if (recordingTimerRef.current) window.clearInterval(recordingTimerRef.current);
@@ -716,8 +738,22 @@ const Messages = () => {
           />
           {(isUploading || isRecording) && (
             <p className="px-2 text-xs font-semibold" style={{ color: T.g700 }}>
-              {isUploading ? "A cifrar e enviar ficheiro…" : `A gravar áudio · ${recordingSeconds}s / 60s`}
+              {isUploading ? "A cifrar e enviar ficheiro…" : `A gravar áudio · ${recordingSeconds}s / 240s`}
             </p>
+          )}
+          {previewAudioUrl && previewAudio && (
+            <div className="flex flex-col gap-3 rounded-xl border bg-white p-3 shadow-sm" style={{ borderColor: T.rule }}>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-semibold" style={{ color: T.ink }}>Pré-visualização do áudio · {previewAudioDuration}s</p>
+                <Button type="button" variant="ghost" size="sm" onClick={discardAudioPreview} disabled={isUploading}>Cancelar</Button>
+              </div>
+              <audio controls preload="metadata" src={previewAudioUrl} className="w-full" />
+              <div className="flex justify-end">
+                <Button type="button" onClick={sendAudioPreview} disabled={isUploading} className="min-h-10" style={{ backgroundColor: T.g600, color: T.white }}>
+                  {isUploading ? "A enviar…" : "Enviar áudio"}
+                </Button>
+              </div>
+            </div>
           )}
           <div className="flex items-end gap-2 bg-white p-2 shadow-lg border transition-all focus-within:ring-2" style={{ borderColor: T.rule, borderRadius: R.md, '--tw-ring-color': T.gBorder } as any}>
             <textarea
@@ -738,7 +774,7 @@ const Messages = () => {
                 aria-label="Anexar ficheiro (máximo 2 MB)"
                 title="Anexar ficheiro (máximo 2 MB)"
                 className="min-h-11 min-w-11 rounded-xl hover:bg-g50"
-                disabled={isUploading || isSending || isRecording}
+                disabled={isUploading || isSending || isRecording || Boolean(previewAudio)}
                 onClick={() => fileInputRef.current?.click()}
               >
                 <Paperclip className="h-5 w-5" style={{ color: T.muted }} />
@@ -746,10 +782,10 @@ const Messages = () => {
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label={isRecording ? "Parar gravação" : "Gravar áudio (máximo 1 minuto)"}
-                title={isRecording ? "Parar gravação" : "Gravar áudio (máximo 1 minuto)"}
+                aria-label={isRecording ? "Parar gravação" : "Gravar áudio (máximo 4 minutos)"}
+                title={isRecording ? "Parar gravação" : "Gravar áudio (máximo 4 minutos)"}
                 className="min-h-11 min-w-11 rounded-xl hover:bg-g50"
-                disabled={isUploading || isSending}
+                disabled={isUploading || isSending || Boolean(previewAudio)}
                 onClick={isRecording ? stopAudioRecording : () => void startAudioRecording()}
               >
                 {isRecording
@@ -771,7 +807,7 @@ const Messages = () => {
                   </div>
                 )}
               </div>
-              <Button onClick={sendMessage} size="icon" aria-label="Enviar mensagem" disabled={!newMessage.trim() || isSending || isUploading || isRecording} className="min-h-11 min-w-11 rounded-xl shadow-md transition-transform active:scale-95" style={{ backgroundColor: T.g600, color: T.white }}>
+              <Button onClick={sendMessage} size="icon" aria-label="Enviar mensagem" disabled={!newMessage.trim() || isSending || isUploading || isRecording || Boolean(previewAudio)} className="min-h-11 min-w-11 rounded-xl shadow-md transition-transform active:scale-95" style={{ backgroundColor: T.g600, color: T.white }}>
                 {isSending ? <Loader compact className="[&_svg]:text-white" /> : <Send className="h-4 w-4" />}
               </Button>
             </div>
