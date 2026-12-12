@@ -32,6 +32,9 @@ begin
 end;
 $publication$;
 
+-- Remove a política permissiva legada: políticas permissivas PostgreSQL são combinadas com OR.
+-- Sem esta remoção, a política nova não conseguiria ocultar mensagens ao próprio utilizador.
+drop policy if exists "Usuários podem ver mensagens enviadas ou recebidas" on public.messages;
 drop policy if exists "Participantes podem ler as suas mensagens" on public.messages;
 create policy "Participantes podem ler as suas mensagens"
   on public.messages for select to authenticated
