@@ -30,6 +30,7 @@ BEGIN
   END IF;
 
   -- Historical row using participant_id is also reused.
+  PERFORM set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000003', true);
   INSERT INTO public.conversations (user_id, participant_id, title)
   VALUES (
     '00000000-0000-4000-8000-000000000003',
@@ -47,6 +48,7 @@ BEGIN
   END IF;
 
   -- A new pair is stored canonically and subsequent calls return the same ID.
+  PERFORM set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000005', true);
   v_id := public.get_or_create_conversation(
     '00000000-0000-4000-8000-000000000005',
     '00000000-0000-4000-8000-000000000006'
