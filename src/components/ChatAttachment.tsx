@@ -38,6 +38,13 @@ const ChatAttachment: React.FC<ChatAttachmentProps> = ({
     setLoading(true);
     setError(null);
     try {
+      if (
+        !attachment.path.startsWith(`${attachment.sender_id}/${conversationId}/`) ||
+        attachment.size <= 0 ||
+        attachment.size > 2 * 1024 * 1024
+      ) {
+        throw new Error("Metadados de anexo inválidos.");
+      }
       const { data, error: downloadError } = await supabase.storage
         .from("chat-files")
         .download(attachment.path);
