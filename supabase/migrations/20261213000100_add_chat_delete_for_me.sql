@@ -12,6 +12,11 @@ create table if not exists public.chat_message_hidden (
 alter table public.chat_message_hidden enable row level security;
 revoke all on public.chat_message_hidden from public, anon, authenticated;
 
+create policy "Users can read their own hidden chat messages"
+  on public.chat_message_hidden for select to authenticated
+  using (user_id = auth.uid());
+grant select on public.chat_message_hidden to authenticated;
+
 drop policy if exists "Participantes podem ler as suas mensagens" on public.messages;
 create policy "Participantes podem ler as suas mensagens"
   on public.messages for select to authenticated
