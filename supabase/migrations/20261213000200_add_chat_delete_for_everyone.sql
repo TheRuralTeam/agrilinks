@@ -284,5 +284,21 @@ using (
   )
 );
 
+-- Preserve access to the legacy chatfiles bucket; it is not part of the new
+-- delete-for-everyone queue and may contain historical flat/legacy paths.
+create policy "Conversation participants can read legacy private chatfiles"
+on storage.objects
+for select
+to authenticated
+using (
+  bucket_id = 'chatfiles'
+  and exists (
+    select 1
+    from public.conversations c
+    where c.id::text = (storage.foldername(name))[2]
+      and auth.uid() in (c.user_id, c.participant_id, c.peer_user_id)
+  )
+);
+
 -- Legacy flat objects remain uploader-only, unchanged.
 commit;
