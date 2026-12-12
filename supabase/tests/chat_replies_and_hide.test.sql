@@ -23,6 +23,21 @@ BEGIN
 END;
 $$;
 
+-- The old permissive policy must not survive, otherwise PostgreSQL OR-combines it
+-- with the new hide-aware policy and hidden messages remain visible.
+DO $
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename = 'messages'
+      AND policyname = 'Usuários podem ver mensagens enviadas ou recebidas'
+  ) THEN
+    RAISE EXCEPTION 'legacy permissive SELECT policy still exists';
+  END IF;
+END;
+$;
+
 -- A user can hide a message from their own view; the other participant retains it.
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',false);
 SET ROLE authenticated;
