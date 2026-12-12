@@ -35,5 +35,8 @@ INSERT INTO public.messages(id,conversation_id,sender_id,receiver_id,content) VA
  ('20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002','agrilink-e2ee:fixture'),
  ('20000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000003','agrilink-e2ee:fixture');
 ALTER TABLE public.messages ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Usuários podem ver mensagens enviadas ou recebidas"
+  ON public.messages FOR SELECT
+  USING (auth.uid() = sender_id OR auth.uid() = receiver_id);
 GRANT SELECT ON public.conversations TO authenticated;
 GRANT SELECT, INSERT ON public.messages TO authenticated;
