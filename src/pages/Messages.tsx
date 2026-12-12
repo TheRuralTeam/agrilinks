@@ -20,11 +20,11 @@ import { useToast } from "../hooks/use-toast";
 import Loader from "../components/ui/Loader";
 import {
   CHAT_DECRYPTION_UNAVAILABLE,
-  ChatAttachmentMetadata,
   decryptChatMessage,
   encryptChatMessage,
   encryptChatAttachment
 } from "../lib/chatEncryption";
+import type { ChatAttachmentMetadata } from "../lib/chatEncryption";
 import ChatAttachment from "../components/ChatAttachment";
 import { formatChatLastSeen } from "../lib/chatPresence";
 
@@ -445,7 +445,7 @@ const Messages = () => {
     setIsUploading(true);
     let uploadedPath: string | null = null;
     try {
-      const safeName = fileName.replace(/[\\/\\0]/g, "_").slice(0, 120) || "anexo";
+      const safeName = fileName.replaceAll("/", "_").replaceAll("\\\\", "_").replaceAll("\\0", "_").slice(0, 120) || "anexo";
       const path = `${user.id}/${id}/${crypto.randomUUID()}`;
       const { encryptedBlob, metadata } = await encryptChatAttachment(file, {
         path,
@@ -471,7 +471,7 @@ const Messages = () => {
         sender_id: user.id,
         receiver_id: recipientId,
         content: encryptedContent,
-        files: [metadata],
+        files: JSON.parse(JSON.stringify([metadata])),
         read: false,
       }]).select().single();
       if (error) throw error;
