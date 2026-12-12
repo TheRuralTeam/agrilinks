@@ -51,6 +51,15 @@ BEGIN
     OR (c.user_id = v_high AND c.participant_id = v_low)
     OR (c.user_id = v_low AND c.peer_user_id = v_high)
     OR (c.user_id = v_high AND c.peer_user_id = v_low)
+    OR EXISTS (
+      SELECT 1
+      FROM public.messages AS m
+      WHERE m.conversation_id = c.id
+        AND (
+          (m.sender_id = v_low AND m.receiver_id = v_high)
+          OR (m.sender_id = v_high AND m.receiver_id = v_low)
+        )
+    )
   ORDER BY c.last_timestamp DESC NULLS LAST, c.created_at ASC
   LIMIT 1;
 
