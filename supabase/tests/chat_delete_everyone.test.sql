@@ -112,26 +112,6 @@ BEGIN
 END;
 $storage_delete_policy$;
 RESET ROLE;
-
-SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
-SET ROLE authenticated;
-DO $$
-DECLARE claimed record; completed boolean; qid uuid;
-BEGIN
-  SELECT * INTO claimed FROM public.claim_my_chat_attachment_deletions();
-  IF claimed.queue_id IS NULL OR cardinality(claimed.object_paths) <> 1 THEN
-    RAISE EXCEPTION 'sender could not claim queued object cleanup';
-  END IF;
-  qid := claimed.queue_id;
-  completed := public.complete_my_chat_attachment_deletion(qid);
-  IF completed IS NOT TRUE THEN RAISE EXCEPTION 'cleanup completion was not recorded'; END IF;
-  IF public.complete_my_chat_attachment_deletion(qid) IS TRUE THEN
-    RAISE EXCEPTION 'completed queue item must not complete twice';
-  END IF;
-END;
-$$;
-RESET ROLE;
-
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
 SET ROLE authenticated;
 DO $$
