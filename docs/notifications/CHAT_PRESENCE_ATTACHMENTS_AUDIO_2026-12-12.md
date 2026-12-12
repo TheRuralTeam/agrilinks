@@ -57,13 +57,22 @@ O strict type-check identificou que `messages.conversation_id` é `string | null
 - Teste PostgreSQL isolado da migration: permissões das RPCs, leitura de última actividade entre participantes, bloqueio a utilizadores sem conversa partilhada, autorização do tópico privado e limite do bucket.
 - CI inclui o novo teste SQL isolado, strict TypeScript, lint, testes Vitest e build de produção.
 
-## 7. Validação de produção ainda necessária
+## 7. Estado de produção — 12/12/2026
 
-Depois do CI e da aplicação controlada da migration, validar com duas contas AgriLink reais já existentes:
+- PR #127 integrada na `main` (commit `a959a00ac36759d1809668c22fa942aa49ba3327`).
+- Vercel confirmou o deployment de produção como concluído.
+- Migration aplicada no Supabase de produção; a versão registada no ledger é `20261212214852`.
+- Verificação read-only confirmou: tabela `chat_presence` criada com RLS activo; RPCs autorizadas para `authenticated` e bloqueadas para `anon`; política privada de presença criada.
+- Bucket `chat-files` permanece privado e tem limite de 2.097.168 bytes (2 MiB + tag AES-GCM de 16 bytes). O bucket legado `chatfiles` manteve o limite anterior, sem alteração.
+- Replay completo das migrations numa base isolada, testes SQL, lint, TypeScript, Vitest e build passaram antes da integração.
+
+## 8. Validação funcional de produção ainda necessária
+
+A infraestrutura está publicada, mas a experiência ponta a ponta ainda precisa de ser confirmada com duas contas AgriLink reais já existentes:
 1. presença global: abrir sessão numa conta, navegar para fora do chat e confirmar que continua Online para a outra conta;
 2. desligar a primeira conta/rede e confirmar a transição para Offline e a última actividade;
 3. enviar ficheiro de 2 MiB, testar rejeição acima do limite e confirmar que apenas participantes o conseguem descarregar;
 4. gravar áudio, confirmar paragem automática aos 60 segundos, reprodução no destinatário e rejeição de um ficheiro acima de 2 MiB;
 5. testar permissões do microfone negadas, falha de rede e recarregamento do histórico.
 
-Não foram criadas contas, mensagens ou anexos fictícios, nem foram enviados ficheiros ou áudios reais durante a implementação. A entrega funcional em produção só deve ser considerada confirmada depois destes testes com contas existentes.
+Não foram criadas contas, mensagens ou anexos fictícios, nem foram enviados ficheiros ou áudios reais durante a implementação ou publicação. A entrega funcional em produção só deve ser considerada confirmada depois destes testes com contas existentes.
