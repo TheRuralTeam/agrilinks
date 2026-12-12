@@ -13,22 +13,24 @@ export function formatChatLastSeen(lastSeenAt: string | null, now = new Date()):
   const minute = 60_000;
   const hour = 60 * minute;
   const day = 24 * hour;
+  const todayOrdinal = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const lastSeenOrdinal = Date.UTC(lastSeen.getFullYear(), lastSeen.getMonth(), lastSeen.getDate());
+  const calendarDays = Math.max(0, Math.floor((todayOrdinal - lastSeenOrdinal) / day));
 
   if (elapsedMs < minute) return "Offline agora mesmo";
-  if (elapsedMs < hour) {
+  if (calendarDays === 1) {
+    return `Offline ontem às ${lastSeen.toLocaleTimeString("pt-AO", { hour: "2-digit", minute: "2-digit" })}`;
+  }
+  if (calendarDays === 0 && elapsedMs < hour) {
     const minutes = Math.max(1, Math.floor(elapsedMs / minute));
     return `Offline há ${minutes} min`;
   }
-  if (elapsedMs < day) {
-    const hours = Math.floor(elapsedMs / hour);
+  if (calendarDays === 0 && elapsedMs < day) {
+    const hours = Math.max(1, Math.floor(elapsedMs / hour));
     return `Offline há ${hours} h`;
   }
-  if (elapsedMs < 2 * day) {
-    return `Offline ontem às ${lastSeen.toLocaleTimeString("pt-AO", { hour: "2-digit", minute: "2-digit" })}`;
-  }
-  if (elapsedMs < 30 * day) {
-    const days = Math.floor(elapsedMs / day);
-    return `Offline há ${days} dias`;
+  if (calendarDays < 30) {
+    return `Offline há ${Math.max(2, calendarDays)} dias`;
   }
 
   return `Offline desde ${lastSeen.toLocaleDateString("pt-AO", {
