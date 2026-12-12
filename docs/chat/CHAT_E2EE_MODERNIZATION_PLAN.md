@@ -22,6 +22,44 @@
 - Bucket `chat-files`: privado, limite atual 2 MiB + tag AES-GCM; anexos cifrados no cliente.
 - Presença e áudio existentes foram introduzidos na migration `20261212214852_chat_presence_and_attachment_limits.sql`; o áudio atual tinha limite de gravação de 60 segundos.
 
+## Estado de implementação — 2026-12-12
+
+### Implementado nesta branch (ainda sujeito a CI e revisão)
+- `ChatAttachment.tsx`: pré-visualização local de JPEG, PNG, GIF, WebP, PDF e áudio suportado, após descifragem E2EE no dispositivo.
+- Validação do path de Storage, identidade da conversa, UUID, tamanho e assinatura/magic bytes para formatos com preview.
+- PDF é aberto num iframe sandbox sem permissões de script; SVG, HTML, macros e executáveis não são renderizados.
+- Formatos sem preview são descifrados como `application/octet-stream` e descarregados apenas após ação explícita; não são executados no chat.
+- URLs temporários são revogados no ciclo de vida do componente.
+- Áudio individual: limite de gravação alterado para 240 segundos, bitrate solicitado de 24 kbit/s para caber no limite atual de 2 MiB, preview/reprodução antes do envio e botões explícitos para enviar ou cancelar.
+- O áudio só é enviado após confirmação; gravação parada não cria automaticamente mensagem nem objeto no Storage.
+- Layout do chat: altura dinâmica `100dvh`, área de mensagens com scroll próprio, footer fixo no fluxo e respeito pela safe area inferior em dispositivos móveis.
+
+### Ainda não implementado / não certificado
+- Reply/resposta a mensagem com metadados cifrados e validação same-conversation.
+- Eliminação de mensagens e anexos, incluindo distinção entre eliminar para mim e para todos.
+- Grupos E2EE: bloqueado até escolha e integração de protocolo de grupo auditável (preferência por MLS ou alternativa padronizada); não criar criptografia caseira.
+- Watermark: asset oficial ainda carece de inspeção visual; não usar logo incompleto ou inventar recorte.
+- Preview específico de formatos Office e outros documentos complexos: ainda não existe; o fallback é download inerte.
+- Testes de integração com duas contas e dispositivos reais ainda pendentes.
+- Não houve alteração de schema, policies, Storage, secrets ou dados de produção.
+
+### Limites técnicos atuais
+- O áudio mantém o limite original do bucket de 2 MiB por objeto cifrado. O bitrate de 24 kbit/s é uma solicitação ao browser, não garantia universal; se o browser produzir um ficheiro acima do limite, o envio é recusado sem aumentar o bucket.
+- A validação de magic bytes no cliente é uma defesa adicional, não um antivírus. E2EE impede inspeção server-side do plaintext.
+- O sandbox de PDF reduz a exposição do documento, mas não constitui garantia absoluta contra vulnerabilidades do motor PDF do browser.
+- A alteração de UI não substitui testes cross-browser, acessibilidade, RLS adversarial e E2E.
+
+### Próxima sequência
+1. Aguardar e corrigir todos os checks do PR.
+2. Adicionar testes unitários para magic bytes, paths inválidos, limites e ciclo de vida de object URLs.
+3. Implementar replies com payload cifrado versionado e compatibilidade com mensagens históricas.
+4. Definir desenho de eliminação/tombstones e respetiva autorização de Storage.
+5. Selecionar protocolo de grupos e obter revisão criptográfica antes de codificar.
+6. Fazer QA cross-browser e E2E com duas contas de teste autorizadas.
+7. Atualizar este documento com resultados efetivamente observados; só então retirar draft e propor merge.
+
+---
+
 ## Plano de implementação por etapas
 
 ### Fase 0 — Baseline e compatibilidade
