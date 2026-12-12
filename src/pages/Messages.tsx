@@ -383,6 +383,11 @@ const Messages = () => {
   }, [user?.id, conversation, id]);
 
   useEffect(() => {
+    setReplyingTo(null);
+    discardAudioPreview();
+  }, [id, discardAudioPreview]);
+
+  useEffect(() => {
     if (!user || !id) return;
     setIsLoading(true);
     setLoadError(null);
