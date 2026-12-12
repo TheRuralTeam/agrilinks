@@ -38,14 +38,13 @@
 - Responder a uma mensagem: coluna `reply_to_message_id`, referência persistida no mesmo registo de conversa, quote local no balão e indicação da mensagem respondida no compositor.
 - A referência é metadado não secreto; o conteúdo original e a resposta permanecem cifrados pelo envelope E2EE existente.
 - Trigger PostgreSQL rejeita referências inexistentes, auto-referências e mensagens de outra conversa.
-- Apagar para mim: RPC autenticada `hide_chat_message_for_me(uuid)` e tabela privada `chat_message_hidden`; a mensagem desaparece persistentemente apenas na vista do utilizador que pediu a eliminação.
+- Apagar para mim: RPC autenticada `hide_chat_message_for_me(uuid)` e tabela privada `chat_message_hidden`; a mensagem desaparece persistentemente apenas na vista do utilizador que pediu a eliminação; eventos Realtime sincronizam essa ocultação com outras sessões autenticadas da mesma conta.
 - O outro participante continua a receber e a ver a mensagem original e os anexos cifrados. A operação não elimina ciphertext nem objetos partilhados.
 - A PR inclui fixture e testes SQL isolados para resposta same-conversation, rejeição cross-conversation e ocultação por utilizador.
 
 ### Ainda não implementado / não certificado
-- Reply/resposta a mensagem com metadados cifrados e validação same-conversation.
-- Eliminação de mensagens e anexos, incluindo distinção entre eliminar para mim e para todos.
-- Grupos E2EE: bloqueado até integração de protocolo de grupo auditável (preferência por MLS ou alternativa padronizada), incluindo identidade por dispositivo, convites, remoções, rotação e gestão de histórico; não criar criptografia caseira.
+- Eliminação para todos e remoção segura dos objetos Storage ainda não implementadas. A função atual é deliberadamente apenas “apagar para mim”.
+- Grupos E2EE: bloqueado até integração de protocolo de grupo auditável (preferência por MLS ou alternativa padronizada), incluindo identidade por dispositivo, convites, remoções, rotação e gestão de histórico; não criar criptografia caseira. Ver `docs/chat/GROUP_E2EE_PROTOCOL_DECISION.md`.
 - Watermark: asset oficial ainda carece de inspeção visual; não usar logo incompleto ou inventar recorte.
 - Preview específico de formatos Office e outros documentos complexos: ainda não existe; o fallback é download inerte.
 - Testes de integração com duas contas e dispositivos reais ainda pendentes.
