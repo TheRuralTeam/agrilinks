@@ -4698,15 +4698,15 @@ export type Database = {
         Args: { p_message_id: string }
         Returns: string
       }
-      claim_my_chat_attachment_deletions: {
+      claim_chat_attachment_deletions_for_participant: {
         Args: Record<PropertyKey, never>
         Returns: { bucket_id: string; object_paths: string[]; queue_id: string }[]
       }
-      complete_my_chat_attachment_deletion: {
+      complete_chat_attachment_deletion_for_participant: {
         Args: { p_queue_id: string }
         Returns: boolean
       }
-      fail_my_chat_attachment_deletion: {
+      fail_chat_attachment_deletion_for_participant: {
         Args: { p_error: string; p_queue_id: string }
         Returns: boolean
       }
