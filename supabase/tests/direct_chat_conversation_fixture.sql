@@ -35,10 +35,21 @@ CREATE UNIQUE INDEX conversations_unique_pair
   ON public.conversations (LEAST(user_id, participant_id), GREATEST(user_id, participant_id))
   WHERE participant_id IS NOT NULL;
 
+CREATE TABLE public.messages (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  conversation_id uuid NOT NULL REFERENCES public.conversations(id),
+  sender_id uuid NOT NULL,
+  receiver_id uuid NOT NULL,
+  content text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
 INSERT INTO public.users (id) VALUES
   ('00000000-0000-4000-8000-000000000001'),
   ('00000000-0000-4000-8000-000000000002'),
   ('00000000-0000-4000-8000-000000000003'),
   ('00000000-0000-4000-8000-000000000004'),
   ('00000000-0000-4000-8000-000000000005'),
-  ('00000000-0000-4000-8000-000000000006');
+  ('00000000-0000-4000-8000-000000000006'),
+  ('00000000-0000-4000-8000-000000000007'),
+  ('00000000-0000-4000-8000-000000000008');
