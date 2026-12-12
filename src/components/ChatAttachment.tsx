@@ -43,7 +43,14 @@ const ChatAttachment: React.FC<ChatAttachmentProps> = ({
         .download(attachment.path);
       if (downloadError || !data) throw downloadError ?? new Error("Ficheiro indisponível.");
       const decrypted = await decryptChatAttachment(data, attachment, conversationId, currentUserId);
-      setObjectUrl(URL.createObjectURL(decrypted));
+      const url = URL.createObjectURL(decrypted);
+      setObjectUrl(url);
+      if (!isAudio) {
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = attachment.name;
+        link.click();
+      }
     } catch (cause) {
       console.error("Não foi possível descarregar o anexo cifrado:", cause);
       setError("Não foi possível abrir este ficheiro neste dispositivo.");
