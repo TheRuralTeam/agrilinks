@@ -55,11 +55,17 @@ const debounce = <T extends (...args: unknown[]) => void>(func: T, delay = 300) 
   };
 };
 
-const getConversationPeerId = (conversation: Conversation, currentUserId: string): string | null => {
-  if (conversation.user_id === currentUserId) {
-    return conversation.participant_id || conversation.peer_user_id || null;
-  }
-  return conversation.user_id || conversation.peer_user_id || conversation.participant_id || null;
+const getConversationPeerId = (
+  conversation: Conversation,
+  currentUserId: string,
+  fallbackPeerId?: string | null,
+): string | null => {
+  const candidates = conversation.user_id === currentUserId
+    ? [conversation.participant_id, conversation.peer_user_id]
+    : [conversation.user_id, conversation.peer_user_id, conversation.participant_id];
+  return candidates.find((candidate): candidate is string => Boolean(candidate && candidate !== currentUserId))
+    || fallbackPeerId
+    || null;
 };
 
 // --- Componente Principal ---
@@ -97,11 +103,36 @@ const ConversationsList = () => {
 
       if (error) throw error;
       const rows = (data as Conversation[]) || [];
-      const peerIds = [...new Set(rows.map((conversation) =>
-        conversation.user_id === user.id
-          ? (conversation.participant_id || conversation.peer_user_id)
-          : conversation.user_id
-      ).filter((peerId): peerId is string => Boolean(peerId && peerId !== user.id)))];
+      const unresolvedConversationIds = rows
+        .filter((conversation) => !getConversationPeerId(conversation, user.id))
+        .map((conversation) => conversation.id);
+      const peerByConversationId = new Map<string, string>();
+
+      // Alguns registos antigos guardaram o próprio owner em peer_user_id.
+      // Recupera o interlocutor apenas pelos IDs de remetente/destinatário, sem ler conteúdo.
+      if (unresolvedConversationIds.length > 0) {
+        const { data: peerMessages, error: peerMessagesError } = await supabase
+          .from("messages")
+          .select("conversation_id, sender_id, receiver_id, created_at")
+          .in("conversation_id", unresolvedConversationIds)
+          .order("created_at", { ascending: false });
+        if (peerMessagesError) throw peerMessagesError;
+        for (const message of peerMessages || []) {
+          if (peerByConversationId.has(message.conversation_id)) continue;
+          const peerId = message.sender_id === user.id
+            ? message.receiver_id
+            : message.receiver_id === user.id
+              ? message.sender_id
+              : null;
+          if (peerId && peerId !== user.id) peerByConversationId.set(message.conversation_id, peerId);
+        }
+      }
+
+      const getPeerId = (conversation: Conversation) =>
+        getConversationPeerId(conversation, user.id, peerByConversationId.get(conversation.id));
+
+      const peerIds = [...new Set(rows.map(getPeerId)
+        .filter((peerId): peerId is string => Boolean(peerId)))];
 
       let profileById = new Map<string, UserProfile>();
       if (peerIds.length > 0) {
@@ -120,7 +151,7 @@ const ConversationsList = () => {
       );
 
       const hydratedConversations = rows.map((conversation) => {
-        const peerId = getConversationPeerId(conversation, user.id);
+        const peerId = getPeerId(conversation);
         const peerProfile = peerId ? profileById.get(peerId) : undefined;
         return {
           ...conversation,
@@ -134,7 +165,7 @@ const ConversationsList = () => {
       // participant_id ou peer_user_id. Mantém a conversa com atividade mais recente.
       const latestConversationByPeer = new Map<string, Conversation>();
       for (const conversation of hydratedConversations) {
-        const peerId = getConversationPeerId(conversation, user.id);
+        const peerId = getPeerId(conversation);
         if (!peerId) continue;
         const current = latestConversationByPeer.get(peerId);
         if (!current || new Date(conversation.last_timestamp).getTime() >
