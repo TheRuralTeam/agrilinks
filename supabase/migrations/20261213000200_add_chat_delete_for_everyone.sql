@@ -173,8 +173,8 @@ begin
         or (q.status = 'processing' and (q.locked_at is null or q.locked_at < clock_timestamp() - interval '5 minutes'))
       )
     order by q.created_at
-    for update skip locked
     limit 20
+    for update skip locked
   )
   update public.chat_attachment_deletion_queue q
   set status = 'processing',
