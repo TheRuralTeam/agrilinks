@@ -102,6 +102,3 @@ verify_jwt = true
 
 [functions.complete-forced-password-change]
 verify_jwt = true
-
-[functions.delete-chat-attachments]
-verify_jwt = true
