@@ -118,13 +118,20 @@ const ConversationsList = () => {
           .order("created_at", { ascending: false });
         if (peerMessagesError) throw peerMessagesError;
         for (const message of peerMessages || []) {
-          if (!message.conversation_id || peerByConversationId.has(message.conversation_id)) continue;
+          // Supabase tipa conversation_id como string | null; guardar e validar
+          // a propriedade numa variável local garante narrowing no modo strict.
+          const conversationId = message.conversation_id;
+          if (typeof conversationId !== "string" || conversationId.length === 0) continue;
+          if (peerByConversationId.has(conversationId)) continue;
+
           const peerId = message.sender_id === user.id
             ? message.receiver_id
             : message.receiver_id === user.id
               ? message.sender_id
               : null;
-          if (peerId && peerId !== user.id) peerByConversationId.set(message.conversation_id, peerId);
+          if (peerId && peerId !== user.id) {
+            peerByConversationId.set(conversationId, peerId);
+          }
         }
       }
 

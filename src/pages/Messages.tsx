@@ -9,13 +9,24 @@ import {
   Clock,
   CheckCheck,
   Smile,
-  ShieldAlert
+  ShieldAlert,
+  Paperclip,
+  Mic,
+  StopCircle
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { supabase } from "../integrations/supabase/client";
 import { useToast } from "../hooks/use-toast";
 import Loader from "../components/ui/Loader";
-import { CHAT_DECRYPTION_UNAVAILABLE, decryptChatMessage, encryptChatMessage } from "../lib/chatEncryption";
+import {
+  CHAT_DECRYPTION_UNAVAILABLE,
+  decryptChatMessage,
+  encryptChatMessage,
+  encryptChatAttachment
+} from "../lib/chatEncryption";
+import type { ChatAttachmentMetadata } from "../lib/chatEncryption";
+import ChatAttachment from "../components/ChatAttachment";
+import { formatChatLastSeen } from "../lib/chatPresence";
 
 // --- Branding Tokens ---
 import { FONT, R, T } from '../lib/brand';
@@ -30,7 +41,7 @@ interface Message {
   content: string;
   created_at: string;
   read: boolean;
-  files?: { url: string; name: string; size?: number }[] | null;
+  files?: ChatAttachmentMetadata[] | null;
 }
 
 interface MessageBubbleProps {
@@ -40,6 +51,8 @@ interface MessageBubbleProps {
   isSent: boolean;
   showAvatar: boolean;
   avatarUrl?: string | null;
+  conversationId: string;
+  currentUserId: string;
 }
 
 interface Conversation {
@@ -55,8 +68,59 @@ interface Conversation {
 
 // --- Constantes ---
 
-const MAX_FILE_SIZE = 35 * 1024 * 1024; // 35MB
+const MAX_FILE_SIZE = 2 * 1024 * 1024; // 2 MB por ficheiro
+const MAX_AUDIO_DURATION_SECONDS = 60;
 const MAX_MESSAGE_LENGTH = 5000;
+
+const readAudioDuration = (blob: Blob): Promise<number> => new Promise((resolve, reject) => {
+  const url = URL.createObjectURL(blob);
+  const audio = new Audio();
+  const cleanup = () => {
+    URL.revokeObjectURL(url);
+    audio.removeAttribute("src");
+  };
+  audio.preload = "metadata";
+  audio.onloadedmetadata = () => {
+    const duration = audio.duration;
+    cleanup();
+    resolve(duration);
+  };
+  audio.onerror = () => {
+    cleanup();
+    reject(new Error("Não foi possível validar a duração do áudio gravado."));
+  };
+  audio.src = url;
+});
+
+const parseEncryptedAttachments = (value: unknown): ChatAttachmentMetadata[] => {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    if (typeof item !== "object" || item === null) return [];
+    const candidate = item as Record<string, unknown>;
+    if (
+      candidate.encrypted !== true ||
+      typeof candidate.path !== "string" ||
+      typeof candidate.name !== "string" ||
+      typeof candidate.mime_type !== "string" ||
+      typeof candidate.iv !== "string" ||
+      typeof candidate.sender_id !== "string" ||
+      typeof candidate.recipient_id !== "string" ||
+      typeof candidate.size !== "number" ||
+      !Number.isFinite(candidate.size) ||
+      candidate.size <= 0 ||
+      candidate.size > MAX_FILE_SIZE ||
+      typeof candidate.sender_public_key !== "object" ||
+      candidate.sender_public_key === null ||
+      typeof candidate.recipient_public_key !== "object" ||
+      candidate.recipient_public_key === null ||
+      (candidate.duration_seconds !== undefined &&
+        (typeof candidate.duration_seconds !== "number" ||
+          candidate.duration_seconds <= 0 ||
+          candidate.duration_seconds > MAX_AUDIO_DURATION_SECONDS))
+    ) return [];
+    return [candidate as unknown as ChatAttachmentMetadata];
+  });
+};
 
 const AGRO_EMOJIS = [
   "🌾", "🌽", "🍅", "🥕", "🥬", "🥦", "🍆", "🥒", 
@@ -76,7 +140,9 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
   senderName,
   isSent,
   showAvatar,
-  avatarUrl
+  avatarUrl,
+  conversationId,
+  currentUserId
 }) => {
   const formatTime = (timestamp: string) => {
     const date = new Date(timestamp);
@@ -118,7 +184,14 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
             ) : (
               <p className="max-w-[min(32rem,75vw)] whitespace-pre-wrap break-words text-[14px] leading-relaxed font-normal">{message.content}</p>
             )}
-
+            {message.files?.map((attachment) => (
+              <ChatAttachment
+                key={attachment.path}
+                attachment={attachment}
+                conversationId={conversationId}
+                currentUserId={currentUserId}
+              />
+            ))}
           </div>
 
           <div className="flex items-center gap-1.5 mt-1 px-1">
@@ -158,10 +231,20 @@ const Messages = () => {
   const [reloadToken, setReloadToken] = useState(0);
   const [isSending, setIsSending] = useState(false);
   const [isOnline, setIsOnline] = useState<boolean | null>(null);
+  const [lastSeenAt, setLastSeenAt] = useState<string | null>(null);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<BlobPart[]>([]);
+  const recordingStartedAtRef = useRef<number | null>(null);
+  const recordingTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!id || !user) return;
@@ -207,11 +290,12 @@ const Messages = () => {
     loadConversation();
   }, [id, user, reloadToken]);
 
-  // Presença real no chat: só considera online quem está ligado ao canal desta conversa.
-  // Se a ligação de presença falhar, mostramos estado desconhecido em vez de afirmar offline.
+  // Consulta a presença global do interlocutor: o estado não depende de ele
+  // estar dentro desta conversa, mas de estar ligado à AgriLink.
   useEffect(() => {
     if (!user?.id || !conversation || !id) {
       setIsOnline(null);
+      setLastSeenAt(null);
       return;
     }
 
@@ -221,45 +305,51 @@ const Messages = () => {
         : (conversation.user_id || conversation.peer_user_id || conversation.participant_id || null);
 
     if (!otherParticipantId || otherParticipantId === user.id) {
-      setIsOnline(false);
+      setIsOnline(null);
+      setLastSeenAt(null);
       return;
     }
 
     let active = true;
-    const presenceChannel = supabase.channel(`chat-presence:${id}`, {
-      config: { presence: { key: user.id }, private: true },
+    const refreshLastSeen = async () => {
+      const { data, error } = await supabase.rpc("get_chat_last_seen", {
+        p_user_id: otherParticipantId,
+      });
+      if (!error && active) setLastSeenAt(data);
+    };
+    const presenceChannel = supabase.channel(`user-presence:${otherParticipantId}`, {
+      config: { presence: { key: otherParticipantId }, private: true },
     });
 
     const refreshPresence = () => {
-      const presenceState = presenceChannel.presenceState();
-      const peerIsPresent = Object.prototype.hasOwnProperty.call(presenceState, otherParticipantId);
+      const state = presenceChannel.presenceState();
+      const peerIsPresent = Object.prototype.hasOwnProperty.call(state, otherParticipantId);
       if (active) setIsOnline(peerIsPresent);
+      if (!peerIsPresent) void refreshLastSeen();
     };
 
     presenceChannel
       .on("presence", { event: "sync" }, refreshPresence)
       .on("presence", { event: "join" }, refreshPresence)
       .on("presence", { event: "leave" }, refreshPresence)
-      .subscribe(async (status) => {
+      .subscribe((status) => {
         if (!active) return;
         if (status === "SUBSCRIBED") {
-          try {
-            await presenceChannel.track({
-              user_id: user.id,
-              online_at: new Date().toISOString(),
-            });
-            refreshPresence();
-          } catch (error) {
-            console.error("Não foi possível publicar a presença do chat:", error);
-            if (active) setIsOnline(null);
-          }
+          refreshPresence();
+          void refreshLastSeen();
         } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
           setIsOnline(null);
         }
       });
 
+    const refreshTimer = window.setInterval(() => {
+      void refreshLastSeen();
+    }, 30_000);
+    void refreshLastSeen();
+
     return () => {
       active = false;
+      window.clearInterval(refreshTimer);
       void supabase.removeChannel(presenceChannel);
       setIsOnline(null);
     };
@@ -277,7 +367,7 @@ const Messages = () => {
           const formattedMsgs = await Promise.all(data.map(async (msg) => ({
             ...msg,
             content: await decryptChatMessage(msg.content, id, user.id),
-            files: msg.files ? (Array.isArray(msg.files) ? msg.files : []) : []
+            files: parseEncryptedAttachments(msg.files)
           }))) as Message[];
           setMessages(formattedMsgs);
           const unread = formattedMsgs.filter(m => m.receiver_id === user.id && !m.read);
@@ -302,7 +392,7 @@ const Messages = () => {
             const newMsg: Message = {
               ...rawMessage,
               content: await decryptChatMessage(rawMessage.content, id, user.id),
-              files: rawMessage.files ? (Array.isArray(rawMessage.files) ? rawMessage.files : []) : [],
+              files: parseEncryptedAttachments(rawMessage.files),
             };
             setMessages((prev) => prev.some((message) => message.id === newMsg.id) ? prev : [...prev, newMsg]);
             if (newMsg.sender_id !== user.id) {
@@ -327,7 +417,7 @@ const Messages = () => {
       toast({ title: "Destinatário indisponível", description: "Não foi possível identificar o outro participante desta conversa.", variant: "destructive" });
       return;
     }
-    if (!newMessage.trim()) return;
+    if (!newMessage.trim() || isUploading || isRecording) return;
     setIsSending(true);
     try {
       const plainContent = newMessage.trim();
@@ -352,7 +442,180 @@ const Messages = () => {
     } finally {
       setIsSending(false);
     }
-  }, [user, conversation, id, newMessage, toast]);
+  }, [user, conversation, id, newMessage, isUploading, isRecording, toast]);
+
+  const uploadAttachment = useCallback(async (
+    file: Blob,
+    fileName: string,
+    mimeType: string,
+    durationSeconds?: number,
+  ) => {
+    if (!user || !conversation || !id) return;
+    if (file.size === 0 || file.size > MAX_FILE_SIZE) {
+      toast({
+        title: "Ficheiro fora do limite",
+        description: "Cada ficheiro, incluindo áudio, pode ter no máximo 2 MB.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const recipientId = conversation.user_id === user.id
+      ? (conversation.participant_id || conversation.peer_user_id || null)
+      : (conversation.user_id || conversation.peer_user_id || conversation.participant_id || null);
+    if (!recipientId || recipientId === user.id) {
+      toast({ title: "Destinatário indisponível", variant: "destructive" });
+      return;
+    }
+
+    setIsUploading(true);
+    let uploadedPath: string | null = null;
+    try {
+      const safeName = fileName.replaceAll("/", "_").replaceAll(String.fromCharCode(92), "_").replaceAll(String.fromCharCode(0), "_").slice(0, 120) || "anexo";
+      const path = `${user.id}/${id}/${crypto.randomUUID()}`;
+      const { encryptedBlob, metadata } = await encryptChatAttachment(file, {
+        path,
+        name: safeName,
+        mime_type: mimeType || "application/octet-stream",
+        size: file.size,
+        ...(durationSeconds ? { duration_seconds: durationSeconds } : {}),
+      }, id, user.id, recipientId);
+
+      const { error: uploadError } = await supabase.storage
+        .from("chat-files")
+        .upload(path, encryptedBlob, {
+          contentType: "application/octet-stream",
+          upsert: false,
+        });
+      if (uploadError) throw uploadError;
+      uploadedPath = path;
+
+      const label = durationSeconds ? "Áudio enviado" : "Ficheiro enviado";
+      const encryptedContent = await encryptChatMessage(label, id, user.id, recipientId);
+      const { data, error } = await supabase.from("messages").insert([{
+        conversation_id: id,
+        sender_id: user.id,
+        receiver_id: recipientId,
+        content: encryptedContent,
+        files: JSON.parse(JSON.stringify([metadata])),
+        read: false,
+      }]).select().single();
+      if (error) throw error;
+
+      setSentMessageIds((previous) => new Set([...previous, data.id]));
+      setMessages((previous) => previous.some((message) => message.id === data.id)
+        ? previous
+        : [...previous, {
+            ...data,
+            content: durationSeconds ? "🎤 Áudio enviado" : "📎 Ficheiro enviado",
+            files: [metadata],
+          } as Message]);
+    } catch (error) {
+      if (uploadedPath) {
+        await supabase.storage.from("chat-files").remove([uploadedPath]);
+      }
+      console.error("Erro ao enviar anexo cifrado:", error);
+      toast({
+        title: "Não foi possível enviar o ficheiro",
+        description: error instanceof Error ? error.message : "Verifique a ligação e tente novamente.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsUploading(false);
+    }
+  }, [user, conversation, id, toast]);
+
+  const handleFileSelection = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file) void uploadAttachment(file, file.name, file.type || "application/octet-stream");
+  };
+
+  const startAudioRecording = async () => {
+    if (isUploading || isSending || isRecording) return;
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      toast({ title: "Gravação indisponível", description: "Este navegador não suporta gravação de áudio ou não está numa ligação segura.", variant: "destructive" });
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      audioChunksRef.current = [];
+      recordingStartedAtRef.current = Date.now();
+      const preferredMime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "";
+      const recorder = new MediaRecorder(stream, preferredMime ? { mimeType: preferredMime } : undefined);
+      mediaRecorderRef.current = recorder;
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) audioChunksRef.current.push(event.data);
+      };
+      recorder.onstop = () => {
+        if (recordingTimerRef.current) window.clearInterval(recordingTimerRef.current);
+        recordingTimerRef.current = null;
+        stream.getTracks().forEach((track) => track.stop());
+        mediaStreamRef.current = null;
+        mediaRecorderRef.current = null;
+        setIsRecording(false);
+        recordingStartedAtRef.current = null;
+        setRecordingSeconds(0);
+        const audioBlob = new Blob(audioChunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        audioChunksRef.current = [];
+        void readAudioDuration(audioBlob).then((actualDuration) => {
+          if (!Number.isFinite(actualDuration) || actualDuration <= 0 || actualDuration > MAX_AUDIO_DURATION_SECONDS) {
+            toast({
+              title: "Áudio demasiado longo",
+              description: "A gravação tem de ter no máximo 60 segundos.",
+              variant: "destructive",
+            });
+            return;
+          }
+          const extension = audioBlob.type.includes("mp4") ? "m4a" : audioBlob.type.includes("ogg") ? "ogg" : "webm";
+          const fileName = `audio-${new Date().toISOString().replace(/[:.]/g, "-")}.${extension}`;
+          void uploadAttachment(audioBlob, fileName, audioBlob.type, Math.ceil(actualDuration));
+        }).catch((error: unknown) => {
+          toast({
+            title: "Não foi possível validar o áudio",
+            description: error instanceof Error ? error.message : "Tente gravar novamente.",
+            variant: "destructive",
+          });
+        });
+      };
+
+      recorder.start(250);
+      setIsRecording(true);
+      setRecordingSeconds(0);
+      recordingTimerRef.current = window.setInterval(() => {
+        const elapsed = Math.floor((Date.now() - (recordingStartedAtRef.current ?? Date.now())) / 1000);
+        setRecordingSeconds(Math.min(MAX_AUDIO_DURATION_SECONDS, elapsed));
+        if (elapsed >= MAX_AUDIO_DURATION_SECONDS && recorder.state === "recording") {
+          recorder.stop();
+        }
+      }, 250);
+    } catch (error) {
+      mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+      toast({
+        title: "Não foi possível iniciar a gravação",
+        description: error instanceof Error ? error.message : "Verifique a permissão do microfone.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const stopAudioRecording = () => {
+    if (mediaRecorderRef.current?.state === "recording") mediaRecorderRef.current.stop();
+  };
+
+  useEffect(() => () => {
+    if (recordingTimerRef.current) window.clearInterval(recordingTimerRef.current);
+    if (mediaRecorderRef.current) {
+      mediaRecorderRef.current.onstop = null;
+      if (mediaRecorderRef.current.state === "recording") mediaRecorderRef.current.stop();
+    }
+    mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
+  }, []);
 
   const groupedMessages = useMemo(() => {
     const groups: { messages: Message[]; sender: string }[] = [];
@@ -389,7 +652,7 @@ const Messages = () => {
               <div className="flex items-center gap-1.5">
                 <span className={`h-1.5 w-1.5 rounded-full ${isOnline === true ? "animate-pulse" : ""}`} style={{ backgroundColor: isOnline === true ? T.g500 : T.faint }} />
                 <p className="text-sm font-medium" style={{ color: T.muted }}>
-                  {isOnline === null ? "A verificar" : isOnline ? "Online" : "Offline"}
+                  {isOnline === null ? "A verificar" : isOnline ? "Online" : formatChatLastSeen(lastSeenAt)}
                 </p>
               </div>
             </div>
@@ -431,6 +694,8 @@ const Messages = () => {
                   isSent={sentMessageIds.has(msg.id) || msg.read}
                   showAvatar={mIdx === group.messages.length - 1}
                   avatarUrl={conversation?.avatar}
+                  conversationId={id || ""}
+                  currentUserId={user.id}
                 />
               ))}
             </div>
@@ -442,19 +707,55 @@ const Messages = () => {
       {/* Input Footer */}
       <footer className="p-4 md:p-6" style={{ backgroundColor: T.canvas }}>
         <div className="max-w-4xl mx-auto flex flex-col gap-3">
+          <input
+            ref={fileInputRef}
+            type="file"
+            className="hidden"
+            onChange={handleFileSelection}
+            aria-label="Seleccionar ficheiro para enviar"
+          />
+          {(isUploading || isRecording) && (
+            <p className="px-2 text-xs font-semibold" style={{ color: T.g700 }}>
+              {isUploading ? "A cifrar e enviar ficheiro…" : `A gravar áudio · ${recordingSeconds}s / 60s`}
+            </p>
+          )}
           <div className="flex items-end gap-2 bg-white p-2 shadow-lg border transition-all focus-within:ring-2" style={{ borderColor: T.rule, borderRadius: R.md, '--tw-ring-color': T.gBorder } as any}>
             <textarea
             aria-label="Escreve a tua mensagem"
             placeholder="Escreve a tua mensagem..."
               value={newMessage}
               onChange={(e) => setNewMessage(e.target.value.slice(0, MAX_MESSAGE_LENGTH))}
-              onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && !isSending && (e.preventDefault(), sendMessage())}
+              onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && !isSending && !isUploading && !isRecording && (e.preventDefault(), sendMessage())}
               className="min-h-11 flex-1 resize-none border-none bg-transparent px-2 py-2.5 text-sm font-medium outline-none focus:ring-0"
               rows={1}
               style={{ color: T.ink }}
             />
 
             <div className="flex items-center gap-1">
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Anexar ficheiro (máximo 2 MB)"
+                title="Anexar ficheiro (máximo 2 MB)"
+                className="min-h-11 min-w-11 rounded-xl hover:bg-g50"
+                disabled={isUploading || isSending || isRecording}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Paperclip className="h-5 w-5" style={{ color: T.muted }} />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={isRecording ? "Parar gravação" : "Gravar áudio (máximo 1 minuto)"}
+                title={isRecording ? "Parar gravação" : "Gravar áudio (máximo 1 minuto)"}
+                className="min-h-11 min-w-11 rounded-xl hover:bg-g50"
+                disabled={isUploading || isSending}
+                onClick={isRecording ? stopAudioRecording : () => void startAudioRecording()}
+              >
+                {isRecording
+                  ? <StopCircle className="h-5 w-5 text-red-600" />
+                  : <Mic className="h-5 w-5" style={{ color: T.muted }} />}
+              </Button>
               <div className="relative">
                 <Button variant="ghost" size="icon" aria-label={showEmojiPicker ? 'Fechar emojis' : 'Abrir emojis'} className="min-h-11 min-w-11 rounded-xl hover:bg-g50" onClick={() => setShowEmojiPicker(!showEmojiPicker)}>
                   <Smile className="h-5 w-5" style={{ color: T.muted }} />
@@ -470,7 +771,7 @@ const Messages = () => {
                   </div>
                 )}
               </div>
-              <Button onClick={sendMessage} size="icon" aria-label="Enviar mensagem" disabled={!newMessage.trim() || isSending} className="min-h-11 min-w-11 rounded-xl shadow-md transition-transform active:scale-95" style={{ backgroundColor: T.g600, color: T.white }}>
+              <Button onClick={sendMessage} size="icon" aria-label="Enviar mensagem" disabled={!newMessage.trim() || isSending || isUploading || isRecording} className="min-h-11 min-w-11 rounded-xl shadow-md transition-transform active:scale-95" style={{ backgroundColor: T.g600, color: T.white }}>
                 {isSending ? <Loader compact className="[&_svg]:text-white" /> : <Send className="h-4 w-4" />}
               </Button>
             </div>
