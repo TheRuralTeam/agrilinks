@@ -72,6 +72,26 @@ const MAX_FILE_SIZE = 2 * 1024 * 1024; // 2 MB por ficheiro
 const MAX_AUDIO_DURATION_SECONDS = 60;
 const MAX_MESSAGE_LENGTH = 5000;
 
+const readAudioDuration = (blob: Blob): Promise<number> => new Promise((resolve, reject) => {
+  const url = URL.createObjectURL(blob);
+  const audio = new Audio();
+  const cleanup = () => {
+    URL.revokeObjectURL(url);
+    audio.removeAttribute("src");
+  };
+  audio.preload = "metadata";
+  audio.onloadedmetadata = () => {
+    const duration = audio.duration;
+    cleanup();
+    resolve(duration);
+  };
+  audio.onerror = () => {
+    cleanup();
+    reject(new Error("Não foi possível validar a duração do áudio gravado."));
+  };
+  audio.src = url;
+});
+
 const parseEncryptedAttachments = (value: unknown): ChatAttachmentMetadata[] => {
   if (!Array.isArray(value)) return [];
   return value.flatMap((item) => {
@@ -534,7 +554,25 @@ const Messages = () => {
         setRecordingSeconds(0);
         const audioBlob = new Blob(audioChunksRef.current, { type: recorder.mimeType || "audio/webm" });
         audioChunksRef.current = [];
-        void uploadAttachment(audioBlob, `audio-${new Date().toISOString().replace(/[:.]/g, "-")}.webm`, audioBlob.type, duration);
+        void readAudioDuration(audioBlob).then((actualDuration) => {
+          if (!Number.isFinite(actualDuration) || actualDuration <= 0 || actualDuration > MAX_AUDIO_DURATION_SECONDS) {
+            toast({
+              title: "Áudio demasiado longo",
+              description: "A gravação tem de ter no máximo 60 segundos.",
+              variant: "destructive",
+            });
+            return;
+          }
+          const extension = audioBlob.type.includes("mp4") ? "m4a" : audioBlob.type.includes("ogg") ? "ogg" : "webm";
+          const fileName = `audio-${new Date().toISOString().replace(/[:.]/g, "-")}.${extension}`;
+          void uploadAttachment(audioBlob, fileName, audioBlob.type, Math.ceil(actualDuration));
+        }).catch((error: unknown) => {
+          toast({
+            title: "Não foi possível validar o áudio",
+            description: error instanceof Error ? error.message : "Tente gravar novamente.",
+            variant: "destructive",
+          });
+        });
       };
 
       recorder.start(250);
