@@ -210,7 +210,10 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
           </div>
 
           <div className="flex items-center gap-2 mt-1 px-1">
-            <button type="button" onClick={() => onDelete(message)} className="inline-flex min-h-7 items-center gap-1 rounded-md px-1.5 text-[11px] font-semibold opacity-70 hover:opacity-100" style={{ color: T.muted }} aria-label="Apagar mensagem apenas para mim">\n              <Trash2 size={12} /> Apagar\n            </button>\n            <button type="button" onClick={() => onReply(message)} className="inline-flex min-h-7 items-center gap-1 rounded-md px-1.5 text-[11px] font-semibold opacity-70 hover:opacity-100" style={{ color: T.muted }} aria-label="Responder a esta mensagem">
+            <button type="button" onClick={() => onDelete(message)} className="inline-flex min-h-7 items-center gap-1 rounded-md px-1.5 text-[11px] font-semibold opacity-70 hover:opacity-100" style={{ color: T.muted }} aria-label="Apagar mensagem apenas para mim">
+              <Trash2 size={12} /> Apagar
+            </button>
+            <button type="button" onClick={() => onReply(message)} className="inline-flex min-h-7 items-center gap-1 rounded-md px-1.5 text-[11px] font-semibold opacity-70 hover:opacity-100" style={{ color: T.muted }} aria-label="Responder a esta mensagem">
               <Reply size={13} /> Responder
             </button>
             <span className="text-sm font-medium" style={{ color: T.faint }}>
