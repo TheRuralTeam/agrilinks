@@ -196,6 +196,9 @@ BEGIN
   IF position('v_is_marketplace and' IN v_respond) = 0
     OR position('old.pre_order_id is not null' IN v_respond) = 0
     OR position('new.pre_order_id is distinct from old.pre_order_id' IN v_respond) = 0
+    OR position('old.driver_id is not null and new.driver_id is null' IN v_respond) = 0
+    OR position('approved_proposal.status = ''approved''' IN v_respond) = 0
+    OR position('approved_proposal.supplier_responded_at is not null' IN v_respond) = 0
     OR position('buyer_quote_approved is distinct from true' IN v_respond) = 0
     OR position('supplier_quote_approved is distinct from true' IN v_respond) = 0
     OR position('driver_quote_status is distinct from ''approved''' IN v_respond) = 0 THEN
