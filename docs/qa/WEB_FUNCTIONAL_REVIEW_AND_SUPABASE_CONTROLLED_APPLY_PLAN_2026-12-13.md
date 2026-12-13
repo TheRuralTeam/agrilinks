@@ -1,3 +1,19 @@
+# ADENDA — atualização do estado do PR #130 (2026-12-13, verificação posterior)
+
+> Esta adenda prevalece sobre os estados de execução anteriores quando se referem ao HEAD actual; os registos históricos abaixo foram preservados.
+
+- HEAD confirmado: `dc8f0edf0faf6c54c4fb01ecbd1ea6d8b1f4ebaa`.
+- PR #130: aberto, Draft, não merged.
+- GitHub Actions: CI `push` e `pull_request` concluídos com sucesso.
+- Supabase clean migration replay: `push` e `pull_request` concluídos com sucesso.
+- Driver freight notification SQL: concluído com sucesso em `pull_request`.
+- Check combinado: falha apenas em `Vercel`, com `Deployment rate limited — retry in 24 hours` / `api-deployments-free-per-day`.
+- Não há Preview Vercel confirmada para este SHA. Uma Preview Ready de commit anterior não valida o HEAD actual.
+- Não será contratado plano pago nem repetidas tentativas de deployment. A validação browser E2E permanece bloqueada até existir Preview gratuita utilizável ou ambiente de teste equivalente.
+- Nenhuma migration, DDL, DML ou alteração financeira foi aplicada ao Supabase remoto nesta continuação.
+
+---
+
 # ADENDA — estado de validação após revisão contínua (2026-12-13 08:25 UTC)
 
 > Este adendo actualiza o estado de execução; não substitui nem apaga as evidências históricas abaixo.
