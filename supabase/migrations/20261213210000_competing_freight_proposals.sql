@@ -258,12 +258,12 @@ CREATE POLICY "Marketplace participants view freight proposals"
     (SELECT private.can_view_freight_load_proposal(id))
   );
 
-REVOKE ALL ON public.freight_load_proposals FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON public.freight_load_proposals FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT ON public.freight_load_proposals TO authenticated;
 
 -- Proposal history is deliberately not exposed through the Data API. It is
 -- written only by the controlled RPCs below.
-REVOKE ALL ON public.freight_load_proposal_events FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON public.freight_load_proposal_events FROM PUBLIC, anon, authenticated, service_role;
 
 -- The previous trigger made supplier approval permanently true. It must not
 -- participate in the new explicit buyer-selection/supplier-approval workflow.
