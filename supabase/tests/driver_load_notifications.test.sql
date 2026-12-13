@@ -201,7 +201,7 @@ SET verification_status = 'approved'
 WHERE driver_id = '10000000-0000-0000-0000-000000000007';
 
 -- The vehicle is still pending, so licence approval alone must not notify.
-DO $
+DO $notify_test$
 BEGIN
   IF EXISTS (
     SELECT 1 FROM public.notifications
@@ -211,13 +211,13 @@ BEGIN
     RAISE EXCEPTION 'Driver was notified before vehicle approval';
   END IF;
 END;
-$;
+$notify_test$;
 
 UPDATE public.driver_vehicles
 SET verification_status = 'approved'
 WHERE driver_id = '10000000-0000-0000-0000-000000000007';
 
-DO $
+DO $notify_test$
 BEGIN
   IF (
     SELECT count(*) FROM public.notifications
@@ -227,14 +227,14 @@ BEGIN
     RAISE EXCEPTION 'Newly eligible driver was not notified exactly once about the existing load';
   END IF;
 END;
-$;
+$notify_test$;
 
 -- Repeated eligible vehicle updates must not duplicate the same load notification.
 UPDATE public.driver_vehicles
 SET maintenance_valid_until = current_date + 31
 WHERE driver_id = '10000000-0000-0000-0000-000000000007';
 
-DO $
+DO $notify_test$
 BEGIN
   IF (
     SELECT count(*) FROM public.notifications
@@ -244,6 +244,6 @@ BEGIN
     RAISE EXCEPTION 'Repeated eligibility update duplicated the load notification';
   END IF;
 END;
-$;
+$notify_test$;
 
 ROLLBACK;
