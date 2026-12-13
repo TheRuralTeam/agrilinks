@@ -626,3 +626,19 @@ A RPC de 11 argumentos continua a ter internamente predicados menos estritos (`<
 ### Estado de produção
 
 A migration é apenas código na branch. A RPC legada e a ausência do guard continuam observadas no Supabase remoto até uma aplicação controlada e autorizada. Não executar `db push`, migration repair, DDL/DML, merge ou deploy sem autorização explícita e plano de rollback.
+
+
+---
+
+## Confirmação final dos gates de código — 2026-12-13
+
+No commit de código `455c70ee3b575f0cf1b1756681230c70fe990479`:
+- CI push run `49078449641`: success.
+- Supabase clean migration replay push run `49078449628`: success, incluindo replay desde base vazia e verificação do ledger.
+- CI pull_request run `49078453425`: success, build e Marketplace SQL integration.
+- Driver freight notification SQL run `49078453442`: success.
+- O replay duplicado do evento pull_request `49078453439` foi cancelado por concorrência; o replay push do mesmo commit concluiu com sucesso.
+
+No HEAD documental atual `4d6603132ae4236057bf7c92e5ea309cec2a3779`, os workflows de documentação voltaram a correr: CI `49078650770` e clean replay `49078650793` em execução; Driver SQL `49078652349` success.
+
+A validação verde do commit de código mantém-se. O estado remoto continua sem alterações: não houve aplicação das migrations nem deploy.
