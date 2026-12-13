@@ -214,3 +214,51 @@ O commit `f7f499ea7b7c3dbfe89e0749feaeb3e6e6f93d20` — `fix(web): permite ao fo
 A CI e o clean replay completos passaram no HEAD `f7f499e`. O clean replay executou a migration de hardening do ledger e o novo teste estrutural/ACL.
 
 **Limite:** esta correcção fecha a ausência do controlo do fornecedor no fluxo actual, mas não cria propostas concorrentes. A proposta continua embutida em `freight_loads`, que recebe imediatamente o primeiro motorista; a Fase B continua por implementar. A validação browser autenticada/visual não foi executada porque não existe Preview Vercel válida para este HEAD.
+
+
+## FASE B — propostas concorrentes de transporte (2026-12-13)
+
+### Problema do modelo anterior
+
+O fluxo anterior guardava a proposta directamente em `freight_loads` e preenchia `driver_id` no momento em que o primeiro motorista submetia o preço. Isto convertia uma proposta em atribuição logística, retirava a carga do mercado e impedia comparar ofertas. O trigger `keep_supplier_freight_approval_nonblocking` também tornava a aprovação do fornecedor não independente.
+
+### Novo modelo implementado na branch
+
+Migration: `20261213210000_competing_freight_proposals.sql`.
+
+- `freight_load_proposals`: uma proposta independente por motorista/carga, com preço, método, veículo, rota, coordenadas resolvidas e ajustadas, revisão e estado.
+- `freight_load_proposal_events`: trilho append-only para submissão, revisão, selecção, decisão do fornecedor, substituição e atribuição.
+- Índice parcial impede mais de uma proposta activa do mesmo motorista para a mesma carga; outro índice impede mais de uma proposta seleccionada por carga.
+- A submissão não actualiza `freight_loads`, não reserva a carga e não atribui motorista.
+- O comprador recebe e compara propostas por preço/rota/motorista/veículo e escolhe uma.
+- A selecção supersede a selecção anterior, se existir, e notifica fornecedor e motorista.
+- O fornecedor só vê propostas seleccionadas e pode aprovar ou recusar.
+- Só a aprovação do fornecedor atribui motorista/veículo e altera a carga para `accepted`. A trigger existente volta a validar carta aprovada/válida, veículo aprovado/activo, capacidade, segurança, manutenção, inspecção e seguro.
+- Após atribuição, as propostas concorrentes restantes são fechadas como `superseded`.
+- Uma recusa do fornecedor não atribui a carga e permite ao comprador seleccionar outra proposta.
+- Revisões idempotentes actualizam a proposta pendente e incrementam `revision`; chamadas repetidas com os mesmos dados não criam notificações nem eventos duplicados.
+- A rota resolvida e os pontos OSRM pertencem à proposta. Nenhum motorista altera as coordenadas partilhadas da carga ao cotar; as coordenadas em falta só são persistidas na carga quando a atribuição final é aprovada.
+- As atribuições anteriores são preservadas por backfill: registos aprovados só são marcados `approved` quando os três estados antigos confirmavam aprovação; os restantes são identificados como `legacy_assigned`, sem fabricar uma aprovação.
+
+### RPCs e segurança
+
+- `submit_freight_quote(...)`: cria/revisa proposta; substitui e remove a assinatura legada que atribuía imediatamente.
+- `select_freight_proposal(uuid)`: exclusivo do comprador, bloqueia a linha da carga e serializa selecções concorrentes.
+- `respond_to_freight_proposal(uuid, boolean)`: exclusivo do fornecedor; só aceita a proposta seleccionada.
+- `get_my_freight_proposals()`: leitura SECURITY INVOKER, sujeita a RLS; não depende de expor a nova tabela directamente na Data API.
+- Escrita directa na tabela de propostas é revogada; o ledger de eventos não é exposto aos clientes.
+- A trigger que forçava aprovação do fornecedor foi removida. A trigger de aprovação administrativa do motorista/veículo permanece como defesa na fronteira da atribuição.
+- A tabela de propostas foi adicionada à publicação Realtime; os ecrãs do motorista, comprador e fornecedor actualizam as respectivas propostas.
+
+### Web
+
+- `ProximasCargas.tsx`: o motorista mantém a carga no mercado depois de propor, vê o estado da própria proposta, pode rever uma proposta pendente e recebe actualizações Realtime/polling.
+- `Profile.tsx`: o comprador compara ofertas, vê o motorista/veículo e selecciona; o fornecedor vê a proposta escolhida e aprova/recusa.
+- A interface separa claramente proposta submetida, selecção do comprador e atribuição final.
+- As chamadas de leitura passam pelo RPC autenticado, mantendo RLS e evitando depender da exposição automática de novas tabelas públicas.
+
+### Validação e limites
+
+Foi adicionado `supabase/tests/competing_freight_proposals_contract.test.sql` ao clean replay. Verifica RLS, privilégios, índices de concorrência, ausência dos RPCs/triggers legados, segurança das RPCs, serialização e a condição de que a submissão não atribui a carga.
+
+**Ainda não certificado:** o teste é estrutural/ACL, não é ainda um teste runtime completo com perfis autenticados concorrentes. Faltam testar duas ou mais submissões simultâneas, selecção concorrente, troca de selecção, recusa do fornecedor, aprovação final com trigger documental e regressão do checkout/commissionamento. Browser E2E e Preview continuam pendentes. Não aplicar esta migration ao Supabase remoto antes de clean replay, fixtures runtime, backup/restauro e revisão do catálogo remoto.
