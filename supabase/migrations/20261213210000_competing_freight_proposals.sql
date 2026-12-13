@@ -238,7 +238,10 @@ AS $function$
         OR proposal.driver_id = (SELECT auth.uid())
         OR (
           proposal.supplier_id = (SELECT auth.uid())
-          AND proposal.status IN ('selected', 'approved', 'rejected', 'legacy_assigned')
+          AND (
+            proposal.status IN ('selected', 'approved', 'rejected', 'legacy_assigned')
+            OR (proposal.status = 'superseded' AND proposal.supplier_responded_at IS NOT NULL)
+          )
         )
         OR public.is_agrilink_admin()
       )
@@ -1226,7 +1229,10 @@ AS $function$
       OR proposal.driver_id = (SELECT auth.uid())
       OR (
         proposal.supplier_id = (SELECT auth.uid())
-        AND proposal.status IN ('selected', 'approved', 'rejected', 'legacy_assigned')
+        AND (
+          proposal.status IN ('selected', 'approved', 'rejected', 'legacy_assigned')
+          OR (proposal.status = 'superseded' AND proposal.supplier_responded_at IS NOT NULL)
+        )
       )
       OR public.is_agrilink_admin()
     )
