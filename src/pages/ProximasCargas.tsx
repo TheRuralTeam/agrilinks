@@ -400,17 +400,13 @@ const ProximasCargas = () => {
       setMyFreightProposals({});
       return;
     }
-    const { data, error } = await (supabase as any)
-      .from('freight_load_proposals')
-      .select('id, freight_load_id, status, price, revision, created_at')
-      .eq('driver_id', user.id)
-      .order('created_at', { ascending: false });
+    const { data, error } = await supabase.rpc('get_my_freight_proposals');
     if (error) {
       console.warn('[AgriLink] Não foi possível carregar as tuas propostas de transporte.', error);
       return;
     }
     const latestByLoad: Record<string, { id: string; status: string; price: number; revision: number }> = {};
-    for (const proposal of data || []) {
+    for (const proposal of (data || []).filter((row) => row.driver_id === user.id)) {
       if (!latestByLoad[proposal.freight_load_id]) {
         latestByLoad[proposal.freight_load_id] = {
           id: proposal.id,
