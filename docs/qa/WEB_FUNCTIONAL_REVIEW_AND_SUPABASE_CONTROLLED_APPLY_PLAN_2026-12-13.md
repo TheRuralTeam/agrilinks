@@ -217,3 +217,54 @@ Permanecem bloqueados:
 - aplicação remota e certificação financeira/logística.
 
 Qualquer alteração ao Supabase remoto exige autorização explícita depois de os gates de backup, ledger e replay contra cópia remota estarem aprovados.
+
+---
+
+# ADENDA — contrato de histórico GPS e idempotência (2026-12-13)
+
+## Descoberta na revisão do rastreamento Web
+
+A revisão de `src/pages/ProximasCargas.tsx` e da RPC `record_freight_load_location` confirmou dois riscos:
+
+- A fila de posições pendentes estava apenas em memória (`pendingLocationRef`) e guardava uma amostra por carga; refresh, fecho do separador ou crash podiam perder dados ainda não confirmados.
+- A RPC antiga insere uma linha no histórico sempre que recebe `p_record_history = true`. Se o servidor gravar a amostra e a resposta se perder, o retry pode duplicar o histórico.
+
+A leitura read-only do catálogo remoto confirmou que `freight_load_location_history` existe e tem RLS activo, mas não estava criada por uma migration versionada encontrada no repositório. O catálogo remoto também não tinha `client_sample_id` no histórico nem `sampled_at` na posição actual. A policy remota existente `Freight parties can view location history` é limitada aos intervenientes da carga; não foi encontrada policy pública de leitura.
+
+## Correção preparada no PR
+
+Foi adicionada a migration forward-only:
+
+- `supabase/migrations/20261213180000_restore_idempotent_freight_location_history.sql`
+
+A migration:
+
+- repõe o contrato da tabela de histórico no clean replay, sem apagar ou reescrever histórico existente;
+- adiciona uma chave de amostra do cliente com índice único parcial;
+- preserva o instante de captura separadamente do timestamp de gravação do servidor;
+- cria a RPC `record_freight_load_location_sample`, que valida motorista atribuído, estado `in_transit`, coordenadas e telemetria;
+- trata retries com a mesma chave e o mesmo payload como idempotentes, rejeitando reutilização da chave com dados diferentes;
+- impede que uma amostra antiga, sincronizada com atraso, substitua uma posição mais recente;
+- mantém leitura de histórico limitada a participantes e retira escrita directa de clientes na tabela de histórico.
+
+Foi adicionado `supabase/tests/freight_location_history_contract.test.sql` e o clean replay passou a executá-lo. Os tipos Supabase incluem agora os novos campos e a nova RPC.
+
+## Evidência automatizada observada
+
+No HEAD `753269dd0744bdc1f542d6191831878f840f1a2c`:
+
+- CI `push` — success (run `49090325213`);
+- CI `pull_request` — success (run `49090331951`);
+- Driver freight notification SQL `pull_request` — success (run `49090331954`);
+- Supabase clean migration replay `pull_request` — success (run `49090331875`), incluindo o novo teste GPS;
+- Supabase clean migration replay `push` — ainda em execução na última consulta.
+
+## Limites que permanecem
+
+- A página Web ainda chama a RPC antiga `record_freight_load_location`; a nova RPC idempotente ainda não foi ligada ao cliente.
+- A fila offline continua em memória. A persistência IndexedDB e a sincronização ordenada após refresh ainda não foram implementadas.
+- O teste GPS actual valida o contrato estrutural, RLS, privilégios, índice de idempotência e definição da RPC; ainda não executa cenários runtime de duas chamadas idênticas, timeout/retry ou concorrência com fixtures autenticadas.
+- Não houve browser E2E nem teste visual autenticado, porque a Preview Vercel continua bloqueada pela quota gratuita `api-deployments-free-per-day`.
+- Nenhuma migration, DDL, DML ou alteração de dados foi aplicada ao Supabase remoto.
+
+**Decisão:** contrato GPS aprovado apenas em clean replay isolado. Não declarar rastreamento offline concluído nem aplicar a migration à produção. Próximo passo técnico: ligar o cliente à nova RPC e implementar a outbox IndexedDB com ACK confirmado, ordem por timestamp e testes de retry/reload.
