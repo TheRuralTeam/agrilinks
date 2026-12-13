@@ -51,7 +51,7 @@ export default function SupplierOrders() {
     try {
       const { data: products, error: productsError } = await supabase
         .from('products')
-        .select('id,product_type,sale_unit')
+        .select('id,product_type')
         .eq('user_id', user.id);
       if (productsError) throw productsError;
 
@@ -75,7 +75,7 @@ export default function SupplierOrders() {
       const productDetails = new Map(
         (products || []).map((product) => [
           product.id,
-          { name: product.product_type, unit: product.sale_unit || 'kg' },
+          { name: product.product_type },
         ])
       );
       let buyerNames = new Map<string, { full_name: string; phone: string }>();
