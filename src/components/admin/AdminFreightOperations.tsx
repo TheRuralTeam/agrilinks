@@ -146,8 +146,14 @@ const AdminFreightOperations: React.FC = () => {
       }
       const loadResult = await loadQuery;
       if (loadResult.error) throw loadResult.error;
+      const matchingCount = loadResult.count || 0;
+      if (page > 0 && page * PAGE_SIZE >= matchingCount) {
+        setTotalLoads(matchingCount);
+        setPage(Math.max(0, Math.ceil(matchingCount / PAGE_SIZE) - 1));
+        return;
+      }
       const rows = (loadResult.data || []) as Load[];
-      setTotalLoads(loadResult.count || 0);
+      setTotalLoads(matchingCount);
 
       const countLoads = async (configure: (builder: any) => any) => {
         let builder = (supabase as any).from("freight_loads").select("id", { count: "exact", head: true });
@@ -293,7 +299,7 @@ const AdminFreightOperations: React.FC = () => {
         <CardHeader><CardTitle className="text-base">Cargas e entregas</CardTitle><CardDescription>Os estados apresentados vêm directamente dos registos operacionais. GPS e confirmações só aparecem quando foram efectivamente registados.</CardDescription></CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-col sm:flex-row gap-3">
-            <Input value={query} onChange={event => setQuery(event.target.value)} placeholder="Pesquisar produto, motorista, matrícula ou código da carga…" className="sm:max-w-md" />
+            <Input value={query} onChange={event => setQuery(event.target.value)} placeholder="Pesquisar produto, motorista, matrícula ou ID completo da carga…" className="sm:max-w-md" />
             <Select value={statusFilter} onValueChange={setStatusFilter}>
               <SelectTrigger className="sm:w-56"><SelectValue placeholder="Filtrar por estado" /></SelectTrigger>
               <SelectContent>
