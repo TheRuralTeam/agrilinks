@@ -422,3 +422,18 @@ A página `src/pages/Profile.tsx` apresentava propostas de frete ao fornecedor s
 - [ ] Revisão visual responsiva e acessibilidade dos três perfis.
 
 **Estado:** Implementação na branch — Em validação. Não certificada. Sem aplicação remota, merge ou deployment.
+
+
+### Cobertura adicional da Fase B
+
+Foi criado `supabase/tests/competing_freight_proposals_runtime.test.sql`, com fixtures sintéticas e rollback integral. O cenário cobre:
+- submissão de dois motoristas para a mesma carga sem atribuição imediata;
+- retry idempotente e revisão de preço pelo mesmo motorista;
+- selecção do comprador e substituição da proposta seleccionada;
+- recusa do fornecedor sem atribuição;
+- nova proposta após supersessão e aprovação final do fornecedor;
+- atribuição única, fecho das propostas concorrentes e eventos de auditoria;
+- visibilidade RLS por comprador, fornecedor e cada motorista;
+- preservação do fluxo de aceitação de carga genérica sem pré-compra.
+
+Este teste foi integrado no clean replay. Ainda aguarda execução verde no HEAD final. A concorrência real entre sessões simultâneas e browser E2E continuam pendentes.
