@@ -1255,23 +1255,23 @@ export type Database = {
           price?: number
           price_method?: string
           revision?: number
-          route_distance_km?: number
-          route_duration_minutes?: number
-          resolved_destination_lat?: number
-          resolved_destination_lng?: number
-          resolved_origin_lat?: number
-          resolved_origin_lng?: number
+          route_distance_km?: number | null
+          route_duration_minutes?: number | null
+          resolved_destination_lat?: number | null
+          resolved_destination_lng?: number | null
+          resolved_origin_lat?: number | null
+          resolved_origin_lng?: number | null
           selected_at?: string | null
-          snapped_destination_lat?: number
-          snapped_destination_lng?: number
-          snapped_origin_lat?: number
-          snapped_origin_lng?: number
+          snapped_destination_lat?: number | null
+          snapped_destination_lng?: number | null
+          snapped_origin_lat?: number | null
+          snapped_origin_lng?: number | null
           status?: string
           supplier_id?: string
           supplier_responded_at?: string | null
           updated_at?: string
           vehicle_display_name?: string
-          vehicle_id?: string
+          vehicle_id?: string | null
           weight_kg?: number
           product_name?: string
         }
