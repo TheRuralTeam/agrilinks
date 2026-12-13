@@ -482,6 +482,59 @@ A migration cria um helper privado determinístico (`created_at DESC, id DESC`),
 
 O workflow `.github/workflows/ci.yml` inclui agora uma base PostgreSQL isolada para executar fixture, migration e regressões. CI e clean replay estão em execução no HEAD mais recente; ainda não declarar a correção aprovada.
 
-### Limite residual
+### Revogação e ciclo de vida — correção adicional preparada
 
-Esta correção valida KYC no momento de ativação/verificação. A invalidação automática de beneficiários que já estejam ativos quando chega um novo caso KYC não aprovado exige uma regra operacional própria (suspensão/revogação, auditoria e tratamento de operações em curso) e permanece fora desta migration até ser desenhada e testada. Nenhum dado KYC real foi lido ou alterado.
+A migration `20261213120000_revoke_beneficiary_access_on_kyc_regression.sql` fecha o cenário de beneficiário já ativo quando chega uma nova verificação não aprovada:
+
+- Um advisory transaction lock por utilizador serializa callbacks KYC e operações de ativação/verificação.
+- Um trigger `BEFORE` bloqueia a alteração do utilizador do caso KYC e obtém o lock; os guards de payout/P2P usam o mesmo lock.
+- Um trigger `AFTER INSERT OR UPDATE OF status` consulta novamente o último caso. Se não estiver `verified`, suspende e coloca offline os beneficiários P2P, passa beneficiários payout verificados para `rejected`, limpa os campos de verificação e bloqueia payouts em `awaiting_manual_payout` ou `failed`.
+- Payouts em `processing` não são alterados automaticamente. Os IDs ficam registados no evento KYC privado para revisão operacional.
+- Um novo KYC válido não reativa automaticamente beneficiários: exige nova revisão administrativa.
+- O teste verifica tanto INSERT como UPDATE de um caso KYC, revogação, auditoria, bloqueio de payouts pendentes e preservação de payouts em processamento.
+
+Ficheiros:
+- `supabase/migrations/20261213100000_enforce_latest_kyc_status_for_beneficiary_activation.sql`
+- `supabase/migrations/20261213120000_revoke_beneficiary_access_on_kyc_regression.sql`
+- `supabase/tests/beneficiary_kyc_latest_case_fixture.sql`
+- `supabase/tests/beneficiary_kyc_latest_case.test.sql`
+- `supabase/tests/beneficiary_kyc_revocation.test.sql`
+
+### Reconciliação adicional — custódia institucional e documentos legais
+
+As seis migrations seguintes têm correspondência exata de versão no ledger remoto:
+
+| Migration local | Versão remota |
+|---|---|
+| `20261208233021_agrilink_institutional_custody_kyc_and_legal_terms_foundation.sql` | `20261208233021` |
+| `20261208233323_agrilink_admin_custody_recipient_queue.sql` | `20261208233323` |
+| `20261208233624_agrilink_enforce_institutional_custody_at_payment_intent.sql` | `20261208233624` |
+| `20261209004657_align_marketplace_checkout_with_verified_custody.sql` | `20261209004657` |
+| `20261209015247_agrilink_authorized_representative_custody.sql` | `20261209015247` |
+| `20261209015356_agrilink_representative_custody_admin_projection.sql` | `20261209015356` |
+
+Definições remotas consultadas: `admin_configure_payment_recipient_custody`, `admin_verify_payment_recipient_custody`, `admin_list_payment_recipient_custody`, `get_marketplace_payment_recipients`, `create_authorized_recipient_payment_intent` e `get_marketplace_checkout_summary`. As RPCs têm `SECURITY DEFINER`, `search_path = ''`, sem EXECUTE para `anon`, e acesso `authenticated` com validação funcional administrativa onde aplicável.
+
+Controlos de dados:
+- `payment_authorized_recipients`: RLS ativo, sem policies diretas; `anon` e `authenticated` sem privilégios de tabela. O acesso de aplicação passa por RPCs.
+- `private.identity_verification_cases` e `private.identity_verification_events`: RLS ativo, sem policies de cliente; o schema `private` não concede USAGE a `anon` nem a `authenticated`.
+- `legal_document_versions`: RLS ativo com leitura apenas de documentos publicados.
+- `legal_document_acceptances`: RLS ativo, sem policy de leitura direta; privilégios de tabela limitados aos papéis internos observados.
+- `record_identity_provider_result(...)`: EXECUTE limitado a `service_role`.
+
+### P2 — consistência dos predicados de custódia
+
+`get_marketplace_checkout_summary` exige explicitamente os atores de custódia não nulos e distintos, os dados legais e, para representante autorizado, o nome do principal. `get_marketplace_payment_recipients` e `create_authorized_recipient_payment_intent` usam um subconjunto dos predicados. As constraints da tabela e `admin_verify_payment_recipient_custody` também exigem dados legais e separação entre criador/verificador, pelo que não foi demonstrado bypass de utilizador: a tabela não aceita escrita direta de `authenticated`. Ainda assim, a diferença entre as três RPCs deve ser harmonizada numa migration futura e coberta por testes, para que listagem, resumo e criação de intent tenham exatamente o mesmo gate.
+
+### Separação de funções — regra pendente de decisão
+
+A ativação geral exige `created_by`, `verified_by` e `activated_by` distintos. A custódia exige `custody_created_by` diferente de `custody_verified_by`. A ativação não compara o seu ator com os dois atores específicos da custódia. A configuração atual garante independência dentro de cada fluxo, mas não define se os papéis dos dois fluxos devem ser globalmente distintos. Manter como decisão de política pendente, não como bypass comprovado.
+
+### Validação do HEAD atual
+
+- HEAD: `13166d4d4d5f43db708350ed6c8cc84f7c1f2a3b`.
+- CI run `49077054733`: success.
+- Supabase clean migration replay run `49077054768`: success.
+- Marketplace SQL integration job: success, incluindo os testes de ativação e revogação KYC.
+- PR event: CI run `49077060266` success; Driver freight notification SQL run `49077060312` success; replay PR run `49077060267` ainda a confirmar no momento desta atualização.
+- Nenhuma migration foi aplicada ao Supabase remoto. Nenhum dado KYC real foi consultado ou alterado.
