@@ -3420,6 +3420,7 @@ export type Database = {
           location: string
           payment_status?: string
           product_id: string
+          product_unit_snapshot?: string | null
           quantity: number
           reservation_expires_at?: string | null
           status?: string
