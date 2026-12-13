@@ -402,10 +402,10 @@ A sequência corretiva deve preservar defesa em profundidade: remover a RPC lega
 - A tabela `payment_recipient_workflow_settings` existe com RLS ativo, sem policies, e acesso de tabela limitado aos papéis internos observados.
 - As RPCs de leitura/alteração/verificação existem com `search_path = ''`; EXECUTE não está disponível para `anon`, e está disponível para `authenticated` com validação funcional por `assert_payment_admin()`.
 - O trigger `trg_enforce_payment_recipient_workflow_checks` está instalado e executa `enforce_payment_recipient_workflow_checks()`.
-- **Defeito funcional confirmado:** o trigger usa `regexp_replace(..., '\\s+', ...)` tanto para normalização como para deteção de duplicados. Com `standard_conforming_strings = on`, a expressão SQL com duas barras invertidas não remove espaços internos. Teste read-only no PostgreSQL remoto: o padrão de duas barras deixou `AB 12` inalterado; o padrão de uma barra e a classe POSIX `[[:space:]]+` produziram `AB12`.
-- Consequência: identificadores equivalentes com espaços internos podem não ser normalizados para a mesma chave e a verificação de duplicados pode ser contornada por variações de espaçamento.
-- Classificação: **migration presente, mas regra de normalização/duplicados funcionalmente defeituosa**. Não é uma migration ausente.
-- Correção recomendada: criar uma nova migration forward-only (não editar a migration histórica) que substitua o padrão por `[[:space:]]+` ou por uma expressão regular corretamente escapada; adicionar testes com espaços iniciais, finais, simples, múltiplos e tabs; manter o advisory lock e validar concorrência de inserções. A nova migration deverá ser criada pelo fluxo normal da Supabase CLI e testada em replay isolado antes de qualquer proposta remota.
+- A expressão no ficheiro Git e na definição remota usa uma barra invertida (`\\s+`) e está correta no PostgreSQL com `standard_conforming_strings = on`.
+- Teste read-only remoto com literais dollar-quoted: `\\s+` e `[[:space:]]+` normalizaram `AB 12` para `AB12`; o padrão com duas barras literais deixou o espaço intacto.
+- **Correção da auditoria anterior:** a suspeita de defeito na regex foi um falso positivo causado pelo padrão de duas barras usado no teste inicial, não pelo código instalado. Retirar a classificação P1 e não criar migration para esta regex.
+- O trigger mantém o advisory lock transacional e a comparação normalizada para duplicados. A validação de concorrência e cobertura de tabs continua recomendada como teste de robustez, mas não há evidência de falha funcional na implementação atual.
 
 ### Limites desta reconciliação
 
@@ -455,3 +455,33 @@ Fica pendente validar formalmente se a política de três atores deve abranger t
 - As tabelas KYC privadas mantêm RLS ativo e não apresentam policies de cliente; preservar este isolamento e nunca expor dados biométricos/documentais em views públicas ou logs.
 
 Nenhum registo KYC real foi consultado. As consultas limitaram-se a definições, metadados, constraints, grants e um teste lógico com valores sintéticos. Nenhuma escrita foi executada.
+
+
+---
+
+## Correção de evidência e implementação da correção KYC — 2026-12-13
+
+### Regex de identificadores — falso positivo retirado
+
+A afirmação anterior de que a expressão estava defeituosa foi incorreta. O SQL de produção e a migration local contêm `\\s+` (uma barra invertida), que o PostgreSQL interpreta corretamente como classe de whitespace. O teste read-only corrigido confirmou `AB 12 → AB12`. Não é necessário alterar a migration de normalização; a classificação P1 foi retirada.
+
+### KYC — problema confirmado e correção preparada
+
+A definição remota dos dois triggers confirmou a falha:
+- payout: filtra `status='verified'` antes de ordenar por `created_at DESC`; a consulta continua a encontrar um caso antigo `verified` mesmo quando existe um caso posterior `rejected`;
+- P2P: usa `EXISTS(status='verified')` sem ordenar os casos.
+
+Foi também identificado que o trigger de payout original só corria em `UPDATE OF status`, não em `INSERT`. A migration nova passa a proteger também a inserção de beneficiários de payout.
+
+Ficheiros adicionados à branch:
+- `supabase/migrations/20261213100000_enforce_latest_kyc_status_for_beneficiary_activation.sql`
+- `supabase/tests/beneficiary_kyc_latest_case_fixture.sql`
+- `supabase/tests/beneficiary_kyc_latest_case.test.sql`
+
+A migration cria um helper privado determinístico (`created_at DESC, id DESC`), exige que o caso mais recente esteja `verified` nos dois triggers e passa a proteger também a inserção de beneficiários de payout. O teste cobre rejeição posterior, `review_required`, caso válido mais recente, empate temporal determinístico, inserção/atualização e grants do helper.
+
+O workflow `.github/workflows/ci.yml` inclui agora uma base PostgreSQL isolada para executar fixture, migration e regressões. CI e clean replay estão em execução no HEAD mais recente; ainda não declarar a correção aprovada.
+
+### Limite residual
+
+Esta correção valida KYC no momento de ativação/verificação. A invalidação automática de beneficiários que já estejam ativos quando chega um novo caso KYC não aprovado exige uma regra operacional própria (suspensão/revogação, auditoria e tratamento de operações em curso) e permanece fora desta migration até ser desenhada e testada. Nenhum dado KYC real foi lido ou alterado.
