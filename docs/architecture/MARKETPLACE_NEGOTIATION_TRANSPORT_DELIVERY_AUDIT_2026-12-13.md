@@ -110,8 +110,12 @@ Os nomes abaixo são nomes de trabalho para a arquitetura. **Não se afirma que 
 - [x] Confirmar no código versionado o índice único carga–pré-compra e o modelo de proposta embutido em `freight_loads`.
 - [x] Confirmar evidência única por carga e semântica do QR persistente.
 - [x] Identificar o ledger de eventos e os riscos de `ELSIF`/cascade.
-- [ ] Consultar novamente o catálogo real e reconciliar o ledger de migrations antes de qualquer DDL.
-- [ ] Inventariar RLS, grants, RPCs, triggers, índices e dependências das páginas envolvidas.
+- [x] Consultar o catálogo remoto read-only e confirmar índices, FKs, triggers, grants e policies.
+- [x] Identificar a RPC legada `submit_freight_quote` de 5 parâmetros ainda executável por `authenticated`.
+- [ ] Reconciliar o ledger remoto com os ficheiros versionados e validar a remoção da RPC legada em clone isolado.
+- [ ] Inventariar integralmente RLS, grants, RPCs, triggers, índices e dependências das páginas envolvidas.
+
+**Bloqueio P0:** a migration `20261206120000_notify_drivers_using_registered_vehicle_capacity.sql` existe no repositório, mas não consta do ledger remoto; a função antiga de 5 parâmetros continua presente e executável. Ver [auditoria do catálogo remoto](./MARKETPLACE_LIFECYCLE_PRODUCTION_CATALOG_AUDIT_2026-12-13.md). Não avançar para certificação do transporte até este bloqueio ser resolvido e testado.
 
 ### Fase B — propostas concorrentes
 - [ ] Criar modelo independente de propostas, depois de definir a relação correta entre pedido e operação de transporte.
