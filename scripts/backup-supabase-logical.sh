@@ -19,7 +19,8 @@ command -v docker >/dev/null 2>&1 || fail "Docker não encontrado; supabase db d
 umask 077
 timestamp="$(date -u +'%Y%m%dT%H%M%SZ')"
 backup_dir="${BACKUP_ROOT%/}/$PROJECT_REF/$timestamp"
-mkdir -p "$backup_dir"
+mkdir -p "$(dirname "$backup_dir")"
+mkdir "$backup_dir"
 chmod 700 "$backup_dir"
 
 manifest="$backup_dir/MANIFEST.txt"
