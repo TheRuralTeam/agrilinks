@@ -224,6 +224,13 @@ DROP FUNCTION IF EXISTS public.submit_freight_quote(
   uuid, double precision, double precision, double precision, double precision, boolean
 );
 
+-- Remove the immediately previous signature too; leaving it callable would
+-- preserve the old single-driver assignment path as a bypass.
+DROP FUNCTION IF EXISTS public.submit_freight_quote(
+  uuid, text, numeric, numeric, integer, uuid,
+  double precision, double precision, double precision, double precision, boolean
+);
+
 CREATE FUNCTION public.submit_freight_quote(
   p_freight_load_id uuid,
   p_price_method text,
