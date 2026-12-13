@@ -224,3 +224,22 @@ A correção deverá ser forward-only, sem reescrever migrations históricas. In
 3. Rever migrations de intents, snapshot financeiro, reconciliação bancária e alocações.
 4. Corrigir o defeito da regex numa migration nova, apenas depois de preparar teste de regressão e replay.
 5. Manter a produção sem alterações até à matriz completa, replay e autorização explícita.
+
+
+---
+
+## Novo blocker KYC e revisão de separação de funções — 2026-12-13
+
+### KYC histórico — P1
+
+A leitura do catálogo confirmou que a UI/RPC de estado KYC devolve o caso mais recente, mas os triggers de payout e P2P aceitam a existência de qualquer caso histórico `verified`. Como a tabela permite múltiplos casos por utilizador, uma sequência `verified → rejected/review_required/expired` pode deixar o beneficiário elegível pelos triggers apesar do último resultado já não ser válido.
+
+A correção deverá usar deterministicamente o caso mais recente por utilizador (ou por âmbito de documento definido), bloquear estados não verificados e incluir testes negativos de regressão. Não apagar nem substituir o histórico de KYC.
+
+### Separação de funções — verificar regra completa
+
+A ativação geral do destinatário distingue `created_by`, `verified_by` e `activated_by`. A custódia institucional tem também `custody_created_by` e `custody_verified_by`. Rever se o requisito de três atores distintos se aplica a todos os papéis combinados; a RPC de ativação observada não compara diretamente o ativador com os dois campos específicos da custódia. Classificar como revisão pendente até confirmar o requisito funcional e testar a matriz de atores.
+
+### Limites
+
+As tabelas privadas KYC têm RLS ativo sem policies de cliente; preservar este controlo. Nenhum dado pessoal/KYC real foi consultado. Nenhuma escrita remota foi executada.
