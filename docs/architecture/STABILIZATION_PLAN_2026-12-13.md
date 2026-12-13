@@ -2,216 +2,137 @@
 
 ## Objetivo e limites
 
-Estabilizar a aplicação Web antes de iniciar a evolução Mobile. O trabalho deve alinhar frontend, backend, schema PostgreSQL/Supabase, migrations, segurança e testes. Esta fase não autoriza alterações à base de produção, deploy, merge ou alteração de secrets.
+Estabilizar a aplicação Web antes de iniciar a evolução Mobile, alinhando frontend, backend, PostgreSQL/Supabase, migrations, segurança e testes.
+
+Este plano não autoriza merge, deploy, DDL/DML de produção, alteração de secrets, nem execução de migration repair ou db push. Todas as consultas remotas realizadas nesta fase foram read-only.
 
 ## Estado de referência
 
-- Repositório: `TheRuralTeam/agrilinks`.
-- Branch de auditoria: `audit/marketplace-lifecycle-20261213`.
+- Repositório: TheRuralTeam/agrilinks.
+- Branch: audit/marketplace-lifecycle-20261213.
 - PR #130: aberto, Draft, não merged.
-- Commit auditado: `788e75a167d88b4a360f1b54516fb258cd846a5d`.
-- Supabase remoto foi consultado anteriormente em modo read-only; a divergência do ledger e a RPC antiga de 5 argumentos permanecem P0.
-- Vercel pode bloquear previews por limite diário do plano Free; isso é uma limitação externa, não um defeito de build.
+- Commit de referência: 7667ba34bd646a6671fd54fd16aa32dca808e9ee.
+- CI: run 49073036936, success.
+- Driver freight notification SQL: run 49073036916, success.
+- Supabase clean migration replay: run 49073036996, success.
+- Catálogo remoto: consultado sem escrita; a RPC legada e a ausência do guard de atribuição continuam P0.
+- Vercel: não iniciar deployments repetidos nem tentar contornar limites do plano Free.
 
-## Evidência CI mais recente consultada
+## Descoberta P0 confirmada no catálogo remoto
 
-Execuções para o commit de referência:
-- `49051164961` — Supabase clean migration replay: success.
-- `49051165007` — Driver freight notification SQL: success.
-- `49051164966` — CI: failure.
-  - build: success.
-  - Marketplace SQL integration tests: failure.
-  - erro: `Expected pending licence assignment to be rejected`.
-  - o teste executa `driver_load_notifications_fixture.sql`, depois `20261206120000_notify_drivers_using_registered_vehicle_capacity.sql`, e por fim `driver_load_notifications.test.sql`.
-  - a fixture instala o modelo mínimo de notificações/RPC legada, mas não instala o trigger de validação de atribuição de motorista.
-  - o trigger de validação está definido em `20261208130000_require_approved_driver_dispatch.sql`, função `private.enforce_approved_driver_freight_assignment()`, trigger `trg_enforce_approved_driver_freight_assignment`.
-  - logo, o teste negativo de atribuição está a ser executado sem a proteção que pretende validar. A correção é compor a fixture com a migration de dispatch guard e confirmar os seus pré-requisitos no schema isolado; não remover nem relaxar a asserção.
+A consulta direta ao PostgreSQL remoto confirmou:
 
-## Bloqueios P0
+1. Continuam instaladas as duas assinaturas de public.submit_freight_quote: a antiga de 5 parâmetros e a atual de 11.
+2. Ambas são SECURITY DEFINER e têm EXECUTE para authenticated e service_role.
+3. A assinatura antiga ainda usa users.load_capacity_kg e não valida carta/veículo registados.
+4. A assinatura atual ainda aceita estados diferentes de rejected nos predicados de aprovação da carta e do veículo.
+5. A função private.enforce_approved_driver_freight_assignment() não existe.
+6. O trigger trg_enforce_approved_driver_freight_assignment não foi encontrado em freight_loads.
+7. O ledger remoto não contém as versões 20261206120000 e 20261208130000.
 
-1. **CI fixture incompleta:** incluir a migration `20261208130000_require_approved_driver_dispatch.sql` no cenário isolado antes dos testes de atribuição, adaptando a fixture apenas com as colunas/constraints necessárias e verificando que os casos positivos e negativos exercitam o trigger real.
-2. **RPC de transporte legada:** o catálogo remoto mostrou a assinatura `submit_freight_quote(uuid,text,numeric,numeric,integer)` ainda executável por `authenticated`, sem os controlos completos da versão atual. Não certificar transporte nem aplicar correção remota até reconciliar o ledger e testar a remoção em clone isolado.
-3. **Ledger de migrations:** há versões remotas com timestamps divergentes dos ficheiros Git. Comparar versão por versão, conteúdo aplicado, migrations sem ficheiro e ficheiros ausentes do ledger. Proibido executar push/reset/repair automático antes de plano aprovado.
-4. **Preview Vercel:** respeitar o limite de deployments do plano; não criar deployments repetidos nem tentar contornar a quota.
+**Conclusão:** o teste isolado verde prova a correção dentro da fixture de CI; não prova que a proteção está instalada em produção. O transporte continua bloqueado para certificação E2E.
 
-## Plano de estabilização faseado
+## Plano de trabalho
 
-### Fase 0 — Congelar e estabelecer baseline
-- Manter PRs independentes por domínio.
-- Não fazer merge/deploy nem DDL/DML de produção.
-- Fixar commits de referência e associar cada resultado CI ao SHA exato.
-- Distinguir falha de código, falha de teste/fixture e limitação externa.
+### Fase 0 — Baseline e contenção
 
-### Fase 1 — CI determinístico
-- Corrigir a fixture de elegibilidade/atribuição de motorista para instalar o trigger real.
-- Executar o teste isolado com aprovação, licença pendente, veículo pendente, seguro expirado, capacidade insuficiente e tentativa de reatribuição.
-- Reexecutar integração SQL completa e replay limpo.
-- Não alterar asserções para contornar erros.
+- Manter o PR #130 aberto e em Draft.
+- Não fazer merge nem deploy.
+- Não executar alterações na base remota.
+- Associar todos os resultados ao SHA exato.
+- Distinguir resultados de CI, replay isolado, catálogo remoto e QA funcional.
 
-### Fase 2 — Contrato frontend/backend
-- Inventariar cada fluxo Web por página, hook, serviço, RPC, tabela, policy e Edge Function.
-- Para cada mutação, documentar payload, validação, autorização, estados possíveis, erros e idempotência.
-- Eliminar chamadas a RPCs legadas e dependências de escrita direta incompatíveis com RLS.
-- Gerar/validar tipos Supabase contra o schema efetivo; não editar tipos manualmente para mascarar divergências.
+### Fase 1 — Revisão técnica do PR #130
 
-### Fase 3 — Integridade e segurança da base de dados
-- Inventariar todas as funções SECURITY DEFINER, search_path, grants, RLS, triggers e FKs críticas.
-- Testar privilégios negativos para anon/authenticated/service_role e isolamento por participante.
-- Corrigir eventos perdidos por alterações simultâneas e riscos de cascata no histórico através de migrations aditivas e compatíveis.
-- Preservar os estados comercial, financeiro e logístico como dimensões independentes.
+- Rever a migration de remoção da RPC antiga.
+- Rever a migration do trigger de aprovação administrativa.
+- Confirmar que a função atual de submissão não permite contornar a aprovação.
+- Confirmar que os testes cobrem motorista aprovado, carta pendente, veículo pendente, seguro/inspeção/manutenção expirados, capacidade insuficiente e tentativa de reatribuição.
+- Confirmar grants e revogações para PUBLIC, anon, authenticated e service_role.
+- Corrigir documentação desatualizada e garantir que os testes permanecem estritos.
 
-### Fase 4 — Reconciliação do schema remoto
-- Produzir matriz: versão remota, ficheiro Git, hash/conteúdo, dependências, estado e divergência.
-- Reproduzir o schema desde zero e comparar catálogo final.
-- Preparar plano de reconciliação sem executar em produção.
-- Só propor alteração remota após revisão e autorização explícita.
+### Fase 2 — Reconciliação integral do ledger
 
-### Fase 5 — Validação funcional Web
-- QA com contas separadas de comprador, fornecedor, motorista e admin.
-- Testar pré-compra, aceitação, negociação, pagamento, reconciliação, recolha, GPS, evidência, recebimento, histórico e notificações.
-- Testar concorrência, duplicados, cancelamento, retries, offline e permissões negativas.
-- Manter a certificação E2E bloqueada até evidência integral.
+Construir uma matriz auditável com:
+- timestamp remoto;
+- nome remoto;
+- ficheiro Git correspondente;
+- hash do conteúdo versionado;
+- objetos SQL que a migration cria/altera/remove;
+- evidência do estado atual desses objetos;
+- dependências e ordem;
+- classificação: equivalente, ausente, divergente ou ainda não determinado.
 
-### Fase 6 — Evolução do produto
-- Só depois da estabilização, desenhar propostas concorrentes, transporte agrupado, paragens, recibos por encomenda e QR single-use.
-- Introduzir modelo novo em paralelo, migrar dados com validação e retirar legado apenas após compatibilidade comprovada.
-- Mobile fica fora do âmbito desta fase.
+Não inferir equivalência apenas por nomes parecidos ou timestamps próximos. Identificar também ficheiros locais ausentes do ledger e versões remotas sem ficheiro correspondente.
 
-## Matriz de conclusão
+### Fase 3 — Replay e validação isolada
 
-| Gate | Critério |
+- Reproduzir a sequência completa em PostgreSQL isolado.
+- Aplicar migrations na ordem versionada real.
+- Verificar catálogo final: funções, assinaturas, triggers, grants, RLS, constraints e índices.
+- Executar testes negativos de RPC e de atribuição.
+- Reexecutar CI e clean replay no mesmo SHA.
+- Não usar a produção como ambiente de teste.
+
+### Fase 4 — Plano de correção remota
+
+- Só depois da matriz e replay aprovados, propor a sequência exata de alteração.
+- Incluir pré-condições, impacto, verificação pós-aplicação e rollback.
+- Não usar migration repair para declarar SQL aplicado quando o catálogo não comprova o estado correspondente.
+- Não usar db push enquanto existirem divergências por explicar.
+- Solicitar autorização explícita antes de qualquer alteração remota.
+
+### Fase 5 — Contrato Web e integridade
+
+- Inventariar páginas, hooks, serviços, RPCs, tabelas, policies e Edge Functions.
+- Documentar payloads, autorização, transições, idempotência e erros.
+- Remover chamadas a RPCs legadas do cliente e scripts.
+- Testar RLS e privilégios negativos.
+- Preservar separação entre estado comercial, financeiro e logístico.
+- Proteger histórico transacional contra cascatas destrutivas.
+
+### Fase 6 — QA funcional Web
+
+Testar com contas distintas de comprador, fornecedor, motorista e administrador:
+- pré-compra e aceitação;
+- propostas e aprovação de transporte;
+- intenção de pagamento e crédito bancário independente;
+- recolha, GPS e modo offline;
+- evidência de entrega e confirmação do comprador;
+- alocações e libertação;
+- notificações e histórico;
+- duplicados, retries, concorrência, cancelamentos e permissões negativas.
+
+A certificação E2E só ocorre quando as três dimensões — comercial, financeira e logística — forem verificadas separadamente.
+
+### Fase 7 — Evolução do modelo de transporte
+
+Depois da estabilização:
+- introduzir propostas concorrentes independentes por motorista;
+- aceitar uma única proposta de forma atómica;
+- permitir uma operação de transporte com várias encomendas e paragens ordenadas;
+- registar evidência e confirmação por encomenda/paragem;
+- introduzir QR de confirmação single-use, com hash, expiração, limite de tentativas e vínculo ao comprador/encomenda;
+- manter pagamentos e alocações individualizados por encomenda.
+
+**Rateio aceite:** o custo de cada comprador será proporcional ao peso e à distância atribuível à respetiva paragem. A implementação deverá repartir os custos por segmentos da rota, distribuindo cada segmento entre as encomendas a bordo proporcionalmente ao peso, sem duplicar troços partilhados. O valor individual e a base de cálculo serão apresentados antes do pagamento; a soma dos rateios deverá reconciliar exatamente com o total da operação.
+
+Mobile permanece fora do âmbito até à conclusão da estabilização Web.
+
+## Gates de conclusão
+
+| Gate | Critério de aprovação |
 |---|---|
-| CI | Build, TypeScript, lint, testes gerais e integração SQL verdes no mesmo SHA |
-| Replay | Reconstrução limpa e validação de catálogo final |
-| Segurança | RLS/grants/RPCs negativas testadas |
-| Migrations | Ledger remoto reconciliado sem alterações automáticas |
-| Web E2E | Fluxo multiutilizador com provas comercial, financeira e logística |
-| Produção | Autorização explícita e plano de rollback aprovado |
+| CI | Build, TypeScript, lint e integração SQL verdes no mesmo SHA |
+| Replay | Reconstrução limpa e catálogo final validado |
+| Segurança | RPCs, grants, RLS e testes negativos aprovados |
+| Ledger | Matriz remoto/Git reconciliada e revista |
+| Produção | Plano com rollback e autorização explícita |
+| Web E2E | Fluxo multiutilizador com evidência comercial, financeira e logística |
 
 ## Registo de alterações
 
-- 2026-12-13: criado plano inicial com base na auditoria do PR #130 e nos logs CI consultados. Nenhuma alteração à produção.
-
-## Primeira correção aplicada — fixture CI de atribuição de motorista
-
-- 2026-12-13: o workflow `.github/workflows/ci.yml` foi atualizado no commit `b88edec01a455eb9ba484b2a1f61deb9270b7418` para executar `20261208130000_require_approved_driver_dispatch.sql` depois da migration de notificações e antes do teste SQL.
-- A migration instala o trigger real `trg_enforce_approved_driver_freight_assignment`, que é o componente que rejeita atribuições com carta/veículo pendentes ou documentos expirados.
-- O teste mantém as asserções negativas; não foi removida nem relaxada qualquer proteção.
-- A execução CI deste novo commit ainda está pendente de resultado. A correção só será considerada validada depois dos logs do novo run.
-
-## Segunda correção aplicada — isolamento dos roles na fixture de chat
-
-- 2026-12-13: o CI da integração SQL falhou no passo `Test direct chat conversation unification`, antes de executar a migration/teste de chat, com `ERROR: role "anon" already exists`.
-- Causa: PostgreSQL roles são objetos do cluster, não isolados por database. O job cria databases separados no mesmo serviço PostgreSQL; a fixture de driver já cria `anon` e `authenticated` no cluster, e a fixture de chat tentava criá-los novamente sem verificar existência.
-- Correção aplicada em `supabase/tests/direct_chat_conversation_fixture.sql`, commit `fe4aacf59129144906c1b80f475b3a9b56e51de9`: criação condicional de `anon` e `authenticated` através de `pg_roles`, preservando os privilégios/asserções dos testes. Não se alterou a migration de produto nem se removeu qualquer teste.
-- Evidência do mesmo SHA anterior: teste de driver passou, build passou e replay limpo passou. A integração SQL parou na fixture de chat; os passos seguintes foram ignorados. A nova fixture ainda precisa de execução CI no novo SHA para validação.
-- Âmbito: alteração exclusiva de fixture de CI; nenhuma operação no Supabase remoto, dados financeiros/logísticos ou produção.
-
-- Ajuste de revisão da própria fixture: a primeira gravação do bloco condicional ficou com delimitador dollar-quote incompleto. Foi corrigido imediatamente para o delimitador explícito `$roles# Plano de estabilização técnica do AgriLink — 2026-12-13
-
-## Objetivo e limites
-
-Estabilizar a aplicação Web antes de iniciar a evolução Mobile. O trabalho deve alinhar frontend, backend, schema PostgreSQL/Supabase, migrations, segurança e testes. Esta fase não autoriza alterações à base de produção, deploy, merge ou alteração de secrets.
-
-## Estado de referência
-
-- Repositório: `TheRuralTeam/agrilinks`.
-- Branch de auditoria: `audit/marketplace-lifecycle-20261213`.
-- PR #130: aberto, Draft, não merged.
-- Commit auditado: `788e75a167d88b4a360f1b54516fb258cd846a5d`.
-- Supabase remoto foi consultado anteriormente em modo read-only; a divergência do ledger e a RPC antiga de 5 argumentos permanecem P0.
-- Vercel pode bloquear previews por limite diário do plano Free; isso é uma limitação externa, não um defeito de build.
-
-## Evidência CI mais recente consultada
-
-Execuções para o commit de referência:
-- `49051164961` — Supabase clean migration replay: success.
-- `49051165007` — Driver freight notification SQL: success.
-- `49051164966` — CI: failure.
-  - build: success.
-  - Marketplace SQL integration tests: failure.
-  - erro: `Expected pending licence assignment to be rejected`.
-  - o teste executa `driver_load_notifications_fixture.sql`, depois `20261206120000_notify_drivers_using_registered_vehicle_capacity.sql`, e por fim `driver_load_notifications.test.sql`.
-  - a fixture instala o modelo mínimo de notificações/RPC legada, mas não instala o trigger de validação de atribuição de motorista.
-  - o trigger de validação está definido em `20261208130000_require_approved_driver_dispatch.sql`, função `private.enforce_approved_driver_freight_assignment()`, trigger `trg_enforce_approved_driver_freight_assignment`.
-  - logo, o teste negativo de atribuição está a ser executado sem a proteção que pretende validar. A correção é compor a fixture com a migration de dispatch guard e confirmar os seus pré-requisitos no schema isolado; não remover nem relaxar a asserção.
-
-## Bloqueios P0
-
-1. **CI fixture incompleta:** incluir a migration `20261208130000_require_approved_driver_dispatch.sql` no cenário isolado antes dos testes de atribuição, adaptando a fixture apenas com as colunas/constraints necessárias e verificando que os casos positivos e negativos exercitam o trigger real.
-2. **RPC de transporte legada:** o catálogo remoto mostrou a assinatura `submit_freight_quote(uuid,text,numeric,numeric,integer)` ainda executável por `authenticated`, sem os controlos completos da versão atual. Não certificar transporte nem aplicar correção remota até reconciliar o ledger e testar a remoção em clone isolado.
-3. **Ledger de migrations:** há versões remotas com timestamps divergentes dos ficheiros Git. Comparar versão por versão, conteúdo aplicado, migrations sem ficheiro e ficheiros ausentes do ledger. Proibido executar push/reset/repair automático antes de plano aprovado.
-4. **Preview Vercel:** respeitar o limite de deployments do plano; não criar deployments repetidos nem tentar contornar a quota.
-
-## Plano de estabilização faseado
-
-### Fase 0 — Congelar e estabelecer baseline
-- Manter PRs independentes por domínio.
-- Não fazer merge/deploy nem DDL/DML de produção.
-- Fixar commits de referência e associar cada resultado CI ao SHA exato.
-- Distinguir falha de código, falha de teste/fixture e limitação externa.
-
-### Fase 1 — CI determinístico
-- Corrigir a fixture de elegibilidade/atribuição de motorista para instalar o trigger real.
-- Executar o teste isolado com aprovação, licença pendente, veículo pendente, seguro expirado, capacidade insuficiente e tentativa de reatribuição.
-- Reexecutar integração SQL completa e replay limpo.
-- Não alterar asserções para contornar erros.
-
-### Fase 2 — Contrato frontend/backend
-- Inventariar cada fluxo Web por página, hook, serviço, RPC, tabela, policy e Edge Function.
-- Para cada mutação, documentar payload, validação, autorização, estados possíveis, erros e idempotência.
-- Eliminar chamadas a RPCs legadas e dependências de escrita direta incompatíveis com RLS.
-- Gerar/validar tipos Supabase contra o schema efetivo; não editar tipos manualmente para mascarar divergências.
-
-### Fase 3 — Integridade e segurança da base de dados
-- Inventariar todas as funções SECURITY DEFINER, search_path, grants, RLS, triggers e FKs críticas.
-- Testar privilégios negativos para anon/authenticated/service_role e isolamento por participante.
-- Corrigir eventos perdidos por alterações simultâneas e riscos de cascata no histórico através de migrations aditivas e compatíveis.
-- Preservar os estados comercial, financeiro e logístico como dimensões independentes.
-
-### Fase 4 — Reconciliação do schema remoto
-- Produzir matriz: versão remota, ficheiro Git, hash/conteúdo, dependências, estado e divergência.
-- Reproduzir o schema desde zero e comparar catálogo final.
-- Preparar plano de reconciliação sem executar em produção.
-- Só propor alteração remota após revisão e autorização explícita.
-
-### Fase 5 — Validação funcional Web
-- QA com contas separadas de comprador, fornecedor, motorista e admin.
-- Testar pré-compra, aceitação, negociação, pagamento, reconciliação, recolha, GPS, evidência, recebimento, histórico e notificações.
-- Testar concorrência, duplicados, cancelamento, retries, offline e permissões negativas.
-- Manter a certificação E2E bloqueada até evidência integral.
-
-### Fase 6 — Evolução do produto
-- Só depois da estabilização, desenhar propostas concorrentes, transporte agrupado, paragens, recibos por encomenda e QR single-use.
-- Introduzir modelo novo em paralelo, migrar dados com validação e retirar legado apenas após compatibilidade comprovada.
-- Mobile fica fora do âmbito desta fase.
-
-## Matriz de conclusão
-
-| Gate | Critério |
-|---|---|
-| CI | Build, TypeScript, lint, testes gerais e integração SQL verdes no mesmo SHA |
-| Replay | Reconstrução limpa e validação de catálogo final |
-| Segurança | RLS/grants/RPCs negativas testadas |
-| Migrations | Ledger remoto reconciliado sem alterações automáticas |
-| Web E2E | Fluxo multiutilizador com provas comercial, financeira e logística |
-| Produção | Autorização explícita e plano de rollback aprovado |
-
-## Registo de alterações
-
-- 2026-12-13: criado plano inicial com base na auditoria do PR #130 e nos logs CI consultados. Nenhuma alteração à produção.
-
-## Primeira correção aplicada — fixture CI de atribuição de motorista
-
-- 2026-12-13: o workflow `.github/workflows/ci.yml` foi atualizado no commit `b88edec01a455eb9ba484b2a1f61deb9270b7418` para executar `20261208130000_require_approved_driver_dispatch.sql` depois da migration de notificações e antes do teste SQL.
-- A migration instala o trigger real `trg_enforce_approved_driver_freight_assignment`, que é o componente que rejeita atribuições com carta/veículo pendentes ou documentos expirados.
-- O teste mantém as asserções negativas; não foi removida nem relaxada qualquer proteção.
-- A execução CI deste novo commit ainda está pendente de resultado. A correção só será considerada validada depois dos logs do novo run.
-
-## Segunda correção aplicada — isolamento dos roles na fixture de chat
-
-- 2026-12-13: o CI da integração SQL falhou no passo `Test direct chat conversation unification`, antes de executar a migration/teste de chat, com `ERROR: role "anon" already exists`.
-- Causa: PostgreSQL roles são objetos do cluster, não isolados por database. O job cria databases separados no mesmo serviço PostgreSQL; a fixture de driver já cria `anon` e `authenticated` no cluster, e a fixture de chat tentava criá-los novamente sem verificar existência.
-- Correção aplicada em `supabase/tests/direct_chat_conversation_fixture.sql`, commit `fe4aacf59129144906c1b80f475b3a9b56e51de9`: criação condicional de `anon` e `authenticated` através de `pg_roles`, preservando os privilégios/asserções dos testes. Não se alterou a migration de produto nem se removeu qualquer teste.
-- Evidência do mesmo SHA anterior: teste de driver passou, build passou e replay limpo passou. A integração SQL parou na fixture de chat; os passos seguintes foram ignorados. A nova fixture ainda precisa de execução CI no novo SHA para validação.
- no commit `ae952a8909a8fb0d629ca459172ac007949febea`; a validação CI deve usar este SHA ou posterior, não o commit intermédio.
+- 2026-12-13: auditoria inicial do ciclo marketplace e catálogo remoto.
+- 2026-12-13: CI, teste isolado de elegibilidade e clean replay confirmados verdes no commit 7667ba34bd646a6671fd54fd16aa32dca808e9ee.
+- 2026-12-13: consulta read-only confirmou que a RPC legada continua instalada e que a função/trigger de aprovação administrativa não existem no catálogo remoto.
+- 2026-12-13: registada a decisão de rateio de transporte proporcional ao peso e à distância atribuível a cada paragem.
