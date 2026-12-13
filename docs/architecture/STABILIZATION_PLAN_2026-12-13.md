@@ -91,3 +91,10 @@ Execuções para o commit de referência:
 ## Registo de alterações
 
 - 2026-12-13: criado plano inicial com base na auditoria do PR #130 e nos logs CI consultados. Nenhuma alteração à produção.
+
+## Primeira correção aplicada — fixture CI de atribuição de motorista
+
+- 2026-12-13: o workflow `.github/workflows/ci.yml` foi atualizado no commit `b88edec01a455eb9ba484b2a1f61deb9270b7418` para executar `20261208130000_require_approved_driver_dispatch.sql` depois da migration de notificações e antes do teste SQL.
+- A migration instala o trigger real `trg_enforce_approved_driver_freight_assignment`, que é o componente que rejeita atribuições com carta/veículo pendentes ou documentos expirados.
+- O teste mantém as asserções negativas; não foi removida nem relaxada qualquer proteção.
+- A execução CI deste novo commit ainda está pendente de resultado. A correção só será considerada validada depois dos logs do novo run.
