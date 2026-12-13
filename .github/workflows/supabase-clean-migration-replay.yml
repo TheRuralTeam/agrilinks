@@ -61,6 +61,12 @@ jobs:
           eval "$(supabase status -o env)"
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/marketplace_transaction_event_ledger.test.sql
 
+      - name: Verify competing freight proposal security and assignment contract
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/competing_freight_proposals_contract.test.sql
+
       - name: Verify commercial unit snapshot for new pre-orders
         run: |
           set -euo pipefail
