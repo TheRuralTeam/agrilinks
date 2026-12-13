@@ -243,6 +243,7 @@ jobs:
           createdb -h 127.0.0.1 -U postgres direct_chat
           createdb -h 127.0.0.1 -U postgres chat_presence
           createdb -h 127.0.0.1 -U postgres driver_notifications
+          createdb -h 127.0.0.1 -U postgres beneficiary_kyc
 
       - name: Test driver eligibility and removal of legacy freight quote RPC
         run: |
@@ -252,6 +253,15 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261206120000_notify_drivers_using_registered_vehicle_capacity.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208130000_require_approved_driver_dispatch.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/driver_load_notifications.test.sql
+
+      - name: Test latest KYC status for payout and P2P beneficiaries
+        run: |
+          set -euo pipefail
+          DB_URL="postgresql://postgres:postgres@127.0.0.1:5432/beneficiary_kyc"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/beneficiary_kyc_latest_case_fixture.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208233021_agrilink_institutional_custody_kyc_and_legal_terms_foundation.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213100000_enforce_latest_kyc_status_for_beneficiary_activation.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/beneficiary_kyc_latest_case.test.sql
 
       - name: Test direct chat conversation unification
         run: |
