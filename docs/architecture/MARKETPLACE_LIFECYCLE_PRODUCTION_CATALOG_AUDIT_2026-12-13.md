@@ -154,7 +154,7 @@ Foi verificado o ambiente de execução disponível nesta sessão: não existe c
 Não será criada uma Supabase Development Branch sem confirmação do custo, pois pode consumir compute/recursos faturáveis. A alternativa segura é preparar a migration e os testes na branch Git, executar CI/replay isolado através de workflow aprovado e, quando existir checkout local com Docker/Supabase CLI, repetir o procedimento localmente. Até essa execução, o estado será marcado como **pendente**, nunca como aprovado.
 
 
-## Regressão automatizada adicionada à CI (a aguardar execução)
+## Regressão automatizada adicionada à CI (histórico da alteração)
 
 A análise do workflow `.github/workflows/ci.yml` confirmou que o teste `supabase/tests/driver_load_notifications.test.sql` não era executado no job de integração SQL, apesar de verificar a remoção da RPC legada. Foi atualizado o workflow nesta branch para:
 1. criar a base isolada `driver_notifications`;
@@ -162,7 +162,7 @@ A análise do workflow `.github/workflows/ci.yml` confirmou que o teste `supabas
 3. executar `20261206120000_notify_drivers_using_registered_vehicle_capacity.sql`;
 4. executar `driver_load_notifications.test.sql`, que falha se a RPC antiga permanecer e verifica os critérios de elegibilidade do motorista.
 
-Esta alteração apenas adiciona cobertura automatizada ao GitHub Actions. **Ainda não foi executada nesta branch**; o resultado só será conhecido depois de abrir o PR e obter os logs do workflow. Não altera o Supabase remoto.
+Esta alteração adicionou cobertura automatizada ao GitHub Actions. Na altura da redação inicial, a execução ainda estava pendente. A execução posterior no commit 7667ba34bd646a6671fd54fd16aa32dca808e9ee passou (CI run 49073036936 e driver SQL run 49073036916). Não altera o Supabase remoto.
 
 
 ## Correção da falha CI #130 — predicados de aprovação (2026-12-13)
@@ -180,7 +180,7 @@ Correção aplicada na branch do PR #130:
 
 A fixture já contém casos negativos para licença pendente, veículo pendente e seguro expirado. Com os predicados estritos, apenas o motorista com licença e veículo aprovados deve receber a notificação. A correção foi gravada no commit `12a7184f200eae76c5a2308193f14c08f5faf635`.
 
-**Estado:** correção de código gravada; a nova execução de CI ainda é necessária para confirmar. Não houve qualquer alteração no Supabase remoto. Se o teste revelar uma divergência adicional entre os estados de aprovação usados no schema real e na fixture, deverá ser corrigida com base nos constraints/valores efetivos, sem relaxar a elegibilidade.
+**Estado histórico atualizado:** a correção foi confirmada pela execução posterior da CI no commit 7667ba34bd646a6671fd54fd16aa32dca808e9ee (run 49073036936). Não houve qualquer alteração no Supabase remoto. O catálogo remoto continua a apresentar o blocker P0 documentado no aditamento seguinte.
 
 
 ---
