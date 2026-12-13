@@ -41,6 +41,10 @@ BEGIN
     SELECT 1 FROM pg_indexes
     WHERE schemaname = 'public'
       AND indexname = 'freight_load_proposals_one_selected_per_load_uidx'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_indexes
+    WHERE schemaname = 'public'
+      AND indexname = 'freight_load_proposals_one_terminal_assignment_per_load_uidx'
   ) THEN
     RAISE EXCEPTION 'FREIGHT_PROPOSAL_CONCURRENCY_INDEXES_MISSING';
   END IF;
