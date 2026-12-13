@@ -8,6 +8,26 @@ ALTER TABLE public.pre_orders
 COMMENT ON COLUMN public.pre_orders.product_unit_snapshot IS
   'Unidade comercial do produto no instante da criação da pré-compra. NULL identifica registos históricos sem snapshot verificável.';
 
+CREATE OR REPLACE FUNCTION public.prevent_pre_order_unit_snapshot_mutation()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path TO 'public'
+AS $function$
+BEGIN
+  IF OLD.product_unit_snapshot IS DISTINCT FROM NEW.product_unit_snapshot THEN
+    RAISE EXCEPTION 'PRE_ORDER_UNIT_SNAPSHOT_IMMUTABLE'
+      USING ERRCODE = '55000';
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+
+DROP TRIGGER IF EXISTS trg_pre_orders_unit_snapshot_immutable ON public.pre_orders;
+CREATE TRIGGER trg_pre_orders_unit_snapshot_immutable
+  BEFORE UPDATE OF product_unit_snapshot ON public.pre_orders
+  FOR EACH ROW
+  EXECUTE FUNCTION public.prevent_pre_order_unit_snapshot_mutation();
+
 CREATE OR REPLACE FUNCTION public.create_marketplace_pre_order(
   p_product_id uuid,
   p_quantity numeric,
