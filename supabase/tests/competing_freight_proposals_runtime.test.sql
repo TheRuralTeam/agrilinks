@@ -20,7 +20,6 @@ DECLARE
   v_result record;
   v_load_row public.freight_loads%ROWTYPE;
   v_revision integer;
-  v_visible_count integer;
   v_rejected boolean;
 BEGIN
   -- Auth identities and public profiles.
@@ -254,40 +253,53 @@ BEGIN
     RAISE EXCEPTION 'PROPOSAL_AUDIT_EVENTS_MISSING';
   END IF;
 
-  -- Exercise the read RPC as authenticated users: buyers see all offers,
-  -- suppliers see only selected/decided offers, and drivers see their own.
-  PERFORM set_config('request.jwt.claim.sub', v_buyer::text, true);
-  PERFORM set_config('role', 'authenticated', true);
-  SELECT count(*) INTO v_visible_count FROM public.get_my_freight_proposals();
-  PERFORM set_config('role', 'postgres', true);
-  IF v_visible_count <> 3 THEN
-    RAISE EXCEPTION 'BUYER_RLS_MUST_RETURN_ALL_COMPETING_PROPOSALS:%', v_visible_count;
-  END IF;
-
-  PERFORM set_config('request.jwt.claim.sub', v_supplier::text, true);
-  PERFORM set_config('role', 'authenticated', true);
-  SELECT count(*) INTO v_visible_count FROM public.get_my_freight_proposals();
-  PERFORM set_config('role', 'postgres', true);
-  IF v_visible_count <> 2 THEN
-    RAISE EXCEPTION 'SUPPLIER_RLS_MUST_RETURN_ONLY_SELECTED_OR_DECIDED_PROPOSALS:%', v_visible_count;
-  END IF;
-
-  PERFORM set_config('request.jwt.claim.sub', v_driver_one::text, true);
-  PERFORM set_config('role', 'authenticated', true);
-  SELECT count(*) INTO v_visible_count FROM public.get_my_freight_proposals();
-  PERFORM set_config('role', 'postgres', true);
-  IF v_visible_count <> 2 THEN
-    RAISE EXCEPTION 'DRIVER_RLS_MUST_RETURN_ONLY_OWN_PROPOSALS:%', v_visible_count;
-  END IF;
-
-  PERFORM set_config('request.jwt.claim.sub', v_driver_two::text, true);
-  PERFORM set_config('role', 'authenticated', true);
-  SELECT count(*) INTO v_visible_count FROM public.get_my_freight_proposals();
-  PERFORM set_config('role', 'postgres', true);
-  IF v_visible_count <> 1 THEN
-    RAISE EXCEPTION 'SECOND_DRIVER_RLS_MUST_RETURN_ONLY_OWN_PROPOSAL:%', v_visible_count;
-  END IF;
 END;
 $runtime$;
+
+-- Exercise the read RPC under the authenticated role so RLS is evaluated
+-- exactly as it is for the browser client.
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000101', true);
+SET LOCAL ROLE authenticated;
+DO $buyer_rls$
+BEGIN
+  IF (SELECT count(*) FROM public.get_my_freight_proposals()) <> 3 THEN
+    RAISE EXCEPTION 'BUYER_RLS_MUST_RETURN_ALL_COMPETING_PROPOSALS';
+  END IF;
+END;
+$buyer_rls$;
+RESET ROLE;
+
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000102', true);
+SET LOCAL ROLE authenticated;
+DO $supplier_rls$
+BEGIN
+  IF (SELECT count(*) FROM public.get_my_freight_proposals()) <> 2 THEN
+    RAISE EXCEPTION 'SUPPLIER_RLS_MUST_RETURN_ONLY_SELECTED_OR_DECIDED_PROPOSALS';
+  END IF;
+END;
+$supplier_rls$;
+RESET ROLE;
+
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000103', true);
+SET LOCAL ROLE authenticated;
+DO $driver_one_rls$
+BEGIN
+  IF (SELECT count(*) FROM public.get_my_freight_proposals()) <> 2 THEN
+    RAISE EXCEPTION 'DRIVER_RLS_MUST_RETURN_ONLY_OWN_PROPOSALS';
+  END IF;
+END;
+$driver_one_rls$;
+RESET ROLE;
+
+SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000104', true);
+SET LOCAL ROLE authenticated;
+DO $driver_two_rls$
+BEGIN
+  IF (SELECT count(*) FROM public.get_my_freight_proposals()) <> 1 THEN
+    RAISE EXCEPTION 'SECOND_DRIVER_RLS_MUST_RETURN_ONLY_OWN_PROPOSAL';
+  END IF;
+END;
+$driver_two_rls$;
+RESET ROLE;
 
 ROLLBACK;
