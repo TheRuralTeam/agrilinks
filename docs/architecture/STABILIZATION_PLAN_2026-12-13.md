@@ -185,3 +185,42 @@ O blocker de elegibilidade é, assim, confirmado pelo comportamento instalado, n
 - PR #130 permanece aberto, Draft e não merged.
 
 A nova leitura read-only do catálogo remoto confirma que a RPC antiga de cinco parâmetros continua instalada, a notificação ainda usa `users.load_capacity_kg`, a RPC de onze parâmetros ainda usa predicados diferentes de `rejected` em vez de exigir `approved`, e a função/trigger de guard de atribuição continuam ausentes. Portanto, o gate de CI está verde, mas o blocker P0 remoto mantém-se. Não houve alterações remotas.
+
+
+---
+
+## Atualização da reconciliação financeira — 2026-12-13
+
+### Estado exato da CI e Preview
+
+HEAD: `66cfe508520b5448cc0a1ca68ea078e341042c14`.
+
+- Driver freight notification SQL — run `49074540109`: success.
+- CI — run `49074540132`: success.
+- Supabase clean migration replay — run `49074540113`: success.
+- Vercel: deployment mais recente marcado `Ignored`; não tratar como Preview funcional validada.
+- PR #130 continua Draft, aberto e não merged.
+
+### Resultados semânticos dos primeiros candidatos financeiros
+
+| Migration local | Versão remota candidata | Resultado observado |
+|---|---|---|
+| `20261202120000_harden_p2p_payment_catalogue_and_reconciliation.sql` | `20261202123954` | Funções e índice de reconciliação consultados presentes; efeito funcional confirmado, sem prova de hash histórico |
+| `20261202130000_disable_legacy_p2p_marketplace_checkout.sql` | `20261202124339` | `create_p2p_order(uuid,text)` sem EXECUTE para anon/authenticated |
+| `20261202170000_configurable_payment_recipient_workflow.sql` | `20261202154842` | Tabela, RPCs e trigger presentes; defeito na regex de normalização/duplicados confirmado |
+
+### Novo defeito financeiro a corrigir
+
+A função `enforce_payment_recipient_workflow_checks()` usa o padrão SQL `\\\\s+` com duas barras invertidas. Com `standard_conforming_strings = on`, o teste executado no PostgreSQL remoto confirmou que `AB 12` não é normalizado, ao contrário de `[[:space:]]+` ou `\s+` com uma barra. Isso pode permitir identificadores duplicados que diferem apenas por espaços internos.
+
+Classificação: **P1 — integridade do catálogo de beneficiários**. A regra está instalada, mas não cumpre o objetivo de normalização/deteção em todos os formatos de espaçamento.
+
+A correção deverá ser forward-only, sem reescrever migrations históricas. Incluir teste de regressão para espaços e tabs, duplicados equivalentes, concorrência e idempotência; executar replay isolado e CI no mesmo SHA.
+
+### Próxima sequência
+
+1. Reconciliar migrations críticas de beneficiários, instituições e reconciliação com objetos e grants remotos.
+2. Rever o fluxo de ativação tripartida dos destinatários e os respetivos locks, verificando se criação, verificação e ativação usam três atores distintos.
+3. Rever migrations de intents, snapshot financeiro, reconciliação bancária e alocações.
+4. Corrigir o defeito da regex numa migration nova, apenas depois de preparar teste de regressão e replay.
+5. Manter a produção sem alterações até à matriz completa, replay e autorização explícita.
