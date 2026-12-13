@@ -53,4 +53,5 @@ CREATE TABLE public.freight_load_locations (
   recorded_at timestamptz NOT NULL DEFAULT now()
 );
 
+GRANT SELECT ON public.freight_loads TO authenticated;
 GRANT SELECT, INSERT, UPDATE ON public.freight_load_locations TO authenticated;
