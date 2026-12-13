@@ -638,6 +638,16 @@ BEGIN
 
   v_vehicle_name := concat_ws(' ', v_vehicle.vehicle_type, v_vehicle.make, v_vehicle.model);
 
+  IF EXISTS (
+    SELECT 1 FROM public.freight_load_proposals AS selected_proposal
+    WHERE selected_proposal.freight_load_id = v_load.id
+      AND selected_proposal.driver_id = v_actor_id
+      AND selected_proposal.status = 'selected'
+  ) THEN
+    RAISE EXCEPTION 'A tua proposta já foi seleccionada. Aguarda a decisão do fornecedor.'
+      USING ERRCODE = '40001';
+  END IF;
+
   SELECT proposal.* INTO v_proposal
   FROM public.freight_load_proposals AS proposal
   WHERE proposal.freight_load_id = v_load.id
