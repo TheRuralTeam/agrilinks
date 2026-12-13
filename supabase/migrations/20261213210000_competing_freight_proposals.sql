@@ -291,6 +291,7 @@ SET search_path = ''
 AS $function$
 DECLARE
   v_assignment_changed boolean;
+  v_is_marketplace boolean := NEW.pre_order_id IS NOT NULL;
   v_user_type text;
   v_email_verified boolean;
   v_license public.driver_licenses%ROWTYPE;
@@ -300,7 +301,12 @@ BEGIN
     RETURN NEW;
   END IF;
 
+  IF TG_OP = 'UPDATE' AND OLD.pre_order_id IS NOT NULL THEN
+    v_is_marketplace := true;
+  END IF;
+
   v_assignment_changed := TG_OP = 'INSERT'
+    OR NEW.pre_order_id IS DISTINCT FROM OLD.pre_order_id
     OR NEW.driver_id IS DISTINCT FROM OLD.driver_id
     OR NEW.vehicle_id IS DISTINCT FROM OLD.vehicle_id
     OR (NEW.status = 'accepted' AND OLD.status IS DISTINCT FROM 'accepted')
@@ -313,7 +319,7 @@ BEGIN
     RETURN NEW;
   END IF;
 
-  IF NEW.pre_order_id IS NOT NULL AND (
+  IF v_is_marketplace AND (
     NEW.driver_quote_status IS DISTINCT FROM 'approved'
     OR NEW.buyer_quote_approved IS DISTINCT FROM TRUE
     OR NEW.supplier_quote_approved IS DISTINCT FROM TRUE
@@ -399,7 +405,7 @@ DROP TRIGGER IF EXISTS trg_enforce_approved_driver_freight_assignment
   ON public.freight_loads;
 CREATE TRIGGER trg_enforce_approved_driver_freight_assignment
   BEFORE INSERT OR UPDATE OF
-    driver_id, vehicle_id, status, driver_quote_status,
+    pre_order_id, driver_id, vehicle_id, status, driver_quote_status,
     buyer_quote_approved, supplier_quote_approved, driver_offered_price
   ON public.freight_loads
   FOR EACH ROW
