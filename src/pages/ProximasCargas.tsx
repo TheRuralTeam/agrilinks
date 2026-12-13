@@ -728,6 +728,10 @@ const ProximasCargas = () => {
     onlineFlushHandlerRef.current = flushPending;
     window.addEventListener('online', flushPending);
 
+    // When the driver explicitly resumes GPS after reopening the page, first
+    // reconcile samples persisted by the previous tab/session before tracking new ones.
+    if (navigator.onLine) void flushPending();
+
     locationWatchId.current = navigator.geolocation.watchPosition(
       async (position) => {
         if (Date.now() - lastLocationWriteAt.current < 15000) return;
