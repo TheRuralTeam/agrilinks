@@ -3716,7 +3716,10 @@ const Profile = () => {
                         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
                           <div>
                             <div style={{ fontSize: 13, fontWeight: 800, color: T.ink }}>
-                              Proposta seleccionada · {proposal.product_name}
+                              {proposal.status === 'legacy_assigned' ? 'Atribuição anterior'
+                                : proposal.status === 'approved' ? 'Atribuição confirmada'
+                                  : proposal.status === 'rejected' ? 'Proposta recusada'
+                                    : 'Proposta seleccionada'} · {proposal.product_name}
                             </div>
                             <div style={{ marginTop: 4, fontSize: 12, color: T.muted }}>
                               {proposal.origin_label} → {proposal.destination_label}
@@ -3762,7 +3765,13 @@ const Profile = () => {
                           </div>
                         )}
                         <p style={{ margin: '10px 0 0', fontSize: 11, color: T.muted }}>
-                          Só a tua aprovação conclui a atribuição do motorista e veículo. A confirmação bancária e a prova de entrega continuam a ser etapas independentes.
+                          {proposal.status === 'selected'
+                            ? 'A tua decisão conclui a atribuição do motorista e veículo. A confirmação bancária e a prova de entrega continuam a ser etapas independentes.'
+                            : proposal.status === 'approved'
+                              ? 'A atribuição logística está concluída. A confirmação bancária e a prova de entrega continuam a ser etapas independentes.'
+                              : proposal.status === 'rejected'
+                                ? 'A recusa não atribuiu o motorista; o comprador pode seleccionar outra proposta.'
+                                : 'Este registo pertence ao modelo anterior e foi preservado sem alterar o histórico.'}
                         </p>
                       </section>
                     ))}
