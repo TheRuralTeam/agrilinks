@@ -143,7 +143,6 @@ interface BuyerFreightQuote {
   driver_id: string;
   driver_display_name: string;
   vehicle_display_name: string;
-  vehicle_id: string | null;
   product_name: string;
   weight_kg: number;
   origin_label: string;
