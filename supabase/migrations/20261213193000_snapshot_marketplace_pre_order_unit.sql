@@ -11,7 +11,7 @@ COMMENT ON COLUMN public.pre_orders.product_unit_snapshot IS
 CREATE OR REPLACE FUNCTION public.prevent_pre_order_unit_snapshot_mutation()
 RETURNS trigger
 LANGUAGE plpgsql
-SET search_path TO 'public'
+SET search_path = ''
 AS $function$
 BEGIN
   IF OLD.product_unit_snapshot IS DISTINCT FROM NEW.product_unit_snapshot THEN
@@ -27,6 +27,9 @@ CREATE TRIGGER trg_pre_orders_unit_snapshot_immutable
   BEFORE UPDATE OF product_unit_snapshot ON public.pre_orders
   FOR EACH ROW
   EXECUTE FUNCTION public.prevent_pre_order_unit_snapshot_mutation();
+
+REVOKE ALL ON FUNCTION public.prevent_pre_order_unit_snapshot_mutation()
+  FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION public.create_marketplace_pre_order(
   p_product_id uuid,
@@ -47,7 +50,7 @@ RETURNS TABLE(
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path TO 'public'
+SET search_path = ''
 AS $function$
 DECLARE
   v_user_id uuid := auth.uid();
@@ -167,7 +170,9 @@ EXCEPTION
 END;
 $function$;
 
-REVOKE ALL ON FUNCTION public.create_marketplace_pre_order(uuid,numeric,text,double precision,double precision,uuid) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.create_marketplace_pre_order(uuid,numeric,text,double precision,double precision,uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.create_marketplace_pre_order(uuid,numeric,text,double precision,double precision,uuid)
+  FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.create_marketplace_pre_order(uuid,numeric,text,double precision,double precision,uuid)
+  TO authenticated;
 
 COMMIT;
