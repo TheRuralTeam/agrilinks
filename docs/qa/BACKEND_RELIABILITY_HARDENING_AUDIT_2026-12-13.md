@@ -124,3 +124,44 @@ Após cada lote: validar catálogo, grants, RLS, triggers, invariantes, logs e w
 - Aplicação remota: não executada.
 - Browser E2E/Preview: continua dependente de Preview acessível no SHA exacto.
 - Certificação E2E de produção: não aprovada.
+
+
+## Adenda — verificação directa do catálogo e preparação de recuperação (13-12-2026)
+
+### Estado remoto observado
+
+- Projecto `oqcrfqtlfqwrxxmsjpaf`: `ACTIVE_HEALTHY`, PostgreSQL 17.6.1, região `sa-east-1`.
+- O ledger remoto continua a terminar em `20261212214852`; as migrations forward-only desta branch ainda não estão aplicadas.
+- `pre_orders.product_unit_snapshot`: ausente.
+- Guard privado de atribuição de motorista e trigger em `freight_loads`: ausentes.
+- `p2p_beneficiary_controls` e `p2p_beneficiary_control_events`: ausentes.
+- `freight_load_location_history` existe, mas ainda não tem `client_sample_id`; `freight_load_locations` ainda não tem `sampled_at`. A idempotência da outbox GPS não está, portanto, instalada no remoto.
+- `payment_refunds`, `freight_load_location_history` e `freight_settlements` já existem remotamente; a presença das tabelas não prova equivalência integral do contrato.
+- Permanecem instaladas as duas assinaturas de `submit_freight_quote`: a antiga de 5 argumentos e a actual de 11 argumentos. Ambas são `SECURITY DEFINER` e executáveis por `authenticated` e `service_role`. A RPC antiga é um bypass P0 a remover através da migration forward-only depois da reconciliação.
+- A função de 11 argumentos encontrada no remoto é `submit_freight_quote(uuid,text,numeric,numeric,integer,uuid,double precision,double precision,double precision,double precision,boolean)`; não assumir equivalência com uma assinatura local sem comparar a definição completa.
+
+### Findings de segurança e saúde
+
+- Supabase Advisors: nenhum finding de severidade `critical` no snapshot; as verificações de segurança, performance e health responderam como `complete`.
+- Consulta directa: 0 tabelas públicas sem RLS; 21 tabelas públicas com RLS e sem policies; 34 combinações tabela/operação com múltiplas policies permissivas; 243 funções públicas `SECURITY DEFINER`; 3 destas são executáveis por `anon`.
+- As três funções públicas anon identificadas são `get_current_legal_documents()`, `submit_public_contact(text,text,text,text)` e `validate_agent_code(text)`. Não revogar em massa: são superfícies públicas deliberadas e requerem validação de contrato, rate-limit e testes negativos.
+- Tabelas com RLS e sem policies podem estar intencionalmente fechadas para acesso directo; verificar grants e caminhos de acesso por RPC antes de qualquer alteração.
+
+### Preparação de backup
+
+- Adicionado `scripts/backup-supabase-logical.sh`: exporta roles, schema e data com Supabase CLI, limita permissões locais, cria checksums e marca execuções incompletas como falhadas.
+- Adicionado `docs/ops/SUPABASE_BACKUP_AND_RESTORE_RUNBOOK.md`: documenta execução, verificação, ensaio de restauro isolado e limites do backup.
+- O CI inclui validação sintáctica `bash -n` do script, sem credenciais nem acesso à produção.
+- O script foi validado localmente com mocks: sintaxe Bash, criação dos três artefactos, permissões `0600`, checksums e manifesto `status=complete`. **Isto não é um backup real**: não houve ligação ao Supabase, dump de dados reais ou ensaio de restauro.
+- O backup não inclui os binários do Storage, secrets/configuração externa nem configurações de Auth; estes elementos exigem inventário e cópia separados.
+
+### Decisão operacional
+
+Não executar migrations, DDL/DML, `db push` ou `migration repair` no projecto remoto antes de:
+1. criar backup lógico real e validar checksums;
+2. copiar o backup para armazenamento privado off-site;
+3. ensaiar o restauro numa instância isolada PostgreSQL 17/Supabase;
+4. exportar e validar separadamente os objectos de Storage e a configuração externa;
+5. concluir a matriz semântica de todas as migrations ausentes/divergentes e aprovar a sequência de aplicação.
+
+Nenhuma alteração de schema, dado, pagamento ou configuração foi aplicada ao Supabase remoto nesta adenda.
