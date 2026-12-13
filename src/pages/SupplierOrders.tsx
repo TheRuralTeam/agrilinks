@@ -64,7 +64,7 @@ export default function SupplierOrders() {
       const { data, error } = await supabase
         .from('pre_orders')
         .select(
-          'id,product_id,user_id,quantity,location,status,payment_status,total_price,created_at'
+          'id,product_id,user_id,quantity,location,status,payment_status,total_price,created_at,product_unit_snapshot'
         )
         .in('product_id', productIds)
         .is('deleted_at', null)
