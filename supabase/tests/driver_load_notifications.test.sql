@@ -178,6 +178,6 @@ BEGIN
     NULL;
   END;
 END;
-$;
+$$;
 
 ROLLBACK;
