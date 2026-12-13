@@ -51,6 +51,19 @@ as $function$
     or exists (select 1 from public.pre_orders po where po.user_id = p_user_id)
     or exists (select 1 from public.orders o where o.user_id = p_user_id)
     or exists (select 1 from public.freight_delivery_evidence e where e.driver_id = p_user_id)
+    or exists (select 1 from public.order_transaction_events e where e.actor_id = p_user_id)
+    or exists (select 1 from public.freight_load_events e where e.actor_id = p_user_id)
+    or exists (select 1 from public.freight_tracking_locations l where l.driver_id = p_user_id)
+    or exists (
+      select 1 from public.freight_settlements s
+      where s.driver_id = p_user_id or s.paid_by = p_user_id
+    )
+    or exists (select 1 from public.delivery_tracking dt where dt.assistant_id = p_user_id)
+    or exists (
+      select 1 from public.driver_licenses dl
+      where dl.driver_id = p_user_id or dl.reviewed_by = p_user_id
+    )
+    or exists (select 1 from public.driver_vehicles dv where dv.driver_id = p_user_id)
     or exists (
       select 1 from public.freight_loads fl
       where fl.created_by = p_user_id or fl.driver_id = p_user_id
