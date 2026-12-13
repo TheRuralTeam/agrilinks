@@ -149,15 +149,30 @@ WITH imported AS (
     CASE
       WHEN fl.driver_quote_status = 'approved'
         AND fl.buyer_quote_approved IS TRUE
-        AND fl.supplier_quote_approved IS TRUE THEN 'approved'
+        AND fl.supplier_quote_approved IS TRUE
+        AND vehicle.id IS NOT NULL
+        AND fl.route_distance_km > 0
+        AND fl.route_duration_minutes > 0
+        AND fl.origin_lat IS NOT NULL AND fl.origin_lng IS NOT NULL
+        AND fl.destination_lat IS NOT NULL AND fl.destination_lng IS NOT NULL THEN 'approved'
       ELSE 'legacy_assigned'
     END,
     CASE WHEN fl.driver_quote_status = 'approved'
       AND fl.buyer_quote_approved IS TRUE
-      AND fl.supplier_quote_approved IS TRUE THEN fl.accepted_at ELSE NULL END,
+      AND fl.supplier_quote_approved IS TRUE
+      AND vehicle.id IS NOT NULL
+      AND fl.route_distance_km > 0
+      AND fl.route_duration_minutes > 0
+      AND fl.origin_lat IS NOT NULL AND fl.origin_lng IS NOT NULL
+      AND fl.destination_lat IS NOT NULL AND fl.destination_lng IS NOT NULL THEN fl.accepted_at ELSE NULL END,
     CASE WHEN fl.driver_quote_status = 'approved'
       AND fl.buyer_quote_approved IS TRUE
-      AND fl.supplier_quote_approved IS TRUE THEN fl.accepted_at ELSE NULL END
+      AND fl.supplier_quote_approved IS TRUE
+      AND vehicle.id IS NOT NULL
+      AND fl.route_distance_km > 0
+      AND fl.route_duration_minutes > 0
+      AND fl.origin_lat IS NOT NULL AND fl.origin_lng IS NOT NULL
+      AND fl.destination_lat IS NOT NULL AND fl.destination_lng IS NOT NULL THEN fl.accepted_at ELSE NULL END
   FROM public.freight_loads AS fl
   JOIN public.pre_orders AS po ON po.id = fl.pre_order_id
   JOIN public.products AS product ON product.id = coalesce(fl.product_id, po.product_id)
