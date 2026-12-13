@@ -54,6 +54,16 @@ BEGIN
     RAISE EXCEPTION 'LEGACY_SUPPLIER_AUTO_APPROVAL_TRIGGER_STILL_ACTIVE';
   END IF;
 
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'freight_loads'
+      AND column_name = 'supplier_quote_approved'
+      AND lower(column_default) LIKE 'false%'
+  ) THEN
+    RAISE EXCEPTION 'SUPPLIER_APPROVAL_DEFAULT_MUST_BE_FALSE';
+  END IF;
+
   IF to_regprocedure('public.respond_to_freight_quote(uuid,boolean)') IS NOT NULL THEN
     RAISE EXCEPTION 'LEGACY_LOAD_LEVEL_FREIGHT_RESPONSE_RPC_STILL_EXISTS';
   END IF;
