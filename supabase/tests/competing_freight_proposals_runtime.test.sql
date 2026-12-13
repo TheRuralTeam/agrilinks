@@ -373,8 +373,8 @@ SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000102
 SET LOCAL ROLE authenticated;
 DO $supplier_rls$
 BEGIN
-  IF (SELECT count(*) FROM public.get_my_freight_proposals()) <> 2 THEN
-    RAISE EXCEPTION 'SUPPLIER_RLS_MUST_RETURN_ONLY_SELECTED_OR_DECIDED_PROPOSALS';
+  IF (SELECT count(*) FROM public.get_my_freight_proposals()) <> 3 THEN
+    RAISE EXCEPTION 'SUPPLIER_RLS_MUST_RETURN_DECIDED_AND_RESPONDED_HISTORY';
   END IF;
 END;
 $supplier_rls$;
