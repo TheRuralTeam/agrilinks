@@ -3638,7 +3638,8 @@ const Profile = () => {
                       </p>
                     )}
                   </section>
-                ))}              </div>
+                ))}
+              </div>
             )}
 
             {/* ── Received Orders ── */}
@@ -3736,7 +3737,7 @@ const Profile = () => {
                           Só a tua aprovação conclui a atribuição do motorista e veículo. A confirmação bancária e a prova de entrega continuam a ser etapas independentes.
                         </p>
                       </section>
-                    ))}}
+                    ))}
                   </div>
                 )}
                 <OrdersTable
