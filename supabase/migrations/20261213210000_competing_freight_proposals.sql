@@ -831,7 +831,7 @@ CREATE OR REPLACE FUNCTION public.get_my_freight_proposals()
 RETURNS SETOF public.freight_load_proposals
 LANGUAGE sql
 STABLE
-SECURITY DEFINER
+SECURITY INVOKER
 SET search_path = ''
 AS $function$
   SELECT proposal.*
