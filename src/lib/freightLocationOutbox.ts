@@ -110,7 +110,7 @@ export const freightLocationOutbox: FreightLocationOutboxStore = {
 
 export function createQueuedFreightLocation(
   location: FreightLocationPayload,
-  sampleId = crypto.randomUUID()
+  sampleId: string = crypto.randomUUID()
 ): QueuedFreightLocation {
   if (!sampleId) throw new Error('A amostra GPS precisa de um identificador estável.');
   return { ...location, sample_id: sampleId };
