@@ -1,11 +1,11 @@
 # Runbook — backup lógico e ensaio de recuperação do Supabase AgriLink
 
 **Project ref:** `oqcrfqtlfqwrxxmsjpaf`  
-**Estado:** procedimento versionado; backup e restauro ainda não executados nem certificados.
+**Estado:** o projecto utiliza o plano Supabase Pro e o utilizador confirmou que os backups geridos estão disponíveis no painel. A existência de backups geridos não significa que este backup lógico complementar ou o ensaio de restauro estejam certificados.
 
 ## Objectivo
 
-Criar uma cópia lógica privada antes de qualquer alteração ao catálogo remoto e provar que os ficheiros podem ser restaurados num PostgreSQL/Supabase isolado. O plano Free não disponibiliza backups diários geridos nem PITR; o backup lógico com Supabase CLI é a alternativa sem custo de subscrição.
+Manter uma cópia lógica privada complementar e provar que os ficheiros podem ser restaurados num PostgreSQL/Supabase isolado. O projecto está no plano Pro e dispõe de backups geridos, conforme confirmado pelo utilizador. Antes de uma alteração remota, verificar no painel a data/hora e o estado do backup gerido mais recente, a retenção aplicável e o procedimento de recuperação disponível. O dump lógico continua a ser uma cópia independente e inspectável; não deve ser confundido com o backup gerido nem substitui o ensaio de restauro.
 
 ## Pré-requisitos
 
@@ -75,7 +75,8 @@ psql \
 ## Gate para alterações remotas
 
 Não executar `db push`, `migration repair`, DDL/DML, nem aplicar migrations ao projecto remoto enquanto não existirem:
-- backup lógico concluído, checksum válido e cópia off-site;
+- backup gerido Supabase Pro recente confirmado no painel, com data/hora e estado registados;
+- backup lógico concluído, checksum válido e cópia privada separada (cópia complementar);
 - ensaio de restauro isolado aprovado;
 - inventário/backup separado do Storage e configuração externa;
 - reconciliação semântica do ledger remoto com todas as migrations locais;
