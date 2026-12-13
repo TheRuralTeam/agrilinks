@@ -213,6 +213,15 @@ DROP TRIGGER IF EXISTS trg_keep_supplier_freight_approval_nonblocking
   ON public.freight_loads;
 DROP FUNCTION IF EXISTS public.keep_supplier_freight_approval_nonblocking();
 
+-- The previous trigger and column default both auto-approved the supplier.
+-- New/unassigned loads must start with supplier approval false; preserve all
+-- existing assigned loads and their historical financial state.
+ALTER TABLE public.freight_loads
+  ALTER COLUMN supplier_quote_approved SET DEFAULT false;
+UPDATE public.freight_loads
+SET supplier_quote_approved = false
+WHERE driver_id IS NULL;
+
 -- Remove the old load-level response RPC. All new responses must target a
 -- specific proposal, not a freight_load row that already implies assignment.
 DROP FUNCTION IF EXISTS public.respond_to_freight_quote(uuid, boolean);
