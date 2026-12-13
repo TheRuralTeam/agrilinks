@@ -1,6 +1,31 @@
 -- Preserve marketplace and freight audit history when products or related records are removed.
 -- Forward-only repair: do not rewrite or repair the historical migration ledger.
 
+-- Complete the pre-order trash metadata contract. The legacy baseline only
+-- restored deleted_at/deleted_until although admin_remove_pre_order and the
+-- admin trash UI also use deleted_by/deletion_reason.
+alter table public.pre_orders
+  add column if not exists deleted_by uuid,
+  add column if not exists deletion_reason text;
+
+do $pre_order_trash_fk$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.pre_orders'::regclass
+      and conname = 'pre_orders_deleted_by_fkey'
+  ) then
+    alter table public.pre_orders
+      add constraint pre_orders_deleted_by_fkey
+      foreign key (deleted_by) references public.users(id) on delete set null;
+  end if;
+end;
+$pre_order_trash_fk$;
+
+create index if not exists idx_pre_orders_deleted_until
+  on public.pre_orders (deleted_until)
+  where deleted_at is not null;
+
 create or replace function public.prevent_product_delete_with_marketplace_history()
 returns trigger
 language plpgsql
