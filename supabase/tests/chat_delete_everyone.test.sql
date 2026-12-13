@@ -93,8 +93,8 @@ END;
 $$;
 RESET ROLE;
 
--- Either participant can complete cleanup after the sender's atomic tombstone.
--- This prevents an offline sender from leaving inaccessible objects indefinitely.
+-- Either participant can claim and complete their own cleanup job after the sender's atomic tombstone.
+-- Physical Storage deletion is performed only by the authenticated server-side Edge Function.
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',false);
 SET ROLE authenticated;
 DO $$
@@ -112,12 +112,8 @@ BEGIN
   IF has_function_privilege('anon','public.claim_chat_attachment_deletions_for_participant()','EXECUTE') THEN
     RAISE EXCEPTION 'anonymous role must not claim cleanup jobs';
   END IF;
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies
-    WHERE schemaname='storage' AND tablename='objects'
-      AND policyname='Participants can delete tombstoned chat attachments'
-  ) THEN
-    RAISE EXCEPTION 'participant Storage DELETE policy is missing';
+  IF has_function_privilege('anon','public.complete_chat_attachment_deletion_for_participant(uuid)','EXECUTE') THEN
+    RAISE EXCEPTION 'anonymous must not complete cleanup jobs';
   END IF;
 END;
 $$;
