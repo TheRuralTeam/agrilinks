@@ -86,6 +86,8 @@ const money = (value: number | null | undefined, currency = "Kz") => value == nu
   ? "—"
   : new Intl.NumberFormat("pt-AO", { maximumFractionDigits: 2 }).format(Number(value)) + " " + currency;
 const mapUrl = (lat: number, lng: number) => "https://www.google.com/maps?q=" + encodeURIComponent(lat + "," + lng);
+const PAGE_SIZE = 50;
+const EMPTY_SUMMARY = { active: 0, inTransit: 0, pendingQuotes: 0, awaitingReceipt: 0 };
 
 const AdminFreightOperations: React.FC = () => {
   const [loads, setLoads] = useState<Load[]>([]);
@@ -102,15 +104,65 @@ const AdminFreightOperations: React.FC = () => {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [selected, setSelected] = useState<Load | null>(null);
+  const [page, setPage] = useState(0);
+  const [totalLoads, setTotalLoads] = useState(0);
+  const [summary, setSummary] = useState(EMPTY_SUMMARY);
 
   const fetchData = useCallback(async (silent = false) => {
     if (silent) setRefreshing(true); else setLoading(true);
     try {
-      const loadResult = await (supabase as any).from("freight_loads")
-        .select("id,driver_id,vehicle_id,product_name,weight_kg,origin_label,origin_lat,origin_lng,destination_label,destination_lat,destination_lng,pickup_date,offered_price,currency,status,accepted_at,driver_commitment_confirmed_at,in_transit_at,delivered_at,created_at,updated_at,pre_order_id,driver_offered_price,driver_quote_status,route_distance_km,route_duration_minutes,supplier_id,buyer_id,supplier_handover_confirmed_at,driver_pickup_confirmed_at,driver_delivery_confirmed_at,buyer_receipt_confirmed_at,driver_arrived_at")
-        .order("created_at", { ascending: false }).limit(250);
+      const term = query.trim().replace(/[^\\p{L}\\p{N}\\s.-]/gu, " ").trim().slice(0, 80);
+      let matchingUserIds: string[] = [];
+      let matchingVehicleIds: string[] = [];
+      if (term) {
+        const [matchingUsers, matchingVehicles] = await Promise.all([
+          (supabase as any).from("users").select("id").ilike("full_name", `%${term}%`).limit(500),
+          (supabase as any).from("driver_vehicles").select("id").ilike("plate_number", `%${term}%`).limit(500),
+        ]);
+        if (matchingUsers.error) throw matchingUsers.error;
+        if (matchingVehicles.error) throw matchingVehicles.error;
+        matchingUserIds = (matchingUsers.data || []).map((row: { id: string }) => row.id);
+        matchingVehicleIds = (matchingVehicles.data || []).map((row: { id: string }) => row.id);
+      }
+
+      let loadQuery = (supabase as any).from("freight_loads")
+        .select("id,driver_id,vehicle_id,product_name,weight_kg,origin_label,origin_lat,origin_lng,destination_label,destination_lat,destination_lng,pickup_date,offered_price,currency,status,accepted_at,driver_commitment_confirmed_at,in_transit_at,delivered_at,created_at,updated_at,pre_order_id,driver_offered_price,driver_quote_status,route_distance_km,route_duration_minutes,supplier_id,buyer_id,supplier_handover_confirmed_at,driver_pickup_confirmed_at,driver_delivery_confirmed_at,buyer_receipt_confirmed_at,driver_arrived_at", { count: "exact" })
+        .order("created_at", { ascending: false })
+        .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
+      if (statusFilter !== "all") loadQuery = loadQuery.eq("status", statusFilter);
+      if (term) {
+        const clauses = [
+          `product_name.ilike.%${term}%`,
+          `origin_label.ilike.%${term}%`,
+          `destination_label.ilike.%${term}%`,
+        ];
+        if (/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(term)) clauses.push(`id.eq.${term}`);
+        if (matchingUserIds.length) {
+          const ids = matchingUserIds.join(",");
+          clauses.push(`driver_id.in.(${ids})`, `supplier_id.in.(${ids})`, `buyer_id.in.(${ids})`);
+        }
+        if (matchingVehicleIds.length) clauses.push(`vehicle_id.in.(${matchingVehicleIds.join(",")})`);
+        loadQuery = loadQuery.or(clauses.join(","));
+      }
+      const loadResult = await loadQuery;
       if (loadResult.error) throw loadResult.error;
       const rows = (loadResult.data || []) as Load[];
+      setTotalLoads(loadResult.count || 0);
+
+      const countLoads = async (configure: (builder: any) => any) => {
+        let builder = (supabase as any).from("freight_loads").select("id", { count: "exact", head: true });
+        builder = configure(builder);
+        const result = await builder;
+        if (result.error) throw result.error;
+        return result.count || 0;
+      };
+      const [active, inTransit, pendingQuotes, awaitingReceipt] = await Promise.all([
+        countLoads((builder) => builder.not("status", "in", '("delivered","cancelled")').not("driver_id", "is", null)),
+        countLoads((builder) => builder.eq("status", "in_transit")),
+        countLoads((builder) => builder.eq("driver_quote_status", "pending_buyer_approval")),
+        countLoads((builder) => builder.eq("status", "delivered").or("driver_delivery_confirmed_at.is.null,buyer_receipt_confirmed_at.is.null,supplier_handover_confirmed_at.is.null")),
+      ]);
+      setSummary({ active, inTransit, pendingQuotes, awaitingReceipt });
       setLoads(rows);
       const userIds = [...new Set(rows.flatMap(row => [row.driver_id, row.supplier_id, row.buyer_id]).filter(Boolean))] as string[];
       const vehicleIds = [...new Set(rows.map(row => row.vehicle_id).filter(Boolean))] as string[];
@@ -172,6 +224,7 @@ const AdminFreightOperations: React.FC = () => {
   }, []);
 
   useEffect(() => { void fetchData(); }, [fetchData]);
+  useEffect(() => { setPage(0); }, [query, statusFilter]);
 
   useEffect(() => {
     const channel = supabase.channel("admin-freight-operations")
@@ -192,21 +245,12 @@ const AdminFreightOperations: React.FC = () => {
     return map;
   }, [locations]);
   const settlementByLoad = useMemo(() => new Map<string, Settlement>(settlements.map(item => [item.freight_load_id, item] as const)), [settlements]);
-  const visibleLoads = useMemo(() => {
-    const term = query.trim().toLocaleLowerCase("pt-AO");
-    return loads.filter(load => {
-      const driver = load.driver_id ? personById.get(load.driver_id) : null;
-      const vehicle = load.vehicle_id ? vehicleById.get(load.vehicle_id) : null;
-      const matchesText = !term || [load.product_name, load.origin_label, load.destination_label, driver?.full_name, vehicle?.plate_number, load.id]
-        .some(value => String(value || "").toLocaleLowerCase("pt-AO").includes(term));
-      return matchesText && (statusFilter === "all" || load.status === statusFilter);
-    });
-  }, [loads, query, statusFilter, personById, vehicleById]);
-
-  const activeCount = loads.filter(load => !["delivered", "cancelled"].includes(load.status) && Boolean(load.driver_id)).length;
-  const transitCount = loads.filter(load => load.status === "in_transit").length;
-  const pendingQuoteCount = loads.filter(load => load.driver_quote_status === "pending_buyer_approval").length;
-  const awaitingReceiptCount = loads.filter(load => load.status === "delivered" && (!load.driver_delivery_confirmed_at || !load.buyer_receipt_confirmed_at || !load.supplier_handover_confirmed_at)).length;
+  const visibleLoads = loads;
+  const activeCount = summary.active;
+  const transitCount = summary.inTransit;
+  const pendingQuoteCount = summary.pendingQuotes;
+  const awaitingReceiptCount = summary.awaitingReceipt;
+  const totalPages = Math.max(1, Math.ceil(totalLoads / PAGE_SIZE));
 
   const getCompletion = (load: Load) => {
     const checks = [load.driver_delivery_confirmed_at, load.supplier_handover_confirmed_at, load.buyer_receipt_confirmed_at];
@@ -239,10 +283,10 @@ const AdminFreightOperations: React.FC = () => {
       </Card>
 
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-        <Card><CardContent className="pt-5"><div className="flex items-center gap-3"><Package className="h-5 w-5 text-blue-600" /><div><p className="text-2xl font-bold">{activeCount}</p><p className="text-xs text-muted-foreground">Cargas activas atribuídas</p></div></div></CardContent></Card>
-        <Card><CardContent className="pt-5"><div className="flex items-center gap-3"><Truck className="h-5 w-5 text-violet-600" /><div><p className="text-2xl font-bold">{transitCount}</p><p className="text-xs text-muted-foreground">Em trânsito</p></div></div></CardContent></Card>
-        <Card><CardContent className="pt-5"><div className="flex items-center gap-3"><Clock3 className="h-5 w-5 text-amber-600" /><div><p className="text-2xl font-bold">{pendingQuoteCount}</p><p className="text-xs text-muted-foreground">Propostas à espera do comprador</p></div></div></CardContent></Card>
-        <Card><CardContent className="pt-5"><div className="flex items-center gap-3"><AlertTriangle className="h-5 w-5 text-orange-600" /><div><p className="text-2xl font-bold">{awaitingReceiptCount}</p><p className="text-xs text-muted-foreground">Entregues sem todas as confirmações</p></div></div></CardContent></Card>
+        <Card><CardContent className="pt-5"><div className="flex items-center gap-3"><Package className="h-5 w-5 text-blue-600" /><div><p className="text-2xl font-bold">{activeCount}</p><p className="text-xs text-muted-foreground">Cargas activas atribuídas · total</p></div></div></CardContent></Card>
+        <Card><CardContent className="pt-5"><div className="flex items-center gap-3"><Truck className="h-5 w-5 text-violet-600" /><div><p className="text-2xl font-bold">{transitCount}</p><p className="text-xs text-muted-foreground">Em trânsito · total</p></div></div></CardContent></Card>
+        <Card><CardContent className="pt-5"><div className="flex items-center gap-3"><Clock3 className="h-5 w-5 text-amber-600" /><div><p className="text-2xl font-bold">{pendingQuoteCount}</p><p className="text-xs text-muted-foreground">Propostas pendentes · total</p></div></div></CardContent></Card>
+        <Card><CardContent className="pt-5"><div className="flex items-center gap-3"><AlertTriangle className="h-5 w-5 text-orange-600" /><div><p className="text-2xl font-bold">{awaitingReceiptCount}</p><p className="text-xs text-muted-foreground">Entregas incompletas · total</p></div></div></CardContent></Card>
       </div>
 
       <Card>
@@ -306,6 +350,20 @@ const AdminFreightOperations: React.FC = () => {
               </Table>
             </div>
           )}
+          <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs text-muted-foreground" aria-live="polite">
+              {totalLoads === 0 ? "Nenhuma carga encontrada." : `A mostrar ${page * PAGE_SIZE + 1}–${Math.min((page + 1) * PAGE_SIZE, totalLoads)} de ${totalLoads} cargas`}
+            </p>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" onClick={() => setPage(current => Math.max(0, current - 1))} disabled={page === 0 || loading || refreshing}>
+                Anterior
+              </Button>
+              <span className="min-w-20 text-center text-xs text-muted-foreground">Página {page + 1} de {totalPages}</span>
+              <Button variant="outline" size="sm" onClick={() => setPage(current => Math.min(totalPages - 1, current + 1))} disabled={page >= totalPages - 1 || loading || refreshing}>
+                Seguinte
+              </Button>
+            </div>
+          </div>
         </CardContent>
       </Card>
 
