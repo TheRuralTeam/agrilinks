@@ -12,12 +12,14 @@ DECLARE
   v_product uuid := '00000000-0000-4000-8000-000000000201';
   v_pre_order uuid := '00000000-0000-4000-8000-000000000202';
   v_load uuid := '00000000-0000-4000-8000-000000000203';
+  v_generic_load uuid := '00000000-0000-4000-8000-000000000204';
   v_vehicle_one uuid := '00000000-0000-4000-8000-000000000301';
   v_vehicle_two uuid := '00000000-0000-4000-8000-000000000302';
   v_proposal_one uuid;
   v_proposal_two uuid;
   v_proposal_three uuid;
   v_result record;
+  v_generic_accepted uuid;
   v_load_row public.freight_loads%ROWTYPE;
   v_revision integer;
   v_rejected boolean;
@@ -241,6 +243,33 @@ BEGIN
       WHERE freight_load_id = v_load AND status IN ('pending', 'selected')
     ) THEN
     RAISE EXCEPTION 'FINAL_ASSIGNMENT_MUST_CLOSE_ALL_COMPETING_PROPOSALS';
+  END IF;
+
+  -- Generic freight (without a marketplace pre-order) keeps its existing
+  -- driver-acceptance flow; the commercial approval gate is marketplace-only.
+  INSERT INTO public.freight_loads (
+    id, created_by, product_id, product_name, weight_kg,
+    origin_label, origin_lat, origin_lng,
+    destination_label, destination_lat, destination_lng,
+    status, supplier_id, currency
+  ) VALUES (
+    v_generic_load, v_supplier, v_product, 'Carga genérica QA', 10,
+    'Viana, Luanda', -8.8383, 13.2344,
+    'Luanda QA', -8.9150, 13.1900,
+    'available', v_supplier, 'Kz'
+  );
+
+  PERFORM set_config('request.jwt.claim.sub', v_driver_two::text, true);
+  SELECT public.accept_freight_load(v_generic_load, v_vehicle_two, true)
+    INTO v_generic_accepted;
+  IF v_generic_accepted IS DISTINCT FROM v_generic_load THEN
+    RAISE EXCEPTION 'GENERIC_FREIGHT_ACCEPTANCE_MUST_REMAIN_AVAILABLE';
+  END IF;
+  SELECT * INTO v_load_row FROM public.freight_loads WHERE id = v_generic_load;
+  IF v_load_row.driver_id IS DISTINCT FROM v_driver_two
+    OR v_load_row.vehicle_id IS DISTINCT FROM v_vehicle_two
+    OR v_load_row.status IS DISTINCT FROM 'accepted' THEN
+    RAISE EXCEPTION 'GENERIC_FREIGHT_ASSIGNMENT_REGRESSION';
   END IF;
 
   IF NOT EXISTS (
