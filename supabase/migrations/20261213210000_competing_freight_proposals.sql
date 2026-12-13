@@ -1167,7 +1167,7 @@ AS $function$
       OR proposal.driver_id = (SELECT auth.uid())
       OR (
         proposal.supplier_id = (SELECT auth.uid())
-        AND proposal.status IN ('selected', 'approved', 'rejected')
+        AND proposal.status IN ('selected', 'approved', 'rejected', 'legacy_assigned')
       )
       OR public.is_agrilink_admin()
     )
