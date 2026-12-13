@@ -192,3 +192,38 @@ Até essa confirmação, Preview E2E e revisão visual ficam **não certificados
 - Não acumular commits enquanto um clean replay estiver a decorrer, salvo urgência; evitar cancelar execuções sem necessidade.
 - Actualizar este documento e o resumo do PR sempre que um gate mudar de estado.
 - Cada afirmação de aprovação deve indicar SHA, run, ambiente e escopo.
+
+
+## 12. Validação posterior do HEAD — 2026-12-13
+
+A reconciliação foi repetida no commit exacto `2a64e7b1302e133587613de62e297e400f498c1c`. Os cinco workflows associados a este SHA terminaram com `completed / success`, e todos os jobs observados também terminaram com sucesso.
+
+| Evento | Workflow | Run | Resultado |
+|---|---|---:|---|
+| push | CI | 49116225424 | success |
+| push | Supabase clean migration replay | 49116225388 | success |
+| pull_request | Driver freight notification SQL | 49116230586 | success |
+| pull_request | CI | 49116230628 | success |
+| pull_request | Supabase clean migration replay | 49116230654 | success |
+
+Escopo confirmado pelos jobs:
+- CI: validação VAPID, auditoria npm, tipos das Edge Functions, testes de classificação de falhas push, validação multiagente, migration da fila em PostgreSQL isolado, lint, TypeScript, testes e build de produção com chave VAPID de teste.
+- Marketplace SQL integration: elegibilidade/remoção da RPC legada, KYC, unificação de conversas, presença e limites de anexos cifrados, handover/recebimento e gates de alocação/libertação.
+- Clean replay: stack Supabase local isolada, replay de todas as migrations desde base vazia, controlos P2P/recibos, guards de eliminação de histórico, contrato GPS, retries/autorização da RPC GPS e verificação do ledger.
+- Driver freight notification SQL: teste isolado de notificação para motoristas elegíveis.
+
+Esta execução substitui, para o SHA acima, qualquer estado anterior de workflows descrito como pendente ou em execução. Não transforma testes isolados em evidência de browser E2E, IndexedDB real, integração bancária, compatibilidade do catálogo remoto ou produção.
+
+### Estado de acesso à Preview Vercel
+
+O comentário do Vercel Bot identifica uma Preview Ready associada ao deployment `EzM7UQvpNG8Hy9KYezLpawktYi3A`, mas a consulta autenticada aos metadados do deployment foi recusada por falta de autorização ao scope da equipa `agrilink-s-projects`. Portanto, o SHA desse deployment ainda não foi confirmado e a URL não pode ser aceite como Preview validada para este commit. É necessária autorização do utilizador à equipa Vercel para consultar o `gitSource` e confirmar o SHA.
+
+### Estado e próximos gates
+
+- PR #130 permanece aberto, Draft e não merged.
+- Nenhuma migration foi aplicada ao Supabase remoto; não houve DDL/DML de produção, operação financeira ou alteração logística.
+- CI, integração SQL isolada, clean replay e teste SQL de notificações estão aprovados no SHA `2a64e7b1302e133587613de62e297e400f498c1c`.
+- Browser E2E, revisão visual/acessibilidade, IndexedDB real, testes runtime negativos de DELETE, reconciliação semântica restante e validação remota continuam pendentes.
+- Beneficiário/custódia institucional e termos legais permanecem bloqueios para o percurso financeiro real, conforme o snapshot read-only anterior.
+- Não avançar para merge, deployment manual ou aplicação remota sem os gates restantes e autorização explícita.
+
