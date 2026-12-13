@@ -1120,7 +1120,41 @@ GRANT EXECUTE ON FUNCTION public.respond_to_freight_proposal(uuid, boolean) TO a
 -- One RPC serves buyer, supplier and driver views without requiring the new
 -- table to be added to the project's exposed Data API tables allow-list.
 CREATE OR REPLACE FUNCTION public.get_my_freight_proposals()
-RETURNS SETOF public.freight_load_proposals
+RETURNS TABLE(
+  id uuid,
+  freight_load_id uuid,
+  pre_order_id uuid,
+  buyer_id uuid,
+  supplier_id uuid,
+  driver_id uuid,
+  vehicle_id uuid,
+  driver_display_name text,
+  vehicle_display_name text,
+  product_name text,
+  weight_kg numeric,
+  origin_label text,
+  destination_label text,
+  currency text,
+  price numeric,
+  price_method text,
+  route_distance_km numeric,
+  route_duration_minutes integer,
+  resolved_origin_lat double precision,
+  resolved_origin_lng double precision,
+  resolved_destination_lat double precision,
+  resolved_destination_lng double precision,
+  snapped_origin_lat double precision,
+  snapped_origin_lng double precision,
+  snapped_destination_lat double precision,
+  snapped_destination_lng double precision,
+  driver_commitment_confirmed_at timestamptz,
+  revision integer,
+  status text,
+  selected_at timestamptz,
+  supplier_responded_at timestamptz,
+  created_at timestamptz,
+  updated_at timestamptz
+)
 LANGUAGE sql
 STABLE
 SECURITY INVOKER
