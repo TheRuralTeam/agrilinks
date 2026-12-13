@@ -92,6 +92,15 @@ BEGIN
     RAISE EXCEPTION 'FREIGHT_PROPOSAL_EVENT_LEDGER_MUST_REMAIN_PRIVATE';
   END IF;
 
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgrelid = 'public.freight_load_proposal_events'::regclass
+      AND tgname = 'trg_freight_proposal_events_append_only'
+      AND NOT tgisinternal
+  ) THEN
+    RAISE EXCEPTION 'FREIGHT_PROPOSAL_EVENT_LEDGER_MUST_BE_APPEND_ONLY';
+  END IF;
+
   IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime')
     AND NOT EXISTS (
       SELECT 1 FROM pg_publication_tables
