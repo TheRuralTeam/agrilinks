@@ -308,3 +308,15 @@ Gates do commit de código `17e8d01f2c2c1ce43333f6efad733672953bc644`:
 - Driver SQL pull_request `49077544673`: success.
 - clean replay pull_request `49077544680`: ainda em execução nesta atualização.
 
+
+
+---
+
+## Dispatch de motoristas — migration forward-only preparada
+
+- Nova migration: `20261213140000_enforce_approved_driver_dispatch_forward.sql`.
+- Remove a RPC legada de 5 argumentos, endurece a notificação e instala guard DB-boundary para atribuição com triggers INSERT e UPDATE separados.
+- Driver SQL run `49078453442`: success.
+- Marketplace SQL integration e build no CI run `49078453425`: success.
+- Clean migration replay run `49078453439`: em execução nesta atualização.
+- A produção continua bloqueada: a migration ainda não foi aplicada remotamente; o catálogo remoto permanece com a RPC antiga e sem guard.
