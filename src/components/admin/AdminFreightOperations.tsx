@@ -248,7 +248,7 @@ const AdminFreightOperations: React.FC = () => {
       .on("postgres_changes", { event: "*", schema: "public", table: "freight_load_locations" }, () => void fetchData(true))
       .subscribe();
     return () => { void supabase.removeChannel(channel); };
-  }, [fetchData]);
+  }, [fetchData, fetchSummary]);
 
   const personById = useMemo(() => new Map<string, Person>(people.map(person => [person.id, person] as const)), [people]);
   const vehicleById = useMemo(() => new Map<string, Vehicle>(vehicles.map(vehicle => [vehicle.id, vehicle] as const)), [vehicles]);
