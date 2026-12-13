@@ -67,7 +67,7 @@ CREATE TABLE IF NOT EXISTS public.freight_load_proposal_events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   proposal_id uuid NOT NULL REFERENCES public.freight_load_proposals(id) ON DELETE RESTRICT,
   freight_load_id uuid NOT NULL REFERENCES public.freight_loads(id) ON DELETE RESTRICT,
-  actor_id uuid REFERENCES public.users(id) ON DELETE SET NULL,
+  actor_id uuid REFERENCES public.users(id) ON DELETE RESTRICT,
   event_type text NOT NULL CHECK (event_type IN (
     'submitted', 'revised', 'selected', 'supplier_approved',
     'supplier_rejected', 'superseded', 'withdrawn', 'assigned', 'legacy_imported'
@@ -79,6 +79,28 @@ CREATE TABLE IF NOT EXISTS public.freight_load_proposal_events (
 
 CREATE INDEX IF NOT EXISTS freight_load_proposal_events_proposal_created_idx
   ON public.freight_load_proposal_events (proposal_id, created_at, id);
+
+CREATE OR REPLACE FUNCTION private.reject_freight_proposal_event_mutation()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+BEGIN
+  RAISE EXCEPTION 'Freight proposal audit events are append-only'
+    USING ERRCODE = '42501';
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION private.reject_freight_proposal_event_mutation()
+  FROM PUBLIC, anon, authenticated, service_role;
+
+DROP TRIGGER IF EXISTS trg_freight_proposal_events_append_only
+  ON public.freight_load_proposal_events;
+CREATE TRIGGER trg_freight_proposal_events_append_only
+  BEFORE UPDATE OR DELETE ON public.freight_load_proposal_events
+  FOR EACH ROW
+  EXECUTE FUNCTION private.reject_freight_proposal_event_mutation();
 
 -- Preserve freight work already assigned by the previous single-driver model.
 -- Pending legacy assignments are explicitly marked as legacy_assigned rather
