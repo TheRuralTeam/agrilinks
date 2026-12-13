@@ -3,11 +3,44 @@ param()
 
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$bash = Get-Command bash -ErrorAction SilentlyContinue
-if (-not $bash) {
-    throw "Bash não encontrado. Instale Git for Windows (Git Bash) ou disponibilize bash.exe no PATH."
+
+# Resolver Git Bash e cygpath a partir da instalação real do Git for Windows.
+# Não usar o primeiro "bash" do PATH: WindowsApps pode apontar para WSL.
+$gitCommand = Get-Command git.exe -ErrorAction SilentlyContinue
+$gitRoot = $null
+if ($gitCommand -and $gitCommand.Source) {
+    $gitCmdDirectory = Split-Path -Parent $gitCommand.Source
+    if ((Split-Path -Leaf $gitCmdDirectory) -ieq "cmd") {
+        $gitRoot = Split-Path -Parent $gitCmdDirectory
+    }
 }
 
+$bashPath = $null
+$cygpathPath = $null
+if ($gitRoot) {
+    $bashCandidates = @(
+        (Join-Path $gitRoot "bin\bash.exe"),
+        (Join-Path $gitRoot "usr\bin\bash.exe")
+    )
+    foreach ($candidate in $bashCandidates) {
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+            $bashPath = $candidate
+            break
+        }
+    }
+
+    $candidateCygpath = Join-Path $gitRoot "usr\bin\cygpath.exe"
+    if (Test-Path -LiteralPath $candidateCygpath -PathType Leaf) {
+        $cygpathPath = $candidateCygpath
+    }
+}
+
+if (-not $bashPath) {
+    throw "Git Bash não encontrado na instalação associada ao git.exe. Confirma a instalação do Git for Windows."
+}
+if (-not $cygpathPath) {
+    throw "cygpath.exe não encontrado na instalação Git identificada: $gitRoot"
+}
 # O Supabase CLI instalado localmente pelo npm fica disponível ao Bash filho.
 $localBin = Join-Path $repoRoot "node_modules\.bin"
 if (Test-Path $localBin) {
@@ -69,19 +102,6 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 # Converter explicitamente o caminho temporário Windows para POSIX.
 # Não confiar na conversão automática de argumentos do runtime MSYS: em
 # caminhos com espaços/caracteres acentuados o Bash pode receber C:\\... literal.
-$cygpathCommand = Get-Command cygpath.exe -ErrorAction SilentlyContinue
-$cygpathPath = if ($cygpathCommand) { $cygpathCommand.Source } else { $null }
-if (-not $cygpathPath) {
-    $bashDirectory = Split-Path -Parent $bash.Source
-    $candidateCygpath = Join-Path (Split-Path -Parent $bashDirectory) "usr\\bin\\cygpath.exe"
-    if (Test-Path $candidateCygpath) {
-        $cygpathPath = $candidateCygpath
-    }
-}
-if (-not $cygpathPath) {
-    Remove-Item $tempBase -Force -ErrorAction SilentlyContinue
-    throw "cygpath.exe não encontrado. Não é possível converter o caminho temporário para Git Bash."
-}
 $tempPosix = & $cygpathPath -u $tempBase
 if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($tempPosix)) {
     Remove-Item $tempBase -Force -ErrorAction SilentlyContinue
@@ -92,7 +112,7 @@ if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($tempPosix)) {
 # variáveis entre Windows PowerShell e Git Bash. A entrada é oculta.
 Push-Location $repoRoot
 try {
-    & $bash.Source --noprofile --norc $tempPosix
+    & $bashPath --noprofile --norc $tempPosix
     $exitCode = $LASTEXITCODE
     if ($exitCode -ne 0) {
         throw "O script de backup terminou com código $exitCode. Não consideres o backup válido."
