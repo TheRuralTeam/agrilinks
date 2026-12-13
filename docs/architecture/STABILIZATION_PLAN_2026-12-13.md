@@ -207,15 +207,11 @@ HEAD: `66cfe508520b5448cc0a1ca68ea078e341042c14`.
 |---|---|---|
 | `20261202120000_harden_p2p_payment_catalogue_and_reconciliation.sql` | `20261202123954` | Funções e índice de reconciliação consultados presentes; efeito funcional confirmado, sem prova de hash histórico |
 | `20261202130000_disable_legacy_p2p_marketplace_checkout.sql` | `20261202124339` | `create_p2p_order(uuid,text)` sem EXECUTE para anon/authenticated |
-| `20261202170000_configurable_payment_recipient_workflow.sql` | `20261202154842` | Tabela, RPCs e trigger presentes; defeito na regex de normalização/duplicados confirmado |
+| `20261202170000_configurable_payment_recipient_workflow.sql` | `20261202154842` | Tabela, RPCs e trigger presentes; regex `\\s+` correta, suspeita inicial retirada após teste SQL corrigido |
 
-### Novo defeito financeiro a corrigir
+### Regex de normalização — falso positivo retirado
 
-A função `enforce_payment_recipient_workflow_checks()` usa o padrão SQL `\\s+` com duas barras invertidas. Com `standard_conforming_strings = on`, o teste executado no PostgreSQL remoto confirmou que `AB 12` não é normalizado, ao contrário de `[[:space:]]+` ou `\s+` com uma barra. Isso pode permitir identificadores duplicados que diferem apenas por espaços internos.
-
-Classificação: **P1 — integridade do catálogo de beneficiários**. A regra está instalada, mas não cumpre o objetivo de normalização/deteção em todos os formatos de espaçamento.
-
-A correção deverá ser forward-only, sem reescrever migrations históricas. Incluir teste de regressão para espaços e tabs, duplicados equivalentes, concorrência e idempotência; executar replay isolado e CI no mesmo SHA.
+O teste SQL inicial usou incorretamente um padrão com duas barras invertidas. O ficheiro Git e a função remota usam `\\s+` com uma barra, e o teste corrigido confirmou `AB 12 → AB12`. Não há defeito demonstrado nem migration necessária para esta regex. Manter testes de robustez para whitespace e concorrência como melhoria preventiva.
 
 ### Próxima sequência
 
@@ -243,3 +239,16 @@ A ativação geral do destinatário distingue `created_by`, `verified_by` e `act
 ### Limites
 
 As tabelas privadas KYC têm RLS ativo sem policies de cliente; preservar este controlo. Nenhum dado pessoal/KYC real foi consultado. Nenhuma escrita remota foi executada.
+
+
+---
+
+## Correção KYC preparada e gates de validação — 2026-12-13
+
+- Falso positivo da regex removido: `\\s+` é válido e normaliza whitespace no PostgreSQL.
+- Confirmado defeito nos dois triggers KYC: payout e P2P podem aceitar caso histórico `verified` sem exigir que seja o caso mais recente.
+- Confirmado gap adicional: o trigger payout original só cobria UPDATE, não INSERT.
+- Nova migration forward-only `20261213100000_enforce_latest_kyc_status_for_beneficiary_activation.sql` e fixture/teste SQL adicionados.
+- CI atualizada para executar o teste em PostgreSQL isolado, sem aplicar migrations ou dados à produção.
+- O teste inclui rejeição mais recente, review_required, caso atual verified, desempate por ID e INSERT/UPDATE de payout.
+- Continua pendente validar invalidar beneficiários já ativos quando uma nova verificação KYC falha; não se deve declarar a correção integral do ciclo de vida KYC antes de desenhar e testar essa revogação.
