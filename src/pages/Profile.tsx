@@ -1595,6 +1595,39 @@ const Profile = () => {
   };
 
   useEffect(() => {
+    if (!user?.id) return;
+    const userType = userProfile?.user_type;
+    const proposalFilter = userType === 'comprador'
+      ? `buyer_id=eq.${user.id}`
+      : userType === 'agricultor' || userType === 'agente'
+        ? `supplier_id=eq.${user.id}`
+        : null;
+    if (!proposalFilter) return;
+
+    const channel = supabase
+      .channel(`profile-freight-proposals-${user.id}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'freight_load_proposals', filter: proposalFilter },
+        () => {
+          if (userType === 'comprador') void fetchBuyerFreightQuotes();
+          if (userType === 'agricultor' || userType === 'agente')
+            void fetchSupplierFreightProposals();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [
+    user?.id,
+    userProfile?.user_type,
+    fetchBuyerFreightQuotes,
+    fetchSupplierFreightProposals,
+  ]);
+
+  useEffect(() => {
     if (!user) {
       if (isGuest) {
         setUserProducts(getGuestData<any[]>('products', []));
