@@ -44,7 +44,7 @@ begin
 
   if position('order_transaction_events' in pg_get_functiondef('public.prevent_pre_order_delete_with_history()'::regprocedure)) = 0
      or position('payment_intents' in pg_get_functiondef('public.prevent_pre_order_delete_with_history()'::regprocedure)) = 0
-     or position('freight_loads' in pg_get_functiondef('public.prevent_freight_load_delete_with_history()'::regprocedure)) = 0
+     or position('freight_load_events' in pg_get_functiondef('public.prevent_freight_load_delete_with_history()'::regprocedure)) = 0
      or position('payment_allocations' in pg_get_functiondef('public.prevent_order_delete_with_history()'::regprocedure)) = 0 then
     raise exception 'MARKETPLACE_HISTORY_DELETE_GUARDS_MISSING_REFERENCED_LEDGER';
   end if;
