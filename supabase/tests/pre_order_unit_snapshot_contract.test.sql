@@ -22,6 +22,16 @@ BEGIN
     RAISE EXCEPTION 'pre-order RPC does not persist the product unit snapshot';
   END IF;
 
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_trigger
+    WHERE tgrelid = 'public.pre_orders'::regclass
+      AND tgname = 'trg_pre_orders_unit_snapshot_immutable'
+      AND NOT tgisinternal
+  ) THEN
+    RAISE EXCEPTION 'pre-order unit snapshot immutability trigger is missing';
+  END IF;
+
   IF has_function_privilege('anon', v_function, 'EXECUTE')
     OR NOT has_function_privilege('authenticated', v_function, 'EXECUTE') THEN
     RAISE EXCEPTION 'pre-order RPC grants are not restricted to authenticated users';
