@@ -12,7 +12,7 @@ create schema if not exists auth;
 
 create or replace function auth.uid()
 returns uuid language sql stable
-as $ select null::uuid $;
+as $$ select null::uuid $$;
 
 create table private.identity_verification_events (
   id uuid primary key default gen_random_uuid(),
