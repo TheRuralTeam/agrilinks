@@ -108,6 +108,28 @@ const AdminFreightOperations: React.FC = () => {
   const [totalLoads, setTotalLoads] = useState(0);
   const [summary, setSummary] = useState(EMPTY_SUMMARY);
 
+  const fetchSummary = useCallback(async () => {
+    try {
+      const countLoads = async (configure: (builder: any) => any) => {
+        let builder = (supabase as any).from("freight_loads").select("id", { count: "exact", head: true });
+        builder = configure(builder);
+        const result = await builder;
+        if (result.error) throw result.error;
+        return result.count || 0;
+      };
+      const [active, inTransit, pendingQuotes, awaitingReceipt] = await Promise.all([
+        countLoads((builder) => builder.not("status", "in", '("delivered","cancelled")').not("driver_id", "is", null)),
+        countLoads((builder) => builder.eq("status", "in_transit")),
+        countLoads((builder) => builder.eq("driver_quote_status", "pending_buyer_approval")),
+        countLoads((builder) => builder.eq("status", "delivered").or("driver_delivery_confirmed_at.is.null,buyer_receipt_confirmed_at.is.null,supplier_handover_confirmed_at.is.null")),
+      ]);
+      setSummary({ active, inTransit, pendingQuotes, awaitingReceipt });
+    } catch (error) {
+      console.error("[AdminFreightOperations] Falha ao actualizar indicadores:", error);
+      toast.error("Não foi possível actualizar os indicadores de transporte.");
+    }
+  }, []);
+
   const fetchData = useCallback(async (silent = false) => {
     if (silent) setRefreshing(true); else setLoading(true);
     try {
@@ -155,20 +177,6 @@ const AdminFreightOperations: React.FC = () => {
       const rows = (loadResult.data || []) as Load[];
       setTotalLoads(matchingCount);
 
-      const countLoads = async (configure: (builder: any) => any) => {
-        let builder = (supabase as any).from("freight_loads").select("id", { count: "exact", head: true });
-        builder = configure(builder);
-        const result = await builder;
-        if (result.error) throw result.error;
-        return result.count || 0;
-      };
-      const [active, inTransit, pendingQuotes, awaitingReceipt] = await Promise.all([
-        countLoads((builder) => builder.not("status", "in", '("delivered","cancelled")').not("driver_id", "is", null)),
-        countLoads((builder) => builder.eq("status", "in_transit")),
-        countLoads((builder) => builder.eq("driver_quote_status", "pending_buyer_approval")),
-        countLoads((builder) => builder.eq("status", "delivered").or("driver_delivery_confirmed_at.is.null,buyer_receipt_confirmed_at.is.null,supplier_handover_confirmed_at.is.null")),
-      ]);
-      setSummary({ active, inTransit, pendingQuotes, awaitingReceipt });
       setLoads(rows);
       const userIds = [...new Set(rows.flatMap(row => [row.driver_id, row.supplier_id, row.buyer_id]).filter(Boolean))] as string[];
       const vehicleIds = [...new Set(rows.map(row => row.vehicle_id).filter(Boolean))] as string[];
@@ -229,12 +237,12 @@ const AdminFreightOperations: React.FC = () => {
     }
   }, [page, query, statusFilter]);
 
-  useEffect(() => { void fetchData(); }, [fetchData]);
+  useEffect(() => { void fetchData(); void fetchSummary(); }, [fetchData, fetchSummary]);
   useEffect(() => { setPage(0); }, [query, statusFilter]);
 
   useEffect(() => {
     const channel = supabase.channel("admin-freight-operations")
-      .on("postgres_changes", { event: "*", schema: "public", table: "freight_loads" }, () => void fetchData(true))
+      .on("postgres_changes", { event: "*", schema: "public", table: "freight_loads" }, () => { void fetchData(true); void fetchSummary(); })
       .on("postgres_changes", { event: "*", schema: "public", table: "freight_delivery_evidence" }, () => void fetchData(true))
       .on("postgres_changes", { event: "*", schema: "public", table: "freight_load_events" }, () => void fetchData(true))
       .on("postgres_changes", { event: "*", schema: "public", table: "freight_load_locations" }, () => void fetchData(true))
@@ -282,7 +290,7 @@ const AdminFreightOperations: React.FC = () => {
             <CardTitle className="flex items-center gap-2"><Truck className="h-5 w-5 text-primary" /> Operações de transporte</CardTitle>
             <CardDescription>Monitorização das cargas, motoristas, veículos, confirmações e localização real</CardDescription>
           </div>
-          <Button variant="outline" size="sm" onClick={() => void fetchData(true)} disabled={refreshing}>
+          <Button variant="outline" size="sm" onClick={() => { void fetchData(true); void fetchSummary(); }} disabled={refreshing}>
             <RefreshCw className={`mr-2 h-4 w-4 ${refreshing ? "animate-spin" : ""}`} /> Actualizar
           </Button>
         </CardHeader>
