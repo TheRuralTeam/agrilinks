@@ -30,10 +30,22 @@ as $function$
     or exists (select 1 from public.payment_intents pi where pi.user_id = p_user_id)
     or exists (select 1 from public.payment_allocations pa where pa.recipient_user_id = p_user_id)
     or exists (select 1 from public.payment_refunds pr where pr.created_by = p_user_id)
+    or exists (
+      select 1 from public.payment_authorized_recipients r
+      where r.verified_by = p_user_id or r.updated_by = p_user_id
+         or r.created_by = p_user_id or r.activated_by = p_user_id
+         or r.custody_created_by = p_user_id or r.custody_verified_by = p_user_id
+    )
+    or exists (
+      select 1 from public.authorized_payment_reconciliations r
+      where r.buyer_id = p_user_id or r.reviewer_id = p_user_id
+    )
     or exists (select 1 from public.marketplace_payouts mp where mp.recipient_user_id = p_user_id or mp.paid_by = p_user_id)
     or exists (select 1 from public.marketplace_payout_audit mpa where mpa.actor_id = p_user_id)
     or exists (select 1 from public.marketplace_payout_beneficiaries mpb where mpb.user_id = p_user_id or mpb.verified_by = p_user_id)
     or exists (select 1 from public.p2p_beneficiaries b where b.approved_by = p_user_id or b.verified_by = p_user_id)
+    or exists (select 1 from public.p2p_beneficiary_controls c where c.updated_by = p_user_id)
+    or exists (select 1 from public.p2p_beneficiary_control_events e where e.actor_id = p_user_id)
     or exists (select 1 from public.p2p_beneficiary_accounts a where a.verified_by = p_user_id)
     or exists (select 1 from public.p2p_beneficiary_applications a where a.reviewed_by = p_user_id)
     or exists (select 1 from public.pre_orders po where po.user_id = p_user_id)
