@@ -218,8 +218,9 @@ O teste SQL inicial usou incorretamente um padrão com duas barras invertidas. O
 1. Reconciliar migrations críticas de beneficiários, instituições e reconciliação com objetos e grants remotos.
 2. Rever o fluxo de ativação tripartida dos destinatários e os respetivos locks, verificando se criação, verificação e ativação usam três atores distintos.
 3. Rever migrations de intents, snapshot financeiro, reconciliação bancária e alocações.
-4. Corrigir o defeito da regex numa migration nova, apenas depois de preparar teste de regressão e replay.
-5. Manter a produção sem alterações até à matriz completa, replay e autorização explícita.
+4. Harmonizar os predicados de custódia nas RPCs de listagem, checkout e criação de intent.
+5. Fechar a regra de segregação entre os atores gerais e os atores da custódia.
+6. Manter a produção sem alterações até à matriz completa, replay e autorização explícita.
 
 
 ---
@@ -252,3 +253,32 @@ As tabelas privadas KYC têm RLS ativo sem policies de cliente; preservar este c
 - CI atualizada para executar o teste em PostgreSQL isolado, sem aplicar migrations ou dados à produção.
 - O teste inclui rejeição mais recente, review_required, caso atual verified, desempate por ID e INSERT/UPDATE de payout.
 - Continua pendente validar invalidar beneficiários já ativos quando uma nova verificação KYC falha; não se deve declarar a correção integral do ciclo de vida KYC antes de desenhar e testar essa revogação.
+
+
+---
+
+## Correção KYC e reconciliação de custódia — estado final desta passagem (2026-12-13)
+
+### Migrations e testes adicionados
+
+- `20261213100000_enforce_latest_kyc_status_for_beneficiary_activation.sql`: exige o último caso KYC como `verified`, com ordenação determinística e guard de INSERT/UPDATE de payout.
+- `20261213120000_revoke_beneficiary_access_on_kyc_regression.sql`: serializa operações por utilizador, revoga P2P/payout quando o último KYC deixa de ser válido, bloqueia payouts ainda não iniciados, preserva payouts `processing` e grava evento privado.
+- Testes SQL isolados cobrem casos `rejected`, `review_required`, `expired`, `pending`, ausência de caso, caso válido, empate temporal, callbacks INSERT/UPDATE, revogação, auditoria e preservação de payout em processamento.
+
+### Gates no HEAD `13166d4d4d5f43db708350ed6c8cc84f7c1f2a3b`
+
+- CI run `49077054733`: success.
+- Clean migration replay run `49077054768`: success.
+- Integração SQL (incluindo os dois testes KYC): success.
+- PR event CI `49077060266`: success.
+- Driver freight notification SQL `49077060312`: success.
+- PR event clean replay `49077060267`: ainda em execução/por confirmar nesta atualização.
+- PR #130 continua Draft, aberto e não merged.
+
+### Pendências
+
+1. Confirmar o resultado final do replay acionado pelo evento pull_request.
+2. Harmonizar os predicados de custódia nas RPCs de listagem, resumo e criação de intent (P2).
+3. Confirmar a regra de independência entre os atores gerais e os atores da custódia.
+4. Completar a validação Web E2E com perfis reais de teste e evidência financeira/logística.
+5. Manter produção sem alterações até autorização explícita. Mobile continua depois da Web.
