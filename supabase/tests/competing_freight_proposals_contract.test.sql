@@ -93,6 +93,11 @@ BEGIN
     RAISE EXCEPTION 'LEGACY_IMMEDIATE_ASSIGNMENT_RPCS_MUST_BE_REMOVED';
   END IF;
 
+  IF to_regprocedure('public.accept_freight_load(uuid,uuid,boolean)') IS NULL
+    OR NOT has_function_privilege('authenticated', 'public.accept_freight_load(uuid,uuid,boolean)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'GENERIC_FREIGHT_ACCEPTANCE_RPC_MUST_REMAIN_AVAILABLE';
+  END IF;
+
   IF to_regprocedure('public.get_my_freight_proposals()') IS NULL
     OR has_function_privilege('anon', 'public.get_my_freight_proposals()', 'EXECUTE')
     OR NOT has_function_privilege('authenticated', 'public.get_my_freight_proposals()', 'EXECUTE')
