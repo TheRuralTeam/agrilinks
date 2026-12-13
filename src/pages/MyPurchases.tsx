@@ -31,6 +31,7 @@ type Purchase = {
   cart_order_id: string | null
   requested_delivery_date: string | null
   quantity: number
+  product_unit_snapshot: string | null
   location: string | null
   status: string
   payment_status: string | null
@@ -129,7 +130,7 @@ export default function MyPurchases() {
     try {
       let purchasesQuery = (supabase as any)
         .from('pre_orders')
-        .select('id,product_id,cart_order_id,requested_delivery_date,quantity,location,status,payment_status,total_price,created_at')
+        .select('id,product_id,cart_order_id,requested_delivery_date,quantity,product_unit_snapshot,location,status,payment_status,total_price,created_at')
         .eq('user_id', user.id)
         .is('deleted_at', null)
       if (purchaseId) purchasesQuery = purchasesQuery.eq('id', purchaseId)
@@ -411,7 +412,7 @@ export default function MyPurchases() {
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="grid gap-3 rounded-lg border p-3 sm:grid-cols-3">
-                    <div><p className="text-sm text-muted-foreground">Quantidade</p><p className="font-semibold">{Number(purchase.quantity).toLocaleString('pt-AO')} unidades de venda</p></div>
+                    <div><p className="text-sm text-muted-foreground">Quantidade</p><p className="font-semibold">{Number(purchase.quantity).toLocaleString('pt-AO')} {purchase.product_unit_snapshot || 'unidade não registada'}</p></div>
                     <div><p className="text-sm text-muted-foreground">Total registado</p><p className="font-semibold">{money(Number(purchase.total_price || 0))}</p></div>
                     <div><p className="text-sm text-muted-foreground">Local de entrega</p><p className="flex items-center gap-1 font-medium"><MapPin className="h-4 w-4 shrink-0" />{purchase.location || 'A combinar'}</p></div>
                   </div>
