@@ -182,9 +182,18 @@ revoke all on function private.enforce_approved_driver_freight_assignment()
 
 drop trigger if exists trg_enforce_approved_driver_freight_assignment
   on public.freight_loads;
+drop trigger if exists trg_enforce_approved_driver_freight_assignment_update
+  on public.freight_loads;
 
+-- Keep INSERT and UPDATE as separate events so both paths are unambiguous.
 create trigger trg_enforce_approved_driver_freight_assignment
-  before insert or update of driver_id, vehicle_id, status
+  before insert
+  on public.freight_loads
+  for each row
+  execute function private.enforce_approved_driver_freight_assignment();
+
+create trigger trg_enforce_approved_driver_freight_assignment_update
+  before update of driver_id, vehicle_id, status
   on public.freight_loads
   for each row
   execute function private.enforce_approved_driver_freight_assignment();
