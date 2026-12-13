@@ -4,6 +4,8 @@
 
 BEGIN;
 
+CREATE SCHEMA IF NOT EXISTS private;
+
 CREATE TABLE IF NOT EXISTS public.freight_load_proposals (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   freight_load_id uuid NOT NULL REFERENCES public.freight_loads(id) ON DELETE RESTRICT,
@@ -191,6 +193,7 @@ DECLARE
   v_proposal public.freight_load_proposals%ROWTYPE;
   v_driver_name text;
   v_vehicle_name text;
+  v_changed boolean := false;
 BEGIN
   IF v_actor_id IS NULL THEN
     RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501';
@@ -417,6 +420,7 @@ BEGIN
       WHERE proposal.id = v_proposal.id
       RETURNING proposal.* INTO v_proposal;
 
+      v_changed := true;
       INSERT INTO public.freight_load_proposal_events (
         proposal_id, freight_load_id, actor_id, event_type, revision, metadata
       ) VALUES (
@@ -443,6 +447,7 @@ BEGIN
       p_snapped_destination_lat, p_snapped_destination_lng, now()
     )
     RETURNING * INTO v_proposal;
+    v_changed := true;
 
     INSERT INTO public.freight_load_proposal_events (
       proposal_id, freight_load_id, actor_id, event_type, revision, metadata
@@ -452,16 +457,18 @@ BEGIN
     );
   END IF;
 
-  INSERT INTO public.notifications (user_id, type, title, message, metadata)
-  VALUES (
-    v_load.buyer_id, 'freight_quote',
-    'Nova proposta de transporte recebida',
-    format('Um motorista apresentou uma proposta de %s %s para transportar %s kg. Compara as propostas e selecciona a melhor opção.',
-      to_char(v_proposal.price, 'FM999G999G999G990D00'), coalesce(v_load.currency, 'Kz'),
-      to_char(v_load.weight_kg, 'FM999G999G999G990D00')),
-    jsonb_build_object('pre_order_id', v_load.pre_order_id, 'freight_load_id', v_load.id,
-      'freight_proposal_id', v_proposal.id, 'path', '/perfil?tab=orders')
-  );
+  IF v_changed THEN
+    INSERT INTO public.notifications (user_id, type, title, message, metadata)
+    VALUES (
+      v_load.buyer_id, 'freight_quote',
+      'Nova proposta de transporte recebida',
+      format('Um motorista apresentou uma proposta de %s %s para transportar %s kg. Compara as propostas e selecciona a melhor opção.',
+        to_char(v_proposal.price, 'FM999G999G999G990D00'), coalesce(v_load.currency, 'Kz'),
+        to_char(v_load.weight_kg, 'FM999G999G999G990D00')),
+      jsonb_build_object('pre_order_id', v_load.pre_order_id, 'freight_load_id', v_load.id,
+        'freight_proposal_id', v_proposal.id, 'path', '/perfil?tab=orders')
+    );
+  END IF;
 
   RETURN QUERY SELECT v_proposal.id, v_proposal.freight_load_id,
     v_proposal.driver_id, v_proposal.price, v_proposal.status, v_proposal.revision;
@@ -525,27 +532,25 @@ BEGIN
   IF NOT FOUND OR v_proposal.status NOT IN ('pending', 'selected') THEN
     RAISE EXCEPTION 'This proposal is no longer available for selection' USING ERRCODE = '40001';
   END IF;
+  IF v_proposal.status = 'selected' THEN
+    RETURN QUERY SELECT v_proposal.id, v_proposal.freight_load_id, v_proposal.status;
+    RETURN;
+  END IF;
 
-  UPDATE public.freight_load_proposals AS proposal
-  SET status = 'superseded', updated_at = now()
-  WHERE proposal.freight_load_id = v_load.id
-    AND proposal.status = 'selected'
-    AND proposal.id <> v_proposal.id;
-
+  WITH superseded AS (
+    UPDATE public.freight_load_proposals AS proposal
+    SET status = 'superseded', updated_at = now()
+    WHERE proposal.freight_load_id = v_load.id
+      AND proposal.status = 'selected'
+      AND proposal.id <> v_proposal.id
+    RETURNING proposal.id, proposal.freight_load_id, proposal.revision
+  )
   INSERT INTO public.freight_load_proposal_events (
     proposal_id, freight_load_id, actor_id, event_type, revision, metadata
   )
-  SELECT proposal.id, proposal.freight_load_id, v_actor_id, 'superseded',
-    proposal.revision, jsonb_build_object('reason', 'buyer_selected_another_proposal')
-  FROM public.freight_load_proposals AS proposal
-  WHERE proposal.freight_load_id = v_load.id
-    AND proposal.status = 'superseded'
-    AND proposal.id <> v_proposal.id
-    AND NOT EXISTS (
-      SELECT 1 FROM public.freight_load_proposal_events AS event
-      WHERE event.proposal_id = proposal.id AND event.event_type = 'superseded'
-        AND event.created_at > now() - interval '1 minute'
-    );
+  SELECT superseded.id, superseded.freight_load_id, v_actor_id, 'superseded',
+    superseded.revision, jsonb_build_object('reason', 'buyer_selected_another_proposal')
+  FROM superseded;
 
   UPDATE public.freight_load_proposals AS proposal
   SET status = 'selected', selected_at = now(), updated_at = now()
