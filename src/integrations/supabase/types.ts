@@ -1187,6 +1187,10 @@ export type Database = {
           revision: number
           route_distance_km: number
           route_duration_minutes: number
+          resolved_destination_lat: number
+          resolved_destination_lng: number
+          resolved_origin_lat: number
+          resolved_origin_lng: number
           selected_at: string | null
           snapped_destination_lat: number
           snapped_destination_lng: number
@@ -1218,6 +1222,10 @@ export type Database = {
           revision?: number
           route_distance_km: number
           route_duration_minutes: number
+          resolved_destination_lat: number
+          resolved_destination_lng: number
+          resolved_origin_lat: number
+          resolved_origin_lng: number
           selected_at?: string | null
           snapped_destination_lat: number
           snapped_destination_lng: number
@@ -1249,6 +1257,10 @@ export type Database = {
           revision?: number
           route_distance_km?: number
           route_duration_minutes?: number
+          resolved_destination_lat?: number
+          resolved_destination_lng?: number
+          resolved_origin_lat?: number
+          resolved_origin_lng?: number
           selected_at?: string | null
           snapped_destination_lat?: number
           snapped_destination_lng?: number
