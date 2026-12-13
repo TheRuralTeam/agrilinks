@@ -237,7 +237,8 @@ const AdminFreightOperations: React.FC = () => {
     }
   }, [page, query, statusFilter]);
 
-  useEffect(() => { void fetchData(); void fetchSummary(); }, [fetchData, fetchSummary]);
+  useEffect(() => { void fetchData(); }, [fetchData]);
+  useEffect(() => { void fetchSummary(); }, [fetchSummary]);
   useEffect(() => { setPage(0); }, [query, statusFilter]);
 
   useEffect(() => {
