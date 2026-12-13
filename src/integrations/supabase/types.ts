@@ -5459,6 +5459,10 @@ export type Database = {
           updated_at: string
         }[]
       }
+      get_my_freight_proposals: {
+        Args: Record<PropertyKey, never>
+        Returns: Database["public"]["Tables"]["freight_load_proposals"]["Row"][]
+      }
       get_marketplace_checkout_summary: {
         Args: { p_pre_order_id: string }
         Returns: {
