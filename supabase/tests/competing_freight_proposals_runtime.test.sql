@@ -74,12 +74,17 @@ BEGIN
       true, true, true, 'good', current_date + 180, current_date + 180,
       current_date + 180, 'approved', true);
 
+  -- Product ownership/status guard mirrors the authenticated producer flow.
+  PERFORM set_config('request.jwt.claim.sub', v_supplier::text, true);
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+
   INSERT INTO public.products (
     id, user_id, product_type, quantity, harvest_date, price, province_id,
     municipality_id, logistics_access, farmer_name, contact, status, unit
   ) VALUES (
     v_product, v_supplier, 'Tomate QA', 100, current_date, 10000,
-    'LUANDA', 'VIANA', 'sim', 'Fornecedor QA', '+244900000001', 'active', 'kg'
+    'LUANDA', 'VIANA', 'sim', 'Fornecedor QA', '+244900000001',
+    'pending_approval', 'kg'
   );
 
   INSERT INTO public.pre_orders (
