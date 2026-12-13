@@ -152,3 +152,14 @@ Um utilizador autenticado que invoque diretamente a assinatura antiga pode tenta
 Foi verificado o ambiente de execução disponível nesta sessão: não existe checkout local do repositório, nem executáveis `docker`, `supabase` ou `psql`. Por isso, não é possível afirmar que o replay foi executado localmente neste ambiente. O acesso ao catálogo remoto foi exclusivamente read-only.
 
 Não será criada uma Supabase Development Branch sem confirmação do custo, pois pode consumir compute/recursos faturáveis. A alternativa segura é preparar a migration e os testes na branch Git, executar CI/replay isolado através de workflow aprovado e, quando existir checkout local com Docker/Supabase CLI, repetir o procedimento localmente. Até essa execução, o estado será marcado como **pendente**, nunca como aprovado.
+
+
+## Regressão automatizada adicionada à CI (a aguardar execução)
+
+A análise do workflow `.github/workflows/ci.yml` confirmou que o teste `supabase/tests/driver_load_notifications.test.sql` não era executado no job de integração SQL, apesar de verificar a remoção da RPC legada. Foi atualizado o workflow nesta branch para:
+1. criar a base isolada `driver_notifications`;
+2. carregar `driver_load_notifications_fixture.sql`, que instala deliberadamente a RPC antiga de 5 parâmetros;
+3. executar `20261206120000_notify_drivers_using_registered_vehicle_capacity.sql`;
+4. executar `driver_load_notifications.test.sql`, que falha se a RPC antiga permanecer e verifica os critérios de elegibilidade do motorista.
+
+Esta alteração apenas adiciona cobertura automatizada ao GitHub Actions. **Ainda não foi executada nesta branch**; o resultado só será conhecido depois de abrir o PR e obter os logs do workflow. Não altera o Supabase remoto.
