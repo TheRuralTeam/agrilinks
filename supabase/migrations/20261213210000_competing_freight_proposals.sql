@@ -299,6 +299,12 @@ DECLARE
 BEGIN
   v_is_marketplace := NEW.pre_order_id IS NOT NULL;
 
+  IF TG_OP = 'UPDATE' AND NEW.pre_order_id IS DISTINCT FROM OLD.pre_order_id
+    AND (OLD.pre_order_id IS NOT NULL OR NEW.driver_id IS NOT NULL) THEN
+    RAISE EXCEPTION 'A marketplace order link cannot be changed after it is established or after driver assignment'
+      USING ERRCODE = '42501';
+  END IF;
+
   IF NEW.driver_id IS NULL THEN
     RETURN NEW;
   END IF;
