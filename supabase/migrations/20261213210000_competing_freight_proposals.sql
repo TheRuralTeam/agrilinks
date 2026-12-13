@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS public.freight_load_proposals (
   buyer_id uuid NOT NULL REFERENCES public.users(id) ON DELETE RESTRICT,
   supplier_id uuid NOT NULL REFERENCES public.users(id) ON DELETE RESTRICT,
   driver_id uuid NOT NULL REFERENCES public.users(id) ON DELETE RESTRICT,
-  vehicle_id uuid NOT NULL REFERENCES public.driver_vehicles(id) ON DELETE RESTRICT,
+  vehicle_id uuid REFERENCES public.driver_vehicles(id) ON DELETE RESTRICT,
   driver_display_name text NOT NULL,
   vehicle_display_name text NOT NULL,
   product_name text NOT NULL,
@@ -23,16 +23,16 @@ CREATE TABLE IF NOT EXISTS public.freight_load_proposals (
   currency text NOT NULL DEFAULT 'Kz',
   price numeric(16,2) NOT NULL CHECK (price > 0 AND price <= 1000000000000),
   price_method text NOT NULL CHECK (price_method IN ('manual', 'suggested')),
-  route_distance_km numeric(12,2) NOT NULL CHECK (route_distance_km > 0),
-  route_duration_minutes integer NOT NULL CHECK (route_duration_minutes > 0),
-  resolved_origin_lat double precision NOT NULL,
-  resolved_origin_lng double precision NOT NULL,
-  resolved_destination_lat double precision NOT NULL,
-  resolved_destination_lng double precision NOT NULL,
-  snapped_origin_lat double precision NOT NULL,
-  snapped_origin_lng double precision NOT NULL,
-  snapped_destination_lat double precision NOT NULL,
-  snapped_destination_lng double precision NOT NULL,
+  route_distance_km numeric(12,2) CHECK (route_distance_km IS NULL OR route_distance_km > 0),
+  route_duration_minutes integer CHECK (route_duration_minutes IS NULL OR route_duration_minutes > 0),
+  resolved_origin_lat double precision,
+  resolved_origin_lng double precision,
+  resolved_destination_lat double precision,
+  resolved_destination_lng double precision,
+  snapped_origin_lat double precision,
+  snapped_origin_lng double precision,
+  snapped_destination_lat double precision,
+  snapped_destination_lng double precision,
   driver_commitment_confirmed_at timestamptz NOT NULL,
   revision integer NOT NULL DEFAULT 1 CHECK (revision > 0),
   status text NOT NULL DEFAULT 'pending'
@@ -40,7 +40,23 @@ CREATE TABLE IF NOT EXISTS public.freight_load_proposals (
   selected_at timestamptz,
   supplier_responded_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now()
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT freight_load_proposals_active_route_vehicle_check CHECK (
+    status = 'legacy_assigned'
+    OR (
+      vehicle_id IS NOT NULL
+      AND route_distance_km IS NOT NULL
+      AND route_duration_minutes IS NOT NULL
+      AND resolved_origin_lat IS NOT NULL
+      AND resolved_origin_lng IS NOT NULL
+      AND resolved_destination_lat IS NOT NULL
+      AND resolved_destination_lng IS NOT NULL
+      AND snapped_origin_lat IS NOT NULL
+      AND snapped_origin_lng IS NOT NULL
+      AND snapped_destination_lat IS NOT NULL
+      AND snapped_destination_lng IS NOT NULL
+    )
+  )
 );
 
 CREATE INDEX IF NOT EXISTS freight_load_proposals_load_status_price_idx
@@ -102,7 +118,8 @@ CREATE TRIGGER trg_freight_proposal_events_append_only
   FOR EACH ROW
   EXECUTE FUNCTION private.reject_freight_proposal_event_mutation();
 
--- Preserve freight work already assigned by the previous single-driver model.
+-- Preserve freight work already assigned by the previous single-driver model,
+-- including historical assignments without a vehicle or complete route snapshot.
 -- Pending legacy assignments are explicitly marked as legacy_assigned rather
 -- than falsely representing them as buyer/supplier-approved proposals.
 WITH imported AS (
@@ -117,13 +134,15 @@ WITH imported AS (
     driver_commitment_confirmed_at, status, selected_at, supplier_responded_at
   )
   SELECT
-    fl.id, fl.pre_order_id, fl.buyer_id, fl.supplier_id, fl.driver_id, fl.vehicle_id,
+    fl.id, fl.pre_order_id, buyer.id, supplier.id, fl.driver_id,
+    CASE WHEN vehicle.id IS NOT NULL THEN vehicle.id ELSE NULL END,
     coalesce(nullif(btrim(driver.full_name), ''), 'Motorista'),
-    concat_ws(' ', vehicle.vehicle_type, vehicle.make, vehicle.model),
+    coalesce(nullif(concat_ws(' ', vehicle.vehicle_type, vehicle.make, vehicle.model), ''), 'Veículo não registado'),
     fl.product_name, fl.weight_kg, fl.origin_label, fl.destination_label,
     coalesce(fl.currency, 'Kz'), fl.driver_offered_price,
     coalesce(fl.driver_price_method, 'manual'),
-    fl.route_distance_km, fl.route_duration_minutes,
+    CASE WHEN fl.route_distance_km > 0 THEN fl.route_distance_km ELSE NULL END,
+    CASE WHEN fl.route_duration_minutes > 0 THEN fl.route_duration_minutes ELSE NULL END,
     fl.origin_lat, fl.origin_lng, fl.destination_lat, fl.destination_lng,
     fl.origin_lat, fl.origin_lng, fl.destination_lat, fl.destination_lng,
     coalesce(fl.driver_commitment_confirmed_at, fl.accepted_at, fl.created_at),
@@ -140,19 +159,17 @@ WITH imported AS (
       AND fl.buyer_quote_approved IS TRUE
       AND fl.supplier_quote_approved IS TRUE THEN fl.accepted_at ELSE NULL END
   FROM public.freight_loads AS fl
+  JOIN public.pre_orders AS po ON po.id = fl.pre_order_id
+  JOIN public.products AS product ON product.id = coalesce(fl.product_id, po.product_id)
+  JOIN public.users AS buyer ON buyer.id = po.user_id
+  JOIN public.users AS supplier ON supplier.id = product.user_id
   JOIN public.users AS driver ON driver.id = fl.driver_id
-  JOIN public.driver_vehicles AS vehicle
+  LEFT JOIN public.driver_vehicles AS vehicle
     ON vehicle.id = fl.vehicle_id AND vehicle.driver_id = fl.driver_id
   WHERE fl.pre_order_id IS NOT NULL
     AND fl.driver_id IS NOT NULL
-    AND fl.vehicle_id IS NOT NULL
-    AND fl.buyer_id IS NOT NULL
-    AND fl.supplier_id IS NOT NULL
     AND fl.driver_offered_price > 0
-    AND fl.route_distance_km > 0
-    AND fl.route_duration_minutes > 0
-    AND fl.origin_lat IS NOT NULL AND fl.origin_lng IS NOT NULL
-    AND fl.destination_lat IS NOT NULL AND fl.destination_lng IS NOT NULL
+    AND fl.weight_kg > 0
   ON CONFLICT DO NOTHING
   RETURNING id, freight_load_id, driver_id, revision, status
 )
