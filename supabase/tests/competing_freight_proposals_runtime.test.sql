@@ -33,38 +33,22 @@ BEGIN
   ) VALUES
     (v_buyer, 'authenticated', 'authenticated', 'proposal-buyer@test.agrilink',
       'synthetic-only', now(), '{"provider":"email","providers":["email"]}'::jsonb,
-      '{"full_name":"Comprador QA"}'::jsonb, now(), now()),
+      '{"full_name":"Comprador QA","user_type":"comprador","identity_document":"QA-PROP-BUYER-001","province_id":"LUANDA","municipality_id":"VIANA"}'::jsonb, now(), now()),
     (v_supplier, 'authenticated', 'authenticated', 'proposal-supplier@test.agrilink',
       'synthetic-only', now(), '{"provider":"email","providers":["email"]}'::jsonb,
-      '{"full_name":"Fornecedor QA"}'::jsonb, now(), now()),
+      '{"full_name":"Fornecedor QA","user_type":"agricultor","identity_document":"QA-PROP-SUPPLIER-001","province_id":"LUANDA","municipality_id":"VIANA"}'::jsonb, now(), now()),
     (v_driver_one, 'authenticated', 'authenticated', 'proposal-driver-one@test.agrilink',
       'synthetic-only', now(), '{"provider":"email","providers":["email"]}'::jsonb,
-      '{"full_name":"Motorista QA Um"}'::jsonb, now(), now()),
+      '{"full_name":"Motorista QA Um","user_type":"motorista","identity_document":"QA-PROP-DRIVER-001","province_id":"LUANDA","municipality_id":"VIANA","load_capacity_kg":"1000"}'::jsonb, now(), now()),
     (v_driver_two, 'authenticated', 'authenticated', 'proposal-driver-two@test.agrilink',
       'synthetic-only', now(), '{"provider":"email","providers":["email"]}'::jsonb,
-      '{"full_name":"Motorista QA Dois"}'::jsonb, now(), now())
+      '{"full_name":"Motorista QA Dois","user_type":"motorista","identity_document":"QA-PROP-DRIVER-002","province_id":"LUANDA","municipality_id":"VIANA","load_capacity_kg":"1000"}'::jsonb, now(), now())
   ON CONFLICT (id) DO NOTHING;
 
-  INSERT INTO public.users (
-    id, email, full_name, identity_document, user_type,
-    province_id, municipality_id, email_verified
-  ) VALUES
-    (v_buyer, 'proposal-buyer@test.agrilink', 'Comprador QA', 'QA-PROP-BUYER-001',
-      'comprador', 'LUANDA', 'VIANA', true),
-    (v_supplier, 'proposal-supplier@test.agrilink', 'Fornecedor QA', 'QA-PROP-SUPPLIER-001',
-      'agricultor', 'LUANDA', 'VIANA', true),
-    (v_driver_one, 'proposal-driver-one@test.agrilink', 'Motorista QA Um', 'QA-PROP-DRIVER-001',
-      'motorista', 'LUANDA', 'VIANA', true),
-    (v_driver_two, 'proposal-driver-two@test.agrilink', 'Motorista QA Dois', 'QA-PROP-DRIVER-002',
-      'motorista', 'LUANDA', 'VIANA', true)
-  ON CONFLICT (id) DO UPDATE SET
-    email = EXCLUDED.email,
-    full_name = EXCLUDED.full_name,
-    identity_document = EXCLUDED.identity_document,
-    user_type = EXCLUDED.user_type,
-    province_id = EXCLUDED.province_id,
-    municipality_id = EXCLUDED.municipality_id,
-    email_verified = true;
+  -- handle_new_user() provisions each public profile from trusted test metadata.
+  -- Avoid an UPDATE of user_type: that field is admin-managed after creation.
+
+
 
   INSERT INTO public.driver_licenses (
     driver_id, license_number, license_categories, issued_at, expires_at,
