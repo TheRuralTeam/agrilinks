@@ -92,8 +92,9 @@ export const freightLocationOutbox: FreightLocationOutboxStore = {
     const database = await openDatabase();
     const transaction = database.transaction(STORE_NAME, 'readonly');
     const request = transaction.objectStore(STORE_NAME).index('freight_load_id').getAll(freightLoadId);
+    const completed = transactionDone(transaction);
     const samples = await requestResult(request) as QueuedFreightLocation[];
-    await transactionDone(transaction);
+    await completed;
     return samples.sort((left, right) =>
       left.recorded_at.localeCompare(right.recorded_at) || left.sample_id.localeCompare(right.sample_id)
     );
