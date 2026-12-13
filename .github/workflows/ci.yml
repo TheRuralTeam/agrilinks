@@ -261,6 +261,8 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/beneficiary_kyc_latest_case_fixture.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213100000_enforce_latest_kyc_status_for_beneficiary_activation.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/beneficiary_kyc_latest_case.test.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213120000_revoke_beneficiary_access_on_kyc_regression.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/beneficiary_kyc_revocation.test.sql
 
       - name: Test direct chat conversation unification
         run: |
