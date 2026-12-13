@@ -211,7 +211,7 @@ HEAD: `66cfe508520b5448cc0a1ca68ea078e341042c14`.
 
 ### Novo defeito financeiro a corrigir
 
-A função `enforce_payment_recipient_workflow_checks()` usa o padrão SQL `\\\\s+` com duas barras invertidas. Com `standard_conforming_strings = on`, o teste executado no PostgreSQL remoto confirmou que `AB 12` não é normalizado, ao contrário de `[[:space:]]+` ou `\s+` com uma barra. Isso pode permitir identificadores duplicados que diferem apenas por espaços internos.
+A função `enforce_payment_recipient_workflow_checks()` usa o padrão SQL `\\s+` com duas barras invertidas. Com `standard_conforming_strings = on`, o teste executado no PostgreSQL remoto confirmou que `AB 12` não é normalizado, ao contrário de `[[:space:]]+` ou `\s+` com uma barra. Isso pode permitir identificadores duplicados que diferem apenas por espaços internos.
 
 Classificação: **P1 — integridade do catálogo de beneficiários**. A regra está instalada, mas não cumpre o objetivo de normalização/deteção em todos os formatos de espaçamento.
 
