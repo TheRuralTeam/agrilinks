@@ -3595,10 +3595,14 @@ const Profile = () => {
                           }}
                         >
                           {quote.driver_quote_status === 'approved'
-                            ? 'Preço aprovado por ti'
+                            ? 'Acordo aprovado pelas duas partes'
                             : quote.driver_quote_status === 'rejected'
                               ? 'Recusada · o motorista pode rever o preço'
-                              : 'A aguardar a tua decisão'}
+                              : quote.buyer_quote_approved
+                                ? 'Aprovado por ti · aguarda o fornecedor'
+                                : quote.supplier_quote_approved
+                                  ? 'Aprovado pelo fornecedor · aguarda a tua decisão'
+                                  : 'A aguardar a tua decisão'}
                         </div>
                       </div>
                     </div>
@@ -3732,17 +3736,59 @@ const Profile = () => {
                               }}
                             >
                               {proposal.driver_quote_status === 'approved'
-                                ? 'Preço aprovado pelo comprador'
+                                ? 'Acordo aprovado pelas duas partes'
                                 : proposal.driver_quote_status === 'rejected'
                                   ? 'Recusada · aguarda novo preço do motorista'
-                                  : 'A aguardar decisão do comprador'}
+                                  : proposal.supplier_quote_approved
+                                    ? 'Aprovado por ti · aguarda o comprador'
+                                    : proposal.buyer_quote_approved
+                                      ? 'Aprovado pelo comprador · aguarda a tua confirmação'
+                                      : 'A aguardar a tua confirmação e a decisão do comprador'}
                             </div>
                           </div>
                         </div>
+                        {proposal.driver_quote_status === 'pending_buyer_approval' &&
+                          !proposal.supplier_quote_approved && (
+                            <div
+                              style={{
+                                display: 'flex',
+                                gap: 8,
+                                justifyContent: 'flex-end',
+                                marginTop: 13,
+                                flexWrap: 'wrap',
+                              }}
+                            >
+                              <IconBtn
+                                icon={<Trash2 size={13} strokeWidth={1.75} />}
+                                title={
+                                  freightQuoteBusyId === proposal.id
+                                    ? 'A processar…'
+                                    : 'Recusar proposta de transporte'
+                                }
+                                danger
+                                onClick={() => {
+                                  if (freightQuoteBusyId !== proposal.id)
+                                    void respondToFreightQuote(proposal.id, false);
+                                }}
+                              />
+                              <IconBtn
+                                icon={<CheckCircle size={13} strokeWidth={1.75} />}
+                                title={
+                                  freightQuoteBusyId === proposal.id
+                                    ? 'A processar…'
+                                    : 'Aprovar proposta de transporte'
+                                }
+                                onClick={() => {
+                                  if (freightQuoteBusyId !== proposal.id)
+                                    void respondToFreightQuote(proposal.id, true);
+                                }}
+                              />
+                            </div>
+                          )}
                         <p style={{ margin: '10px 0 0', fontSize: 11, color: T.muted }}>
-                          O preço de transporte é aprovado pelo comprador. Após a confirmação do
-                          pagamento, a AgriLink retém 8% do produto e contabiliza o teu valor
-                          líquido.
+                          O acordo só fica fechado depois da aprovação do comprador e do fornecedor.
+                          A confirmação do transporte não substitui a confirmação independente do
+                          pagamento nem a prova de entrega.
                         </p>
                       </section>
                     ))}
