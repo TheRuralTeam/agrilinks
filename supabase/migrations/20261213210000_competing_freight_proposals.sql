@@ -367,6 +367,16 @@ CREATE TRIGGER trg_enforce_approved_driver_freight_assignment
   FOR EACH ROW
   EXECUTE FUNCTION private.enforce_approved_driver_freight_assignment();
 
+-- Remove all historical single-driver RPC overloads. The new proposal API
+-- is the only supported way to quote, select and assign a freight load.
+DROP FUNCTION IF EXISTS public.submit_freight_quote(uuid, text, numeric, numeric, integer);
+DROP FUNCTION IF EXISTS public.submit_freight_quote(
+  uuid, text, numeric, numeric, integer, uuid,
+  double precision, double precision, double precision, double precision
+);
+DROP FUNCTION IF EXISTS public.accept_freight_load(uuid);
+DROP FUNCTION IF EXISTS public.accept_freight_load(uuid, uuid);
+
 -- Remove the old load-level response RPC. All new responses must target a
 -- specific proposal, not a freight_load row that already implies assignment.
 DROP FUNCTION IF EXISTS public.respond_to_freight_quote(uuid, boolean);
