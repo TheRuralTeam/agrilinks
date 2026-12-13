@@ -437,3 +437,6 @@ Foi criado `supabase/tests/competing_freight_proposals_runtime.test.sql`, com fi
 - preservação do fluxo de aceitação de carga genérica sem pré-compra.
 
 Este teste foi integrado no clean replay. Ainda aguarda execução verde no HEAD final. A concorrência real entre sessões simultâneas e browser E2E continuam pendentes.
+
+
+A cobertura runtime foi ampliada para validar também a reabertura de uma carga marketplace não paga: desatribuição do motorista, supersessão da aprovação anterior, limpeza de flags/preço/veículo, rejeição de uma tentativa de aceitação pela RPC genérica e nova atribuição apenas após nova proposta, selecção e aprovação. O mesmo teste verifica que o fluxo genérico sem pré-compra continua funcional. A execução no clean replay do HEAD final permanece pendente.
