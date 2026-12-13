@@ -66,8 +66,10 @@ BEGIN
 
   IF to_regprocedure('public.get_my_freight_proposals()') IS NULL
     OR has_function_privilege('anon', 'public.get_my_freight_proposals()', 'EXECUTE')
-    OR NOT has_function_privilege('authenticated', 'public.get_my_freight_proposals()', 'EXECUTE') THEN
-    RAISE EXCEPTION 'AUTHENTICATED_PROPOSAL_READ_RPC_CONTRACT_INVALID';
+    OR NOT has_function_privilege('authenticated', 'public.get_my_freight_proposals()', 'EXECUTE')
+    OR (SELECT p.prosecdef FROM pg_proc p
+        WHERE p.oid = 'public.get_my_freight_proposals()'::regprocedure) THEN
+    RAISE EXCEPTION 'AUTHENTICATED_PROPOSAL_READ_RPC_MUST_RELY_ON_RLS';
   END IF;
 
   IF has_table_privilege('authenticated', 'public.freight_load_proposal_events', 'SELECT')
