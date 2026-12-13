@@ -79,6 +79,7 @@ begin
     and event_type='beneficiary.eligibility_revoked'
     and event_metadata->'payout_beneficiary_ids' ? v_payout_beneficiary::text
     and event_metadata->'p2p_beneficiary_ids' ? v_p2p_beneficiary::text
+    and event_metadata->'processing_payout_ids' ? v_processing_payout::text
   ) then
     raise exception 'KYC_REVOCATION_AUDIT_EVENT_MISSING';
   end if;
