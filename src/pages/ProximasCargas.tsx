@@ -252,6 +252,8 @@ const ProximasCargas = () => {
   const locationWatchId = useRef<number | null>(null);
   const lastLocationWriteAt = useRef(0);
   const locationFlushInFlightRef = useRef<Set<string>>(new Set());
+  const locationRetryAttemptRef = useRef(0);
+  const locationRetryAtRef = useRef(0);
   const onlineFlushHandlerRef = useRef<(() => void) | null>(null);
   const locationRetryNoticeShown = useRef(false);
 
@@ -647,10 +649,16 @@ const ProximasCargas = () => {
     stopLocationSharing();
     lastLocationWriteAt.current = 0;
     locationRetryNoticeShown.current = false;
+    locationRetryAttemptRef.current = 0;
+    locationRetryAtRef.current = 0;
     setSharingLocationFor(load.id);
 
     const flushPending = async () => {
-      if (!navigator.onLine || locationFlushInFlightRef.current.has(load.id)) return;
+      if (
+        !navigator.onLine ||
+        Date.now() < locationRetryAtRef.current ||
+        locationFlushInFlightRef.current.has(load.id)
+      ) return;
 
       locationFlushInFlightRef.current.add(load.id);
       try {
@@ -673,6 +681,8 @@ const ProximasCargas = () => {
           }
         });
 
+        locationRetryAttemptRef.current = 0;
+        locationRetryAtRef.current = 0;
         if (locationRetryNoticeShown.current) {
           toast.success('Ligação restabelecida. As posições GPS pendentes foram sincronizadas.');
           locationRetryNoticeShown.current = false;
@@ -685,8 +695,14 @@ const ProximasCargas = () => {
           return;
         }
 
+        locationRetryAttemptRef.current += 1;
+        const retryDelayMs = Math.min(
+          15_000 * (2 ** (locationRetryAttemptRef.current - 1)),
+          5 * 60_000
+        );
+        locationRetryAtRef.current = Date.now() + retryDelayMs;
         if (!locationRetryNoticeShown.current) {
-          toast.error('Sem confirmação do servidor. As posições GPS permanecem guardadas neste dispositivo e serão reenviadas.');
+          toast.error('Sem confirmação do servidor. As posições GPS permanecem guardadas neste dispositivo; a sincronização será repetida com espera progressiva.');
           locationRetryNoticeShown.current = true;
         }
       } finally {
