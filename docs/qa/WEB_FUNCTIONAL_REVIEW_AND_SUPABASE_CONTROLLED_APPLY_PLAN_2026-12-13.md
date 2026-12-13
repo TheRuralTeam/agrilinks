@@ -1,0 +1,182 @@
+# Revisão funcional Web e plano controlado de aplicação Supabase — 2026-12-13
+
+## 1. Estado e evidência de referência
+
+- Repositório: `TheRuralTeam/agrilinks`.
+- Branch: `audit/marketplace-lifecycle-20261213`.
+- PR: #130, Draft, aberto e não merged.
+- HEAD auditado: `cdf43cd77e46acf939ef76aec9504e27306ff92b`.
+- CI push: run `49084997890` — success.
+- CI pull_request: run `49085003563` — success.
+- Driver freight notification SQL: run `49085003566` — success.
+- Supabase clean replay push: run `49084997894` — success.
+- Supabase clean replay pull_request: run `49085003525` — success.
+- O clean replay reconstruiu a base local desde zero, executou os testes SQL configurados e verificou o ledger final. Os dois workflows terminaram com sucesso no mesmo HEAD.
+- Projeto remoto AgriLink: `oqcrfqtlfqwrxxmsjpaf`, estado `ACTIVE_HEALTHY`, PostgreSQL 17.6.1, região `sa-east-1`. Última versão no ledger remoto observada: `20261212214852`; 254 registos no ledger consultado.
+- Nenhuma migration foi aplicada ao Supabase remoto; nenhum dado financeiro/logístico foi alterado.
+
+### Limite de QA visual
+
+Não foi possível obter uma Preview Vercel para este commit: a integração não encontrou um projeto Vercel ligado ao repositório/commit. O check Vercel continua bloqueado por quota `api-deployments-free-per-day`. A tentativa de leitura do domínio público também não foi acessível pela ferramenta. Assim, a revisão abaixo é uma revisão estática/funcional do código e dos testes automatizados; não é uma certificação visual ou browser E2E.
+
+## 2. Revisão funcional Web
+
+### Fluxos e controlos positivos observados
+
+- `src/App.tsx` separa rotas públicas, autenticadas, por papel e administrativas. As páginas financeiras e de contas bancárias exigem `manage_payments`; operações de carga exigem papel motorista; o painel administrativo exige permissões.
+- `src/pages/SupplierOrders.tsx` carrega pré-compras dos produtos pertencentes ao fornecedor, filtra registos removidos e responde através de `respond_to_pre_order`, sem escrita directa de estado no cliente.
+- `src/pages/MyPurchases.tsx` filtra compras por `user_id`, carrega evidências de entrega e URLs assinados, e distingue o estado comercial do estado financeiro. O checkout consulta resumo e beneficiários autorizados.
+- `src/features/orders/adminPreOrderService.ts` usa a RPC `respond_to_pre_order` e exige uma linha devolvida pelo servidor antes de tratar a operação como confirmada.
+- `src/features/freight/freightDeliveryService.ts` valida campos e coordenadas antes de chamar as RPCs de handover/evidência.
+- `src/pages/AdminPaymentOperations.tsx` explica que comprovativo do comprador não é prova de crédito bancário, pede referência independente e só chama a RPC de libertação depois de entrega, reconciliação e snapshot serem validados pelo servidor.
+- `src/pages/MapView.tsx` escolhe explicitamente a posição GPS mais recente comparando `recorded_at`; esse padrão deve ser reutilizado nas outras vistas.
+
+### Achados a corrigir antes da certificação Web
+
+| Prioridade | Ficheiro / área | Achado e impacto | Critério de correcção |
+|---|---|---|---|
+| P1 | `src/pages/ProximasCargas.tsx` — `pendingLocationRef` | A fila offline Web vive apenas num `useRef` em memória e guarda no máximo a última amostra por carga. Refresh, fecho do separador ou crash antes da reconexão perde a amostra ainda não confirmada pelo servidor. | Outbox persistente (IndexedDB), chave por carga/amostra, retry com backoff, remoção apenas após ACK do servidor, limite/retention explícitos e teste offline → reload → reconnect. Não eliminar silenciosamente amostras pendentes. |
+| P1 | `src/pages/ProximasCargas.tsx` — `loadLocations` | A consulta a `freight_load_locations` não ordena por `recorded_at`; `Object.fromEntries` pode deixar uma posição arbitrária quando há várias amostras para a mesma carga. | Ordenar descendentemente por `recorded_at` e escolher a primeira amostra por carga; testar amostras fora de ordem e timestamps iguais. |
+| P1 | `src/components/admin/AdminFreightOperations.tsx` | Falhas em `orderResult` e `settlementResult` são apenas escritas em `console.warn`; a UI continua com arrays vazios e pode mostrar “Sem pré-compra” ou omitir a liquidação, confundindo falha de consulta com ausência de registo. | Estados de erro por secção; não apresentar “sem dados” quando a consulta falhou; permitir retry e deixar o bloqueio visível ao operador. |
+| P2 | `src/pages/SupplierOrders.tsx` | A consulta de produtos selecciona apenas `id,product_type`, e a quantidade é apresentada sempre em kg. O marketplace usa `sale_unit`; produtos vendidos noutra unidade ficam com informação incorrecta. | Incluir `sale_unit` na consulta/tipo e apresentar a unidade real, com fallback explícito apenas quando ausente. |
+| P2 | `src/components/admin/AdminFreightOperations.tsx` | A lista administrativa limita cargas a 250 sem paginação. Registos antigos podem desaparecer da pesquisa/histórico operacional. | Paginação por cursor/offset com ordenação estável, total/estado de carregamento e teste com mais de 250 cargas. |
+
+### Matriz de QA funcional ainda pendente
+
+Não foram executados com browser e perfis autenticados distintos, porque não existe Preview utilizável associada ao HEAD. Os seguintes cenários continuam BLOCKED/NOT RUN:
+
+1. Comprador cria pré-compra; fornecedor recebe notificação, consulta e aceita/recusa.
+2. Motorista aprovado recebe carga disponível; motorista com carta pendente, veículo pendente, seguro/inspecção/manutenção expirados ou capacidade insuficiente é recusado.
+3. Motorista envia proposta; comprador aprova ou rejeita; preço e snapshot permanecem consistentes.
+4. Checkout só abre quando produto, transporte e beneficiário autorizado estão elegíveis.
+5. Comprovativo do comprador não marca crédito como recebido; reconciliação usa referência bancária independente.
+6. Fornecedor confirma handover; motorista confirma recolha; GPS acompanha a carga em trânsito.
+7. Web mantém amostras offline após refresh e sincroniza sem duplicados quando a ligação regressa.
+8. Motorista submete foto/assinatura/posição; comprador confirma recebimento; conclusão comercial não antecipa a confirmação logística/financeira.
+9. Administrador vê eventos, evidências e estados sem confundir erro de consulta com ausência de dados.
+10. Repetição de pedidos/RPC, refresh, concorrência, cancelamento e utilizador sem relação são testados sem duplicar pagamento/alocação nem expor dados.
+
+A certificação E2E exige contas de comprador, fornecedor, motorista e administrador, com permissões distintas e dados sintéticos controlados.
+
+## 3. Estado remoto e blockers P0
+
+Consulta read-only recente ao catálogo confirmou:
+
+- A assinatura legada `public.submit_freight_quote(uuid,text,numeric,numeric,integer)` continua instalada e EXECUTE continua concedido a `authenticated`.
+- A assinatura actual de 11 parâmetros também existe.
+- `private.enforce_approved_driver_freight_assignment()` não existe.
+- O trigger `trg_enforce_approved_driver_freight_assignment` não existe.
+- `notify_verified_drivers_of_preorder_load()` remoto continua com o comportamento legado sem aprovação estrita de carta/veículo.
+- As tabelas remotas `payment_refunds`, `freight_tracking_locations` e `freight_settlements` existem e estavam vazias no snapshot consultado. Os seus contratos de colunas, constraints, índices e policies foram comparados com as migrations de restauração versionadas; não foram encontrados registos nessas três tabelas no snapshot.
+
+**Conclusão:** a reconstrução local está verde, mas a protecção de despacho continua ausente em produção. Transporte permanece bloqueado para certificação E2E.
+
+### Supabase Advisors — baseline
+
+A consulta de issues devolveu zero findings de severidade critical. Permanecem warnings que exigem triagem, não correcção indiscriminada:
+
+- 3 funções `SECURITY DEFINER` executáveis por anon: `validate_agent_code`, `submit_public_contact` e `get_current_legal_documents`; são superfícies públicas intencionais, mas devem manter rate-limit, validação e retorno mínimo.
+- 131 funções `SECURITY DEFINER` executáveis por authenticated; rever autorização interna/grants por função, sem revogar em lote.
+- 137 findings de inicialização de funções Auth em policies RLS.
+- 173 grupos de policies permissivas múltiplas.
+- Protecção contra palavras-passe comprometidas desactivada.
+- Extensão `pg_net` instalada em `public`.
+
+Estes avisos devem ser triados por função/policy e comparados com o baseline antes e depois de qualquer DDL. Não usar os números agregados como justificação para alterações em massa.
+
+## 4. Plano controlado de aplicação ao Supabase
+
+### Gate 0 — proibições enquanto a preparação não estiver aprovada
+
+- Não executar `supabase db push` global.
+- Não executar `migration repair` nem marcar versões como aplicadas sem prova semântica.
+- Não aplicar migrations, DDL/DML, seed, pagamentos ou dados sintéticos na produção.
+- Não fazer merge nem deploy.
+- Não contornar o limite de deployments da Vercel.
+
+### Gate 1 — backup verificável antes de qualquer escrita
+
+O plano Free não oferece PITR/backup gerido equivalente ao necessário para esta alteração. Antes de qualquer DDL:
+
+1. Produzir dump completo PostgreSQL 17 compatível, incluindo schemas, funções, triggers, policies, grants e dados necessários à recuperação.
+2. Exportar separadamente os objectos de Storage/buckets e guardar inventário de Edge Functions/configuração; um dump SQL não contém os bytes dos ficheiros de Storage.
+3. Guardar o dump cifrado, com acesso mínimo, sem partilhar credenciais ou dados pessoais no chat/logs.
+4. Guardar cópia do ledger `supabase_migrations.schema_migrations`, contagens de tabelas e definições de funções críticas.
+5. Validar o ficheiro (`pg_restore --list`) e efectuar restore de ensaio num PostgreSQL isolado. Se não existir backup íntegro e restore testado, parar.
+
+### Gate 2 — reconciliação do ledger
+
+Inventário observado anteriormente: 270 ficheiros locais, 254 versões remotas, 91 timestamps exactos, 51 candidatos nominais únicos, 128 ficheiros sem par nominal, 112 versões remotas sem par nominal e 63 versões remotas sem nome descritivo. Estes números não são uma lista de migrations pendentes.
+
+Em particular, as migrations locais `20261206120000` e `20261208130000` estão ausentes do ledger, embora o remoto já contenha versões posteriores até `20261212214852`. A migration forward-only `20261213140000_enforce_approved_driver_dispatch_forward.sql` consolida a remoção da RPC legada, notificação elegível e guard de atribuição.
+
+Antes de aplicar:
+- comparar SQL das duas migrations antigas com a migration consolidada;
+- confirmar que não há efeitos adicionais que se percam;
+- definir por escrito como as versões antigas serão reconciliadas no ledger depois da aplicação e verificação da migration consolidada;
+- não aplicar versões antigas fora de ordem nem executar `db push` para “resolver” o drift.
+
+### Gate 3 — replay contra cópia isolada do estado remoto
+
+O clean replay desde zero já passou no HEAD de referência, mas não reproduz o drift entre ledger e catálogo remoto. Antes de produção, restaurar um dump sanitizado/isolado do estado remoto e aplicar apenas a sequência proposta. Verificar funções, overloads, triggers, grants, RLS, policies, constraints, índices, contagens e dependências.
+
+### Gate 4 — sequência candidata forward-only
+
+Depois dos Gates 1–3 e da revisão do ledger, a sequência candidata é:
+
+1. `20261213100000_enforce_latest_kyc_status_for_beneficiary_activation.sql`
+2. `20261213120000_revoke_beneficiary_access_on_kyc_regression.sql`
+3. `20261213130000_enforce_custody_review_actor_separation.sql`
+4. `20261213140000_enforce_approved_driver_dispatch_forward.sql`
+5. `20261213150000_restore_p2p_beneficiary_controls_forward.sql`
+6. `20261213160000_preserve_marketplace_history_on_delete.sql`
+7. `20261213165000_restore_payment_refunds_contract_forward.sql`
+8. `20261213167500_restore_legacy_freight_tracking_locations_forward.sql`
+9. `20261213168000_restore_freight_settlements_contract_forward.sql`
+10. `20261213170000_preserve_user_financial_history_on_delete.sql`
+
+Esta lista é uma proposta sujeita aos Gates 1–3, não uma ordem de execução autorizada. Cada migration deve ser aplicada e verificada isoladamente; parar imediatamente se a definição remota divergir do pressuposto ou se houver lock/erro inesperado.
+
+### Gate 5 — verificações pós-aplicação
+
+Após autorização explícita e aplicação controlada:
+
+- confirmar que a assinatura de 5 parâmetros de `submit_freight_quote` não existe;
+- confirmar que a assinatura actual mantém apenas os papéis EXECUTE esperados;
+- confirmar existência e definição do guard privado e do trigger de atribuição;
+- confirmar que notificações retroactivas apenas atingem motoristas elegíveis e não duplicam;
+- confirmar tabelas P2P de controlo, RLS, append-only e RPCs administrativas;
+- confirmar separação entre criador/revisor de custódia;
+- confirmar guards de histórico de produtos, pré-compras, encomendas, cargas e utilizadores;
+- comparar contagens e totais financeiros antes/depois; nenhuma migration deste plano deve criar pagamentos, alocações ou liquidações;
+- repetir Supabase Advisors e comparar com o baseline; justificar cada finding novo.
+
+### Gate 6 — rollback e recuperação
+
+As migrations são forward-only e não têm rollback destrutivo automático. Se uma verificação falhar:
+- interromper a sequência;
+- não remover triggers/guards nem reactivar a RPC antiga como workaround;
+- avaliar uma migration correctiva forward-only;
+- se a integridade da base estiver comprometida, restaurar o backup verificado, com janela de indisponibilidade e plano de reconciliação de dados posteriores ao backup;
+- repor separadamente os objectos de Storage e validar Auth/Edge Functions.
+
+O rollback por restore só é aceitável com backup e ensaio de recuperação comprovados. Sem isso, não há autorização técnica para DDL em produção.
+
+## 5. Decisão de release
+
+**Estado: NÃO APROVADO PARA APLICAÇÃO REMOTA OU CERTIFICAÇÃO E2E.**
+
+Aprova-se apenas:
+- clean replay isolado no HEAD indicado;
+- CI, build, TypeScript, lint e testes automatizados verdes;
+- continuação da revisão estática Web;
+- preparação do plano de reconciliação/backup.
+
+Permanecem bloqueados:
+- QA browser E2E por falta de Preview;
+- correções P1 da outbox GPS e leitura da posição mais recente;
+- revisão completa dos 128 ficheiros locais e 112 versões remotas sem par nominal;
+- backup e restore de ensaio;
+- aplicação remota e certificação financeira/logística.
+
+Qualquer alteração ao Supabase remoto exige autorização explícita depois de os gates de backup, ledger e replay contra cópia remota estarem aprovados.
