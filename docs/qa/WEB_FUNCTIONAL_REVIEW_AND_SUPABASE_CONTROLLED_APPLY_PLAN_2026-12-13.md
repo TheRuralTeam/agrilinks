@@ -58,6 +58,10 @@ Não foram executados com browser e perfis autenticados distintos, porque não e
 
 A certificação E2E exige contas de comprador, fornecedor, motorista e administrador, com permissões distintas e dados sintéticos controlados.
 
+### Limite dos testes SQL de retenção
+
+`marketplace_history_delete_guards.test.sql` e `user_history_delete_guards.test.sql` verificam estruturalmente a existência de triggers, definições de funções, ordem dos guards, RLS e privilégios. **Não simulam ainda tentativas de DELETE com registos sintéticos que representem cada tipo de histórico.** Antes da aplicação remota, acrescentar/executar testes negativos de runtime que tentem eliminar produto, pré-compra, encomenda, carga e utilizador com histórico e confirmem que a operação falha sem alterar linhas ou totais. O teste de notificações de motorista, em contraste, já exercita transições e tentativas de INSERT/UPDATE em fixtures isoladas.
+
 ## 3. Estado remoto e blockers P0
 
 Consulta read-only recente ao catálogo confirmou:
