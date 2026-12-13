@@ -98,3 +98,11 @@ Execuções para o commit de referência:
 - A migration instala o trigger real `trg_enforce_approved_driver_freight_assignment`, que é o componente que rejeita atribuições com carta/veículo pendentes ou documentos expirados.
 - O teste mantém as asserções negativas; não foi removida nem relaxada qualquer proteção.
 - A execução CI deste novo commit ainda está pendente de resultado. A correção só será considerada validada depois dos logs do novo run.
+
+## Segunda correção aplicada — isolamento dos roles na fixture de chat
+
+- 2026-12-13: o CI da integração SQL falhou no passo `Test direct chat conversation unification`, antes de executar a migration/teste de chat, com `ERROR: role "anon" already exists`.
+- Causa: PostgreSQL roles são objetos do cluster, não isolados por database. O job cria databases separados no mesmo serviço PostgreSQL; a fixture de driver já cria `anon` e `authenticated` no cluster, e a fixture de chat tentava criá-los novamente sem verificar existência.
+- Correção aplicada em `supabase/tests/direct_chat_conversation_fixture.sql`, commit `fe4aacf59129144906c1b80f475b3a9b56e51de9`: criação condicional de `anon` e `authenticated` através de `pg_roles`, preservando os privilégios/asserções dos testes. Não se alterou a migration de produto nem se removeu qualquer teste.
+- Evidência do mesmo SHA anterior: teste de driver passou, build passou e replay limpo passou. A integração SQL parou na fixture de chat; os passos seguintes foram ignorados. A nova fixture ainda precisa de execução CI no novo SHA para validação.
+- Âmbito: alteração exclusiva de fixture de CI; nenhuma operação no Supabase remoto, dados financeiros/logísticos ou produção.
