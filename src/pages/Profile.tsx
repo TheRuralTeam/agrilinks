@@ -155,6 +155,7 @@ interface BuyerFreightQuote {
   revision: number;
   status: 'pending' | 'selected' | 'approved' | 'rejected' | 'superseded' | 'withdrawn' | 'legacy_assigned';
   selected_at: string | null;
+  supplier_responded_at: string | null;
   created_at: string;
 }
 type SupplierFreightProposal = BuyerFreightQuote;
@@ -1373,7 +1374,8 @@ const Profile = () => {
       if (error) throw error;
       const supplierProposals = ((data || []) as SupplierFreightProposal[])
         .filter((proposal) => proposal.supplier_id === user.id &&
-          ['selected', 'approved', 'rejected', 'legacy_assigned'].includes(proposal.status))
+          (['selected', 'approved', 'rejected', 'legacy_assigned'].includes(proposal.status) ||
+            (proposal.status === 'superseded' && proposal.supplier_responded_at !== null)))
         .sort((a, b) => b.created_at.localeCompare(a.created_at));
       setSupplierFreightProposals(supplierProposals);
       clearProfileLoadError('supplierFreightProposals');
@@ -3719,7 +3721,8 @@ const Profile = () => {
                               {proposal.status === 'legacy_assigned' ? 'Atribuição anterior'
                                 : proposal.status === 'approved' ? 'Atribuição confirmada'
                                   : proposal.status === 'rejected' ? 'Proposta recusada'
-                                    : 'Proposta seleccionada'} · {proposal.product_name}
+                                    : proposal.status === 'superseded' ? 'Atribuição anterior encerrada'
+                                      : 'Proposta seleccionada'} · {proposal.product_name}
                             </div>
                             <div style={{ marginTop: 4, fontSize: 12, color: T.muted }}>
                               {proposal.origin_label} → {proposal.destination_label}
@@ -3771,7 +3774,9 @@ const Profile = () => {
                               ? 'A atribuição logística está concluída. A confirmação bancária e a prova de entrega continuam a ser etapas independentes.'
                               : proposal.status === 'rejected'
                                 ? 'A recusa não atribuiu o motorista; o comprador pode seleccionar outra proposta.'
-                                : 'Este registo pertence ao modelo anterior e foi preservado sem alterar o histórico.'}
+                                : proposal.status === 'superseded'
+                                  ? 'A atribuição anterior foi encerrada após a reabertura da carga; o histórico foi preservado.'
+                                  : 'Este registo pertence ao modelo anterior e foi preservado sem alterar o histórico.'}
                         </p>
                       </section>
                     ))}
