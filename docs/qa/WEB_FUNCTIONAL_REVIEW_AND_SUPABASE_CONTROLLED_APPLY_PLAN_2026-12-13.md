@@ -338,3 +338,29 @@ Na revisão adicional de `ProximasCargas.tsx), foi identificado que as amostras 
 Correcção: commit `30e95d87b43e3c22e6f8f6125be53f34e1bc2998` — `fix(gps): sincroniza amostras pendentes ao retomar a partilha`.
 
 A retoma continua a exigir acção explícita do motorista; não reactivamos tracking nem recolha de localização silenciosamente após reload. Falta ainda apresentar contagem/estado visível de amostras pendentes e validar o fluxo em browser com IndexedDB real.
+
+
+## ADENDA — reconciliação da revisão Web e retry GPS (2026-12-13)
+
+Esta adenda prevalece sobre notas históricas anteriores quando descrevem funcionalidades entretanto implementadas na mesma branch.
+
+### Estado do código confirmado
+
+- A fila GPS IndexedDB está integrada em `src/pages/ProximasCargas.tsx`: a amostra é persistida antes da chamada RPC, usa `sample_id` estável e só é removida depois de ACK sem erro.
+- A recuperação da fila ao retomar explicitamente a partilha GPS já existe; o tracking não é reactivado automaticamente após reload.
+- Foi identificado e corrigido um defeito no backoff: antes, uma falha definia `locationRetryAtRef`, mas não agendava uma nova tentativa. Se o evento `online` ocorresse antes do fim do backoff e não surgisse outra posição, a fila podia ficar pendente.
+- O commit `3361260a55f63164c0bb394dd0b8ae4730ba7145` agenda um retry com `setTimeout` ao fim do intervalo progressivo e limpa o temporizador quando a partilha termina. Também limpa o watcher GPS e o listener `online` no unmount da página.
+- `src/pages/SupplierOrders.tsx` já lê e apresenta `product_unit_snapshot`; a quantidade não é rotulada arbitrariamente em kg. Registos históricos sem snapshot mostram explicitamente “Unidade não registada”.
+- `src/components/admin/AdminFreightOperations.tsx` já tem paginação de 50 cargas, contagem total e estados separados para falhas na consulta de pré-compras/liquidações. Não confunde essas falhas com ausência de dados.
+
+### Validação ainda necessária
+
+- Os testes da outbox continuam a usar store em memória; falta teste de integração com IndexedDB real (por exemplo, ambiente jsdom com IndexedDB compatível) e cenário browser offline → reload → reconnect.
+- Falta validar retry automático com fake timers e integração do temporizador no componente, incluindo interrupção/unmount e falha de autorização.
+- O novo commit ainda aguarda CI completa; não apresentar os resultados do HEAD anterior como evidência do novo SHA.
+- Não existe Preview Vercel confirmada para o HEAD; browser E2E autenticado e revisão visual continuam NOT RUN/BLOCKED.
+- A migration GPS e as restantes migrations da branch não foram aplicadas ao Supabase remoto.
+
+### Decisão
+
+Manter PR #130 em Draft. A correcção do retry é implementação de código, não prova E2E. Prosseguir com testes automatizados e revisão Web; manter bloqueados merge, deployment, migrations remotas e certificação até aos respectivos gates estarem satisfeitos.
