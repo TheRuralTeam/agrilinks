@@ -699,3 +699,19 @@ A inspeção das definições remotas identificou mais dois caminhos que depende
 O trigger `private.enforce_approved_driver_freight_assignment()` da migration forward-only é necessário porque as duas RPCs mais recentes alteram `freight_loads.driver_id`, `vehicle_id` e `status` diretamente. O trigger valida no limite da base de dados a conta motorista verificada, carta explicitamente aprovada e válida, veículo ativo e explicitamente aprovado, capacidade, segurança, manutenção, inspeção e seguro. Assim, não depende de cada RPC implementar corretamente a mesma política.
 
 Classificação: **P0 confirmado no catálogo remoto**. As definições consultadas provam permissividade nos caminhos instalados; não foi executada atribuição real nem alterado qualquer estado remoto. A correção continua apenas no PR até revisão e autorização de aplicação.
+
+
+### Preservação do histórico de marketplace contra eliminação em cascata — 2026-12-13
+
+A inspeção read-only das FKs e funções remotas confirmou um risco adicional:
+- `admin_delete_product(uuid)` é `SECURITY DEFINER` e elimina explicitamente `orders` e `pre_orders` antes de eliminar o produto.
+- `pre_orders.product_id` usa `ON DELETE CASCADE`; `freight_loads.pre_order_id` e os vínculos de `order_transaction_events` com pré-compra/encomenda/carga também usam cascatas.
+- `freight_load_events`, `freight_load_locations`, `freight_load_location_history` e `freight_tracking_locations` usam cascata ao eliminar a carga.
+- `prepare_pre_order_for_deletion()` bloqueava pré-compras aceites/concluídas e cargas em certos estados ativos, mas não protegia de forma geral o histórico de pré-compras canceladas/rejeitadas/expiradas.
+- Existe fluxo administrativo de soft delete da pré-compra (`admin_remove_pre_order`) com `deleted_at`, `deleted_until`, `deleted_by` e `deletion_reason`, incluindo restauração limitada; o hard delete de produto não respeitava essa arquitetura.
+
+O catálogo consultado continha 32 pré-compras, 23 cargas e 97 eventos de transação; não foi feita qualquer eliminação nem se conclui que o histórico já tenha sido perdido.
+
+Foi preparada a migration forward-only `20261213160000_preserve_marketplace_history_on_delete.sql`, com guards de base de dados para produtos, pré-compras, encomendas e cargas, e uma versão endurecida de `admin_delete_product(uuid)` que recusa eliminar produtos com qualquer registo de marketplace antes de apagar likes/comentários. A remoção administrativa de pré-compras continua a ser soft delete; os registos sem histórico de marketplace continuam elegíveis para eliminação do produto.
+
+O teste estrutural/ACL `supabase/tests/marketplace_history_delete_guards.test.sql` foi adicionado ao workflow de clean replay, depois do `supabase db reset`. A validação ainda depende do resultado do workflow no HEAD atual. Nenhuma migration foi aplicada ao Supabase remoto.
