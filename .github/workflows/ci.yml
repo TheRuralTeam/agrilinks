@@ -180,6 +180,9 @@ jobs:
           $test$;
           SQL
 
+      - name: Validar sintaxe do backup lógico sem aceder à produção
+        run: bash -n scripts/backup-supabase-logical.sh
+
       - name: Auditar nomes das migrations (informativo)
         run: npm run audit:migrations
 
