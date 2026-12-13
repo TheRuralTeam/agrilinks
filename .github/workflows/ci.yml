@@ -259,7 +259,6 @@ jobs:
           set -euo pipefail
           DB_URL="postgresql://postgres:postgres@127.0.0.1:5432/beneficiary_kyc"
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/beneficiary_kyc_latest_case_fixture.sql
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208233021_agrilink_institutional_custody_kyc_and_legal_terms_foundation.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213100000_enforce_latest_kyc_status_for_beneficiary_activation.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/beneficiary_kyc_latest_case.test.sql
 
