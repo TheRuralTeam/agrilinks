@@ -229,13 +229,12 @@ AS $function$
   SELECT EXISTS (
     SELECT 1
     FROM public.freight_load_proposals AS proposal
-    JOIN public.freight_loads AS fl ON fl.id = proposal.freight_load_id
     WHERE proposal.id = p_proposal_id
       AND (
-        fl.buyer_id = (SELECT auth.uid())
+        proposal.buyer_id = (SELECT auth.uid())
         OR proposal.driver_id = (SELECT auth.uid())
         OR (
-          fl.supplier_id = (SELECT auth.uid())
+          proposal.supplier_id = (SELECT auth.uid())
           AND proposal.status IN ('selected', 'approved', 'rejected', 'legacy_assigned')
         )
         OR public.is_agrilink_admin()
