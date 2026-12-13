@@ -283,7 +283,9 @@ BEGIN
   END IF;
   IF v_load.status NOT IN ('available', 'open', 'agendado')
     OR v_load.driver_id IS NOT NULL
-    OR v_load.created_by = v_actor_id THEN
+    OR v_load.created_by = v_actor_id
+    OR v_load.buyer_id = v_actor_id
+    OR v_load.supplier_id = v_actor_id THEN
     RAISE EXCEPTION 'Esta carga já não está disponível para propostas'
       USING ERRCODE = '40001';
   END IF;
@@ -429,6 +431,7 @@ BEGIN
         snapped_origin_lng = p_snapped_origin_lng,
         snapped_destination_lat = p_snapped_destination_lat,
         snapped_destination_lng = p_snapped_destination_lng,
+        driver_commitment_confirmed_at = now(),
         revision = proposal.revision + 1,
         updated_at = now()
       WHERE proposal.id = v_proposal.id
@@ -721,6 +724,24 @@ BEGIN
       jsonb_build_object('price', v_proposal.price)),
     (v_proposal.id, v_load.id, v_actor_id, 'assigned', v_proposal.revision,
       jsonb_build_object('driver_id', v_proposal.driver_id, 'vehicle_id', v_proposal.vehicle_id));
+
+  -- Once a driver is assigned, all competing proposals are closed and kept in
+  -- the audit history; they must not remain selectable in the buyer's UI.
+  WITH closed_proposals AS (
+    UPDATE public.freight_load_proposals AS proposal
+    SET status = 'superseded', updated_at = now()
+    WHERE proposal.freight_load_id = v_load.id
+      AND proposal.id <> v_proposal.id
+      AND proposal.status IN ('pending', 'selected')
+    RETURNING proposal.id, proposal.freight_load_id, proposal.revision
+  )
+  INSERT INTO public.freight_load_proposal_events (
+    proposal_id, freight_load_id, actor_id, event_type, revision, metadata
+  )
+  SELECT closed_proposals.id, closed_proposals.freight_load_id, v_actor_id,
+    'superseded', closed_proposals.revision,
+    jsonb_build_object('reason', 'another_driver_was_assigned')
+  FROM closed_proposals;
 
   INSERT INTO public.notifications (user_id, type, title, message, metadata)
   VALUES
