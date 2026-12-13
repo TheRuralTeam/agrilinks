@@ -69,19 +69,20 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 # Converter explicitamente o caminho temporário Windows para POSIX.
 # Não confiar na conversão automática de argumentos do runtime MSYS: em
 # caminhos com espaços/caracteres acentuados o Bash pode receber C:\\... literal.
-$cygpath = Get-Command cygpath.exe -ErrorAction SilentlyContinue
-if (-not $cygpath) {
+$cygpathCommand = Get-Command cygpath.exe -ErrorAction SilentlyContinue
+$cygpathPath = if ($cygpathCommand) { $cygpathCommand.Source } else { $null }
+if (-not $cygpathPath) {
     $bashDirectory = Split-Path -Parent $bash.Source
     $candidateCygpath = Join-Path (Split-Path -Parent $bashDirectory) "usr\\bin\\cygpath.exe"
     if (Test-Path $candidateCygpath) {
-        $cygpath = Get-Item $candidateCygpath
+        $cygpathPath = $candidateCygpath
     }
 }
-if (-not $cygpath) {
+if (-not $cygpathPath) {
     Remove-Item $tempBase -Force -ErrorAction SilentlyContinue
     throw "cygpath.exe não encontrado. Não é possível converter o caminho temporário para Git Bash."
 }
-$tempPosix = & $cygpath.Source -u $tempBase
+$tempPosix = & $cygpathPath -u $tempBase
 if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($tempPosix)) {
     Remove-Item $tempBase -Force -ErrorAction SilentlyContinue
     throw "Não foi possível converter o caminho temporário para POSIX."
