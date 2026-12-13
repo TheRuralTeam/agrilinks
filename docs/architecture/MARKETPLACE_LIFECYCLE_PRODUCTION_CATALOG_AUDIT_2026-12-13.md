@@ -568,3 +568,31 @@ A tabela `public.legal_document_versions` contém 1 versão, em estado `draft`; 
 ### Impacto no E2E
 
 Mesmo com CI e clean replay verdes, o E2E financeiro de produção continua bloqueado por ausência de destinatário com custódia verificada e por ausência de termos legais publicados/aceites. Não realizar pagamento real nem declarar checkout pronto até estes gates serem resolvidos e testados.
+
+
+---
+
+## Hardening da separação de atores de custódia — 2026-12-13
+
+A consulta read-only ao catálogo encontrou zero linhas com inconsistência entre `custody_verified_at`, `custody_created_by` e `custody_verified_by`. Foi preparada a migration forward-only:
+
+- `supabase/migrations/20261213130000_enforce_custody_review_actor_separation.sql`
+- `supabase/tests/custody_review_actor_separation.test.sql`
+
+A constraint exige que:
+- registo não verificado tenha `custody_verified_by IS NULL`;
+- registo verificado tenha timestamp, criador e verificador não nulos;
+- criador e verificador sejam atores distintos.
+
+A constraint é criada `NOT VALID` e validada na mesma migration. O teste isolado passou, cobrindo registo válido, ausência de criador, mesmo ator e verificador sem timestamp.
+
+### Gates no commit de código `17e8d01f2c2c1ce43333f6efad733672953bc644`
+
+- CI push `49077541117`: success.
+- Marketplace SQL integration: success, incluindo testes KYC e custódia.
+- Clean migration replay push `49077541145`: success; reconstrução vazia e ledger final verificado.
+- CI pull_request `49077544685`: success.
+- Driver freight notification SQL pull_request `49077544673`: success.
+- Clean replay pull_request `49077544680`: ainda em execução no momento desta atualização.
+
+Nenhuma migration foi aplicada ao Supabase remoto. Os blockers operacionais continuam: zero destinatários com custódia verificada e nenhuma versão legal publicada/aceite.
