@@ -120,6 +120,64 @@ BEGIN
     NULL;
   END;
 END;
-$$;
+$;
+
+-- Additional database-boundary regressions for the forward-only production migration.
+INSERT INTO public.freight_loads (
+  id, pre_order_id, status, created_by, product_name, weight_kg, origin_label, destination_label
+) VALUES (
+  '20000000-0000-0000-0000-000000000002',
+  '30000000-0000-0000-0000-000000000002',
+  'available',
+  '10000000-0000-0000-0000-000000000001',
+  'Feijão', 2000, 'Huambo', 'Luanda'
+);
+
+DO $
+BEGIN
+  -- A valid driver cannot be assigned without an explicit registered vehicle.
+  BEGIN
+    UPDATE public.freight_loads
+    SET driver_id = '10000000-0000-0000-0000-000000000002',
+        vehicle_id = NULL,
+        status = 'accepted'
+    WHERE id = '20000000-0000-0000-0000-000000000002';
+    RAISE EXCEPTION 'Expected assignment without vehicle to be rejected';
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    NULL;
+  END;
+
+  -- Registered vehicle capacity must cover the freight weight.
+  BEGIN
+    UPDATE public.freight_loads
+    SET driver_id = '10000000-0000-0000-0000-000000000002',
+        vehicle_id = (SELECT id FROM public.driver_vehicles WHERE driver_id = '10000000-0000-0000-0000-000000000002'),
+        status = 'accepted'
+    WHERE id = '20000000-0000-0000-0000-000000000002';
+    RAISE EXCEPTION 'Expected insufficient vehicle capacity to be rejected';
+  EXCEPTION WHEN SQLSTATE '22023' THEN
+    NULL;
+  END;
+
+  -- A freight creator cannot assign themselves as the delivery driver.
+  BEGIN
+    INSERT INTO public.freight_loads (
+      id, pre_order_id, status, created_by, product_name, weight_kg,
+      origin_label, destination_label, driver_id, vehicle_id
+    ) VALUES (
+      '20000000-0000-0000-0000-000000000003',
+      '30000000-0000-0000-0000-000000000003',
+      'accepted',
+      '10000000-0000-0000-0000-000000000002',
+      'Milho', 100, 'Huambo', 'Luanda',
+      '10000000-0000-0000-0000-000000000002',
+      (SELECT id FROM public.driver_vehicles WHERE driver_id = '10000000-0000-0000-0000-000000000002')
+    );
+    RAISE EXCEPTION 'Expected self-assignment to be rejected';
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    NULL;
+  END;
+END;
+$;
 
 ROLLBACK;
