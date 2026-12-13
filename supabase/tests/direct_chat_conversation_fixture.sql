@@ -1,5 +1,5 @@
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
-DO $
+DO $roles$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
     CREATE ROLE anon NOLOGIN;
@@ -8,7 +8,7 @@ BEGIN
     CREATE ROLE authenticated NOLOGIN;
   END IF;
 END;
-$;
+$roles$;
 CREATE SCHEMA auth;
 
 CREATE OR REPLACE FUNCTION auth.uid()
