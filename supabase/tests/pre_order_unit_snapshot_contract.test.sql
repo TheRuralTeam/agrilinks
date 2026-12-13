@@ -1,0 +1,32 @@
+BEGIN;
+
+DO $test$
+DECLARE
+  v_definition text;
+  v_function regprocedure := 'public.create_marketplace_pre_order(uuid,numeric,text,double precision,double precision,uuid)'::regprocedure;
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'pre_orders'
+      AND column_name = 'product_unit_snapshot'
+      AND data_type = 'text'
+  ) THEN
+    RAISE EXCEPTION 'pre_orders.product_unit_snapshot is missing or has the wrong type';
+  END IF;
+
+  v_definition := pg_get_functiondef(v_function);
+  IF position('product_unit_snapshot' IN v_definition) = 0
+    OR position('v_product.sale_unit' IN v_definition) = 0 THEN
+    RAISE EXCEPTION 'pre-order RPC does not persist the product unit snapshot';
+  END IF;
+
+  IF has_function_privilege('anon', v_function, 'EXECUTE')
+    OR NOT has_function_privilege('authenticated', v_function, 'EXECUTE') THEN
+    RAISE EXCEPTION 'pre-order RPC grants are not restricted to authenticated users';
+  END IF;
+END;
+$test$;
+
+ROLLBACK;
