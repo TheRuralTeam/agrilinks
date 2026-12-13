@@ -245,7 +245,11 @@ BEGIN
   v_assignment_changed := TG_OP = 'INSERT'
     OR NEW.driver_id IS DISTINCT FROM OLD.driver_id
     OR NEW.vehicle_id IS DISTINCT FROM OLD.vehicle_id
-    OR (NEW.status = 'accepted' AND OLD.status IS DISTINCT FROM 'accepted');
+    OR (NEW.status = 'accepted' AND OLD.status IS DISTINCT FROM 'accepted')
+    OR NEW.driver_quote_status IS DISTINCT FROM OLD.driver_quote_status
+    OR NEW.buyer_quote_approved IS DISTINCT FROM OLD.buyer_quote_approved
+    OR NEW.supplier_quote_approved IS DISTINCT FROM OLD.supplier_quote_approved
+    OR NEW.driver_offered_price IS DISTINCT FROM OLD.driver_offered_price;
 
   IF NOT v_assignment_changed THEN
     RETURN NEW;
@@ -330,6 +334,16 @@ BEGIN
   RETURN NEW;
 END;
 $function$;
+
+DROP TRIGGER IF EXISTS trg_enforce_approved_driver_freight_assignment
+  ON public.freight_loads;
+CREATE TRIGGER trg_enforce_approved_driver_freight_assignment
+  BEFORE INSERT OR UPDATE OF
+    driver_id, vehicle_id, status, driver_quote_status,
+    buyer_quote_approved, supplier_quote_approved, driver_offered_price
+  ON public.freight_loads
+  FOR EACH ROW
+  EXECUTE FUNCTION private.enforce_approved_driver_freight_assignment();
 
 -- Remove the old load-level response RPC. All new responses must target a
 -- specific proposal, not a freight_load row that already implies assignment.
