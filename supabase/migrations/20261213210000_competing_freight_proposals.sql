@@ -295,6 +295,7 @@ DECLARE
   v_email_verified boolean;
   v_license public.driver_licenses%ROWTYPE;
   v_vehicle public.driver_vehicles%ROWTYPE;
+  v_payment_status text;
 BEGIN
   v_is_marketplace := NEW.pre_order_id IS NOT NULL;
 
@@ -310,6 +311,52 @@ BEGIN
 
   IF TG_OP = 'UPDATE' AND OLD.pre_order_id IS NOT NULL THEN
     v_is_marketplace := true;
+  END IF;
+
+  -- Reopening an unpaid marketplace load closes the previous assignment and
+  -- clears stale approvals before another driver can submit a new proposal.
+  IF TG_OP = 'UPDATE' AND OLD.driver_id IS NOT NULL AND NEW.driver_id IS NULL
+    AND OLD.pre_order_id IS NOT NULL THEN
+    IF NEW.status NOT IN ('available', 'open', 'agendado') THEN
+      RAISE EXCEPTION 'A marketplace load can only be reopened before dispatch'
+        USING ERRCODE = '42501';
+    END IF;
+
+    SELECT po.payment_status INTO v_payment_status
+    FROM public.pre_orders AS po
+    WHERE po.id = OLD.pre_order_id
+    FOR SHARE;
+
+    IF coalesce(v_payment_status, 'unpaid') <> 'unpaid' THEN
+      RAISE EXCEPTION 'A marketplace load cannot be reassigned after payment has started'
+        USING ERRCODE = '42501';
+    END IF;
+
+    WITH closed_assignments AS (
+      UPDATE public.freight_load_proposals AS proposal
+      SET status = 'superseded', updated_at = now()
+      WHERE proposal.freight_load_id = OLD.id
+        AND proposal.status IN ('approved', 'legacy_assigned')
+      RETURNING proposal.id, proposal.freight_load_id, proposal.revision
+    )
+    INSERT INTO public.freight_load_proposal_events (
+      proposal_id, freight_load_id, actor_id, event_type, revision, metadata
+    )
+    SELECT closed_assignments.id, closed_assignments.freight_load_id,
+      coalesce(auth.uid(), OLD.driver_id), 'superseded', closed_assignments.revision,
+      jsonb_build_object('reason', 'marketplace_load_reopened_after_driver_unassignment')
+    FROM closed_assignments;
+
+    NEW.vehicle_id := NULL;
+    NEW.driver_quote_status := 'not_offered';
+    NEW.buyer_quote_approved := false;
+    NEW.supplier_quote_approved := false;
+    NEW.driver_offered_price := NULL;
+    NEW.driver_price_method := NULL;
+    NEW.route_distance_km := NULL;
+    NEW.route_duration_minutes := NULL;
+    NEW.accepted_at := NULL;
+    NEW.driver_commitment_confirmed_at := NULL;
   END IF;
 
   v_assignment_changed := TG_OP = 'INSERT'
@@ -332,6 +379,14 @@ BEGIN
     OR NEW.supplier_quote_approved IS DISTINCT FROM TRUE
     OR NEW.driver_offered_price IS NULL
     OR NEW.driver_offered_price <= 0
+    OR NOT EXISTS (
+      SELECT 1 FROM public.freight_load_proposals AS approved_proposal
+      WHERE approved_proposal.freight_load_id = NEW.id
+        AND approved_proposal.driver_id = NEW.driver_id
+        AND approved_proposal.vehicle_id = NEW.vehicle_id
+        AND approved_proposal.status = 'approved'
+        AND approved_proposal.supplier_responded_at IS NOT NULL
+    )
   ) THEN
     RAISE EXCEPTION 'Marketplace freight may only be assigned after buyer selection, supplier approval and a valid agreed freight price'
       USING ERRCODE = '42501';
