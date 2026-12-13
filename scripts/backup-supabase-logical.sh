@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+# Creates a private logical backup of the AgriLink Supabase database.
+# Storage binary objects and external provider configuration are NOT included.
+readonly PROJECT_REF="oqcrfqtlfqwrxxmsjpaf"
+readonly BACKUP_ROOT="${AGRILINK_BACKUP_DIR:-${HOME}/agrilink-backups}"
+
+fail() {
+  printf 'ERRO: %s\n' "$*" >&2
+  exit 1
+}
+
+command -v supabase >/dev/null 2>&1 || fail "Supabase CLI não encontrado."
+command -v docker >/dev/null 2>&1 || fail "Docker não encontrado; supabase db dump utiliza Docker."
+[[ -n "${SUPABASE_DB_URL:-}" ]] || fail "Defina SUPABASE_DB_URL no ambiente; não coloque a credencial no repositório."
+[[ "$SUPABASE_DB_URL" == *"$PROJECT_REF"* ]] || fail "A ligação não identifica o projecto AgriLink esperado ($PROJECT_REF)."
+
+umask 077
+timestamp="$(date -u +'%Y%m%dT%H%M%SZ')"
+backup_dir="${BACKUP_ROOT%/}/$PROJECT_REF/$timestamp"
+mkdir -p "$backup_dir"
+chmod 700 "$backup_dir"
+
+manifest="$backup_dir/MANIFEST.txt"
+{
+  printf 'project_ref=%s\n' "$PROJECT_REF"
+  printf 'created_at_utc=%s\n' "$timestamp"
+  printf 'status=in_progress\n'
+  printf 'supabase_cli=%s\n' "$(supabase --version 2>/dev/null || printf 'unknown')"
+  printf 'git_commit=%s\n' "$(git rev-parse HEAD 2>/dev/null || printf 'unknown')"
+  printf 'format=plain SQL; split roles/schema/data\n'
+  printf 'storage_binary_objects=included:false\n'
+  printf 'auth_provider_settings_and_edge_function_secrets=included:false\n'
+} > "$manifest"
+chmod 600 "$manifest"
+
+mark_failed() {
+  if [[ -f "$manifest" ]]; then
+    sed -i 's/^status=.*/status=failed/' "$manifest"
+  fi
+}
+trap mark_failed ERR
+
+printf 'A criar backup lógico privado de %s...\n' "$PROJECT_REF"
+
+supabase db dump --db-url "$SUPABASE_DB_URL" -f "$backup_dir/roles.sql" --role-only
+supabase db dump --db-url "$SUPABASE_DB_URL" -f "$backup_dir/schema.sql"
+supabase db dump --db-url "$SUPABASE_DB_URL" -f "$backup_dir/data.sql" --use-copy --data-only \
+  -x "storage.buckets_vectors" -x "storage.vector_indexes"
+
+for file in roles.sql schema.sql data.sql; do
+  [[ -s "$backup_dir/$file" ]] || fail "O ficheiro $file está vazio ou não foi criado."
+  chmod 600 "$backup_dir/$file"
+done
+
+(
+  cd "$backup_dir"
+  sha256sum roles.sql schema.sql data.sql > SHA256SUMS
+)
+chmod 600 "$backup_dir/SHA256SUMS"
+
+sed -i 's/^status=.*/status=complete/' "$manifest"
+chmod 600 "$manifest"
+trap - ERR
+
+printf '\nBackup lógico concluído: %s\n' "$backup_dir"
+printf 'Verifique SHA256SUMS e copie a pasta para armazenamento privado fora deste computador.\n'
+printf 'ATENÇÃO: os ficheiros binários do Supabase Storage e configurações externas exigem backup separado.\n'
