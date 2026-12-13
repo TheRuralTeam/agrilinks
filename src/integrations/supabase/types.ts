@@ -1169,6 +1169,145 @@ export type Database = {
           },
         ]
       }
+      freight_load_proposals: {
+        Row: {
+          buyer_id: string
+          created_at: string
+          currency: string
+          destination_label: string
+          driver_commitment_confirmed_at: string
+          driver_display_name: string
+          driver_id: string
+          freight_load_id: string
+          id: string
+          origin_label: string
+          pre_order_id: string
+          price: number
+          price_method: string
+          revision: number
+          route_distance_km: number
+          route_duration_minutes: number
+          selected_at: string | null
+          snapped_destination_lat: number
+          snapped_destination_lng: number
+          snapped_origin_lat: number
+          snapped_origin_lng: number
+          status: string
+          supplier_id: string
+          supplier_responded_at: string | null
+          updated_at: string
+          vehicle_display_name: string
+          vehicle_id: string
+          weight_kg: number
+          product_name: string
+        }
+        Insert: {
+          buyer_id: string
+          created_at?: string
+          currency?: string
+          destination_label: string
+          driver_commitment_confirmed_at: string
+          driver_display_name: string
+          driver_id: string
+          freight_load_id: string
+          id?: string
+          origin_label: string
+          pre_order_id: string
+          price: number
+          price_method: string
+          revision?: number
+          route_distance_km: number
+          route_duration_minutes: number
+          selected_at?: string | null
+          snapped_destination_lat: number
+          snapped_destination_lng: number
+          snapped_origin_lat: number
+          snapped_origin_lng: number
+          status?: string
+          supplier_id: string
+          supplier_responded_at?: string | null
+          updated_at?: string
+          vehicle_display_name: string
+          vehicle_id: string
+          weight_kg: number
+          product_name: string
+        }
+        Update: {
+          buyer_id?: string
+          created_at?: string
+          currency?: string
+          destination_label?: string
+          driver_commitment_confirmed_at?: string
+          driver_display_name?: string
+          driver_id?: string
+          freight_load_id?: string
+          id?: string
+          origin_label?: string
+          pre_order_id?: string
+          price?: number
+          price_method?: string
+          revision?: number
+          route_distance_km?: number
+          route_duration_minutes?: number
+          selected_at?: string | null
+          snapped_destination_lat?: number
+          snapped_destination_lng?: number
+          snapped_origin_lat?: number
+          snapped_origin_lng?: number
+          status?: string
+          supplier_id?: string
+          supplier_responded_at?: string | null
+          updated_at?: string
+          vehicle_display_name?: string
+          vehicle_id?: string
+          weight_kg?: number
+          product_name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "freight_load_proposals_buyer_id_fkey"
+            columns: ["buyer_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "freight_load_proposals_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "freight_load_proposals_freight_load_id_fkey"
+            columns: ["freight_load_id"]
+            isOneToOne: false
+            referencedRelation: "freight_loads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "freight_load_proposals_pre_order_id_fkey"
+            columns: ["pre_order_id"]
+            isOneToOne: false
+            referencedRelation: "pre_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "freight_load_proposals_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "freight_load_proposals_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "driver_vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       driver_vehicles: {
         Row: {
           body_condition: string
@@ -5636,11 +5775,19 @@ export type Database = {
         }
         Returns: string
       }
-      respond_to_freight_quote: {
-        Args: { p_approved: boolean; p_freight_load_id: string }
+      respond_to_freight_proposal: {
+        Args: { p_approved: boolean; p_proposal_id: string }
         Returns: {
-          driver_offered_price: number
-          driver_quote_status: string
+          driver_id: string
+          freight_load_id: string
+          id: string
+          status: string
+        }[]
+      }
+      select_freight_proposal: {
+        Args: { p_proposal_id: string }
+        Returns: {
+          freight_load_id: string
           id: string
           status: string
         }[]
@@ -5757,11 +5904,9 @@ export type Database = {
         Returns: {
           driver_id: string
           driver_offered_price: number
-          driver_price_method: string
-          driver_quote_status: string
+          freight_load_id: string
           id: string
-          route_distance_km: number
-          route_duration_minutes: number
+          revision: number
           status: string
         }[]
       }
