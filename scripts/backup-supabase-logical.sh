@@ -13,7 +13,17 @@ fail() {
 
 command -v supabase >/dev/null 2>&1 || fail "Supabase CLI não encontrado."
 command -v docker >/dev/null 2>&1 || fail "Docker não encontrado; supabase db dump utiliza Docker."
-[[ -n "${SUPABASE_DB_URL:-}" ]] || fail "Defina SUPABASE_DB_URL no ambiente; não coloque a credencial no repositório."
+
+# Prompt in Bash itself: do not depend on PowerShell -> Git Bash environment
+# propagation for a database credential.
+if [[ -z "${SUPABASE_DB_URL:-}" ]]; then
+  printf 'Connection string do Supabase AgriLink: ' >&2
+  IFS= read -r -s SUPABASE_DB_URL
+  printf '\n' >&2
+  export SUPABASE_DB_URL
+fi
+
+[[ -n "${SUPABASE_DB_URL:-}" ]] || fail "A connection string não pode estar vazia."
 [[ "$SUPABASE_DB_URL" == *"$PROJECT_REF"* ]] || fail "A ligação não identifica o projecto AgriLink esperado ($PROJECT_REF)."
 
 umask 077
