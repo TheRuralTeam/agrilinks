@@ -239,7 +239,6 @@ const AdminFreightOperations: React.FC = () => {
 
   useEffect(() => { void fetchData(); }, [fetchData]);
   useEffect(() => { void fetchSummary(); }, [fetchSummary]);
-  useEffect(() => { setPage(0); }, [query, statusFilter]);
 
   useEffect(() => {
     const channel = supabase.channel("admin-freight-operations")
@@ -308,8 +307,8 @@ const AdminFreightOperations: React.FC = () => {
         <CardHeader><CardTitle className="text-base">Cargas e entregas</CardTitle><CardDescription>Os estados apresentados vêm directamente dos registos operacionais. GPS e confirmações só aparecem quando foram efectivamente registados.</CardDescription></CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-col sm:flex-row gap-3">
-            <Input value={query} onChange={event => setQuery(event.target.value)} placeholder="Pesquisar produto, motorista, matrícula ou ID completo da carga…" className="sm:max-w-md" />
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <Input value={query} onChange={event => { setPage(0); setQuery(event.target.value); }} placeholder="Pesquisar produto, motorista, matrícula ou ID completo da carga…" className="sm:max-w-md" />
+            <Select value={statusFilter} onValueChange={value => { setPage(0); setStatusFilter(value); }}>
               <SelectTrigger className="sm:w-56"><SelectValue placeholder="Filtrar por estado" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todos os estados</SelectItem>
