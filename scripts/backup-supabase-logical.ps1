@@ -57,21 +57,20 @@ if ($LASTEXITCODE -ne 0) {
     throw "Docker Desktop não está pronto ou o daemon não está acessível. Confirma com: docker info"
 }
 
-# Git for Windows pode materializar scripts Bash com CRLF. Normaliza este
-# script operacional para LF antes de o entregar ao interpretador Bash.
+# Git for Windows pode materializar scripts Bash com CRLF. Cria uma cópia
+# temporária LF em vez de modificar o ficheiro versionado no working tree.
 $bashScript = Join-Path $PSScriptRoot "backup-supabase-logical.sh"
 $scriptText = [System.IO.File]::ReadAllText($bashScript)
 $lfText = $scriptText -replace "`r`n?", "`n"
-if ($lfText -cne $scriptText) {
-    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-    [System.IO.File]::WriteAllText($bashScript, $lfText, $utf8NoBom)
-}
+$tempBase = [System.IO.Path]::ChangeExtension([System.IO.Path]::GetTempFileName(), ".sh")
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText($tempBase, $lfText, $utf8NoBom)
 
 # A credencial é pedida dentro do Bash para evitar problemas de herança de
 # variáveis entre Windows PowerShell e Git Bash. A entrada é oculta.
 Push-Location $repoRoot
 try {
-    & $bash.Source --noprofile --norc ./scripts/backup-supabase-logical.sh
+    & $bash.Source --noprofile --norc $tempBase
     $exitCode = $LASTEXITCODE
     if ($exitCode -ne 0) {
         throw "O script de backup terminou com código $exitCode. Não consideres o backup válido."
@@ -79,6 +78,9 @@ try {
 }
 finally {
     Pop-Location
+    if (Test-Path $tempBase) {
+        Remove-Item $tempBase -Force -ErrorAction SilentlyContinue
+    }
     if ($null -eq $previousNodeDir) {
         Remove-Item Env:AGRILINK_NODE_DIR -ErrorAction SilentlyContinue
     }
