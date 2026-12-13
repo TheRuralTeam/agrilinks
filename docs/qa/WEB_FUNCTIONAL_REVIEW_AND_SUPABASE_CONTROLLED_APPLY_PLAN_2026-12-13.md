@@ -268,3 +268,26 @@ No HEAD `753269dd0744bdc1f542d6191831878f840f1a2c`:
 - Nenhuma migration, DDL, DML ou alteração de dados foi aplicada ao Supabase remoto.
 
 **Decisão:** contrato GPS aprovado apenas em clean replay isolado. Não declarar rastreamento offline concluído nem aplicar a migration à produção. Próximo passo técnico: ligar o cliente à nova RPC e implementar a outbox IndexedDB com ACK confirmado, ordem por timestamp e testes de retry/reload.
+
+
+## ADENDA — outbox GPS persistente na Web (2026-12-13)
+
+### Implementação preparada no PR #130
+
+Foram adicionados:
+
+- `src/lib/freightLocationOutbox.ts`: armazenamento IndexedDB com chave estável por amostra, consulta por carga e ordenação pelo instante de captura;
+- `src/lib/freightLocationOutbox.test.ts`: testes da criação do identificador, ordenação, isolamento por carga, confirmação do servidor e retenção em caso de falha;
+- integração em `src/pages/ProximasCargas.tsx`: a posição é persistida localmente antes de qualquer pedido de rede; a sincronização chama `record_freight_load_location_sample`, envia o mesmo `sample_id` e payload nos retries e remove cada amostra apenas depois de a RPC responder sem erro.
+
+A sincronização é serializada por carga dentro da página. Uma falha de rede mantém a amostra e as seguintes na fila; falhas de autorização/validação interrompem a partilha e não apagam a evidência local. Falha de armazenamento impede o envio da amostra e apresenta erro ao motorista, sem descarte silencioso.
+
+### Limites de validação
+
+- Os testes unitários exercitam o contrato de fila através de um store em memória; ainda não simulam o motor IndexedDB real do browser.
+- Não foi executado browser E2E para refresh, fecho/reabertura de separador, modo offline, reconexão, quota IndexedDB ou múltiplos separadores.
+- A nova RPC continua dependente da migration `20261213180000_restore_idempotent_freight_location_history.sql`, que não foi aplicada ao Supabase remoto.
+- Ainda faltam testes SQL de runtime com fixtures autenticadas para retry idempotente, reutilização divergente do ID, ordenação temporal e motorista não atribuído.
+- Não foi validado o comportamento em dispositivos móveis ou browsers com armazenamento privado/restrito.
+
+**Estado:** implementação Web preparada no PR; testes automatizados pendentes de execução no HEAD actual; validação IndexedDB/browser e integração remota não realizadas. Não certificar rastreamento offline nem aplicar a migration à produção.
