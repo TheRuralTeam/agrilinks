@@ -687,3 +687,15 @@ No commit `f184b17d0da4d0125b6dadde36302a784c0d6e76`:
 - Clean migration replay run `49079078555`: replay desde base vazia, teste de beneficiários/recibos e verificação do ledger concluídos com success; limpeza da stack em curso no último polling.
 
 Nenhuma migration foi aplicada ao Supabase remoto. A lacuna de produção permanece até aplicação controlada e autorizada.
+
+
+### Auditoria adicional das RPCs de aceitação e proposta de frete — 2026-12-13
+
+A inspeção das definições remotas identificou mais dois caminhos que dependem do guard de atribuição:
+- `accept_freight_load(uuid,uuid,boolean)`: exige compromisso explícito, veículo ativo, documentos dentro da validade e condições de segurança, mas aceita carta/veículo com qualquer estado diferente de `rejected` e não valida `users.email_verified`.
+- `submit_freight_quote(uuid,text,numeric,numeric,integer,uuid,double precision,double precision,double precision,double precision,boolean)`: verifica email, compromisso, carta/veículo e rota, mas também aceita estados diferentes de `rejected` em vez de exigir `approved`.
+- `submit_freight_quote(uuid,text,numeric,numeric,integer)`: overload legado continua instalado e executável por `authenticated`; usa `users.load_capacity_kg` e não exige veículo registado/carta aprovada.
+
+O trigger `private.enforce_approved_driver_freight_assignment()` da migration forward-only é necessário porque as duas RPCs mais recentes alteram `freight_loads.driver_id`, `vehicle_id` e `status` diretamente. O trigger valida no limite da base de dados a conta motorista verificada, carta explicitamente aprovada e válida, veículo ativo e explicitamente aprovado, capacidade, segurança, manutenção, inspeção e seguro. Assim, não depende de cada RPC implementar corretamente a mesma política.
+
+Classificação: **P0 confirmado no catálogo remoto**. As definições consultadas provam permissividade nos caminhos instalados; não foi executada atribuição real nem alterado qualquer estado remoto. A correção continua apenas no PR até revisão e autorização de aplicação.
