@@ -1,0 +1,258 @@
+-- Runtime workflow test for multiple competing freight proposals.
+-- All fixtures are synthetic and the transaction is rolled back.
+
+BEGIN;
+
+DO $runtime$
+DECLARE
+  v_buyer uuid := '00000000-0000-4000-8000-000000000101';
+  v_supplier uuid := '00000000-0000-4000-8000-000000000102';
+  v_driver_one uuid := '00000000-0000-4000-8000-000000000103';
+  v_driver_two uuid := '00000000-0000-4000-8000-000000000104';
+  v_product uuid := '00000000-0000-4000-8000-000000000201';
+  v_pre_order uuid := '00000000-0000-4000-8000-000000000202';
+  v_load uuid := '00000000-0000-4000-8000-000000000203';
+  v_vehicle_one uuid := '00000000-0000-4000-8000-000000000301';
+  v_vehicle_two uuid := '00000000-0000-4000-8000-000000000302';
+  v_proposal_one uuid;
+  v_proposal_two uuid;
+  v_proposal_three uuid;
+  v_result record;
+  v_load_row public.freight_loads%ROWTYPE;
+  v_revision integer;
+  v_rejected boolean;
+BEGIN
+  -- Auth identities and public profiles.
+  INSERT INTO auth.users (
+    id, aud, role, email, encrypted_password, email_confirmed_at,
+    raw_app_meta_data, raw_user_meta_data, created_at, updated_at
+  ) VALUES
+    (v_buyer, 'authenticated', 'authenticated', 'proposal-buyer@test.agrilink',
+      'synthetic-only', now(), '{"provider":"email","providers":["email"]}'::jsonb,
+      '{"full_name":"Comprador QA"}'::jsonb, now(), now()),
+    (v_supplier, 'authenticated', 'authenticated', 'proposal-supplier@test.agrilink',
+      'synthetic-only', now(), '{"provider":"email","providers":["email"]}'::jsonb,
+      '{"full_name":"Fornecedor QA"}'::jsonb, now(), now()),
+    (v_driver_one, 'authenticated', 'authenticated', 'proposal-driver-one@test.agrilink',
+      'synthetic-only', now(), '{"provider":"email","providers":["email"]}'::jsonb,
+      '{"full_name":"Motorista QA Um"}'::jsonb, now(), now()),
+    (v_driver_two, 'authenticated', 'authenticated', 'proposal-driver-two@test.agrilink',
+      'synthetic-only', now(), '{"provider":"email","providers":["email"]}'::jsonb,
+      '{"full_name":"Motorista QA Dois"}'::jsonb, now(), now())
+  ON CONFLICT (id) DO NOTHING;
+
+  INSERT INTO public.users (
+    id, email, full_name, identity_document, user_type,
+    province_id, municipality_id, email_verified
+  ) VALUES
+    (v_buyer, 'proposal-buyer@test.agrilink', 'Comprador QA', 'QA-PROP-BUYER-001',
+      'comprador', 'LUANDA', 'VIANA', true),
+    (v_supplier, 'proposal-supplier@test.agrilink', 'Fornecedor QA', 'QA-PROP-SUPPLIER-001',
+      'agricultor', 'LUANDA', 'VIANA', true),
+    (v_driver_one, 'proposal-driver-one@test.agrilink', 'Motorista QA Um', 'QA-PROP-DRIVER-001',
+      'motorista', 'LUANDA', 'VIANA', true),
+    (v_driver_two, 'proposal-driver-two@test.agrilink', 'Motorista QA Dois', 'QA-PROP-DRIVER-002',
+      'motorista', 'LUANDA', 'VIANA', true)
+  ON CONFLICT (id) DO UPDATE SET
+    email = EXCLUDED.email,
+    full_name = EXCLUDED.full_name,
+    identity_document = EXCLUDED.identity_document,
+    user_type = EXCLUDED.user_type,
+    province_id = EXCLUDED.province_id,
+    municipality_id = EXCLUDED.municipality_id,
+    email_verified = true;
+
+  INSERT INTO public.driver_licenses (
+    driver_id, license_number, license_categories, issued_at, expires_at,
+    issuing_authority, verification_status
+  ) VALUES
+    (v_driver_one, 'QA-LIC-PROP-001', ARRAY['B'], current_date - 365, current_date + 365,
+      'QA Authority', 'approved'),
+    (v_driver_two, 'QA-LIC-PROP-002', ARRAY['B'], current_date - 365, current_date + 365,
+      'QA Authority', 'approved');
+
+  INSERT INTO public.driver_vehicles (
+    id, driver_id, vehicle_type, make, model, plate_number, color, capacity_kg,
+    condition_notes, brakes_ok, tires_ok, lights_ok, body_condition,
+    inspection_valid_until, insurance_valid_until, maintenance_valid_until,
+    verification_status, is_active
+  ) VALUES
+    (v_vehicle_one, v_driver_one, 'Carrinha', 'Toyota', 'Dyna QA', 'QA-PROP-001',
+      'Branco', 1000, 'Veículo sintético para teste isolado de propostas.',
+      true, true, true, 'good', current_date + 180, current_date + 180,
+      current_date + 180, 'approved', true),
+    (v_vehicle_two, v_driver_two, 'Carrinha', 'Isuzu', 'NPR QA', 'QA-PROP-002',
+      'Azul', 1000, 'Veículo sintético para teste isolado de propostas.',
+      true, true, true, 'good', current_date + 180, current_date + 180,
+      current_date + 180, 'approved', true);
+
+  INSERT INTO public.products (
+    id, user_id, product_type, quantity, harvest_date, price, province_id,
+    municipality_id, logistics_access, farmer_name, contact, status, unit
+  ) VALUES (
+    v_product, v_supplier, 'Tomate QA', 100, current_date, 10000,
+    'LUANDA', 'VIANA', 'sim', 'Fornecedor QA', '+244900000001', 'active', 'kg'
+  );
+
+  INSERT INTO public.pre_orders (
+    id, product_id, user_id, quantity, location, status, payment_status, total_price
+  ) VALUES (
+    v_pre_order, v_product, v_buyer, 10, 'Viana, Luanda', 'accepted', 'unpaid', 100000
+  );
+
+  INSERT INTO public.freight_loads (
+    id, created_by, product_id, product_name, weight_kg,
+    origin_label, origin_lat, origin_lng,
+    destination_label, destination_lat, destination_lng,
+    status, pre_order_id, supplier_id, buyer_id, currency
+  ) VALUES (
+    v_load, v_supplier, v_product, 'Tomate QA', 10,
+    'Viana, Luanda', -8.8383, 13.2344,
+    'Luanda QA', -8.9150, 13.1900,
+    'available', v_pre_order, v_supplier, v_buyer, 'Kz'
+  );
+
+  -- First driver submits, retries unchanged (idempotent), then revises.
+  PERFORM set_config('request.jwt.claim.sub', v_driver_one::text, true);
+  SELECT * INTO v_result FROM public.submit_freight_quote(
+    v_load, 'manual', 12000, 12, 30,
+    -8.8383, 13.2344, -8.9150, 13.1900,
+    v_vehicle_one, -8.8383, 13.2344, -8.9150, 13.1900, true
+  );
+  v_proposal_one := v_result.id;
+
+  SELECT * INTO v_result FROM public.submit_freight_quote(
+    v_load, 'manual', 12000, 12, 30,
+    -8.8383, 13.2344, -8.9150, 13.1900,
+    v_vehicle_one, -8.8383, 13.2344, -8.9150, 13.1900, true
+  );
+  IF v_result.id IS DISTINCT FROM v_proposal_one OR v_result.revision <> 1 THEN
+    RAISE EXCEPTION 'SAME_SUBMISSION_RETRY_MUST_BE_IDEMPOTENT';
+  END IF;
+
+  SELECT * INTO v_result FROM public.submit_freight_quote(
+    v_load, 'manual', 12500, 12, 30,
+    -8.8383, 13.2344, -8.9150, 13.1900,
+    v_vehicle_one, -8.8383, 13.2344, -8.9150, 13.1900, true
+  );
+  IF v_result.id IS DISTINCT FROM v_proposal_one OR v_result.revision <> 2 THEN
+    RAISE EXCEPTION 'PENDING_PROPOSAL_REVISION_MUST_UPDATE_EXISTING_ROW';
+  END IF;
+
+  -- A second driver can compete for the same load without taking it.
+  PERFORM set_config('request.jwt.claim.sub', v_driver_two::text, true);
+  SELECT * INTO v_result FROM public.submit_freight_quote(
+    v_load, 'manual', 11000, 12, 30,
+    -8.8383, 13.2344, -8.9150, 13.1900,
+    v_vehicle_two, -8.8383, 13.2344, -8.9150, 13.1900, true
+  );
+  v_proposal_two := v_result.id;
+
+  SELECT * INTO v_load_row FROM public.freight_loads WHERE id = v_load;
+  IF v_load_row.driver_id IS NOT NULL
+    OR v_load_row.vehicle_id IS NOT NULL
+    OR v_load_row.status <> 'available'
+    OR v_load_row.supplier_quote_approved IS TRUE THEN
+    RAISE EXCEPTION 'SUBMISSION_MUST_NOT_ASSIGN_OR_AUTO_APPROVE_SUPPLIER';
+  END IF;
+  IF (SELECT count(*) FROM public.freight_load_proposals
+      WHERE freight_load_id = v_load AND status = 'pending') <> 2 THEN
+    RAISE EXCEPTION 'TWO_DRIVERS_MUST_HAVE_INDEPENDENT_PENDING_PROPOSALS';
+  END IF;
+
+  -- Supplier cannot respond before the buyer selects a proposal.
+  PERFORM set_config('request.jwt.claim.sub', v_supplier::text, true);
+  v_rejected := false;
+  BEGIN
+    PERFORM * FROM public.respond_to_freight_proposal(v_proposal_two, true);
+  EXCEPTION WHEN SQLSTATE '40001' THEN
+    v_rejected := true;
+  END;
+  IF NOT v_rejected THEN
+    RAISE EXCEPTION 'SUPPLIER_MUST_NOT_APPROVE_AN_UNSELECTED_PROPOSAL';
+  END IF;
+
+  -- Buyer can switch the selected offer; the previous selection is superseded.
+  PERFORM set_config('request.jwt.claim.sub', v_buyer::text, true);
+  PERFORM * FROM public.select_freight_proposal(v_proposal_one);
+  PERFORM * FROM public.select_freight_proposal(v_proposal_two);
+
+  IF (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_one) <> 'superseded'
+    OR (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_two) <> 'selected' THEN
+    RAISE EXCEPTION 'BUYER_SELECTION_MUST_SUPERSEDE_PREVIOUS_SELECTION';
+  END IF;
+  SELECT * INTO v_load_row FROM public.freight_loads WHERE id = v_load;
+  IF v_load_row.driver_id IS NOT NULL OR v_load_row.status <> 'available' THEN
+    RAISE EXCEPTION 'BUYER_SELECTION_ALONE_MUST_NOT_ASSIGN_DRIVER';
+  END IF;
+
+  -- Supplier rejection leaves the load unassigned and available for another offer.
+  PERFORM set_config('request.jwt.claim.sub', v_supplier::text, true);
+  PERFORM * FROM public.respond_to_freight_proposal(v_proposal_two, false);
+  IF (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_two) <> 'rejected' THEN
+    RAISE EXCEPTION 'SUPPLIER_REJECTION_STATUS_NOT_RECORDED';
+  END IF;
+  SELECT * INTO v_load_row FROM public.freight_loads WHERE id = v_load;
+  IF v_load_row.driver_id IS NOT NULL OR v_load_row.status <> 'available' THEN
+    RAISE EXCEPTION 'SUPPLIER_REJECTION_MUST_NOT_ASSIGN_DRIVER';
+  END IF;
+
+  -- Driver one submits a fresh offer after the earlier offer was superseded.
+  PERFORM set_config('request.jwt.claim.sub', v_driver_one::text, true);
+  SELECT * INTO v_result FROM public.submit_freight_quote(
+    v_load, 'manual', 12300, 12, 30,
+    -8.8383, 13.2344, -8.9150, 13.1900,
+    v_vehicle_one, -8.8383, 13.2344, -8.9150, 13.1900, true
+  );
+  v_proposal_three := v_result.id;
+  IF v_proposal_three = v_proposal_one THEN
+    RAISE EXCEPTION 'RESUBMISSION_AFTER_SUPERSESSION_MUST_CREATE_NEW_PROPOSAL';
+  END IF;
+
+  PERFORM set_config('request.jwt.claim.sub', v_buyer::text, true);
+  PERFORM * FROM public.select_freight_proposal(v_proposal_three);
+  SELECT * INTO v_load_row FROM public.freight_loads WHERE id = v_load;
+  IF v_load_row.driver_id IS NOT NULL OR v_load_row.status <> 'available' THEN
+    RAISE EXCEPTION 'BUYER_SELECTION_MUST_STILL_WAIT_FOR_SUPPLIER';
+  END IF;
+
+  -- Final supplier approval is the only point that assigns the driver/vehicle.
+  PERFORM set_config('request.jwt.claim.sub', v_supplier::text, true);
+  PERFORM * FROM public.respond_to_freight_proposal(v_proposal_three, true);
+
+  SELECT * INTO v_load_row FROM public.freight_loads WHERE id = v_load;
+  IF v_load_row.driver_id IS DISTINCT FROM v_driver_one
+    OR v_load_row.vehicle_id IS DISTINCT FROM v_vehicle_one
+    OR v_load_row.status IS DISTINCT FROM 'accepted'
+    OR v_load_row.driver_quote_status IS DISTINCT FROM 'approved'
+    OR v_load_row.buyer_quote_approved IS DISTINCT FROM TRUE
+    OR v_load_row.supplier_quote_approved IS DISTINCT FROM TRUE
+    OR v_load_row.driver_offered_price IS DISTINCT FROM 12300
+    OR v_load_row.origin_lat IS DISTINCT FROM -8.8383
+    OR v_load_row.destination_lat IS DISTINCT FROM -8.9150 THEN
+    RAISE EXCEPTION 'FINAL_SUPPLIER_APPROVAL_MUST_ASSIGN_APPROVED_DRIVER_AND_VEHICLE';
+  END IF;
+
+  IF (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_three) <> 'approved'
+    OR (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_one) <> 'superseded'
+    OR (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_two) <> 'rejected'
+    OR EXISTS (
+      SELECT 1 FROM public.freight_load_proposals
+      WHERE freight_load_id = v_load AND status IN ('pending', 'selected')
+    ) THEN
+    RAISE EXCEPTION 'FINAL_ASSIGNMENT_MUST_CLOSE_ALL_COMPETING_PROPOSALS';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.freight_load_proposal_events
+    WHERE proposal_id = v_proposal_three AND event_type = 'assigned'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM public.freight_load_proposal_events
+    WHERE proposal_id = v_proposal_two AND event_type = 'supplier_rejected'
+  ) THEN
+    RAISE EXCEPTION 'PROPOSAL_AUDIT_EVENTS_MISSING';
+  END IF;
+END;
+$runtime$;
+
+ROLLBACK;
