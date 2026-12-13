@@ -12,12 +12,15 @@ Este plano não autoriza merge, deploy, DDL/DML de produção, alteração de se
 - Branch: audit/marketplace-lifecycle-20261213.
 - PR #130: aberto, Draft, não merged.
 - Commit de referência inicial dos testes: 7667ba34bd646a6671fd54fd16aa32dca808e9ee.
-- HEAD mais recente do PR confirmado nesta passagem: eb8bdd6eb4adbd70e5ef7e05a9770dfab9f26cf0.
-- CI: run 49073036936, success no commit 7667ba34bd646a6671fd54fd16aa32dca808e9ee; HEAD eb8bdd6eb4adbd70e5ef7e05a9770dfab9f26cf0 também apresenta CI success.
-- Driver freight notification SQL: run 49073036916, success.
-- Supabase clean migration replay: run 49073036996, success.
-- Catálogo remoto: consultado sem escrita; a RPC legada e a ausência do guard de atribuição continuam P0.
-- Vercel: não iniciar deployments repetidos nem tentar contornar limites do plano Free.
+- HEAD confirmado na revisão de 2026-12-13: `dc8f0edf0faf6c54c4fb01ecbd1ea6d8b1f4ebaa`.
+- CI no evento `push`: success.
+- CI no evento `pull_request`: success.
+- Supabase clean migration replay em `push` e `pull_request`: success.
+- Driver freight notification SQL em `pull_request`: success.
+- Estado combinado do commit: failure exclusivamente no check `Vercel`, com a mensagem `Deployment rate limited — retry in 24 hours` (`api-deployments-free-per-day`).
+- Não existe Preview confirmada para o HEAD actual. A Preview anterior Ready pertence a outro commit e não constitui evidência deste HEAD.
+- Não fazer retries de deployment nem contratar plano pago para contornar o limite. Manter o PR Draft e aguardar reposição da quota gratuita.
+- O catálogo remoto descrito abaixo é uma observação read-only anterior à branch; não confundir com estado pós-aplicação.
 
 ## Descoberta P0 confirmada no catálogo remoto
 
