@@ -313,12 +313,14 @@ BEGIN
     RETURN NEW;
   END IF;
 
-  IF NEW.driver_quote_status IS DISTINCT FROM 'approved'
+  IF NEW.pre_order_id IS NOT NULL AND (
+    NEW.driver_quote_status IS DISTINCT FROM 'approved'
     OR NEW.buyer_quote_approved IS DISTINCT FROM TRUE
     OR NEW.supplier_quote_approved IS DISTINCT FROM TRUE
     OR NEW.driver_offered_price IS NULL
-    OR NEW.driver_offered_price <= 0 THEN
-    RAISE EXCEPTION 'A driver may only be assigned after buyer selection, supplier approval and a valid agreed freight price'
+    OR NEW.driver_offered_price <= 0
+  ) THEN
+    RAISE EXCEPTION 'Marketplace freight may only be assigned after buyer selection, supplier approval and a valid agreed freight price'
       USING ERRCODE = '42501';
   END IF;
 
