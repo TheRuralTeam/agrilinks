@@ -152,7 +152,11 @@ Os nomes abaixo são nomes de trabalho para a arquitetura. **Não se afirma que 
 
 O ciclo só pode ser declarado concluído quando os testes automatizados e E2E provarem, de forma independente, os estados comercial, financeiro e logístico. Um build verde ou replay de migrations não substitui testes com vários utilizadores e dados de ponta a ponta. Até lá, a AgriLink não deve ser descrita como E2E certificada.
 
-## 7. Próxima ação técnica
+## 7. Auditoria do catálogo remoto
+
+A verificação read-only do schema real, constraints, índices, triggers, contagens de referência e ledger de migrations está documentada em [MARKETPLACE_LIFECYCLE_PRODUCTION_CATALOG_AUDIT_2026-12-13.md](./MARKETPLACE_LIFECYCLE_PRODUCTION_CATALOG_AUDIT_2026-12-13.md). Esta validação foi feita sem DDL/DML.
+
+## 8. Próxima ação técnica
 
 A próxima alteração deve ser uma migration/PR pequena e isolada para corrigir o ledger de eventos e acrescentar testes de regressão, mas apenas depois de verificar o catálogo remoto e confirmar que a cadeia de migrations pode ser reproduzida localmente sem tocar em produção. A seguir, desenhar e testar a tabela de propostas concorrentes em clone limpo, sem remover os campos antigos até existir migração de dados e compatibilidade validada.
 
