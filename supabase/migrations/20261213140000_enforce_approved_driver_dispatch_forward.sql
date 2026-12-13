@@ -203,3 +203,127 @@ comment on function private.enforce_approved_driver_freight_assignment() is
 
 comment on function public.notify_verified_drivers_of_preorder_load() is
   'Notifies only eligible drivers with an approved current licence and an approved active safe vehicle with sufficient capacity and valid documents.';
+
+
+-- When a driver's licence or vehicle becomes eligible after a load already exists,
+-- notify that driver about still-available loads. Serialize per driver and avoid
+-- duplicate notifications for the same load.
+create or replace function public.notify_available_freight_loads_to_eligible_driver()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_driver_id uuid := new.driver_id;
+begin
+  if v_driver_id is null then
+    return new;
+  end if;
+
+  perform pg_advisory_xact_lock(
+    hashtextextended('driver-load-notifications:' || v_driver_id::text, 0)
+  );
+
+  if not exists (
+    select 1
+    from public.users u
+    where u.id = v_driver_id
+      and u.user_type::text = 'motorista'
+      and u.email_verified is true
+  ) or not exists (
+    select 1
+    from public.driver_licenses dl
+    where dl.driver_id = v_driver_id
+      and dl.verification_status = 'approved'
+      and dl.issued_at <= current_date
+      and dl.expires_at >= current_date
+  ) or not exists (
+    select 1
+    from public.driver_vehicles dv
+    where dv.driver_id = v_driver_id
+      and dv.is_active is true
+      and dv.verification_status = 'approved'
+      and dv.brakes_ok is true
+      and dv.tires_ok is true
+      and dv.lights_ok is true
+      and dv.body_condition <> 'needs_attention'
+      and dv.maintenance_valid_until >= current_date
+      and dv.inspection_valid_until >= current_date
+      and dv.insurance_valid_until >= current_date
+  ) then
+    return new;
+  end if;
+
+  insert into public.notifications (user_id, type, title, message, metadata)
+  select
+    v_driver_id,
+    'freight_load',
+    'Carga disponível para transporte',
+    format(
+      'O produto %s tem uma carga disponível de %s kg, de %s para %s. Abre Cargas para rever a rota e apresentar o teu preço.',
+      fl.product_name,
+      to_char(fl.weight_kg, 'FM999G999G999G990D00'),
+      fl.origin_label,
+      fl.destination_label
+    ),
+    jsonb_build_object(
+      'pre_order_id', fl.pre_order_id,
+      'freight_load_id', fl.id,
+      'path', '/cargas'
+    )
+  from public.freight_loads fl
+  where fl.pre_order_id is not null
+    and fl.status = 'available'
+    and fl.driver_id is null
+    and fl.created_by <> v_driver_id
+    and exists (
+      select 1
+      from public.driver_vehicles dv
+      where dv.driver_id = v_driver_id
+        and dv.is_active is true
+        and dv.verification_status = 'approved'
+        and dv.capacity_kg >= fl.weight_kg
+        and dv.brakes_ok is true
+        and dv.tires_ok is true
+        and dv.lights_ok is true
+        and dv.body_condition <> 'needs_attention'
+        and dv.maintenance_valid_until >= current_date
+        and dv.inspection_valid_until >= current_date
+        and dv.insurance_valid_until >= current_date
+    )
+    and not exists (
+      select 1
+      from public.notifications n
+      where n.user_id = v_driver_id
+        and n.type = 'freight_load'
+        and n.metadata->>'freight_load_id' = fl.id::text
+    );
+
+  return new;
+end;
+$function$;
+
+revoke all on function public.notify_available_freight_loads_to_eligible_driver()
+  from public, anon, authenticated, service_role;
+
+drop trigger if exists trg_notify_available_loads_after_driver_license_review
+  on public.driver_licenses;
+create trigger trg_notify_available_loads_after_driver_license_review
+after insert or update of driver_id, verification_status, issued_at, expires_at
+on public.driver_licenses
+for each row
+execute function public.notify_available_freight_loads_to_eligible_driver();
+
+drop trigger if exists trg_notify_available_loads_after_driver_vehicle_review
+  on public.driver_vehicles;
+create trigger trg_notify_available_loads_after_driver_vehicle_review
+after insert or update of driver_id, is_active, verification_status, capacity_kg,
+  brakes_ok, tires_ok, lights_ok, body_condition, maintenance_valid_until,
+  inspection_valid_until, insurance_valid_until
+on public.driver_vehicles
+for each row
+execute function public.notify_available_freight_loads_to_eligible_driver();
+
+comment on function public.notify_available_freight_loads_to_eligible_driver() is
+  'Notifies a newly eligible driver about existing unassigned available loads after licence or vehicle review, with per-driver serialization and duplicate suppression.';
