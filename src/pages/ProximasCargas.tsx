@@ -254,8 +254,21 @@ const ProximasCargas = () => {
   const locationFlushInFlightRef = useRef<Set<string>>(new Set());
   const locationRetryAttemptRef = useRef(0);
   const locationRetryAtRef = useRef(0);
+  const locationRetryTimerRef = useRef<number | null>(null);
   const onlineFlushHandlerRef = useRef<(() => void) | null>(null);
   const locationRetryNoticeShown = useRef(false);
+
+  useEffect(() => () => {
+    if (locationWatchId.current != null && navigator.geolocation) {
+      navigator.geolocation.clearWatch(locationWatchId.current);
+    }
+    if (onlineFlushHandlerRef.current) {
+      window.removeEventListener('online', onlineFlushHandlerRef.current);
+    }
+    if (locationRetryTimerRef.current != null) {
+      window.clearTimeout(locationRetryTimerRef.current);
+    }
+  }, []);
 
   // The route-repair search must query the geocoder, not only filter previously saved places.
   useEffect(() => {
@@ -628,6 +641,10 @@ const ProximasCargas = () => {
       navigator.geolocation.clearWatch(locationWatchId.current);
     }
     locationWatchId.current = null;
+    if (locationRetryTimerRef.current != null) {
+      window.clearTimeout(locationRetryTimerRef.current);
+      locationRetryTimerRef.current = null;
+    }
     if (onlineFlushHandlerRef.current) {
       window.removeEventListener('online', onlineFlushHandlerRef.current);
       onlineFlushHandlerRef.current = null;
@@ -701,6 +718,14 @@ const ProximasCargas = () => {
           5 * 60_000
         );
         locationRetryAtRef.current = Date.now() + retryDelayMs;
+        if (locationRetryTimerRef.current != null) {
+          window.clearTimeout(locationRetryTimerRef.current);
+        }
+        // Retry even if no new GPS fix arrives after connectivity is restored.
+        locationRetryTimerRef.current = window.setTimeout(() => {
+          locationRetryTimerRef.current = null;
+          void flushPending();
+        }, retryDelayMs);
         if (!locationRetryNoticeShown.current) {
           toast.error('Sem confirmação do servidor. As posições GPS permanecem guardadas neste dispositivo; a sincronização será repetida com espera progressiva.');
           locationRetryNoticeShown.current = true;
