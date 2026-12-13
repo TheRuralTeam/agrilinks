@@ -153,7 +153,7 @@ interface BuyerFreightQuote {
   route_distance_km: number;
   route_duration_minutes: number;
   revision: number;
-  status: 'pending' | 'selected' | 'approved' | 'rejected' | 'superseded' | 'withdrawn';
+  status: 'pending' | 'selected' | 'approved' | 'rejected' | 'superseded' | 'withdrawn' | 'legacy_assigned';
   selected_at: string | null;
   created_at: string;
 }
@@ -1373,7 +1373,7 @@ const Profile = () => {
       if (error) throw error;
       const supplierProposals = ((data || []) as SupplierFreightProposal[])
         .filter((proposal) => proposal.supplier_id === user.id &&
-          ['selected', 'approved', 'rejected'].includes(proposal.status))
+          ['selected', 'approved', 'rejected', 'legacy_assigned'].includes(proposal.status))
         .sort((a, b) => b.created_at.localeCompare(a.created_at));
       setSupplierFreightProposals(supplierProposals);
       clearProfileLoadError('supplierFreightProposals');
@@ -3605,7 +3605,8 @@ const Profile = () => {
                               : quote.status === 'rejected' ? 'Recusada pelo fornecedor'
                                 : quote.status === 'superseded' ? 'Substituída por outra proposta'
                                   : quote.status === 'withdrawn' ? 'Retirada pelo motorista'
-                                    : 'Disponível para comparação'}
+                                    : quote.status === 'legacy_assigned' ? 'Atribuição anterior preservada'
+                                      : 'Disponível para comparação'}
                         </div>
                       </div>
                     </div>
@@ -3701,7 +3702,8 @@ const Profile = () => {
                             <div style={{ marginTop: 3, fontSize: 11, fontWeight: 700, color: proposal.status === 'approved' ? T.g600 : proposal.status === 'rejected' ? T.danger : T.gold }}>
                               {proposal.status === 'approved' ? 'Atribuição confirmada'
                                 : proposal.status === 'rejected' ? 'Recusada'
-                                  : 'A aguardar a tua decisão'}
+                                  : proposal.status === 'legacy_assigned' ? 'Atribuição anterior preservada'
+                                    : 'A aguardar a tua decisão'}
                             </div>
                           </div>
                         </div>
