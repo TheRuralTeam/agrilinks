@@ -410,3 +410,48 @@ A sequência corretiva deve preservar defesa em profundidade: remover a RPC lega
 ### Limites desta reconciliação
 
 O ledger remoto guarda versão/nome, não o SQL histórico completo. Assim, a comparação acima confirma efeitos e definições atuais dos objetos consultados; não permite afirmar igualdade byte a byte entre o SQL aplicado originalmente e o ficheiro Git. Nenhum DDL/DML, migration repair, db push, deploy, merge ou alteração de dados foi executado.
+
+
+---
+
+## Auditoria KYC e custódia institucional — verificação adicional (2026-12-13)
+
+### Objetos e controlos presentes
+
+A inspeção read-only confirmou:
+
+- `private.identity_verification_cases` e `private.identity_verification_events` existem; ambas têm RLS ativo e nenhuma policy de cliente.
+- `public.legal_document_versions` e `public.legal_document_acceptances` existem e têm RLS ativo. A tabela de versões tem policy de leitura publicada; a tabela de aceitações não expõe policy de leitura direta.
+- A função `record_identity_provider_result(...)` está limitada a `service_role`; não tem EXECUTE para `anon` nem `authenticated`.
+- Os triggers `trg_guard_payout_beneficiary_kyc` e `trg_guard_p2p_beneficiary_kyc` estão instalados.
+- O checkout e a listagem de destinatários incluem o modelo `authorized_representative` e verificam a existência de custódia institucional verificada antes de apresentar o destino como elegível.
+
+### P1 — KYC histórico pode manter elegibilidade após reprovação mais recente
+
+A função `get_my_identity_verification_status()` devolve o caso mais recente por `created_at DESC`. Porém, os triggers `private.guard_payout_beneficiary_kyc()` e `private.guard_p2p_beneficiary_kyc()` usam `EXISTS` sobre qualquer caso do utilizador com `status = 'verified'`, sem limitar ao caso mais recente.
+
+A tabela `private.identity_verification_cases` permite vários casos por utilizador; a unicidade observada é por `(provider_key, provider_case_reference)`, não por `user_id`. Logo, o cenário `verified` histórico seguido de `rejected` ou `review_required` mais recente é possível.
+
+Teste lógico read-only com duas linhas sintéticas (sem consultar dados pessoais): o estado mais recente foi `rejected`, enquanto o predicado `EXISTS(status='verified')` continuou verdadeiro. Assim, os triggers podem aceitar a aprovação/ativação do beneficiário com base numa verificação antiga, embora a interface apresente a verificação mais recente como reprovada ou pendente.
+
+**Classificação: P1 — controlo de elegibilidade KYC para beneficiários P2P e payouts.**
+
+Correção recomendada numa migration forward-only:
+1. definir explicitamente a regra de validade: o caso mais recente por utilizador (e, se aplicável, por tipo de documento/provedor) deve estar `verified`;
+2. bloquear quando o último caso estiver `pending`, `review_required`, `rejected` ou `expired`;
+3. centralizar o predicado numa função privada reutilizável, ou repetir a mesma subconsulta determinística nos dois triggers;
+4. acrescentar testes para histórico `verified → rejected`, `verified → review_required`, `verified → expired`, caso mais recente `verified`, e callbacks repetidos;
+5. executar testes isolados de payout e P2P antes de qualquer proposta remota.
+
+### Separação de funções — revisão complementar pendente
+
+A RPC `admin_set_payment_recipient_active(uuid,boolean)` exige que o ativador seja diferente de `created_by` e `verified_by`, e que estes dois também sejam diferentes. A custódia tem ainda os campos próprios `custody_created_by` e `custody_verified_by`, com verificação de independência entre estes dois atores.
+
+Fica pendente validar formalmente se a política de três atores deve abranger também os dois atores de custódia e o ativador. A função de ativação compara os campos gerais do destinatário, não compara diretamente `activated_by` com `custody_created_by` ou `custody_verified_by`. Não classificar isto como bypass confirmado sem fechar a regra de negócio, mas incluí-lo na revisão de separação de funções.
+
+### Outros pontos de hardening
+
+- `record_identity_provider_result(...)` verifica o papel através de `auth.role()`. O acesso está corretamente limitado a `service_role` no catálogo; a utilização de `auth.role()` deve ser revista numa passagem de modernização, sem alterar agora o controlo funcional.
+- As tabelas KYC privadas mantêm RLS ativo e não apresentam policies de cliente; preservar este isolamento e nunca expor dados biométricos/documentais em views públicas ou logs.
+
+Nenhum registo KYC real foi consultado. As consultas limitaram-se a definições, metadados, constraints, grants e um teste lógico com valores sintéticos. Nenhuma escrita foi executada.
