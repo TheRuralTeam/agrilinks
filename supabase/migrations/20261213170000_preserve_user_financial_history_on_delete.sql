@@ -20,8 +20,12 @@ as $function$
     or exists (select 1 from public.marketplace_payouts mp where mp.recipient_user_id = p_user_id or mp.paid_by = p_user_id)
     or exists (select 1 from public.marketplace_payout_audit mpa where mpa.actor_id = p_user_id)
     or exists (select 1 from public.marketplace_payout_beneficiaries mpb where mpb.user_id = p_user_id or mpb.verified_by = p_user_id)
+    or exists (select 1 from public.p2p_beneficiaries b where b.approved_by = p_user_id or b.verified_by = p_user_id)
+    or exists (select 1 from public.p2p_beneficiary_accounts a where a.verified_by = p_user_id)
+    or exists (select 1 from public.p2p_beneficiary_applications a where a.reviewed_by = p_user_id)
     or exists (select 1 from public.pre_orders po where po.user_id = p_user_id)
     or exists (select 1 from public.orders o where o.user_id = p_user_id)
+    or exists (select 1 from public.freight_delivery_evidence e where e.driver_id = p_user_id)
     or exists (
       select 1 from public.freight_loads fl
       where fl.created_by = p_user_id or fl.driver_id = p_user_id
