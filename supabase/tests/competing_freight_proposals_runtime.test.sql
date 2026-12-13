@@ -24,6 +24,7 @@ DECLARE
   v_load_row public.freight_loads%ROWTYPE;
   v_revision integer;
   v_rejected boolean;
+  v_error text;
 BEGIN
   -- Auth identities and public profiles.
   INSERT INTO auth.users (
@@ -300,6 +301,20 @@ BEGIN
     OR v_load_row.status <> 'available'
     OR (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_three) <> 'superseded' THEN
     RAISE EXCEPTION 'REOPENED_MARKETPLACE_LOAD_MUST_CLEAR_STALE_ASSIGNMENT_AND_APPROVALS';
+  END IF;
+
+  -- A legacy generic-accept call must not bypass the fresh marketplace proposal.
+  PERFORM set_config('request.jwt.claim.sub', v_driver_one::text, true);
+  v_rejected := false;
+  v_error := NULL;
+  BEGIN
+    PERFORM public.accept_freight_load(v_load, v_vehicle_one, true);
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    GET STACKED DIAGNOSTICS v_error = MESSAGE_TEXT;
+    v_rejected := position('Marketplace freight may only be assigned' IN v_error) > 0;
+  END;
+  IF NOT v_rejected THEN
+    RAISE EXCEPTION 'LEGACY_ACCEPT_RPC_MUST_NOT_BYPASS_MARKETPLACE_PROPOSAL_APPROVAL';
   END IF;
 
   -- A new driver can now compete; stale approvals cannot authorize the old
