@@ -291,12 +291,14 @@ SET search_path = ''
 AS $function$
 DECLARE
   v_assignment_changed boolean;
-  v_is_marketplace boolean := NEW.pre_order_id IS NOT NULL;
+  v_is_marketplace boolean;
   v_user_type text;
   v_email_verified boolean;
   v_license public.driver_licenses%ROWTYPE;
   v_vehicle public.driver_vehicles%ROWTYPE;
 BEGIN
+  v_is_marketplace := NEW.pre_order_id IS NOT NULL;
+
   IF NEW.driver_id IS NULL THEN
     RETURN NEW;
   END IF;
