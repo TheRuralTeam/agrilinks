@@ -329,3 +329,23 @@ Gates do commit de código `17e8d01f2c2c1ce43333f6efad733672953bc644`:
 No commit de código `455c70ee3b575f0cf1b1756681230c70fe990479`, CI push `49078449641`, clean replay push `49078449628`, CI pull_request `49078453425` e Driver SQL `49078453442` concluíram com success. O replay duplicado pull_request `49078453439` foi cancelado por concorrência, mas o replay push do mesmo commit foi aprovado.
 
 No HEAD documental `4d6603132ae4236057bf7c92e5ea309cec2a3779`, CI `49078650770` e clean replay `49078650793` estão em execução; Driver SQL `49078652349` passou. Nenhuma operação remota foi executada.
+
+
+---
+
+## Beneficiários P2P — lacuna de controlos e plano de reparação
+
+A auditoria read-only confirmou que o catálogo remoto não contém as tabelas de controlos/histórico, RPCs administrativas nem triggers da migration local `20261204100000_p2p_beneficiary_controls_and_audit.sql`. As tabelas base e campos P2P necessários existem.
+
+Preparada migration forward-only `20261213150000_restore_p2p_beneficiary_controls_forward.sql`:
+- estado de controlo privado (RLS e sem grants diretos);
+- histórico append-only com proteção contra UPDATE, DELETE e TRUNCATE;
+- suspensão/banimento/reativação com razão obrigatória, autorização financeira e bloqueio de auto-revisão;
+- trigger de base de dados que impede reativação de beneficiário banido;
+- validação explícita de ação nula/inválida.
+
+Teste `finance_beneficiary_controls_and_confirmed_receipt.test.sql` integrado no clean replay após `supabase db reset`.
+
+No commit de código `f184b17d0da4d0125b6dadde36302a784c0d6e76`, CI `49079078612` e clean replay `49079078555` passaram nas etapas de build/integração, replay integral, teste de beneficiários/recibos e verificação do ledger. A limpeza final da stack ainda estava em curso no último polling.
+
+A produção permanece inalterada; esta migration exige plano e autorização explícita para aplicação remota.
