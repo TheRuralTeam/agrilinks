@@ -538,3 +538,33 @@ A ativação geral exige `created_by`, `verified_by` e `activated_by` distintos.
 - Marketplace SQL integration job: success, incluindo os testes de ativação e revogação KYC.
 - PR event: CI run `49077060266` success; Driver freight notification SQL run `49077060312` success; replay PR run `49077060267` ainda a confirmar no momento desta atualização.
 - Nenhuma migration foi aplicada ao Supabase remoto. Nenhum dado KYC real foi consultado ou alterado.
+
+
+---
+
+## Blockers operacionais de custódia e termos — snapshot read-only 2026-12-13
+
+### Destinatários de pagamento
+
+Consulta agregada de `public.payment_authorized_recipients` (sem expor nomes, números de conta ou dados pessoais):
+
+| Indicador | Contagem |
+|---|---:|
+| Destinatários registados | 4 |
+| Ativos | 2 |
+| Verificados no fluxo geral | 2 |
+| Custódia configurada | 3 |
+| Custódia institucional verificada | 0 |
+| Elegíveis para checkout institucional | 0 |
+
+Também foi confirmado que não existem linhas com `custody_verified_at` preenchido. Assim, apesar de existirem destinatários ativos/verificados no fluxo geral, nenhum passa atualmente o gate de custódia usado pelo checkout. **P0 operacional:** o checkout de marketplace não tem neste snapshot um destino institucional elegível. Não é um defeito da RPC; falta concluir configuração e verificação independente da custódia do destinatário oficial/parceiro.
+
+### Termos legais
+
+A tabela `public.legal_document_versions` contém 1 versão, em estado `draft`; existem 0 versões `published` e 0 registos de aceitação em `public.legal_document_acceptances`.
+
+**P1 operacional/legal:** a minuta criada pela migration não está publicada nem juridicamente aprovada e não há aceitação registada. Antes de ativar o fluxo contratual, a versão deve passar revisão jurídica, ter hash SHA-256 validado, ser publicada por processo autorizado e ser aceite pelos utilizadores aplicáveis. Não publicar automaticamente a minuta.
+
+### Impacto no E2E
+
+Mesmo com CI e clean replay verdes, o E2E financeiro de produção continua bloqueado por ausência de destinatário com custódia verificada e por ausência de termos legais publicados/aceites. Não realizar pagamento real nem declarar checkout pronto até estes gates serem resolvidos e testados.
