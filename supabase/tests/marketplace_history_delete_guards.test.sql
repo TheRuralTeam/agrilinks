@@ -49,6 +49,21 @@ begin
     raise exception 'MARKETPLACE_HISTORY_DELETE_GUARDS_MISSING_REFERENCED_LEDGER';
   end if;
 
+  if to_regclass('public.freight_tracking_locations') is null
+     or not (select relrowsecurity from pg_class where oid = 'public.freight_tracking_locations'::regclass)
+     or not exists (
+       select 1 from pg_policies
+       where schemaname='public'
+         and tablename='freight_tracking_locations'
+         and policyname='Freight participants can read tracking locations'
+         and cmd='SELECT'
+     )
+     or has_table_privilege('anon', 'public.freight_tracking_locations', 'SELECT')
+     or has_table_privilege('authenticated', 'public.freight_tracking_locations', 'INSERT')
+     or has_table_privilege('authenticated', 'public.freight_tracking_locations', 'DELETE') then
+    raise exception 'LEGACY_FREIGHT_TRACKING_SCHEMA_OR_RLS_INVALID';
+  end if;
+
   if not exists (
     select 1 from information_schema.columns
     where table_schema='public' and table_name='pre_orders' and column_name='deleted_at'
