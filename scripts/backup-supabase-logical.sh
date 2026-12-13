@@ -11,6 +11,16 @@ fail() {
   exit 1
 }
 
+# Reintroduz explicitamente o Node.js do Windows no PATH POSIX do Git Bash.
+# O shim npm em node_modules/.bin usa /usr/bin/env node.
+if [[ -n "${AGRILINK_NODE_DIR:-}" ]]; then
+  command -v cygpath >/dev/null 2>&1 || fail "cygpath não encontrado; não foi possível localizar o Node.js do Windows."
+  node_dir_posix="$(cygpath -u "$AGRILINK_NODE_DIR")"
+  [[ -d "$node_dir_posix" ]] || fail "Directório do Node.js não encontrado no Git Bash: $node_dir_posix"
+  export PATH="$node_dir_posix:$PATH"
+fi
+
+command -v node >/dev/null 2>&1 || fail "Node.js não encontrado no PATH do Git Bash."
 command -v supabase >/dev/null 2>&1 || fail "Supabase CLI não encontrado."
 command -v docker >/dev/null 2>&1 || fail "Docker não encontrado; supabase db dump utiliza Docker."
 
