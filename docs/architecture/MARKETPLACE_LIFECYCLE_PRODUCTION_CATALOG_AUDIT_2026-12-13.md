@@ -163,3 +163,21 @@ A análise do workflow `.github/workflows/ci.yml` confirmou que o teste `supabas
 4. executar `driver_load_notifications.test.sql`, que falha se a RPC antiga permanecer e verifica os critérios de elegibilidade do motorista.
 
 Esta alteração apenas adiciona cobertura automatizada ao GitHub Actions. **Ainda não foi executada nesta branch**; o resultado só será conhecido depois de abrir o PR e obter os logs do workflow. Não altera o Supabase remoto.
+
+
+## Correção da falha CI #130 — predicados de aprovação (2026-12-13)
+
+A primeira execução do novo teste isolado falhou na asserção de exatamente uma notificação elegível. A causa foi localizada na função `notify_verified_drivers_of_preorder_load()`:
+
+- a licença era considerada válida com `verification_status <> 'rejected'`;
+- o veículo era considerado válido com `verification_status <> 'rejected'`.
+
+Essas condições também aceitavam estados intermédios, como `pending_review`, contrariando o critério de elegibilidade e permitindo notificar motoristas/documentos ainda não aprovados.
+
+Correção aplicada na branch do PR #130:
+- licença: exigir `verification_status = 'approved'`;
+- veículo: exigir `verification_status = 'approved'`.
+
+A fixture já contém casos negativos para licença pendente, veículo pendente e seguro expirado. Com os predicados estritos, apenas o motorista com licença e veículo aprovados deve receber a notificação. A correção foi gravada no commit `12a7184f200eae76c5a2308193f14c08f5faf635`.
+
+**Estado:** correção de código gravada; a nova execução de CI ainda é necessária para confirmar. Não houve qualquer alteração no Supabase remoto. Se o teste revelar uma divergência adicional entre os estados de aprovação usados no schema real e na fixture, deverá ser corrigida com base nos constraints/valores efetivos, sem relaxar a elegibilidade.
