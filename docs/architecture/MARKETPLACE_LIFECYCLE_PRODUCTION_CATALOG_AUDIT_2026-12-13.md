@@ -642,3 +642,48 @@ No commit de código `455c70ee3b575f0cf1b1756681230c70fe990479`:
 No HEAD documental atual `4d6603132ae4236057bf7c92e5ea309cec2a3779`, os workflows de documentação voltaram a correr: CI `49078650770` e clean replay `49078650793` em execução; Driver SQL `49078652349` success.
 
 A validação verde do commit de código mantém-se. O estado remoto continua sem alterações: não houve aplicação das migrations nem deploy.
+
+
+---
+
+## Reconciliação adicional de migrations financeiras — 2026-12-13
+
+### Equivalências confirmadas no catálogo remoto
+
+As seguintes migrations foram comparadas com as funções, ACLs, colunas, constraints e índices efetivamente instalados:
+
+| Migration local | Classificação | Evidência remota |
+|---|---|---|
+| `20261202120000_harden_p2p_payment_catalogue_and_reconciliation.sql` | Equivalente confirmado nos objetos críticos consultados | RPC legacy `admin_complete_p2p_order(uuid,text)` falha com `STRUCTURED_BANK_RECONCILIATION_REQUIRED`; funções administrativas de destinatários/payout existem como SECURITY DEFINER com search_path vazio e sem EXECUTE para anon; índice único de referência bancária por destinatário presente com nome histórico diferente. |
+| `20261202170000_configurable_payment_recipient_workflow.sql` | Equivalente confirmado | Tabela settings existe com RLS, sem SELECT para anon/authenticated, acesso de leitura para service_role; defaults exigem revisão manual, referência e três intervenientes; RPCs administrativas presentes. |
+| `20261209004657_align_marketplace_checkout_with_verified_custody.sql` | Superada por versões posteriores | Definição remota de checkout inclui `authorized_representative` e valida principal legal, refletindo as migrations seguintes. |
+| `20261209015247_agrilink_authorized_representative_custody.sql` | Equivalência estrutural/funcional confirmada | Coluna `custody_principal_legal_name`, constraints dos três modelos e RPCs de configuração/verificação presentes. |
+| `20261209015356_agrilink_representative_custody_admin_projection.sql` | Equivalência estrutural/funcional confirmada | RPC de projeção administrativa e funções de configuração/verificação presentes; ACL sem anon e com authenticated sujeito a autorização funcional. |
+
+A equivalência é limitada aos objetos explicitamente inspecionados; não constitui prova de que cada byte de cada migration coincide com o SQL histórico aplicado.
+
+### Divergência ausente confirmada: controlos de beneficiários P2P
+
+A migration local `20261204100000_p2p_beneficiary_controls_and_audit.sql` não está representada no catálogo remoto. Foram confirmadas a ausência de:
+- `public.p2p_beneficiary_controls`;
+- `public.p2p_beneficiary_control_events`;
+- RPCs `admin_list_p2p_beneficiaries`, `admin_set_p2p_beneficiary_control` e `admin_list_p2p_beneficiary_control_events`;
+- trigger de bloqueio da reativação de beneficiários banidos;
+- trigger append-only do histórico de controlos.
+
+As tabelas base P2P e as colunas utilizadas pela migration existem. A lacuna é, portanto, específica ao módulo de controlo administrativo e respetivo histórico, e não uma ausência de toda a infraestrutura P2P.
+
+Foi criada a migration forward-only `20261213150000_restore_p2p_beneficiary_controls_forward.sql`, que reintroduz os objetos sem reparar ou reescrever o ledger histórico. A migration também:
+- rejeita `p_action IS NULL` e ações inválidas;
+- mantém as tabelas privadas com RLS e sem grants diretos a anon/authenticated;
+- impede UPDATE/DELETE e TRUNCATE no histórico append-only.
+
+### Teste e validação
+
+O teste `supabase/tests/finance_beneficiary_controls_and_confirmed_receipt.test.sql` valida a existência das tabelas e RPCs, privacidade/RLS, triggers append-only, bloqueio de reativação de banidos e recibos apenas após reconciliação bancária, com escopo do comprador e grants restritos.
+
+No commit `f184b17d0da4d0125b6dadde36302a784c0d6e76`:
+- CI run `49079078612`: success (build e Marketplace SQL integration).
+- Clean migration replay run `49079078555`: replay desde base vazia, teste de beneficiários/recibos e verificação do ledger concluídos com success; limpeza da stack em curso no último polling.
+
+Nenhuma migration foi aplicada ao Supabase remoto. A lacuna de produção permanece até aplicação controlada e autorizada.
