@@ -3636,7 +3636,7 @@ const Profile = () => {
                           {quote.status === 'approved' ? 'Atribuição confirmada'
                             : quote.status === 'selected' ? 'Seleccionada · aguarda aprovação do fornecedor'
                               : quote.status === 'rejected' ? 'Recusada pelo fornecedor'
-                                : quote.status === 'superseded' ? 'Substituída por outra proposta'
+                                : quote.status === 'superseded' ? 'Encerrada · selecção alterada ou carga reaberta'
                                   : quote.status === 'withdrawn' ? 'Retirada pelo motorista'
                                     : quote.status === 'legacy_assigned' ? 'Atribuição anterior preservada'
                                       : 'Disponível para comparação'}
