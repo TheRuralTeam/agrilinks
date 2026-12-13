@@ -41,8 +41,8 @@
 - Apagar para mim: RPC autenticada `hide_chat_message_for_me(uuid)` e tabela privada `chat_message_hidden`; a mensagem desaparece persistentemente apenas na vista do utilizador que pediu a eliminação; eventos Realtime sincronizam essa ocultação com outras sessões autenticadas da mesma conta.
 - O outro participante continua a receber e a ver a mensagem original e os anexos cifrados na operação “apagar para mim”.
 - “Apagar para todos” foi acrescentado com RPC transacional: bloqueio da mensagem, validação de paths, fila persistente e tombstone comum para os dois participantes.
-- O tombstone limpa os metadados de anexos e bloqueia imediatamente a leitura Storage por RLS; ambos os participantes podem reclamar a fila e remover os objetos através de Storage API sob JWT/RLS. Nenhum service-role é enviado ao browser.
-- A fila suporta idempotência, leases expiradas e retry; objetos pendentes permanecem inacessíveis e rastreados. A limpeza física depende de um dos participantes voltar a abrir uma conversa; ainda não existe worker agendado independente.
+- O tombstone limpa os metadados de anexos e bloqueia imediatamente a leitura Storage por RLS. Como o Storage `remove()` exige SELECT + DELETE, a limpeza física é executada pela Edge Function autenticada `process-chat-attachment-deletions`: o JWT do participante só autoriza reclamar/concluir os seus jobs; a chave service-role fica exclusivamente no servidor e é usada apenas para remover paths validados do bucket `chat-files`.
+- A fila suporta idempotência, leases expiradas e retry; objetos pendentes permanecem inacessíveis e rastreados. A Edge Function processa até 20 jobs por chamada quando um participante abre a conversa; ainda não existe scheduler independente, pelo que a remoção física de jobs pendentes pode aguardar uma nova abertura do chat.
 - A PR inclui fixtures e testes SQL isolados para replies, ocultação por utilizador, autorização de eliminação global, tombstone, bloqueio de leitura Storage e policy de remoção.
 
 ### Ainda não implementado / não certificado
