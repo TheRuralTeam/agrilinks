@@ -51,6 +51,13 @@ begin
      or position('public.freight_loads' in v_definition) = 0
      or position('public.p2p_transaction_events' in v_definition) = 0
      or position('public.freight_delivery_evidence' in v_definition) = 0
+     or position('public.order_transaction_events' in v_definition) = 0
+     or position('public.freight_load_events' in v_definition) = 0
+     or position('public.freight_tracking_locations' in v_definition) = 0
+     or position('public.freight_settlements' in v_definition) = 0
+     or position('public.delivery_tracking' in v_definition) = 0
+     or position('public.driver_licenses' in v_definition) = 0
+     or position('public.driver_vehicles' in v_definition) = 0
      or position('public.p2p_beneficiary_accounts' in v_definition) = 0
      or position('public.payment_refunds' in v_definition) = 0
      or position('public.payment_authorized_recipients' in v_definition) = 0
