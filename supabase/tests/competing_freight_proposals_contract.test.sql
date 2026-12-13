@@ -64,6 +64,10 @@ BEGIN
     RAISE EXCEPTION 'COMPETING_FREIGHT_PROPOSAL_RPC_MISSING';
   END IF;
 
+  IF to_regprocedure('public.submit_freight_quote(uuid,text,numeric,numeric,integer,uuid,double precision,double precision,double precision,double precision,boolean)') IS NOT NULL THEN
+    RAISE EXCEPTION 'LEGACY_SINGLE_DRIVER_SUBMIT_RPC_STILL_EXISTS';
+  END IF;
+
   IF to_regprocedure('public.get_my_freight_proposals()') IS NULL
     OR has_function_privilege('anon', 'public.get_my_freight_proposals()', 'EXECUTE')
     OR NOT has_function_privilege('authenticated', 'public.get_my_freight_proposals()', 'EXECUTE')
