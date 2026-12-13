@@ -120,7 +120,7 @@ BEGIN
     NULL;
   END;
 END;
-$;
+$$;
 
 -- Additional database-boundary regressions for the forward-only production migration.
 INSERT INTO public.freight_loads (
@@ -133,7 +133,7 @@ INSERT INTO public.freight_loads (
   'Feijão', 2000, 'Huambo', 'Luanda'
 );
 
-DO $
+DO $$
 BEGIN
   -- A valid driver cannot be assigned without an explicit registered vehicle.
   BEGIN
