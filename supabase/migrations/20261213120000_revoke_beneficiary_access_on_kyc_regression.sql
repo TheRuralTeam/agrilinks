@@ -110,9 +110,13 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $$
+as $
+declare
+  v_latest_status text;
 begin
-  if private.latest_identity_verification_status(new.user_id) is distinct from 'verified' then
+  v_latest_status := private.latest_identity_verification_status(new.user_id);
+
+  if v_latest_status is distinct from 'verified' then
     with payout_revocations as (
       update public.marketplace_payout_beneficiaries
       set status = 'rejected',
@@ -150,7 +154,7 @@ begin
       auth.uid(),
       'beneficiary.eligibility_revoked',
       jsonb_build_object(
-        'latest_kyc_status', new.status,
+        'latest_kyc_status', v_latest_status,
         'payout_beneficiary_ids',
           coalesce((select jsonb_agg(id) from payout_revocations), '[]'::jsonb),
         'p2p_beneficiary_ids',
