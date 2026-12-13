@@ -153,6 +153,19 @@ BEGIN
     RAISE EXCEPTION 'SUPPLIER_APPROVAL_MUST_BE_REQUIRED_BEFORE_ASSIGNMENT';
   END IF;
 
+  v_function := 'private.enforce_approved_driver_freight_assignment()'::regprocedure;
+  SELECT p.proconfig INTO v_config FROM pg_proc p WHERE p.oid = v_function;
+  IF NOT (SELECT p.prosecdef FROM pg_proc p WHERE p.oid = v_function)
+    OR NOT (coalesce(v_config, ARRAY[]::text[]) @> ARRAY['search_path=""']) THEN
+    RAISE EXCEPTION 'FINAL_ASSIGNMENT_GUARD_SECURITY_CONTEXT_INVALID';
+  END IF;
+  v_respond := lower(pg_get_functiondef(v_function));
+  IF position('buyer_quote_approved is distinct from true' IN v_respond) = 0
+    OR position('supplier_quote_approved is distinct from true' IN v_respond) = 0
+    OR position('driver_quote_status is distinct from ''approved''' IN v_respond) = 0 THEN
+    RAISE EXCEPTION 'FINAL_ASSIGNMENT_GUARD_MUST_REQUIRE_BOTH_COMMERCIAL_APPROVALS';
+  END IF;
+
   IF NOT EXISTS (
     SELECT 1 FROM pg_trigger
     WHERE tgrelid = 'public.freight_loads'::regclass
