@@ -28,6 +28,7 @@ as $function$
     )
     or exists (select 1 from public.transactions t where t.related_user_id = p_user_id)
     or exists (select 1 from public.payment_intents pi where pi.user_id = p_user_id)
+    or exists (select 1 from public.payment_refunds pr where pr.created_by = p_user_id)
     or exists (select 1 from public.payment_allocations pa where pa.recipient_user_id = p_user_id)
     or exists (
       select 1 from public.payment_authorized_recipients r
