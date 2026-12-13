@@ -76,6 +76,20 @@ CREATE TABLE IF NOT EXISTS public.freight_load_proposal_events (
 CREATE INDEX IF NOT EXISTS freight_load_proposal_events_proposal_created_idx
   ON public.freight_load_proposal_events (proposal_id, created_at, id);
 
+DO $realtime$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime')
+    AND NOT EXISTS (
+      SELECT 1 FROM pg_publication_tables
+      WHERE pubname = 'supabase_realtime'
+        AND schemaname = 'public'
+        AND tablename = 'freight_load_proposals'
+    ) THEN
+    EXECUTE 'ALTER PUBLICATION supabase_realtime ADD TABLE public.freight_load_proposals';
+  END IF;
+END;
+$realtime$;
+
 ALTER TABLE public.freight_load_proposals ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.freight_load_proposal_events ENABLE ROW LEVEL SECURITY;
 
@@ -729,6 +743,33 @@ $function$;
 
 REVOKE ALL ON FUNCTION public.respond_to_freight_proposal(uuid, boolean) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.respond_to_freight_proposal(uuid, boolean) TO authenticated;
+
+-- One RPC serves buyer, supplier and driver views without requiring the new
+-- table to be added to the project's exposed Data API tables allow-list.
+CREATE OR REPLACE FUNCTION public.get_my_freight_proposals()
+RETURNS SETOF public.freight_load_proposals
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+  SELECT proposal.*
+  FROM public.freight_load_proposals AS proposal
+  WHERE (SELECT auth.uid()) IS NOT NULL
+    AND (
+      proposal.buyer_id = (SELECT auth.uid())
+      OR proposal.driver_id = (SELECT auth.uid())
+      OR (
+        proposal.supplier_id = (SELECT auth.uid())
+        AND proposal.status IN ('selected', 'approved', 'rejected')
+      )
+      OR public.is_agrilink_admin()
+    )
+  ORDER BY proposal.created_at DESC, proposal.id;
+$function$;
+
+REVOKE ALL ON FUNCTION public.get_my_freight_proposals() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_my_freight_proposals() TO authenticated;
 
 COMMENT ON TABLE public.freight_load_proposals IS
   'Independent competing driver offers. A proposal does not reserve or assign a freight load until buyer selection and supplier approval.';
