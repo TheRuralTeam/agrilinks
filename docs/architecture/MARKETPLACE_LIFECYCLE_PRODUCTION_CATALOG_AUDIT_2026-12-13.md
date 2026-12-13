@@ -238,3 +238,27 @@ Estes resultados confirmam o comportamento do cenário isolado e a reconstruçã
 Foi aceite como princípio que o custo de transporte por comprador seja proporcional ao peso transportado e à distância atribuível à respetiva paragem, com o valor individual apresentado antes do pagamento.
 
 Para não cobrar duas vezes os troços partilhados, a implementação deverá calcular o rateio por segmentos da rota: em cada segmento, distribuir o custo entre as encomendas efetivamente a bordo proporcionalmente ao respetivo peso; somar a parcela de cada encomenda ao longo dos segmentos percorridos. O total das parcelas tem de reconciliar exatamente com o preço total da operação, com regra explícita para arredondamentos. O comprador deve ver o valor individual e a base de cálculo antes de confirmar o pagamento. Cada parcela permanece associada à sua encomenda, intent e alocação financeira.
+
+
+## Inventário preliminar do ledger vs. Git (2026-12-13)
+
+Foi consultada a árvore completa do repositório no commit cdcef4bacc792c8954f257f4af0bba809c444fa0 e comparada com a lista de migrations remotas devolvida pelo Supabase:
+
+- Ficheiros locais em supabase/migrations: 270.
+- Registos no ledger remoto: 254.
+- Correspondências por timestamp exato: 91.
+- Correspondências candidatas por nome normalizado único, com timestamp diferente: 51.
+- Ficheiros locais sem correspondência exata nem candidato único por nome: 128.
+- Registos remotos sem correspondência exata nem candidato único por nome: 112.
+- Registos remotos sem nome descritivo: 63.
+
+**Estes números são um inventário de correspondência nominal, não uma reconciliação semântica.** Os 51 pares por nome são apenas candidatos; não provam que o SQL aplicado seja idêntico ao ficheiro atual. Os itens sem correspondência também não podem ser automaticamente classificados como migrations pendentes ou órfãs: vários históricos usam timestamps renomeados, nomes UUID ou ficheiros removidos/reestruturados.
+
+Dois casos têm evidência adicional direta e são bloqueadores P0:
+
+| Ficheiro Git | Versão no ledger | Estado do catálogo |
+|---|---|---|
+| 20261206120000_notify_drivers_using_registered_vehicle_capacity.sql | Ausente | RPC legada de 5 parâmetros ainda existe |
+| 20261208130000_require_approved_driver_dispatch.sql | Ausente | Função guard e trigger de atribuição não existem |
+
+A próxima etapa da reconciliação é resolver os 128 ficheiros locais e 112 registos remotos sem par nominal, começando pelos migrations de produção que afetam pagamentos, transporte, segurança, RLS e histórico. A correspondência exige comparação de conteúdo quando disponível e verificação dos objetos resultantes no catálogo. Não usar repair/push para preencher lacunas automaticamente.
