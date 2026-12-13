@@ -438,7 +438,9 @@ const ProximasCargas = () => {
     if (!user?.id || userProfile?.user_type !== 'motorista') return;
 
     const refreshVisibleLoads = () => {
-      if (document.visibilityState === 'visible') void fetchLoads();
+      if (document.visibilityState === 'visible') {
+        void Promise.all([fetchLoads(), fetchMyFreightProposals()]);
+      }
     };
 
     const channel = supabase
