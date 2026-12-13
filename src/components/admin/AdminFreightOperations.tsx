@@ -111,7 +111,7 @@ const AdminFreightOperations: React.FC = () => {
   const fetchData = useCallback(async (silent = false) => {
     if (silent) setRefreshing(true); else setLoading(true);
     try {
-      const term = query.trim().replace(/[^\\p{L}\\p{N}\\s.-]/gu, " ").trim().slice(0, 80);
+      const term = query.trim().replace(/[^\p{L}\p{N}\s.-]/gu, " ").trim().slice(0, 80);
       let matchingUserIds: string[] = [];
       let matchingVehicleIds: string[] = [];
       if (term) {
@@ -221,7 +221,7 @@ const AdminFreightOperations: React.FC = () => {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [page, query, statusFilter]);
 
   useEffect(() => { void fetchData(); }, [fetchData]);
   useEffect(() => { setPage(0); }, [query, statusFilter]);
