@@ -25,6 +25,10 @@ CREATE TABLE IF NOT EXISTS public.freight_load_proposals (
   price_method text NOT NULL CHECK (price_method IN ('manual', 'suggested')),
   route_distance_km numeric(12,2) NOT NULL CHECK (route_distance_km > 0),
   route_duration_minutes integer NOT NULL CHECK (route_duration_minutes > 0),
+  resolved_origin_lat double precision NOT NULL,
+  resolved_origin_lng double precision NOT NULL,
+  resolved_destination_lat double precision NOT NULL,
+  resolved_destination_lng double precision NOT NULL,
   snapped_origin_lat double precision NOT NULL,
   snapped_origin_lng double precision NOT NULL,
   snapped_destination_lat double precision NOT NULL,
@@ -85,6 +89,7 @@ WITH imported AS (
     driver_display_name, vehicle_display_name, product_name, weight_kg,
     origin_label, destination_label, currency, price, price_method,
     route_distance_km, route_duration_minutes,
+    resolved_origin_lat, resolved_origin_lng, resolved_destination_lat, resolved_destination_lng,
     snapped_origin_lat, snapped_origin_lng,
     snapped_destination_lat, snapped_destination_lng,
     driver_commitment_confirmed_at, status, selected_at, supplier_responded_at
@@ -97,6 +102,7 @@ WITH imported AS (
     coalesce(fl.currency, 'Kz'), fl.driver_offered_price,
     coalesce(fl.driver_price_method, 'manual'),
     fl.route_distance_km, fl.route_duration_minutes,
+    fl.origin_lat, fl.origin_lng, fl.destination_lat, fl.destination_lng,
     fl.origin_lat, fl.origin_lng, fl.destination_lat, fl.destination_lng,
     coalesce(fl.driver_commitment_confirmed_at, fl.accepted_at, fl.created_at),
     CASE
@@ -213,8 +219,9 @@ DROP FUNCTION IF EXISTS public.keep_supplier_freight_approval_nonblocking();
 DROP FUNCTION IF EXISTS public.respond_to_freight_quote(uuid, boolean);
 
 DROP FUNCTION IF EXISTS public.submit_freight_quote(
-  uuid, text, numeric, numeric, integer, uuid,
-  double precision, double precision, double precision, double precision, boolean
+  uuid, text, numeric, numeric, integer,
+  double precision, double precision, double precision, double precision,
+  uuid, double precision, double precision, double precision, double precision, boolean
 );
 
 CREATE FUNCTION public.submit_freight_quote(
@@ -223,6 +230,10 @@ CREATE FUNCTION public.submit_freight_quote(
   p_manual_price numeric,
   p_route_distance_km numeric,
   p_route_duration_minutes integer,
+  p_resolved_origin_lat double precision,
+  p_resolved_origin_lng double precision,
+  p_resolved_destination_lat double precision,
+  p_resolved_destination_lng double precision,
   p_vehicle_id uuid,
   p_snapped_origin_lat double precision,
   p_snapped_origin_lng double precision,
@@ -378,27 +389,59 @@ BEGIN
     RAISE EXCEPTION 'A carga precisa de coordenadas GPS válidas'
       USING ERRCODE = '22023';
   END IF;
-  IF p_snapped_origin_lat IS NULL OR p_snapped_origin_lng IS NULL
+  IF p_resolved_origin_lat IS NULL OR p_resolved_origin_lng IS NULL
+    OR p_resolved_destination_lat IS NULL OR p_resolved_destination_lng IS NULL
+    OR p_resolved_origin_lat NOT BETWEEN -18.5 AND -4.2
+    OR p_resolved_destination_lat NOT BETWEEN -18.5 AND -4.2
+    OR p_resolved_origin_lng NOT BETWEEN 11.4 AND 24.2
+    OR p_resolved_destination_lng NOT BETWEEN 11.4 AND 24.2
+    OR p_snapped_origin_lat IS NULL OR p_snapped_origin_lng IS NULL
     OR p_snapped_destination_lat IS NULL OR p_snapped_destination_lng IS NULL
     OR p_snapped_origin_lat NOT BETWEEN -18.5 AND -4.2
     OR p_snapped_destination_lat NOT BETWEEN -18.5 AND -4.2
     OR p_snapped_origin_lng NOT BETWEEN 11.4 AND 24.2
     OR p_snapped_destination_lng NOT BETWEEN 11.4 AND 24.2 THEN
-    RAISE EXCEPTION 'O serviço de rotas devolveu coordenadas ajustadas inválidas'
+    RAISE EXCEPTION 'O serviço de rotas devolveu coordenadas GPS inválidas'
       USING ERRCODE = '22023';
   END IF;
 
-  v_latitude_delta := radians(p_snapped_origin_lat - v_load.origin_lat);
-  v_longitude_delta := radians(p_snapped_origin_lng - v_load.origin_lng);
+  -- If the order already has precise GPS coordinates, a driver cannot move
+  -- either endpoint while quoting. Geocoding is only used when the order lacks
+  -- coordinates; the resolved points are stored on the proposal, not shared.
+  IF v_load.origin_lat IS NOT NULL AND v_load.origin_lng IS NOT NULL THEN
+    v_latitude_delta := radians(p_resolved_origin_lat - v_load.origin_lat);
+    v_longitude_delta := radians(p_resolved_origin_lng - v_load.origin_lng);
+    v_snap_haversine := power(sin(v_latitude_delta / 2), 2)
+      + cos(radians(v_load.origin_lat)) * cos(radians(p_resolved_origin_lat))
+      * power(sin(v_longitude_delta / 2), 2);
+    IF 2 * 6371 * asin(least(1, sqrt(v_snap_haversine))) > 0.5 THEN
+      RAISE EXCEPTION 'A origem proposta diverge da localização registada na encomenda'
+        USING ERRCODE = '22023';
+    END IF;
+  END IF;
+  IF v_load.destination_lat IS NOT NULL AND v_load.destination_lng IS NOT NULL THEN
+    v_latitude_delta := radians(p_resolved_destination_lat - v_load.destination_lat);
+    v_longitude_delta := radians(p_resolved_destination_lng - v_load.destination_lng);
+    v_snap_haversine := power(sin(v_latitude_delta / 2), 2)
+      + cos(radians(v_load.destination_lat)) * cos(radians(p_resolved_destination_lat))
+      * power(sin(v_longitude_delta / 2), 2);
+    IF 2 * 6371 * asin(least(1, sqrt(v_snap_haversine))) > 0.5 THEN
+      RAISE EXCEPTION 'O destino proposto diverge da localização registada na encomenda'
+        USING ERRCODE = '22023';
+    END IF;
+  END IF;
+
+  v_latitude_delta := radians(p_snapped_origin_lat - p_resolved_origin_lat);
+  v_longitude_delta := radians(p_snapped_origin_lng - p_resolved_origin_lng);
   v_snap_haversine := power(sin(v_latitude_delta / 2), 2)
-    + cos(radians(v_load.origin_lat)) * cos(radians(p_snapped_origin_lat))
+    + cos(radians(p_resolved_origin_lat)) * cos(radians(p_snapped_origin_lat))
     * power(sin(v_longitude_delta / 2), 2);
   v_origin_snap_distance_km := 2 * 6371 * asin(least(1, sqrt(v_snap_haversine)));
 
-  v_latitude_delta := radians(p_snapped_destination_lat - v_load.destination_lat);
-  v_longitude_delta := radians(p_snapped_destination_lng - v_load.destination_lng);
+  v_latitude_delta := radians(p_snapped_destination_lat - p_resolved_destination_lat);
+  v_longitude_delta := radians(p_snapped_destination_lng - p_resolved_destination_lng);
   v_snap_haversine := power(sin(v_latitude_delta / 2), 2)
-    + cos(radians(v_load.destination_lat)) * cos(radians(p_snapped_destination_lat))
+    + cos(radians(p_resolved_destination_lat)) * cos(radians(p_snapped_destination_lat))
     * power(sin(v_longitude_delta / 2), 2);
   v_destination_snap_distance_km := 2 * 6371 * asin(least(1, sqrt(v_snap_haversine)));
 
@@ -473,11 +516,15 @@ BEGIN
     IF ROW(
       v_proposal.vehicle_id, v_proposal.price, v_proposal.price_method,
       v_proposal.route_distance_km, v_proposal.route_duration_minutes,
+      v_proposal.resolved_origin_lat, v_proposal.resolved_origin_lng,
+      v_proposal.resolved_destination_lat, v_proposal.resolved_destination_lng,
       v_proposal.snapped_origin_lat, v_proposal.snapped_origin_lng,
       v_proposal.snapped_destination_lat, v_proposal.snapped_destination_lng
     ) IS DISTINCT FROM ROW(
       v_vehicle.id, v_price, p_price_method, p_route_distance_km,
-      p_route_duration_minutes, p_snapped_origin_lat, p_snapped_origin_lng,
+      p_route_duration_minutes, p_resolved_origin_lat, p_resolved_origin_lng,
+      p_resolved_destination_lat, p_resolved_destination_lng,
+      p_snapped_origin_lat, p_snapped_origin_lng,
       p_snapped_destination_lat, p_snapped_destination_lng
     ) THEN
       UPDATE public.freight_load_proposals AS proposal
@@ -487,6 +534,10 @@ BEGIN
         price_method = p_price_method,
         route_distance_km = p_route_distance_km,
         route_duration_minutes = p_route_duration_minutes,
+        resolved_origin_lat = p_resolved_origin_lat,
+        resolved_origin_lng = p_resolved_origin_lng,
+        resolved_destination_lat = p_resolved_destination_lat,
+        resolved_destination_lng = p_resolved_destination_lng,
         snapped_origin_lat = p_snapped_origin_lat,
         snapped_origin_lng = p_snapped_origin_lng,
         snapped_destination_lat = p_snapped_destination_lat,
@@ -511,6 +562,7 @@ BEGIN
       driver_display_name, vehicle_display_name, product_name, weight_kg,
       origin_label, destination_label, currency, price, price_method,
       route_distance_km, route_duration_minutes,
+      resolved_origin_lat, resolved_origin_lng, resolved_destination_lat, resolved_destination_lng,
       snapped_origin_lat, snapped_origin_lng,
       snapped_destination_lat, snapped_destination_lng,
       driver_commitment_confirmed_at
@@ -520,6 +572,7 @@ BEGIN
       v_vehicle_name, v_load.product_name, v_load.weight_kg,
       v_load.origin_label, v_load.destination_label, coalesce(v_load.currency, 'Kz'),
       v_price, p_price_method, p_route_distance_km, p_route_duration_minutes,
+      p_resolved_origin_lat, p_resolved_origin_lng, p_resolved_destination_lat, p_resolved_destination_lng,
       p_snapped_origin_lat, p_snapped_origin_lng,
       p_snapped_destination_lat, p_snapped_destination_lng, now()
     )
@@ -772,6 +825,10 @@ BEGIN
     supplier_quote_approved = true,
     route_distance_km = v_proposal.route_distance_km,
     route_duration_minutes = v_proposal.route_duration_minutes,
+    origin_lat = coalesce(fl.origin_lat, v_proposal.resolved_origin_lat),
+    origin_lng = coalesce(fl.origin_lng, v_proposal.resolved_origin_lng),
+    destination_lat = coalesce(fl.destination_lat, v_proposal.resolved_destination_lat),
+    destination_lng = coalesce(fl.destination_lng, v_proposal.resolved_destination_lng),
     driver_commitment_confirmed_at = v_proposal.driver_commitment_confirmed_at,
     updated_at = now()
   WHERE fl.id = v_load.id
