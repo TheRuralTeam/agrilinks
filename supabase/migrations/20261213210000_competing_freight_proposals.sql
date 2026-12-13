@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS public.freight_load_proposals (
   driver_commitment_confirmed_at timestamptz NOT NULL,
   revision integer NOT NULL DEFAULT 1 CHECK (revision > 0),
   status text NOT NULL DEFAULT 'pending'
-    CHECK (status IN ('pending', 'selected', 'approved', 'rejected', 'superseded', 'withdrawn')),
+    CHECK (status IN ('pending', 'selected', 'approved', 'rejected', 'superseded', 'withdrawn', 'legacy_assigned')),
   selected_at timestamptz,
   supplier_responded_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS public.freight_load_proposal_events (
   actor_id uuid REFERENCES public.users(id) ON DELETE SET NULL,
   event_type text NOT NULL CHECK (event_type IN (
     'submitted', 'revised', 'selected', 'supplier_approved',
-    'supplier_rejected', 'superseded', 'withdrawn', 'assigned'
+    'supplier_rejected', 'superseded', 'withdrawn', 'assigned', 'legacy_imported'
   )),
   revision integer NOT NULL CHECK (revision > 0),
   metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
@@ -75,6 +75,66 @@ CREATE TABLE IF NOT EXISTS public.freight_load_proposal_events (
 
 CREATE INDEX IF NOT EXISTS freight_load_proposal_events_proposal_created_idx
   ON public.freight_load_proposal_events (proposal_id, created_at, id);
+
+-- Preserve freight work already assigned by the previous single-driver model.
+-- Pending legacy assignments are explicitly marked as legacy_assigned rather
+-- than falsely representing them as buyer/supplier-approved proposals.
+WITH imported AS (
+  INSERT INTO public.freight_load_proposals (
+    freight_load_id, pre_order_id, buyer_id, supplier_id, driver_id, vehicle_id,
+    driver_display_name, vehicle_display_name, product_name, weight_kg,
+    origin_label, destination_label, currency, price, price_method,
+    route_distance_km, route_duration_minutes,
+    snapped_origin_lat, snapped_origin_lng,
+    snapped_destination_lat, snapped_destination_lng,
+    driver_commitment_confirmed_at, status, selected_at, supplier_responded_at
+  )
+  SELECT
+    fl.id, fl.pre_order_id, fl.buyer_id, fl.supplier_id, fl.driver_id, fl.vehicle_id,
+    coalesce(nullif(btrim(driver.full_name), ''), 'Motorista'),
+    concat_ws(' ', vehicle.vehicle_type, vehicle.make, vehicle.model),
+    fl.product_name, fl.weight_kg, fl.origin_label, fl.destination_label,
+    coalesce(fl.currency, 'Kz'), fl.driver_offered_price,
+    coalesce(fl.driver_price_method, 'manual'),
+    fl.route_distance_km, fl.route_duration_minutes,
+    fl.origin_lat, fl.origin_lng, fl.destination_lat, fl.destination_lng,
+    coalesce(fl.driver_commitment_confirmed_at, fl.accepted_at, fl.created_at),
+    CASE
+      WHEN fl.driver_quote_status = 'approved'
+        AND fl.buyer_quote_approved IS TRUE
+        AND fl.supplier_quote_approved IS TRUE THEN 'approved'
+      ELSE 'legacy_assigned'
+    END,
+    CASE WHEN fl.driver_quote_status = 'approved'
+      AND fl.buyer_quote_approved IS TRUE
+      AND fl.supplier_quote_approved IS TRUE THEN fl.accepted_at ELSE NULL END,
+    CASE WHEN fl.driver_quote_status = 'approved'
+      AND fl.buyer_quote_approved IS TRUE
+      AND fl.supplier_quote_approved IS TRUE THEN fl.accepted_at ELSE NULL END
+  FROM public.freight_loads AS fl
+  JOIN public.users AS driver ON driver.id = fl.driver_id
+  JOIN public.driver_vehicles AS vehicle
+    ON vehicle.id = fl.vehicle_id AND vehicle.driver_id = fl.driver_id
+  WHERE fl.pre_order_id IS NOT NULL
+    AND fl.driver_id IS NOT NULL
+    AND fl.vehicle_id IS NOT NULL
+    AND fl.buyer_id IS NOT NULL
+    AND fl.supplier_id IS NOT NULL
+    AND fl.driver_offered_price > 0
+    AND fl.route_distance_km > 0
+    AND fl.route_duration_minutes > 0
+    AND fl.origin_lat IS NOT NULL AND fl.origin_lng IS NOT NULL
+    AND fl.destination_lat IS NOT NULL AND fl.destination_lng IS NOT NULL
+  ON CONFLICT DO NOTHING
+  RETURNING id, freight_load_id, driver_id, revision, status
+)
+INSERT INTO public.freight_load_proposal_events (
+  proposal_id, freight_load_id, actor_id, event_type, revision, metadata
+)
+SELECT imported.id, imported.freight_load_id, NULL, 'legacy_imported',
+  imported.revision,
+  jsonb_build_object('legacy_status', imported.status, 'assigned_driver_id', imported.driver_id)
+FROM imported;
 
 DO $realtime$
 BEGIN
@@ -113,7 +173,7 @@ AS $function$
         OR p_driver_id = (SELECT auth.uid())
         OR (
           fl.supplier_id = (SELECT auth.uid())
-          AND p_status IN ('selected', 'approved', 'rejected')
+          AND p_status IN ('selected', 'approved', 'rejected', 'legacy_assigned')
         )
         OR public.is_agrilink_admin()
       )
