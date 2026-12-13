@@ -57,7 +57,7 @@ describe('freightLocationOutbox', () => {
     const store = createMemoryStore();
     await store.enqueue(sample('later', '2026-12-13T08:00:30.000Z'));
     await store.enqueue(sample('earlier', '2026-12-13T08:00:00.000Z'));
-    const send = vi.fn(async () => undefined);
+    const send = vi.fn(async (_item: QueuedFreightLocation) => undefined);
 
     const acknowledged = await flushFreightLocationOutbox('load-1', store, send);
 
