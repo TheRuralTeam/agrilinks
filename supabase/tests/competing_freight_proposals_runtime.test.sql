@@ -20,6 +20,7 @@ DECLARE
   v_result record;
   v_load_row public.freight_loads%ROWTYPE;
   v_revision integer;
+  v_visible_count integer;
   v_rejected boolean;
 BEGIN
   -- Auth identities and public profiles.
@@ -251,6 +252,40 @@ BEGIN
     WHERE proposal_id = v_proposal_two AND event_type = 'supplier_rejected'
   ) THEN
     RAISE EXCEPTION 'PROPOSAL_AUDIT_EVENTS_MISSING';
+  END IF;
+
+  -- Exercise the read RPC as authenticated users: buyers see all offers,
+  -- suppliers see only selected/decided offers, and drivers see their own.
+  PERFORM set_config('request.jwt.claim.sub', v_buyer::text, true);
+  PERFORM set_config('role', 'authenticated', true);
+  SELECT count(*) INTO v_visible_count FROM public.get_my_freight_proposals();
+  PERFORM set_config('role', 'postgres', true);
+  IF v_visible_count <> 3 THEN
+    RAISE EXCEPTION 'BUYER_RLS_MUST_RETURN_ALL_COMPETING_PROPOSALS:%', v_visible_count;
+  END IF;
+
+  PERFORM set_config('request.jwt.claim.sub', v_supplier::text, true);
+  PERFORM set_config('role', 'authenticated', true);
+  SELECT count(*) INTO v_visible_count FROM public.get_my_freight_proposals();
+  PERFORM set_config('role', 'postgres', true);
+  IF v_visible_count <> 2 THEN
+    RAISE EXCEPTION 'SUPPLIER_RLS_MUST_RETURN_ONLY_SELECTED_OR_DECIDED_PROPOSALS:%', v_visible_count;
+  END IF;
+
+  PERFORM set_config('request.jwt.claim.sub', v_driver_one::text, true);
+  PERFORM set_config('role', 'authenticated', true);
+  SELECT count(*) INTO v_visible_count FROM public.get_my_freight_proposals();
+  PERFORM set_config('role', 'postgres', true);
+  IF v_visible_count <> 2 THEN
+    RAISE EXCEPTION 'DRIVER_RLS_MUST_RETURN_ONLY_OWN_PROPOSALS:%', v_visible_count;
+  END IF;
+
+  PERFORM set_config('request.jwt.claim.sub', v_driver_two::text, true);
+  PERFORM set_config('role', 'authenticated', true);
+  SELECT count(*) INTO v_visible_count FROM public.get_my_freight_proposals();
+  PERFORM set_config('role', 'postgres', true);
+  IF v_visible_count <> 1 THEN
+    RAISE EXCEPTION 'SECOND_DRIVER_RLS_MUST_RETURN_ONLY_OWN_PROPOSAL:%', v_visible_count;
   END IF;
 END;
 $runtime$;
