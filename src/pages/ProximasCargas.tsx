@@ -591,11 +591,19 @@ const ProximasCargas = () => {
       const { data, error } = await supabase
         .from('freight_load_locations')
         .select('*')
-        .in('freight_load_id', ids);
+        .in('freight_load_id', ids)
+        .order('recorded_at', { ascending: false });
       if (cancelled || error || !data) return;
-      setDriverLocations(
-        Object.fromEntries(data.map((location) => [location.freight_load_id, location]))
-      );
+
+      // The first row per load is the newest GPS sample. Keep the selection
+      // deterministic even when the database returns multiple samples.
+      const latestByLoad = new Map<string, FreightLoadLocation>();
+      for (const location of data) {
+        if (!latestByLoad.has(location.freight_load_id)) {
+          latestByLoad.set(location.freight_load_id, location);
+        }
+      }
+      setDriverLocations(Object.fromEntries(latestByLoad));
     };
 
     void loadLocations();
