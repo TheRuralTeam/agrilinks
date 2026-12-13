@@ -28,7 +28,9 @@ begin
      or position('public.pre_orders' in v_definition) = 0
      or position('public.orders' in v_definition) = 0
      or position('public.freight_loads' in v_definition) = 0
-     or position('public.p2p_transaction_events' in v_definition) = 0 then
+     or position('public.p2p_transaction_events' in v_definition) = 0
+     or position('public.freight_delivery_evidence' in v_definition) = 0
+     or position('public.p2p_beneficiary_accounts' in v_definition) = 0 then
     raise exception 'USER_HISTORY_GUARD_MISSING_RETAINED_LEDGER_REFERENCES';
   end if;
 
