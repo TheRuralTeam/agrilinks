@@ -242,6 +242,15 @@ jobs:
           createdb -h 127.0.0.1 -U postgres marketplace_finance
           createdb -h 127.0.0.1 -U postgres direct_chat
           createdb -h 127.0.0.1 -U postgres chat_presence
+          createdb -h 127.0.0.1 -U postgres driver_notifications
+
+      - name: Test driver eligibility and removal of legacy freight quote RPC
+        run: |
+          set -euo pipefail
+          DB_URL="postgresql://postgres:postgres@127.0.0.1:5432/driver_notifications"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/driver_load_notifications_fixture.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261206120000_notify_drivers_using_registered_vehicle_capacity.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/driver_load_notifications.test.sql
 
       - name: Test direct chat conversation unification
         run: |
