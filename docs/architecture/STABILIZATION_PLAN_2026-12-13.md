@@ -150,3 +150,25 @@ Comparação da árvore Git com a lista remota:
 - 63 registos remotos sem nome descritivo.
 
 Estes são resultados de correspondência nominal, não equivalência de conteúdo. Não significam que 128 migrations estejam por aplicar nem que 112 registos remotos sejam órfãos. O SQL histórico aplicado não está armazenado no ledger consultado. Os dois casos P0 têm confirmação adicional no catálogo: a RPC legada existe e o guard/trigger de aprovação não existem.
+
+
+## Segunda passagem da reconciliação do ledger
+
+Na árvore Git de referência (270 ficheiros) e ledger remoto (254 registos), foram encontrados:
+- 91 timestamps exatos;
+- 51 candidatos de correspondência nominal única;
+- 128 ficheiros locais e 112 registos remotos ainda sem par nominal;
+- 63 registos remotos sem nome descritivo.
+
+179 ficheiros locais não têm timestamp igual no ledger; 51 deles têm candidato nominal único, pelo que o saldo sem par nominal é 128. Estes resultados não representam migrations pendentes: os candidatos ainda precisam de comparação semântica.
+
+Das 78 migrations críticas sem timestamp exato, 33 têm candidato nominal único e 45 não têm candidato. O ficheiro local `20261205230617_secure_marketplace_release_and_payout_bank_details.sql` corresponde exatamente à versão remota `20261205230617`, apesar de o nome descritivo no ledger usar o prefixo histórico `20261205100100`.
+
+### Evidência adicional do catálogo
+
+- O gate remoto `admin_release_marketplace_allocations_after_delivery(uuid)` exige entrega confirmada por motorista e comprador, handover, evidência, pré-compra paga, intent succeeded, reconciliação bancária independente, separação de funções e exatamente três alocações reconciliadas. Isto confirma a presença da lógica de release, mas não comprova pagamento real nem E2E.
+- A função remota `notify_verified_drivers_of_preorder_load()` ainda usa `users.load_capacity_kg`, sem exigir carta/veículo aprovado.
+- A RPC legada de 5 argumentos continua instalada.
+- A função `private.enforce_approved_driver_freight_assignment()` e o trigger correspondente continuam ausentes.
+
+O blocker de elegibilidade é, assim, confirmado pelo comportamento instalado, não apenas pelo ledger. A auditoria continua read-only; sem DDL/DML, repair, push, deploy ou merge.
