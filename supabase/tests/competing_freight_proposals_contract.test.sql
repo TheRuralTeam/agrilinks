@@ -1,0 +1,127 @@
+-- Structural and privilege contract for competing freight proposals.
+-- Runtime assignment remains guarded by trg_enforce_approved_driver_freight_assignment.
+
+DO $contract$
+DECLARE
+  v_submit text;
+  v_select text;
+  v_respond text;
+  v_config text[];
+  v_function regprocedure;
+BEGIN
+  IF to_regclass('public.freight_load_proposals') IS NULL
+    OR to_regclass('public.freight_load_proposal_events') IS NULL THEN
+    RAISE EXCEPTION 'COMPETING_FREIGHT_PROPOSAL_TABLES_MISSING';
+  END IF;
+
+  IF NOT (
+    SELECT c.relrowsecurity
+    FROM pg_class c
+    WHERE c.oid = 'public.freight_load_proposals'::regclass
+  ) THEN
+    RAISE EXCEPTION 'FREIGHT_PROPOSALS_RLS_NOT_ENABLED';
+  END IF;
+
+  IF has_table_privilege('authenticated', 'public.freight_load_proposals', 'INSERT')
+    OR has_table_privilege('authenticated', 'public.freight_load_proposals', 'UPDATE')
+    OR has_table_privilege('authenticated', 'public.freight_load_proposals', 'DELETE')
+    OR has_table_privilege('anon', 'public.freight_load_proposals', 'SELECT') THEN
+    RAISE EXCEPTION 'FREIGHT_PROPOSAL_DIRECT_TABLE_WRITES_OR_ANON_READ_MUST_BE_DENIED';
+  END IF;
+
+  IF NOT has_table_privilege('authenticated', 'public.freight_load_proposals', 'SELECT') THEN
+    RAISE EXCEPTION 'FREIGHT_PROPOSAL_PARTICIPANT_SELECT_GRANT_MISSING';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_indexes
+    WHERE schemaname = 'public'
+      AND indexname = 'freight_load_proposals_one_active_driver_load_uidx'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_indexes
+    WHERE schemaname = 'public'
+      AND indexname = 'freight_load_proposals_one_selected_per_load_uidx'
+  ) THEN
+    RAISE EXCEPTION 'FREIGHT_PROPOSAL_CONCURRENCY_INDEXES_MISSING';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgrelid = 'public.freight_loads'::regclass
+      AND tgname = 'trg_keep_supplier_freight_approval_nonblocking'
+      AND NOT tgisinternal
+  ) THEN
+    RAISE EXCEPTION 'LEGACY_SUPPLIER_AUTO_APPROVAL_TRIGGER_STILL_ACTIVE';
+  END IF;
+
+  IF to_regprocedure('public.respond_to_freight_quote(uuid,boolean)') IS NOT NULL THEN
+    RAISE EXCEPTION 'LEGACY_LOAD_LEVEL_FREIGHT_RESPONSE_RPC_STILL_EXISTS';
+  END IF;
+
+  IF to_regprocedure('public.submit_freight_quote(uuid,text,numeric,numeric,integer,uuid,double precision,double precision,double precision,double precision,boolean)') IS NULL
+    OR to_regprocedure('public.select_freight_proposal(uuid)') IS NULL
+    OR to_regprocedure('public.respond_to_freight_proposal(uuid,boolean)') IS NULL THEN
+    RAISE EXCEPTION 'COMPETING_FREIGHT_PROPOSAL_RPC_MISSING';
+  END IF;
+
+  IF has_function_privilege('anon', 'public.submit_freight_quote(uuid,text,numeric,numeric,integer,uuid,double precision,double precision,double precision,double precision,boolean)', 'EXECUTE')
+    OR has_function_privilege('anon', 'public.select_freight_proposal(uuid)', 'EXECUTE')
+    OR has_function_privilege('anon', 'public.respond_to_freight_proposal(uuid,boolean)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'ANON_MUST_NOT_EXECUTE_FREIGHT_PROPOSAL_RPCS';
+  END IF;
+
+  IF NOT has_function_privilege('authenticated', 'public.submit_freight_quote(uuid,text,numeric,numeric,integer,uuid,double precision,double precision,double precision,double precision,boolean)', 'EXECUTE')
+    OR NOT has_function_privilege('authenticated', 'public.select_freight_proposal(uuid)', 'EXECUTE')
+    OR NOT has_function_privilege('authenticated', 'public.respond_to_freight_proposal(uuid,boolean)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'AUTHENTICATED_FREIGHT_PROPOSAL_RPC_GRANTS_MISSING';
+  END IF;
+
+  v_function := 'public.submit_freight_quote(uuid,text,numeric,numeric,integer,uuid,double precision,double precision,double precision,double precision,boolean)'::regprocedure;
+  SELECT p.proconfig INTO v_config FROM pg_proc p WHERE p.oid = v_function;
+  IF NOT (SELECT p.prosecdef FROM pg_proc p WHERE p.oid = v_function)
+    OR NOT (coalesce(v_config, ARRAY[]::text[]) @> ARRAY['search_path=""']) THEN
+    RAISE EXCEPTION 'SUBMIT_FREIGHT_PROPOSAL_SECURITY_CONTEXT_INVALID';
+  END IF;
+  v_submit := pg_get_functiondef(v_function);
+  IF position('insert into public.freight_load_proposals' IN lower(v_submit)) = 0
+    OR position('update public.freight_loads' IN lower(v_submit)) > 0 THEN
+    RAISE EXCEPTION 'SUBMIT_PROPOSAL_MUST_NOT_ASSIGN_OR_UPDATE_SHARED_LOAD';
+  END IF;
+
+  v_function := 'public.select_freight_proposal(uuid)'::regprocedure;
+  SELECT p.proconfig INTO v_config FROM pg_proc p WHERE p.oid = v_function;
+  IF NOT (SELECT p.prosecdef FROM pg_proc p WHERE p.oid = v_function)
+    OR NOT (coalesce(v_config, ARRAY[]::text[]) @> ARRAY['search_path=""']) THEN
+    RAISE EXCEPTION 'SELECT_FREIGHT_PROPOSAL_SECURITY_CONTEXT_INVALID';
+  END IF;
+  v_select := lower(pg_get_functiondef(v_function));
+  IF position('only the buyer' IN v_select) = 0
+    OR position('status = ''selected''' IN v_select) = 0
+    OR position('for update of fl' IN v_select) = 0 THEN
+    RAISE EXCEPTION 'BUYER_SELECTION_MUST_BE_AUTHORIZED_AND_SERIALIZED';
+  END IF;
+
+  v_function := 'public.respond_to_freight_proposal(uuid,boolean)'::regprocedure;
+  SELECT p.proconfig INTO v_config FROM pg_proc p WHERE p.oid = v_function;
+  IF NOT (SELECT p.prosecdef FROM pg_proc p WHERE p.oid = v_function)
+    OR NOT (coalesce(v_config, ARRAY[]::text[]) @> ARRAY['search_path=""']) THEN
+    RAISE EXCEPTION 'SUPPLIER_RESPONSE_SECURITY_CONTEXT_INVALID';
+  END IF;
+  v_respond := lower(pg_get_functiondef(v_function));
+  IF position('only the supplier' IN v_respond) = 0
+    OR position('status is distinct from ''selected''' IN v_respond) = 0
+    OR position('set driver_id = v_proposal.driver_id' IN v_respond) = 0
+    OR position('set status = ''accepted''' IN v_respond) = 0 THEN
+    RAISE EXCEPTION 'SUPPLIER_APPROVAL_MUST_BE_REQUIRED_BEFORE_ASSIGNMENT';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgrelid = 'public.freight_loads'::regclass
+      AND tgname = 'trg_enforce_approved_driver_freight_assignment'
+      AND NOT tgisinternal
+  ) THEN
+    RAISE EXCEPTION 'APPROVED_DRIVER_ASSIGNMENT_GUARD_MISSING';
+  END IF;
+END;
+$contract$;
