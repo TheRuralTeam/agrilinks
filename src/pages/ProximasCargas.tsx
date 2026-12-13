@@ -179,6 +179,7 @@ const ProximasCargas = () => {
   const { user, userProfile } = useAuth();
   const { requireAct } = useCanAct();
   const [loads, setLoads] = useState<FreightLoad[]>([]);
+  const [myFreightProposals, setMyFreightProposals] = useState<Record<string, { id: string; status: string; price: number; revision: number }>>({});
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [deliveryEvidenceLoadId, setDeliveryEvidenceLoadId] = useState<string | null>(null);
@@ -394,9 +395,41 @@ const ProximasCargas = () => {
     }
   }, [user?.id, userProfile?.user_type]);
 
+  const fetchMyFreightProposals = useCallback(async () => {
+    if (!user?.id || userProfile?.user_type !== 'motorista') {
+      setMyFreightProposals({});
+      return;
+    }
+    const { data, error } = await (supabase as any)
+      .from('freight_load_proposals')
+      .select('id, freight_load_id, status, price, revision, created_at')
+      .eq('driver_id', user.id)
+      .order('created_at', { ascending: false });
+    if (error) {
+      console.warn('[AgriLink] Não foi possível carregar as tuas propostas de transporte.', error);
+      return;
+    }
+    const latestByLoad: Record<string, { id: string; status: string; price: number; revision: number }> = {};
+    for (const proposal of data || []) {
+      if (!latestByLoad[proposal.freight_load_id]) {
+        latestByLoad[proposal.freight_load_id] = {
+          id: proposal.id,
+          status: proposal.status,
+          price: Number(proposal.price),
+          revision: Number(proposal.revision),
+        };
+      }
+    }
+    setMyFreightProposals(latestByLoad);
+  }, [user?.id, userProfile?.user_type]);
+
   useEffect(() => {
     void fetchLoads();
   }, [fetchLoads, user?.id]);
+
+  useEffect(() => {
+    void fetchMyFreightProposals();
+  }, [fetchMyFreightProposals]);
 
   // Keep the driver marketplace current while the page remains open.
   // Realtime is the primary path; a low-frequency refresh is the fallback
@@ -415,6 +448,14 @@ const ProximasCargas = () => {
         { event: '*', schema: 'public', table: 'freight_loads' },
         refreshVisibleLoads
       )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'freight_load_proposals', filter: `driver_id=eq.${user.id}` },
+        () => {
+          void fetchMyFreightProposals();
+          refreshVisibleLoads();
+        }
+      )
       .subscribe();
 
     const intervalId = window.setInterval(refreshVisibleLoads, 20000);
@@ -425,7 +466,7 @@ const ProximasCargas = () => {
       window.removeEventListener('focus', refreshVisibleLoads);
       void supabase.removeChannel(channel);
     };
-  }, [fetchLoads, user?.id, userProfile?.user_type]);
+  }, [fetchLoads, fetchMyFreightProposals, user?.id, userProfile?.user_type]);
 
   useEffect(() => {
     if (!user?.id || userProfile?.user_type !== 'motorista') {
@@ -918,22 +959,8 @@ const ProximasCargas = () => {
         return;
       }
 
-      // Persist coordinates recovered from the buyer's saved address, so the map and later tracking use the same route.
-      if (
-        load.origin_lat !== originPoint[0] || load.origin_lng !== originPoint[1] ||
-        load.destination_lat !== destinationPoint[0] || load.destination_lng !== destinationPoint[1]
-      ) {
-        const { error } = await supabase.rpc('set_freight_load_route_details' as never, {
-          p_freight_load_id: load.id,
-          p_origin_lat: originPoint[0],
-          p_origin_lng: originPoint[1],
-          p_destination_lat: destinationPoint[0],
-          p_destination_lng: destinationPoint[1],
-          p_destination_label: (destinationText || load.destination_label || 'Destino do comprador').slice(0, 180),
-        } as never);
-        if (error) throw error;
-      }
-
+      // Keep each proposal's snapped route private to that proposal. Do not
+      // mutate the shared freight_loads route while competing drivers quote.
       const route = await calculateFreightRoute(originPoint, destinationPoint);
       if (route.originSnapDistanceKm > 25 || route.destinationSnapDistanceKm > 25) {
         throw new Error('A estrada mais próxima está a mais de 25 km de um dos pontos GPS. Corrija a localização da recolha ou do destino antes de enviar a proposta.');
@@ -952,10 +979,10 @@ const ProximasCargas = () => {
         p_driver_commitment_confirmed: true,
       } as never);
       if (error) throw error;
-      toast.success('Proposta enviada ao comprador. O pagamento só será liberado depois da aprovação do preço.');
+      toast.success('Proposta enviada. A carga continua disponível enquanto o comprador compara as ofertas; só será atribuída após a aprovação do fornecedor.');
       setQuoteDraftLoadId(null);
       setManualQuotePrice('');
-      await fetchLoads();
+      await Promise.all([fetchLoads(), fetchMyFreightProposals()]);
     } catch (error: any) {
       toast.error(error?.message || 'Não foi possível aceitar a carga e calcular o frete.');
     } finally { setBusyId(null); }
@@ -1978,7 +2005,42 @@ const ProximasCargas = () => {
                   </section>
                 )}
 
-{(tab === 'disponiveis' && Boolean(load.pre_order_id)) || (tab === 'minhas' && isAssignedDriver && load.status === 'accepted' && load.driver_quote_status === 'rejected') ? (
+{tab === 'disponiveis' && Boolean(myFreightProposals[load.id]) &&
+                  ['pending', 'selected'].includes(myFreightProposals[load.id].status) &&
+                  quoteDraftLoadId !== load.id && (
+                    <section style={{ marginTop: 14, display: 'grid', gap: 8, padding: 12, border: `1px solid ${T.gold}`, borderRadius: 12, background: T.goldBg }}>
+                      <strong style={{ fontSize: 12, color: T.ink }}>
+                        {myFreightProposals[load.id].status === 'selected'
+                          ? 'O comprador seleccionou a tua proposta. Aguarda a aprovação do fornecedor.'
+                          : 'A tua proposta está em análise pelo comprador.'}
+                      </strong>
+                      <span style={{ fontSize: 11, color: T.muted }}>
+                        {money(myFreightProposals[load.id].price, load.currency)} · revisão {myFreightProposals[load.id].revision}
+                      </span>
+                      {myFreightProposals[load.id].status === 'pending' && (
+                        <button
+                          type="button"
+                          disabled={busyId === load.id}
+                          onClick={() => {
+                            setDeliveryCommitmentAccepted(false);
+                            setQuoteDraftLoadId(load.id);
+                            setQuotePriceMethod('manual');
+                            setManualQuotePrice(String(myFreightProposals[load.id].price));
+                            setVehicleDraftLoadId(load.id);
+                            setVehicleDraftAction('quote');
+                          }}
+                          style={{ width: '100%', padding: '10px 12px', border: `1px solid ${T.rule}`, borderRadius: 10, background: T.white, color: T.green, fontFamily: FONT, fontWeight: 800 }}
+                        >
+                          Actualizar proposta
+                        </button>
+                      )}
+                    </section>
+                  )}
+
+                {tab === 'disponiveis' && Boolean(load.pre_order_id) && (
+                  !['pending', 'selected'].includes(myFreightProposals[load.id]?.status || '') ||
+                  quoteDraftLoadId === load.id
+                ) ? (
                   <section style={{ marginTop: 14, display: 'grid', gap: 10, padding: 12, border: `1px solid ${T.rule}`, borderRadius: 12, background: T.canvas }}>
                     {quoteDraftLoadId !== load.id ? (
                       <>
