@@ -364,3 +364,29 @@ Esta adenda prevalece sobre notas históricas anteriores quando descrevem funcio
 ### Decisão
 
 Manter PR #130 em Draft. A correcção do retry é implementação de código, não prova E2E. Prosseguir com testes automatizados e revisão Web; manter bloqueados merge, deployment, migrations remotas e certificação até aos respectivos gates estarem satisfeitos.
+
+
+## ADENDA — decisão do fornecedor e validação do ledger (2026-12-13)
+
+### Correcção Web
+
+A página `src/pages/Profile.tsx` apresentava propostas de frete ao fornecedor sem acções de resposta, apesar de a RPC já aceitar a decisão do fornecedor. O commit `f7f499ea7b7c3dbfe89e0749feaeb3e6e6f93d20` adiciona aprovar/recusar, estados independentes de comprador/fornecedor e texto que separa aprovação comercial de confirmação financeira e entrega.
+
+### Validação do commit f7f499e
+
+- CI (push): success.
+- CI (pull_request): success.
+- Driver freight notification SQL: success.
+- Clean replay (pull_request): success, incluindo todas as migrations, testes de beneficiários, histórico, unidade comercial, GPS runtime e ledger.
+- A stack isolada foi encerrada com sucesso.
+- Clean replay (push): execução separada ainda não confirmada nesta adenda.
+- Preview Vercel e browser E2E autenticado: bloqueados/NOT RUN; o check Vercel não prova Preview publicada quando o deployment é ignorado.
+
+### Limitações remanescentes
+
+- A proposta continua embutida em `freight_loads`; o primeiro motorista continua a ocupar a carga. Propostas concorrentes independentes ainda não estão implementadas.
+- Transporte agrupado, várias encomendas/paragens e evidência/recibo por encomenda continuam por implementar.
+- O teste do ledger é estrutural/ACL; falta um teste runtime com fixtures que altere simultaneamente estado e pagamento e verifique todos os eventos produzidos.
+- A UI corrigida ainda precisa de browser E2E e revisão visual no commit exacto.
+
+**Decisão:** manter PR #130 em Draft. Não fazer merge, deployment, nem aplicar migrations ao Supabase remoto nesta fase.
