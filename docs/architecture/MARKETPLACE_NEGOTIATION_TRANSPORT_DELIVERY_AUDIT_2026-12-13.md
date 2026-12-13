@@ -199,3 +199,18 @@ Foi acrescentado `supabase/tests/marketplace_transaction_event_ledger.test.sql` 
 **Limite importante:** este teste é estrutural/ACL. Não substitui um teste runtime com fixtures que altere simultaneamente estado e pagamento em cada entidade e conte os eventos produzidos. Esse cenário continua explicitamente pendente; não declarar o ledger funcionalmente certificado apenas com este teste.
 
 A migration e o teste ainda aguardam CI e clean replay no novo HEAD. Não foram aplicadas ao Supabase remoto.
+
+
+## ADENDA — decisão do fornecedor na negociação Web (2026-12-13)
+
+Na revisão do perfil foi confirmado que a RPC `respond_to_freight_quote(uuid, boolean)` já autorizava o comprador e o fornecedor a responder, mas o cartão de propostas do fornecedor em `src/pages/Profile.tsx` não apresentava qualquer controlo para aprovar/recusar. O fluxo podia, assim, ficar à espera de uma decisão que o ecrã não permitia executar.
+
+O commit `f7f499ea7b7c3dbfe89e0749feaeb3e6e6f93d20` — `fix(web): permite ao fornecedor aprovar propostas de frete` — corrige a interface:
+- adiciona acções acessíveis de aprovar/recusar no perfil do fornecedor;
+- apresenta separadamente a aprovação do comprador e do fornecedor;
+- só apresenta o acordo como concluído quando a RPC confirma ambas as aprovações;
+- esclarece que aprovação comercial não equivale a crédito bancário confirmado nem a prova de entrega.
+
+A CI e o clean replay completos passaram no HEAD `f7f499e`. O clean replay executou a migration de hardening do ledger e o novo teste estrutural/ACL.
+
+**Limite:** esta correcção fecha a ausência do controlo do fornecedor no fluxo actual, mas não cria propostas concorrentes. A proposta continua embutida em `freight_loads`, que recebe imediatamente o primeiro motorista; a Fase B continua por implementar. A validação browser autenticada/visual não foi executada porque não existe Preview Vercel válida para este HEAD.
