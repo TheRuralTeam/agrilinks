@@ -285,25 +285,11 @@ grant execute on function public.claim_chat_attachment_deletions_for_participant
 grant execute on function public.complete_chat_attachment_deletion_for_participant(uuid) to authenticated;
 grant execute on function public.fail_chat_attachment_deletion_for_participant(uuid, text) to authenticated;
 
--- Either participant may remove a queued object after the sender has tombstoned
--- the message. This lets the recipient finish cleanup if the sender goes offline.
+-- Supabase Storage remove() requires both SELECT and DELETE permissions.
+-- Tombstoned objects intentionally lose SELECT immediately, so participant JWTs
+-- cannot safely delete them through Storage. Physical deletion is performed by
+-- the authenticated Edge Function using a server-only service key.
 drop policy if exists "Participants can delete tombstoned chat attachments" on storage.objects;
-create policy "Participants can delete tombstoned chat attachments"
-on storage.objects
-for delete
-to authenticated
-using (
-  bucket_id = 'chat-files'
-  and exists (
-    select 1
-    from public.chat_attachment_deletion_queue q
-    join public.messages m on m.id = q.message_id
-    where q.bucket_id = storage.objects.bucket_id
-      and storage.objects.name = any(q.object_paths)
-      and m.deleted_for_everyone_at is not null
-      and auth.uid() in (m.sender_id, m.receiver_id)
-  )
-);
 
 -- An attachment remains downloadable only while a live message still references it.
 -- This immediately blocks reads after the DB tombstone, even if physical deletion is pending.
