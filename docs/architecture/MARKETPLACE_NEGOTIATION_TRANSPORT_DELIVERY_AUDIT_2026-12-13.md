@@ -179,3 +179,23 @@ A próxima alteração deve ser uma migration/PR pequena e isolada para corrigir
 - `src/pages/MyPurchases.tsx`
 - `src/pages/SupplierOrders.tsx`
 - `src/pages/ProximasCargas.tsx`
+
+
+## ADENDA — hardening do ledger de eventos (2026-12-13)
+
+A leitura da cadeia de migrations confirmou que `20261009164221_qa_registar_eventos_transacionais_simultaneos.sql` já substitui os antigos ramos `ELSIF` por verificações independentes para estado e pagamento. A observação da auditoria estática inicial deve, por isso, ser interpretada como risco do código histórico, não como prova de que a última função reproduzida continuava a usar `ELSIF`.
+
+Foi acrescentada a migration forward-only `20261213200000_harden_marketplace_event_ledger_retention.sql`, com as seguintes medidas:
+
+- As três FKs do ledger para `pre_orders`, `orders` e `freight_loads` passam de `ON DELETE CASCADE` para `ON DELETE RESTRICT`, como defesa adicional aos triggers de bloqueio de remoção já existentes.
+- O helper de escrita e as três funções de trigger passam a usar `SECURITY DEFINER` com `search_path = ''` e referências totalmente qualificadas.
+- Estado comercial/logístico e estado financeiro continuam a gerar eventos independentes na mesma actualização.
+- Alterações e remoções de atribuição de motorista passam a gerar `driver_assignment_changed`, incluindo os IDs anterior/actual na metadata.
+- Alterações de veículo passam a gerar `freight_vehicle_assignment_changed`.
+- O helper de escrita do ledger não fica executável por `anon`, `authenticated` ou `service_role`; é invocado apenas pelo contexto controlado das funções de trigger.
+
+Foi acrescentado `supabase/tests/marketplace_transaction_event_ledger.test.sql` e o clean replay passou a executá-lo. O teste verifica as FKs RESTRICT, a existência dos triggers, a independência estrutural dos ramos de eventos, o `search_path` e os privilégios do helper.
+
+**Limite importante:** este teste é estrutural/ACL. Não substitui um teste runtime com fixtures que altere simultaneamente estado e pagamento em cada entidade e conte os eventos produzidos. Esse cenário continua explicitamente pendente; não declarar o ledger funcionalmente certificado apenas com este teste.
+
+A migration e o teste ainda aguardam CI e clean replay no novo HEAD. Não foram aplicadas ao Supabase remoto.
