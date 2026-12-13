@@ -96,5 +96,38 @@ begin
      ) then
     raise exception 'KYC_SUCCESS_MUST_NOT_AUTO_REACTIVATE_BENEFICIARIES';
   end if;
+
+  -- Simulate a later manual re-approval after the new KYC case is verified.
+  update public.marketplace_payout_beneficiaries
+  set status='verified', verified_at=now(), verified_by='30000000-0000-0000-0000-000000000099'
+  where id=v_payout_beneficiary;
+
+  update public.p2p_beneficiaries
+  set status='active', availability_status='online'
+  where id=v_p2p_beneficiary;
+
+  -- Provider callbacks may update an existing case; UPDATE must revoke as well as INSERT.
+  update private.identity_verification_cases
+  set status='review_required'
+  where user_id=v_user and created_at='2100-01-01 00:00:00+00';
+
+  if (select status from public.marketplace_payout_beneficiaries where id=v_payout_beneficiary)
+      is distinct from 'rejected'
+     or not exists (
+       select 1 from public.p2p_beneficiaries
+       where id=v_p2p_beneficiary and status='suspended' and availability_status='offline'
+     ) then
+    raise exception 'KYC_UPDATE_DID_NOT_REVOKE_BENEFICIARIES';
+  end if;
+
+  if not exists (
+    select 1 from private.identity_verification_events
+    where event_type='beneficiary.eligibility_revoked'
+      and event_metadata->>'latest_kyc_status'='review_required'
+      and event_metadata->'payout_beneficiary_ids' ? v_payout_beneficiary::text
+      and event_metadata->'p2p_beneficiary_ids' ? v_p2p_beneficiary::text
+  ) then
+    raise exception 'KYC_UPDATE_REVOCATION_EVENT_MISSING';
+  end if;
 end;
 $test$;
