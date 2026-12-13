@@ -66,11 +66,32 @@ $tempBase = [System.IO.Path]::ChangeExtension([System.IO.Path]::GetTempFileName(
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText($tempBase, $lfText, $utf8NoBom)
 
+# Converter explicitamente o caminho temporário Windows para POSIX.
+# Não confiar na conversão automática de argumentos do runtime MSYS: em
+# caminhos com espaços/caracteres acentuados o Bash pode receber C:\\... literal.
+$cygpath = Get-Command cygpath.exe -ErrorAction SilentlyContinue
+if (-not $cygpath) {
+    $bashDirectory = Split-Path -Parent $bash.Source
+    $candidateCygpath = Join-Path (Split-Path -Parent $bashDirectory) "usr\\bin\\cygpath.exe"
+    if (Test-Path $candidateCygpath) {
+        $cygpath = Get-Item $candidateCygpath
+    }
+}
+if (-not $cygpath) {
+    Remove-Item $tempBase -Force -ErrorAction SilentlyContinue
+    throw "cygpath.exe não encontrado. Não é possível converter o caminho temporário para Git Bash."
+}
+$tempPosix = & $cygpath.Source -u $tempBase
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($tempPosix)) {
+    Remove-Item $tempBase -Force -ErrorAction SilentlyContinue
+    throw "Não foi possível converter o caminho temporário para POSIX."
+}
+
 # A credencial é pedida dentro do Bash para evitar problemas de herança de
 # variáveis entre Windows PowerShell e Git Bash. A entrada é oculta.
 Push-Location $repoRoot
 try {
-    & $bash.Source --noprofile --norc $tempBase
+    & $bash.Source --noprofile --norc $tempPosix
     $exitCode = $LASTEXITCODE
     if ($exitCode -ne 0) {
         throw "O script de backup terminou com código $exitCode. Não consideres o backup válido."
