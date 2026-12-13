@@ -1,5 +1,8 @@
 -- Forward-only production repair for the remote driver dispatch gap.
 -- Reapply the intended driver eligibility rules after the already-applied Dec 12 ledger.
+
+-- The forward repair must not depend on a prior migration having created this schema.
+create schema if not exists private;
 do $$
 begin
   if to_regprocedure('public.submit_freight_quote(uuid,text,numeric,numeric,integer)') is not null then
@@ -348,3 +351,6 @@ execute function public.notify_available_freight_loads_to_eligible_driver();
 
 comment on function public.notify_available_freight_loads_to_eligible_driver() is
   'Notifies a newly eligible driver about existing unassigned available loads after licence or vehicle review, with per-driver serialization and duplicate suppression.';
+
+-- Refresh PostgREST after removing the legacy RPC overload.
+notify pgrst, 'reload schema';
