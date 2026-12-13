@@ -113,3 +113,42 @@ A evolução deverá ser aditiva e compatível:
 **Leitura concluída**
 
 O catálogo remoto foi consultado sem alterações. A auditoria estática e a auditoria do schema real apontam para as mesmas limitações de cardinalidade. O próximo passo seguro é reconciliar o ledger de migrations e reproduzir o schema localmente; só depois desenhar e testar a migration aditiva para propostas concorrentes e transporte agrupado.
+
+
+## P0 — RPC antiga de proposta de transporte ainda executável
+
+A inspeção de `pg_proc` no projeto remoto identificou duas assinaturas de `public.submit_freight_quote`:
+
+1. `submit_freight_quote(uuid,text,numeric,numeric,integer,uuid,double precision,double precision,double precision,double precision,boolean)` — 11 parâmetros, `SECURITY DEFINER`, `search_path = ''`, EXECUTE concedido a `authenticated` e `service_role`.
+2. `submit_freight_quote(uuid,text,numeric,numeric,integer)` — 5 parâmetros, também `SECURITY DEFINER`, `search_path = ''`, EXECUTE concedido a `authenticated` e `service_role`.
+
+A definição efetiva da assinatura de 5 parâmetros foi lida através de `pg_get_functiondef`. Ela valida tipo de utilizador, email e capacidade legada em `users.load_capacity_kg`, mas não exige carta válida, veículo registado/ativo, estado de verificação do veículo, manutenção, inspeção, seguro, confirmação explícita de disponibilidade nem coordenadas de estrada ajustadas pelo router. A função atual de 11 parâmetros implementa esses controlos.
+
+O repositório contém `supabase/migrations/20261206120000_notify_drivers_using_registered_vehicle_capacity.sql`, que revoga e remove explicitamente a assinatura de 5 parâmetros. **A versão `20261206120000` não consta da lista de migrations registadas no projeto remoto**. O catálogo confirma, portanto, que a migration corretiva existe em Git, mas a RPC antiga continua instalada e executável na base remota.
+
+### Risco
+
+Um utilizador autenticado que invoque diretamente a assinatura antiga pode tentar submeter uma proposta sem passar pelos controlos de veículo/carta da RPC atual. A UI chamar apenas a versão nova não elimina a superfície de ataque, porque a função antiga continua exposta através de RPC.
+
+### Tratamento obrigatório
+
+- Classificação: **P0 — bloquear certificação do fluxo de transporte**.
+- Não chamar a RPC antiga na aplicação nem em scripts.
+- Não aplicar migrations em produção até reconciliar o ledger e o conteúdo aplicado.
+- Preparar teste SQL negativo que confirme que `to_regprocedure('public.submit_freight_quote(uuid,text,numeric,numeric,integer)')` devolve NULL após a correção e que a assinatura de 11 parâmetros permanece disponível apenas para os papéis previstos.
+- Reproduzir a migration em PostgreSQL local/clone isolado e executar os testes de veículo/carta antes de propor aplicação remota.
+- A correção deve ser aplicada de forma controlada após validação do ledger; não criar uma segunda migration concorrente que repita a remoção sem confirmar o estado efetivo.
+
+## RLS e privilégios observados
+
+- `freight_loads` tem SELECT para utilizadores autenticados com políticas para cargas disponíveis e participantes; a escrita direta observada para `authenticated` inclui INSERT, mas não UPDATE/DELETE. As alterações do ciclo devem continuar a passar por RPCs autorizadas.
+- `freight_delivery_evidence` e `order_transaction_events` concedem SELECT a `authenticated` com políticas de participantes/administração.
+- `payment_allocations` e `payment_intents` concedem SELECT com políticas de participante/administração; não foi observado INSERT/UPDATE direto para `authenticated` na listagem de grants consultada.
+- A RPC de QR `get_freight_load_qr_details(text)` é `SECURITY DEFINER`, tem EXECUTE para `authenticated` e `search_path = public, pg_temp`. A assinatura verifica identidade/participação, mas o `search_path` deve entrar na revisão de hardening e ser comparado com a migration efetivamente aplicada.
+- As duas assinaturas de `submit_freight_quote` têm `search_path = ''`; o problema P0 da assinatura antiga é a ausência de validações atualizadas e a exposição por EXECUTE, não um search_path inseguro.
+
+## Capacidade de execução local nesta sessão
+
+Foi verificado o ambiente de execução disponível nesta sessão: não existe checkout local do repositório, nem executáveis `docker`, `supabase` ou `psql`. Por isso, não é possível afirmar que o replay foi executado localmente neste ambiente. O acesso ao catálogo remoto foi exclusivamente read-only.
+
+Não será criada uma Supabase Development Branch sem confirmação do custo, pois pode consumir compute/recursos faturáveis. A alternativa segura é preparar a migration e os testes na branch Git, executar CI/replay isolado através de workflow aprovado e, quando existir checkout local com Docker/Supabase CLI, repetir o procedimento localmente. Até essa execução, o estado será marcado como **pendente**, nunca como aprovado.
