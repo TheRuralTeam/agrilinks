@@ -78,11 +78,11 @@ BEGIN
     inspection_valid_until, insurance_valid_until, maintenance_valid_until,
     verification_status, is_active
   ) VALUES
-    (v_vehicle_one, v_driver_one, 'Carrinha', 'Toyota', 'Dyna QA', 'QA-PROP-001',
+    (v_vehicle_one, v_driver_one, 'carrinha', 'Toyota', 'Dyna QA', 'QA-PROP-001',
       'Branco', 1000, 'Veículo sintético para teste isolado de propostas.',
       true, true, true, 'good', current_date + 180, current_date + 180,
       current_date + 180, 'approved', true),
-    (v_vehicle_two, v_driver_two, 'Carrinha', 'Isuzu', 'NPR QA', 'QA-PROP-002',
+    (v_vehicle_two, v_driver_two, 'carrinha', 'Isuzu', 'NPR QA', 'QA-PROP-002',
       'Azul', 1000, 'Veículo sintético para teste isolado de propostas.',
       true, true, true, 'good', current_date + 180, current_date + 180,
       current_date + 180, 'approved', true);
