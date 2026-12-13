@@ -282,3 +282,13 @@ As tabelas privadas KYC têm RLS ativo sem policies de cliente; preservar este c
 3. Confirmar a regra de independência entre os atores gerais e os atores da custódia.
 4. Completar a validação Web E2E com perfis reais de teste e evidência financeira/logística.
 5. Manter produção sem alterações até autorização explícita. Mobile continua depois da Web.
+
+
+---
+
+## Gates operacionais remotos — snapshot read-only 2026-12-13
+
+- `payment_authorized_recipients`: 4 destinatários; 2 ativos; 2 verificados no fluxo geral; 3 com custódia configurada; **0 com custódia verificada e 0 elegíveis para checkout institucional**. Isto é um blocker P0 operacional: o checkout não tem destino institucional elegível no estado atual.
+- `legal_document_versions`: 1 versão draft, 0 publicadas; `legal_document_acceptances`: 0 aceites. A minuta não pode ser publicada automaticamente; requer revisão jurídica, hash validado e publicação/aceitação pelo processo autorizado.
+- Consequência: clean replay/CI aprovados não significam E2E financeiro de produção. Nenhum pagamento real deve ser iniciado antes da verificação de custódia e publicação/aceitação dos termos.
+
