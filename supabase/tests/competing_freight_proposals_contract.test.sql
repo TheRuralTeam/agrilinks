@@ -64,6 +64,28 @@ BEGIN
     RAISE EXCEPTION 'COMPETING_FREIGHT_PROPOSAL_RPC_MISSING';
   END IF;
 
+  IF to_regprocedure('public.get_my_freight_proposals()') IS NULL
+    OR has_function_privilege('anon', 'public.get_my_freight_proposals()', 'EXECUTE')
+    OR NOT has_function_privilege('authenticated', 'public.get_my_freight_proposals()', 'EXECUTE') THEN
+    RAISE EXCEPTION 'AUTHENTICATED_PROPOSAL_READ_RPC_CONTRACT_INVALID';
+  END IF;
+
+  IF has_table_privilege('authenticated', 'public.freight_load_proposal_events', 'SELECT')
+    OR has_table_privilege('authenticated', 'public.freight_load_proposal_events', 'INSERT')
+    OR has_table_privilege('anon', 'public.freight_load_proposal_events', 'SELECT') THEN
+    RAISE EXCEPTION 'FREIGHT_PROPOSAL_EVENT_LEDGER_MUST_REMAIN_PRIVATE';
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime')
+    AND NOT EXISTS (
+      SELECT 1 FROM pg_publication_tables
+      WHERE pubname = 'supabase_realtime'
+        AND schemaname = 'public'
+        AND tablename = 'freight_load_proposals'
+    ) THEN
+    RAISE EXCEPTION 'FREIGHT_PROPOSALS_REALTIME_PUBLICATION_MISSING';
+  END IF;
+
   IF has_function_privilege('anon', 'public.submit_freight_quote(uuid,text,numeric,numeric,integer,uuid,double precision,double precision,double precision,double precision,boolean)', 'EXECUTE')
     OR has_function_privilege('anon', 'public.select_freight_proposal(uuid)', 'EXECUTE')
     OR has_function_privilege('anon', 'public.respond_to_freight_proposal(uuid,boolean)', 'EXECUTE') THEN
