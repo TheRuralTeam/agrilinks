@@ -280,7 +280,7 @@ Foram adicionados:
 - `src/lib/freightLocationOutbox.test.ts`: testes da criação do identificador, ordenação, isolamento por carga, confirmação do servidor e retenção em caso de falha;
 - integração em `src/pages/ProximasCargas.tsx`: a posição é persistida localmente antes de qualquer pedido de rede; a sincronização chama `record_freight_load_location_sample`, envia o mesmo `sample_id` e payload nos retries e remove cada amostra apenas depois de a RPC responder sem erro.
 
-A sincronização é serializada por carga dentro da página. Uma falha de rede mantém a amostra e as seguintes na fila; falhas de autorização/validação interrompem a partilha e não apagam a evidência local. Falha de armazenamento impede o envio da amostra e apresenta erro ao motorista, sem descarte silencioso.
+A sincronização é serializada por carga dentro da página e aplica espera progressiva aos retries transitórios, limitada a cinco minutos. Uma falha de rede mantém a amostra e as seguintes na fila; falhas de autorização/validação interrompem a partilha e não apagam a evidência local. Falha de armazenamento impede o envio da amostra e apresenta erro ao motorista, sem descarte silencioso.
 
 ### Limites de validação
 
