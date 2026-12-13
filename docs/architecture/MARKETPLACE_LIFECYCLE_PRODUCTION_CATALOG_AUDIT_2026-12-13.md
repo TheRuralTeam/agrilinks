@@ -366,3 +366,47 @@ O resultado verde da CI não altera esta conclusão: a fixture instala deliberad
 ### Implicação para a correção
 
 A sequência corretiva deve preservar defesa em profundidade: remover a RPC legada; notificar apenas motoristas com licença e veículo administrativamente aprovados e documentação válida; exigir `verification_status = 'approved'` na RPC atual; instalar o trigger de atribuição para impedir bypass por outros caminhos de escrita; e testar chamadas diretas às duas assinaturas, estados pendentes/rejeitados, concorrência e reatribuição. A aplicação remota permanece bloqueada até à reconciliação do ledger, replay isolado e autorização explícita.
+
+
+---
+
+## Reconciliação semântica — primeiros candidatos financeiros (2026-12-13)
+
+### SHA e gates desta passagem
+
+- HEAD consultado: `66cfe508520b5448cc0a1ca68ea078e341042c14`.
+- GitHub Actions `Driver freight notification SQL`, run `49074540109`: success.
+- GitHub Actions `CI`, run `49074540132`: success.
+- GitHub Actions `Supabase clean migration replay`, run `49074540113`: success.
+- O comentário mais recente da Vercel indica deployment `Ignored`; não existe Preview validada para este HEAD.
+- PR #130 permanece aberto, Draft e não merged. Nenhuma operação de produção foi executada.
+
+### 1. `20261202120000_harden_p2p_payment_catalogue_and_reconciliation.sql`
+
+- Candidato remoto pelo nome: `20261202123954 — harden_p2p_payment_catalogue_and_reconciliation`.
+- As definições remotas consultadas de `payment_institution_type_for_channel`, `admin_create_payment_recipient`, `admin_update_payment_recipient`, `admin_update_payment_institution`, `admin_transition_marketplace_payout` e `admin_complete_p2p_order` correspondem funcionalmente às implementações esperadas no ficheiro local.
+- O índice único de reconciliação por `(recipient_id, lower(btrim(bank_credit_reference)))` existe no catálogo. O nome físico remoto é `authorized_payment_reconciliations_recipient_bank_reference_uid`, diferente do sufixo `_uidx` usado no ficheiro local; a expressão e a unicidade observadas são equivalentes.
+- `admin_complete_p2p_order(uuid,text)` lança `STRUCTURED_BANK_RECONCILIATION_REQUIRED`; EXECUTE não está disponível para `anon` nem `authenticated`.
+- As RPCs administrativas consultadas têm `SECURITY DEFINER`, `search_path = ''`, EXECUTE para `authenticated` e não para `anon`; continuam dependentes de `assert_payment_admin()` para autorização funcional.
+- Classificação: **equivalência funcional confirmada nos objetos consultados; hash/conteúdo histórico exato não demonstrável apenas pelo ledger**.
+
+### 2. `20261202130000_disable_legacy_p2p_marketplace_checkout.sql`
+
+- Candidato remoto: `20261202124339 — disable_legacy_p2p_marketplace_checkout`.
+- A função `create_p2p_order(uuid,text)` continua no catálogo, mas EXECUTE está revogado para `PUBLIC`, `anon` e `authenticated`; apenas os papéis internos observados mantêm execução.
+- Classificação: **efeito de segurança confirmado no catálogo**. A presença da função não significa que o checkout legado continue acessível.
+
+### 3. `20261202170000_configurable_payment_recipient_workflow.sql`
+
+- Candidato remoto: `20261202154842 — configurable_payment_recipient_workflow`.
+- A tabela `payment_recipient_workflow_settings` existe com RLS ativo, sem policies, e acesso de tabela limitado aos papéis internos observados.
+- As RPCs de leitura/alteração/verificação existem com `search_path = ''`; EXECUTE não está disponível para `anon`, e está disponível para `authenticated` com validação funcional por `assert_payment_admin()`.
+- O trigger `trg_enforce_payment_recipient_workflow_checks` está instalado e executa `enforce_payment_recipient_workflow_checks()`.
+- **Defeito funcional confirmado:** o trigger usa `regexp_replace(..., '\\\\s+', ...)` tanto para normalização como para deteção de duplicados. Com `standard_conforming_strings = on`, a expressão SQL com duas barras invertidas não remove espaços internos. Teste read-only no PostgreSQL remoto: o padrão de duas barras deixou `AB 12` inalterado; o padrão de uma barra e a classe POSIX `[[:space:]]+` produziram `AB12`.
+- Consequência: identificadores equivalentes com espaços internos podem não ser normalizados para a mesma chave e a verificação de duplicados pode ser contornada por variações de espaçamento.
+- Classificação: **migration presente, mas regra de normalização/duplicados funcionalmente defeituosa**. Não é uma migration ausente.
+- Correção recomendada: criar uma nova migration forward-only (não editar a migration histórica) que substitua o padrão por `[[:space:]]+` ou por uma expressão regular corretamente escapada; adicionar testes com espaços iniciais, finais, simples, múltiplos e tabs; manter o advisory lock e validar concorrência de inserções. A nova migration deverá ser criada pelo fluxo normal da Supabase CLI e testada em replay isolado antes de qualquer proposta remota.
+
+### Limites desta reconciliação
+
+O ledger remoto guarda versão/nome, não o SQL histórico completo. Assim, a comparação acima confirma efeitos e definições atuais dos objetos consultados; não permite afirmar igualdade byte a byte entre o SQL aplicado originalmente e o ficheiro Git. Nenhum DDL/DML, migration repair, db push, deploy, merge ou alteração de dados foi executado.
