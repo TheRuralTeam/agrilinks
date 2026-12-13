@@ -95,7 +95,14 @@ if ($LASTEXITCODE -ne 0) {
 $bashScript = Join-Path $PSScriptRoot "backup-supabase-logical.sh"
 $scriptText = [System.IO.File]::ReadAllText($bashScript)
 $lfText = $scriptText -replace "`r`n?", "`n"
-$tempBase = [System.IO.Path]::ChangeExtension([System.IO.Path]::GetTempFileName(), ".sh")
+
+# Evitar caminhos temporários dentro do perfil do utilizador: podem conter
+# caracteres acentuados que atravessam incorrectamente a fronteira Win32/MSYS.
+$tempDirectory = Join-Path $env:SystemRoot "Temp"
+if (-not (Test-Path -LiteralPath $tempDirectory -PathType Container)) {
+    throw "Directório temporário do Windows não encontrado: $tempDirectory"
+}
+$tempBase = Join-Path $tempDirectory ("agrilink-backup-" + [Guid]::NewGuid().ToString("N") + ".sh")
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText($tempBase, $lfText, $utf8NoBom)
 
