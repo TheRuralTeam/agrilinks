@@ -15,55 +15,76 @@ language plpgsql
 security definer
 set search_path = ''
 as $function$
+declare
+  v_driver_id uuid;
 begin
   if new.pre_order_id is null or new.status <> 'available' then
     return new;
   end if;
 
-  insert into public.notifications (user_id, type, title, message, metadata)
-  select distinct
-    u.id,
-    'freight_load',
-    'Nova pré-compra para transporte',
-    format(
-      'O produto %s tem um pedido aceite de %s kg, de %s para %s. Abre Cargas para rever a rota e apresentar o teu preço.',
-      new.product_name,
-      to_char(new.weight_kg, 'FM999G999G999G990D00'),
-      new.origin_label,
-      new.destination_label
-    ),
-    jsonb_build_object(
-      'pre_order_id', new.pre_order_id,
-      'freight_load_id', new.id,
-      'path', '/cargas'
-    )
-  from public.users as u
-  where u.user_type::text = 'motorista'
-    and u.email_verified is true
-    and u.id <> new.created_by
-    and exists (
-      select 1
-      from public.driver_licenses as dl
-      where dl.driver_id = u.id
-        and dl.verification_status = 'approved'
-        and dl.issued_at <= current_date
-        and dl.expires_at >= current_date
-    )
-    and exists (
-      select 1
-      from public.driver_vehicles as dv
-      where dv.driver_id = u.id
-        and dv.is_active is true
-        and dv.verification_status = 'approved'
-        and dv.capacity_kg >= new.weight_kg
-        and dv.brakes_ok is true
-        and dv.tires_ok is true
-        and dv.lights_ok is true
-        and dv.body_condition <> 'needs_attention'
-        and dv.maintenance_valid_until >= current_date
-        and dv.inspection_valid_until >= current_date
-        and dv.insurance_valid_until >= current_date
+  for v_driver_id in
+    select u.id
+    from public.users as u
+    where u.user_type::text = 'motorista'
+      and u.email_verified is true
+      and u.id <> new.created_by
+      and exists (
+        select 1
+        from public.driver_licenses as dl
+        where dl.driver_id = u.id
+          and dl.verification_status = 'approved'
+          and dl.issued_at <= current_date
+          and dl.expires_at >= current_date
+      )
+      and exists (
+        select 1
+        from public.driver_vehicles as dv
+        where dv.driver_id = u.id
+          and dv.is_active is true
+          and dv.verification_status = 'approved'
+          and dv.capacity_kg >= new.weight_kg
+          and dv.brakes_ok is true
+          and dv.tires_ok is true
+          and dv.lights_ok is true
+          and dv.body_condition <> 'needs_attention'
+          and dv.maintenance_valid_until >= current_date
+          and dv.inspection_valid_until >= current_date
+          and dv.insurance_valid_until >= current_date
+      )
+  loop
+    -- Share the same per-driver lock as the backfill notification path so
+    -- load creation and eligibility approval cannot race into duplicates.
+    perform pg_advisory_xact_lock(
+      hashtextextended('driver-load-notifications:' || v_driver_id::text, 0)
     );
+
+    if not exists (
+      select 1
+      from public.notifications n
+      where n.user_id = v_driver_id
+        and n.type = 'freight_load'
+        and n.metadata->>'freight_load_id' = new.id::text
+    ) then
+      insert into public.notifications (user_id, type, title, message, metadata)
+      values (
+        v_driver_id,
+        'freight_load',
+        'Nova pré-compra para transporte',
+        format(
+          'O produto %s tem um pedido aceite de %s kg, de %s para %s. Abre Cargas para rever a rota e apresentar o teu preço.',
+          new.product_name,
+          to_char(new.weight_kg, 'FM999G999G999G990D00'),
+          new.origin_label,
+          new.destination_label
+        ),
+        jsonb_build_object(
+          'pre_order_id', new.pre_order_id,
+          'freight_load_id', new.id,
+          'path', '/cargas'
+        )
+      );
+    end if;
+  end loop;
 
   return new;
 end;
