@@ -79,6 +79,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS freight_load_proposals_one_selected_per_load_u
   ON public.freight_load_proposals (freight_load_id)
   WHERE status = 'selected';
 
+CREATE UNIQUE INDEX IF NOT EXISTS freight_load_proposals_one_terminal_assignment_per_load_uidx
+  ON public.freight_load_proposals (freight_load_id)
+  WHERE status IN ('approved', 'legacy_assigned');
+
 CREATE TABLE IF NOT EXISTS public.freight_load_proposal_events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   proposal_id uuid NOT NULL REFERENCES public.freight_load_proposals(id) ON DELETE RESTRICT,
