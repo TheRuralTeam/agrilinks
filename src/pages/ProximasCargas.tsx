@@ -449,10 +449,7 @@ const ProximasCargas = () => {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'freight_load_proposals', filter: `driver_id=eq.${user.id}` },
-        () => {
-          void fetchMyFreightProposals();
-          refreshVisibleLoads();
-        }
+        refreshVisibleLoads
       )
       .subscribe();
 
