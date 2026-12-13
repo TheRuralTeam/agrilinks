@@ -14,6 +14,19 @@ if (Test-Path $localBin) {
     $env:PATH = "$localBin;$env:PATH"
 }
 
+# Git Bash/MSYS pode não herdar correctamente o directório do Node.js do
+# PATH do Windows. Passamos o directório explicitamente; o Bash converte-o
+# com cygpath antes de executar o Supabase CLI.
+$nodeCommand = Get-Command node.exe -ErrorAction SilentlyContinue
+if (-not $nodeCommand) {
+    $nodeCommand = Get-Command node -ErrorAction SilentlyContinue
+}
+if (-not $nodeCommand) {
+    throw "Node.js não encontrado no Windows. Confirma: node --version"
+}
+$previousNodeDir = $env:AGRILINK_NODE_DIR
+$env:AGRILINK_NODE_DIR = Split-Path -Parent $nodeCommand.Source
+
 $supabase = Get-Command supabase -ErrorAction SilentlyContinue
 if (-not $supabase) {
     $npx = Get-Command npx -ErrorAction SilentlyContinue
@@ -66,4 +79,10 @@ try {
 }
 finally {
     Pop-Location
+    if ($null -eq $previousNodeDir) {
+        Remove-Item Env:AGRILINK_NODE_DIR -ErrorAction SilentlyContinue
+    }
+    else {
+        $env:AGRILINK_NODE_DIR = $previousNodeDir
+    }
 }
