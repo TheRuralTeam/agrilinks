@@ -157,6 +157,7 @@ interface BuyerFreightQuote {
   selected_at: string | null;
   supplier_responded_at: string | null;
   created_at: string;
+  updated_at: string;
 }
 type SupplierFreightProposal = BuyerFreightQuote;
 interface SourcingRequest {
@@ -3530,9 +3531,7 @@ const Profile = () => {
                         const freightQuote = buyerFreightQuotes.find(
                           (quote) => quote.pre_order_id === r.id
                         );
-                        const freightAgreed =
-                          freightQuote?.driver_quote_status === 'approved' &&
-                          freightQuote.buyer_quote_approved;
+                        const freightAgreed = freightQuote?.status === 'approved';
                         const label =
                           r.payment_status === 'paid'
                             ? 'Pago'
