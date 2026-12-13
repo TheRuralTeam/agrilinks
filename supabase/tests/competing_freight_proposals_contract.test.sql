@@ -182,7 +182,7 @@ BEGIN
   IF position('only the supplier' IN v_respond) = 0
     OR position('status is distinct from ''selected''' IN v_respond) = 0
     OR position('set driver_id = v_proposal.driver_id' IN v_respond) = 0
-    OR position('set status = ''accepted''' IN v_respond) = 0 THEN
+    OR position('status = ''accepted''' IN v_respond) = 0 THEN
     RAISE EXCEPTION 'SUPPLIER_APPROVAL_MUST_BE_REQUIRED_BEFORE_ASSIGNMENT';
   END IF;
 
