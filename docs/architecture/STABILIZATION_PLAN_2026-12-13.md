@@ -292,3 +292,19 @@ As tabelas privadas KYC têm RLS ativo sem policies de cliente; preservar este c
 - `legal_document_versions`: 1 versão draft, 0 publicadas; `legal_document_acceptances`: 0 aceites. A minuta não pode ser publicada automaticamente; requer revisão jurídica, hash validado e publicação/aceitação pelo processo autorizado.
 - Consequência: clean replay/CI aprovados não significam E2E financeiro de produção. Nenhum pagamento real deve ser iniciado antes da verificação de custódia e publicação/aceitação dos termos.
 
+
+
+---
+
+## Terceira migration de hardening — separação de atores de custódia
+
+A migration `20261213130000_enforce_custody_review_actor_separation.sql` adiciona constraint validada para impedir custódia marcada como verificada sem criador/verificador distintos e não nulos. O snapshot remoto encontrou zero linhas incompatíveis. O teste SQL isolado passou.
+
+Gates do commit de código `17e8d01f2c2c1ce43333f6efad733672953bc644`:
+- CI push `49077541117`: success.
+- SQL integration: success.
+- clean replay push `49077541145`: success.
+- CI pull_request `49077544685`: success.
+- Driver SQL pull_request `49077544673`: success.
+- clean replay pull_request `49077544680`: ainda em execução nesta atualização.
+
