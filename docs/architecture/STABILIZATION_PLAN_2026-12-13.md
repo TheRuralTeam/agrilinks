@@ -136,3 +136,17 @@ Mobile permanece fora do âmbito até à conclusão da estabilização Web.
 - 2026-12-13: CI, teste isolado de elegibilidade e clean replay confirmados verdes no commit 7667ba34bd646a6671fd54fd16aa32dca808e9ee.
 - 2026-12-13: consulta read-only confirmou que a RPC legada continua instalada e que a função/trigger de aprovação administrativa não existem no catálogo remoto.
 - 2026-12-13: registada a decisão de rateio de transporte proporcional ao peso e à distância atribuível a cada paragem.
+
+
+## Inventário preliminar do ledger (2026-12-13)
+
+Comparação da árvore Git com a lista remota:
+- 270 ficheiros locais de migration.
+- 254 registos no ledger remoto.
+- 91 correspondências por timestamp exato.
+- 51 correspondências candidatas por nome normalizado único, com timestamp diferente.
+- 128 ficheiros locais sem par nominal identificado.
+- 112 registos remotos sem par nominal identificado.
+- 63 registos remotos sem nome descritivo.
+
+Estes são resultados de correspondência nominal, não equivalência de conteúdo. Não significam que 128 migrations estejam por aplicar nem que 112 registos remotos sejam órfãos. O SQL histórico aplicado não está armazenado no ledger consultado. Os dois casos P0 têm confirmação adicional no catálogo: a RPC legada existe e o guard/trigger de aprovação não existem.
