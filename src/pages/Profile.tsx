@@ -1350,16 +1350,12 @@ const Profile = () => {
       return;
     }
     try {
-      const { data, error } = await (supabase as any)
-        .from('freight_load_proposals')
-        .select(
-          'id, freight_load_id, pre_order_id, buyer_id, supplier_id, driver_id, driver_display_name, vehicle_display_name, product_name, weight_kg, origin_label, destination_label, price, price_method, currency, route_distance_km, route_duration_minutes, revision, status, selected_at, created_at'
-        )
-        .eq('buyer_id', user.id)
-        .order('price', { ascending: true })
-        .order('created_at', { ascending: false });
+      const { data, error } = await supabase.rpc('get_my_freight_proposals');
       if (error) throw error;
-      setBuyerFreightQuotes((data || []) as BuyerFreightQuote[]);
+      const buyerProposals = ((data || []) as BuyerFreightQuote[])
+        .filter((proposal) => proposal.buyer_id === user.id)
+        .sort((a, b) => Number(a.price) - Number(b.price) || b.created_at.localeCompare(a.created_at));
+      setBuyerFreightQuotes(buyerProposals);
       clearProfileLoadError('buyerFreightQuotes');
     } catch (error) {
       console.error(error);
@@ -1373,16 +1369,13 @@ const Profile = () => {
       return;
     }
     try {
-      const { data, error } = await (supabase as any)
-        .from('freight_load_proposals')
-        .select(
-          'id, freight_load_id, pre_order_id, buyer_id, supplier_id, driver_id, driver_display_name, vehicle_display_name, product_name, weight_kg, origin_label, destination_label, price, price_method, currency, route_distance_km, route_duration_minutes, revision, status, selected_at, created_at'
-        )
-        .eq('supplier_id', user.id)
-        .in('status', ['selected', 'approved', 'rejected'])
-        .order('created_at', { ascending: false });
+      const { data, error } = await supabase.rpc('get_my_freight_proposals');
       if (error) throw error;
-      setSupplierFreightProposals((data || []) as SupplierFreightProposal[]);
+      const supplierProposals = ((data || []) as SupplierFreightProposal[])
+        .filter((proposal) => proposal.supplier_id === user.id &&
+          ['selected', 'approved', 'rejected'].includes(proposal.status))
+        .sort((a, b) => b.created_at.localeCompare(a.created_at));
+      setSupplierFreightProposals(supplierProposals);
       clearProfileLoadError('supplierFreightProposals');
     } catch (error) {
       console.error(error);
