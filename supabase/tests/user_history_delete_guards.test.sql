@@ -20,6 +20,27 @@ begin
     raise exception 'ADMIN_USER_DELETE_MUST_FAIL_BEFORE_DESTRUCTIVE_DELETES';
   end if;
 
+  if to_regclass('public.payment_refunds') is null
+     or not (select relrowsecurity from pg_class where oid = 'public.payment_refunds'::regclass)
+     or has_table_privilege('anon', 'public.payment_refunds', 'SELECT')
+     or has_table_privilege('authenticated', 'public.payment_refunds', 'INSERT')
+     or has_table_privilege('authenticated', 'public.payment_refunds', 'UPDATE')
+     or has_table_privilege('authenticated', 'public.payment_refunds', 'DELETE')
+     or not has_table_privilege('authenticated', 'public.payment_refunds', 'SELECT')
+     or not has_table_privilege('service_role', 'public.payment_refunds', 'INSERT') then
+    raise exception 'PAYMENT_REFUNDS_SCHEMA_OR_PRIVILEGES_INVALID';
+  end if;
+
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename = 'payment_refunds'
+      and policyname = 'payment_refunds_select_own'
+      and cmd = 'SELECT'
+  ) then
+    raise exception 'PAYMENT_REFUNDS_OWNER_READ_POLICY_MISSING';
+  end if;
+
   v_definition := pg_get_functiondef('public.user_has_retained_marketplace_history(uuid)'::regprocedure);
   if position('public.audit_logs' in v_definition) = 0
      or position('public.wallets' in v_definition) = 0
