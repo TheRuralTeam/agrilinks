@@ -328,3 +328,41 @@ Isto reforça que as migrations locais `20261206120000` e `20261208130000` não 
 - Consultas executadas: exclusivamente leitura do ledger, catálogo, definições de funções, triggers e colunas.
 - Nenhum dado de negócio foi lido em detalhe ou alterado nesta passagem.
 - Nenhum DDL/DML, migration repair, db push, deploy ou merge foi executado.
+
+
+## Confirmação pós-CI no HEAD atual do PR #130 — 2026-12-13
+
+Após o PR #130 apresentar todas as verificações verdes, foi repetida a leitura do catálogo remoto e consultado o estado do próprio PR.
+
+- HEAD do PR: `eb8bdd6eb4adbd70e5ef7e05a9770dfab9f26cf0`.
+- GitHub Actions no HEAD: `Driver freight notification SQL`, `CI` e `Supabase clean migration replay` concluídos com `success`.
+- Check Vercel associado ao HEAD: `success`.
+- PR permanece aberto, Draft e não merged.
+- Nenhuma migration, DDL, DML, repair, push ou deploy foi executado nesta confirmação.
+
+### Comparação direta das definições remotas
+
+A leitura integral de `pg_get_functiondef` confirmou novamente:
+
+1. `notify_verified_drivers_of_preorder_load()` ainda usa `users.load_capacity_kg`; não consulta `driver_licenses` nem `driver_vehicles`. O comportamento remoto continua divergente do ficheiro `20261206120000_notify_drivers_using_registered_vehicle_capacity.sql`.
+2. A assinatura de cinco parâmetros `submit_freight_quote(uuid,text,numeric,numeric,integer)` continua instalada e executável por `authenticated`; a definição usa a capacidade legada do perfil.
+3. A assinatura de onze parâmetros também está instalada. A definição ainda contém predicados `verification_status <> 'rejected'` para licença e veículo; isso não equivale a exigir `approved`.
+4. `private.enforce_approved_driver_freight_assignment()` continua ausente e o trigger `trg_enforce_approved_driver_freight_assignment` não existe em `freight_loads`.
+5. O trigger de notificação atualmente instalado continua ligado à função legada descrita no ponto 1.
+
+### Classificação desta passagem
+
+| Item | Estado |
+|---|---|
+| Migration local `20261206120000` | **Ausente/divergente confirmado pelo comportamento** |
+| Migration local `20261208130000` | **Ausente/divergente confirmado pelo catálogo** |
+| RPC legada de 5 parâmetros | **P0 — continua exposta** |
+| RPC atual de 11 parâmetros | **P0 — aprovação não estrita na própria RPC; falta guard DB** |
+| Notificação de motoristas | **P0 — ainda usa capacidade legada** |
+| CI e replay isolado no HEAD do PR | **Verdes; não representam aplicação remota** |
+
+O resultado verde da CI não altera esta conclusão: a fixture instala deliberadamente a RPC antiga, aplica as migrations corretivas e valida o estado esperado num ambiente isolado. O catálogo remoto continua a demonstrar que esse estado ainda não está instalado em produção.
+
+### Implicação para a correção
+
+A sequência corretiva deve preservar defesa em profundidade: remover a RPC legada; notificar apenas motoristas com licença e veículo administrativamente aprovados e documentação válida; exigir `verification_status = 'approved'` na RPC atual; instalar o trigger de atribuição para impedir bypass por outros caminhos de escrita; e testar chamadas diretas às duas assinaturas, estados pendentes/rejeitados, concorrência e reatribuição. A aplicação remota permanece bloqueada até à reconciliação do ledger, replay isolado e autorização explícita.
