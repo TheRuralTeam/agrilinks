@@ -311,10 +311,6 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
-  IF NEW.driver_id IS NULL THEN
-    RETURN NEW;
-  END IF;
-
   IF TG_OP = 'UPDATE' AND OLD.pre_order_id IS NOT NULL THEN
     v_is_marketplace := true;
   END IF;
@@ -363,6 +359,12 @@ BEGIN
     NEW.route_duration_minutes := NULL;
     NEW.accepted_at := NULL;
     NEW.driver_commitment_confirmed_at := NULL;
+  END IF;
+
+  -- Unassignment has now been fully normalized. Rows without a driver must
+  -- return before the assignment-only validation below, not before cleanup.
+  IF NEW.driver_id IS NULL THEN
+    RETURN NEW;
   END IF;
 
   v_assignment_changed := TG_OP = 'INSERT'
