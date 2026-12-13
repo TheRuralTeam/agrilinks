@@ -181,3 +181,60 @@ Correção aplicada na branch do PR #130:
 A fixture já contém casos negativos para licença pendente, veículo pendente e seguro expirado. Com os predicados estritos, apenas o motorista com licença e veículo aprovados deve receber a notificação. A correção foi gravada no commit `12a7184f200eae76c5a2308193f14c08f5faf635`.
 
 **Estado:** correção de código gravada; a nova execução de CI ainda é necessária para confirmar. Não houve qualquer alteração no Supabase remoto. Se o teste revelar uma divergência adicional entre os estados de aprovação usados no schema real e na fixture, deverá ser corrigida com base nos constraints/valores efetivos, sem relaxar a elegibilidade.
+
+
+---
+
+## Aditamento de segurança P0 — verificação direta do estado remoto (2026-12-13)
+
+### Método e âmbito
+
+Foram consultados em modo exclusivamente read-only o ledger remoto, pg_proc/pg_get_functiondef, to_regprocedure e pg_trigger. Não houve DDL, DML, alteração de ledger, deploy ou mudança de dados.
+
+### Resultado efetivo
+
+1. A assinatura legada public.submit_freight_quote(uuid,text,numeric,numeric,integer) continua instalada.
+2. A assinatura atual de 11 parâmetros também continua instalada.
+3. Ambas são SECURITY DEFINER, usam search_path = '' e têm EXECUTE concedido a authenticated e service_role.
+4. A RPC antiga continua a confiar em users.load_capacity_kg e não seleciona carta nem veículo registado.
+5. A RPC de 11 parâmetros ainda usa verification_status <> 'rejected' para carta e veículo. Isoladamente, isso não significa aprovação administrativa estrita.
+6. to_regprocedure('private.enforce_approved_driver_freight_assignment()') devolveu NULL.
+7. Não foi encontrado o trigger trg_enforce_approved_driver_freight_assignment nem trigger que invoque essa função em freight_loads.
+8. O ledger remoto consultado não contém as versões 20261206120000 e 20261208130000.
+
+### Consequência
+
+A proteção de atribuição definida em 20261208130000_require_approved_driver_dispatch.sql não está presente no catálogo remoto observado. A RPC legada continua executável e a RPC atual, sem o trigger, não demonstra o requisito de aprovação estrita.
+
+**Classificação: P0 — bloquear certificação do transporte e qualquer afirmação de que a elegibilidade de motoristas está protegida em produção.**
+
+### Relação entre migrations e testes
+
+- 20261206120000_notify_drivers_using_registered_vehicle_capacity.sql remove a assinatura legada de 5 parâmetros e endurece a seleção de motoristas notificados.
+- 20261208130000_require_approved_driver_dispatch.sql cria a função privada e o trigger que bloqueiam atribuições sem carta e veículo aprovados, além de endurecer notificações.
+- supabase/tests/driver_load_notifications.test.sql testa remoção da RPC antiga, elegibilidade de notificações e atribuições positivas/negativas.
+- A fixture de CI instala deliberadamente a RPC antiga, executa ambas as migrations e corre o teste. Este cenário isolado não prova aplicação na base remota.
+
+### Estado CI associado ao commit auditado
+
+Commit: 7667ba34bd646a6671fd54fd16aa32dca808e9ee.
+
+- Driver freight notification SQL run 49073036916: success.
+- CI run 49073036936: success.
+- Supabase clean migration replay run 49073036996: success.
+
+Estes resultados confirmam o comportamento do cenário isolado e a reconstrução limpa do schema versionado. Não substituem a evidência read-only do catálogo remoto.
+
+### Próximos passos obrigatórios
+
+1. Produzir a matriz completa entre todos os ficheiros locais de migration e todas as versões do ledger remoto, identificando nomes, timestamps, dependências, conteúdo equivalente e lacunas.
+2. Determinar se alguma migration posterior aplicou parte do conteúdo das migrations ausentes sob outra versão. A ausência do timestamp não prova, isoladamente, ausência de cada instrução; a inspeção do catálogo confirmou, contudo, a ausência da função e do trigger de proteção.
+3. Rever migrations e testes com o schema real, incluindo permissões, estados de aprovação, concorrência e idempotência.
+4. Reproduzir a sequência de correção em PostgreSQL isolado.
+5. Preparar plano de aplicação controlada e rollback. Não executar db push, migration repair, DDL ou DML remoto sem revisão e autorização explícita.
+
+### Decisão de produto — rateio do transporte em cargas agrupadas
+
+Foi aceite como princípio que o custo de transporte por comprador seja proporcional ao peso transportado e à distância atribuível à respetiva paragem, com o valor individual apresentado antes do pagamento.
+
+Para não cobrar duas vezes os troços partilhados, a implementação deverá calcular o rateio por segmentos da rota: em cada segmento, distribuir o custo entre as encomendas efetivamente a bordo proporcionalmente ao respetivo peso; somar a parcela de cada encomenda ao longo dos segmentos percorridos. O total das parcelas tem de reconciliar exatamente com o preço total da operação, com regra explícita para arredondamentos. O comprador deve ver o valor individual e a base de cálculo antes de confirmar o pagamento. Cada parcela permanece associada à sua encomenda, intent e alocação financeira.
