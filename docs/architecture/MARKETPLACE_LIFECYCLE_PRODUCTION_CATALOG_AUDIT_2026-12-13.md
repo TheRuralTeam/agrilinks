@@ -262,3 +262,69 @@ Dois casos têm evidência adicional direta e são bloqueadores P0:
 | 20261208130000_require_approved_driver_dispatch.sql | Ausente | Função guard e trigger de atribuição não existem |
 
 A próxima etapa da reconciliação é resolver os 128 ficheiros locais e 112 registos remotos sem par nominal, começando pelos migrations de produção que afetam pagamentos, transporte, segurança, RLS e histórico. A correspondência exige comparação de conteúdo quando disponível e verificação dos objetos resultantes no catálogo. Não usar repair/push para preencher lacunas automaticamente.
+
+
+## Segunda passagem da reconciliação — classificação por timestamp e nome (2026-12-13)
+
+Árvore Git consultada no commit `3564e997cf423936a8933b02a272d270b249b429`; ledger remoto consultado novamente no mesmo projeto.
+
+| Métrica | Resultado |
+|---|---:|
+| Ficheiros locais | 270 |
+| Registos remotos | 254 |
+| Correspondências exatas por timestamp | 91 |
+| Correspondências candidatas por nome normalizado único | 51 |
+| Ficheiros locais ainda sem par nominal | 128 |
+| Registos remotos ainda sem par nominal | 112 |
+| Registos remotos sem nome descritivo | 63 |
+
+**Nota de metodologia:** 179 ficheiros locais não têm timestamp igual no ledger (270 - 91). Desses, 51 têm um candidato único por nome normalizado, restando 128 sem par nominal. O mesmo critério deixa 112 registos remotos sem par nominal. Estes números não identificam migrations pendentes: os pares por nome continuam a exigir comparação semântica do SQL e validação dos objetos.
+
+### Migrations críticas com candidato nominal
+
+Das 78 migrations locais críticas sem timestamp exato, 33 têm um candidato remoto único pelo nome normalizado. Exemplos relevantes:
+
+| Ficheiro local | Candidato no ledger remoto | Classificação |
+|---|---|---|
+| `20261202120000_harden_p2p_payment_catalogue_and_reconciliation.sql` | `20261202123954` — `harden_p2p_payment_catalogue_and_reconciliation` | Candidato, conteúdo por validar |
+| `20261202130000_disable_legacy_p2p_marketplace_checkout.sql` | `20261202124339` — `disable_legacy_p2p_marketplace_checkout` | Candidato, conteúdo por validar |
+| `20261202170000_configurable_payment_recipient_workflow.sql` | `20261202154842` — `configurable_payment_recipient_workflow` | Candidato, conteúdo por validar |
+| `20261014110000_driver_accept_load_pickup_and_gps_workflow.sql` | `20261014090931` — `driver_accept_load_pickup_and_gps_workflow` | Candidato, conteúdo por validar |
+| `20261014170000_fix_ambiguous_id_submit_freight_quote.sql` | `20261014095710` — `fix_ambiguous_id_submit_freight_quote` | Candidato, conteúdo por validar |
+
+As restantes migrations críticas sem timestamp exato e sem candidato nominal único incluem as baselines de pré-compra/encomendas, checkout e settlement, reconciliação financeira, alocações e release, evidência de entrega, beneficiários P2P, proteção de RPCs e as duas migrations de elegibilidade de motorista. Cada uma precisa de investigação por objetos e conteúdo; não se deve aplicar automaticamente.
+
+### Correção de interpretação sobre a migration de payout
+
+O ficheiro local de proteção de payout é `20261205230617_secure_marketplace_release_and_payout_bank_details.sql`. A versão `20261205230617` existe no ledger remoto, embora o nome descritivo remoto conserve o prefixo histórico `20261205100100_secure_marketplace_release_and_payout_bank_details`. Portanto, este item tem correspondência exata por timestamp; não deve ser listado como migration ausente. O catálogo remoto também contém as tabelas de payout e as funções administrativas relacionadas.
+
+## Verificação adicional do catálogo financeiro e de transporte
+
+### Gate de libertação financeira — evidência positiva
+
+A definição remota de `admin_release_marketplace_allocations_after_delivery(uuid)` foi lida através de `pg_get_functiondef`. A função exige, antes de libertar as três alocações:
+
+- carga em estado `delivered`, com fornecedor, motorista e comprador;
+- confirmação de entrega do motorista, confirmação de recebimento do comprador, handover do fornecedor, pickup do motorista e registo de evidência associado à carga;
+- pré-compra ligada em estado aceite/concluído e com `payment_status = 'paid'`;
+- intent `succeeded`, com snapshot financeiro, referência de pagamento e reconciliação bancária independente correspondente;
+- montante, moeda, destinatário, referência de transferência e crédito bancário coerentes com o snapshot;
+- separação de funções entre o revisor da reconciliação e o administrador que liberta;
+- exatamente três alocações bloqueadas (seller, driver, platform_fee), com montantes e soma reconciliados;
+- retry idempotente se as três já estiverem disponíveis; bloqueio de estados parciais.
+
+A função está instalada como `SECURITY DEFINER` com `search_path = ''`. O catálogo mostra EXECUTE para `authenticated` e `service_role`; a autorização funcional depende de `assert_payment_admin()`, cuja implementação e grants continuam a integrar a revisão de segurança.
+
+Esta evidência confirma a presença do gate de libertação no catálogo; não prova um pagamento real, reconciliação bancária real ou E2E de produção.
+
+### Nova confirmação do blocker P0 de elegibilidade do motorista
+
+A função remota `notify_verified_drivers_of_preorder_load()` foi lida integralmente. A definição ainda filtra por `users.load_capacity_kg` e não exige carta aprovada nem veículo registado/aprovado. A assinatura antiga de cinco parâmetros de `submit_freight_quote` continua instalada. A função privada `private.enforce_approved_driver_freight_assignment()` e o trigger correspondente continuam ausentes.
+
+Isto reforça que as migrations locais `20261206120000` e `20261208130000` não estão refletidas no catálogo remoto observado. O risco não é apenas uma lacuna de timestamp: o comportamento efetivo da função de notificação e a existência da RPC legada confirmam a regressão.
+
+### Estado da auditoria
+
+- Consultas executadas: exclusivamente leitura do ledger, catálogo, definições de funções, triggers e colunas.
+- Nenhum dado de negócio foi lido em detalhe ou alterado nesta passagem.
+- Nenhum DDL/DML, migration repair, db push, deploy ou merge foi executado.
