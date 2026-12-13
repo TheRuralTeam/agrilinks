@@ -33,14 +33,19 @@ create table private.identity_verification_cases (
 create table public.marketplace_payout_beneficiaries (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null,
-  status text not null default 'pending'
+  status text not null default 'pending',
+  verified_at timestamptz,
+  verified_by uuid,
+  rejection_reason text,
+  updated_at timestamptz not null default now()
 );
 
 create table public.p2p_beneficiaries (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null,
   status text not null default 'pending',
-  availability_status text not null default 'offline'
+  availability_status text not null default 'offline',
+  updated_at timestamptz not null default now()
 );
 
 create table public.p2p_beneficiary_accounts (
