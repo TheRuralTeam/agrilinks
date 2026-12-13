@@ -291,3 +291,41 @@ A sincronização é serializada por carga dentro da página e aplica espera pro
 - Não foi validado o comportamento em dispositivos móveis ou browsers com armazenamento privado/restrito.
 
 **Estado:** implementação Web preparada no PR; testes automatizados pendentes de execução no HEAD actual; validação IndexedDB/browser e integração remota não realizadas. Não certificar rastreamento offline nem aplicar a migration à produção.
+
+
+## ADENDA — gate de qualidade pré-deployment Web e correcção TypeScript (2026-12-13)
+
+Foi criado `docs/qa/PRE_DEPLOYMENT_QUALITY_GATE_WEB_2026-12-13.md`, que formaliza os gates de integridade/dependências, frontend/TypeScript, backend/Edge Functions, Supabase/RLS/migrations, segurança/privacidade, UI/UX/acessibilidade/responsividade, E2E/resiliência e fluxos críticos do marketplace.
+
+### Falha encontrada e correcção
+
+No CI do HEAD `f5015b0f8e8002e87cdfa465a3535fa62c3b8150`, o lint passou, mas `type-check:strict` falhou em dois pontos de `src/lib/freightLocationOutbox.test.ts`:
+
+- argumento `stable-id` não era compatível com o tipo template inferido a partir de `crypto.randomUUID()`;
+- o helper de teste passava identificadores arbitrários, embora a função só devesse exigir um identificador estável string (a validação de UUID pertence ao contrato servidor/RPC).
+
+A assinatura de `createQueuedFreightLocation` foi corrigida para declarar explicitamente `sampleId: string = crypto.randomUUID()`. Isto mantém UUID como valor gerado por omissão e permite injectar IDs determinísticos nos testes. Não se desactivou nem relaxou o TypeScript strict.
+
+Correcção: commit `5a8ba23ea8b1081f070b071dac2ea5f0872cc39d` — `fix(gps): aceita identificadores estáveis nos testes da fila`.
+
+### Estado de validação
+
+A execução inicial no HEAD anterior confirmou:
+- lint: success;
+- TypeScript strict: failure, com os dois erros acima;
+- testes e build: skipped por dependência da etapa TypeScript;
+- marketplace SQL integration: success;
+- Supabase clean migration replay: success;
+- driver freight notification SQL: success.
+
+A validação foi reiniciada depois da correcção e da documentação. Os resultados do novo HEAD têm de ser consultados antes de qualquer decisão; não presumir que a correcção resolveu todos os bloqueios.
+
+### Limitações ainda abertas
+
+- A outbox GPS usa IndexedDB no browser, mas os testes unitários actuais usam um store em memória; falta teste de integração com IndexedDB real.
+- Falta provar recuperação de amostras pendentes após refresh/fecho e reabertura do separador, reconexão, quota excedida e múltiplos separadores.
+- A página ainda exige que o motorista inicie explicitamente a partilha GPS após regressar à página; a recuperação visível/sincronização de amostras pendentes após reload deve ser validada e melhorada sem reactivar tracking sem consentimento.
+- Browser E2E e revisão visual no commit exacto permanecem bloqueados até existir Preview Vercel válida.
+- Não houve deployment, merge nem alteração remota do Supabase.
+
+**Decisão:** manter PR #130 em Draft. Não iniciar deployments até a CI integral ficar verde no HEAD exacto, a revisão de segurança/UX terminar e os testes browser essenciais estarem executados.
