@@ -6,14 +6,16 @@ INSERT INTO public.users (id, user_type, email_verified) VALUES
   ('10000000-0000-0000-0000-000000000003', 'motorista', true),
   ('10000000-0000-0000-0000-000000000004', 'motorista', true),
   ('10000000-0000-0000-0000-000000000005', 'motorista', true),
-  ('10000000-0000-0000-0000-000000000006', 'motorista', true);
+  ('10000000-0000-0000-0000-000000000006', 'motorista', true),
+  ('10000000-0000-0000-0000-000000000007', 'motorista', true);
 
 INSERT INTO public.driver_licenses (driver_id, verification_status, issued_at, expires_at) VALUES
   ('10000000-0000-0000-0000-000000000002', 'approved', current_date - 30, current_date + 30),
   ('10000000-0000-0000-0000-000000000003', 'pending_review', current_date - 30, current_date + 30),
   ('10000000-0000-0000-0000-000000000004', 'approved', current_date - 30, current_date + 30),
   ('10000000-0000-0000-0000-000000000005', 'approved', current_date - 30, current_date + 30),
-  ('10000000-0000-0000-0000-000000000006', 'pending_review', current_date - 30, current_date + 30);
+  ('10000000-0000-0000-0000-000000000006', 'pending_review', current_date - 30, current_date + 30),
+  ('10000000-0000-0000-0000-000000000007', 'pending_review', current_date - 30, current_date + 30);
 
 INSERT INTO public.driver_vehicles (
   driver_id, is_active, verification_status, capacity_kg,
@@ -29,6 +31,8 @@ INSERT INTO public.driver_vehicles (
   ('10000000-0000-0000-0000-000000000005', true, 'pending_review', 1500,
    true, true, true, 'good', current_date + 30, current_date + 30, current_date + 30),
   ('10000000-0000-0000-0000-000000000006', true, 'approved', 1500,
+   true, true, true, 'good', current_date + 30, current_date + 30, current_date + 30),
+  ('10000000-0000-0000-0000-000000000007', true, 'pending_review', 1500,
    true, true, true, 'good', current_date + 30, current_date + 30, current_date + 30);
 
 CREATE TRIGGER trg_notify_verified_drivers_of_preorder_load
@@ -179,5 +183,67 @@ BEGIN
   END;
 END;
 $$;
+
+
+-- Existing available loads must be delivered to a driver who becomes eligible later.
+INSERT INTO public.freight_loads (
+  id, pre_order_id, status, created_by, product_name, weight_kg, origin_label, destination_label
+) VALUES (
+  '20000000-0000-0000-0000-000000000004',
+  '30000000-0000-0000-0000-000000000004',
+  'available',
+  '10000000-0000-0000-0000-000000000001',
+  'Arroz', 900, 'Malanje', 'Luanda'
+);
+
+UPDATE public.driver_licenses
+SET verification_status = 'approved'
+WHERE driver_id = '10000000-0000-0000-0000-000000000007';
+
+-- The vehicle is still pending, so licence approval alone must not notify.
+DO $
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM public.notifications
+    WHERE user_id = '10000000-0000-0000-0000-000000000007'
+      AND metadata->>'freight_load_id' = '20000000-0000-0000-0000-000000000004'
+  ) THEN
+    RAISE EXCEPTION 'Driver was notified before vehicle approval';
+  END IF;
+END;
+$;
+
+UPDATE public.driver_vehicles
+SET verification_status = 'approved'
+WHERE driver_id = '10000000-0000-0000-0000-000000000007';
+
+DO $
+BEGIN
+  IF (
+    SELECT count(*) FROM public.notifications
+    WHERE user_id = '10000000-0000-0000-0000-000000000007'
+      AND metadata->>'freight_load_id' = '20000000-0000-0000-0000-000000000004'
+  ) <> 1 THEN
+    RAISE EXCEPTION 'Newly eligible driver was not notified exactly once about the existing load';
+  END IF;
+END;
+$;
+
+-- Repeated eligible vehicle updates must not duplicate the same load notification.
+UPDATE public.driver_vehicles
+SET maintenance_valid_until = current_date + 31
+WHERE driver_id = '10000000-0000-0000-0000-000000000007';
+
+DO $
+BEGIN
+  IF (
+    SELECT count(*) FROM public.notifications
+    WHERE user_id = '10000000-0000-0000-0000-000000000007'
+      AND metadata->>'freight_load_id' = '20000000-0000-0000-0000-000000000004'
+  ) <> 1 THEN
+    RAISE EXCEPTION 'Repeated eligibility update duplicated the load notification';
+  END IF;
+END;
+$;
 
 ROLLBACK;
