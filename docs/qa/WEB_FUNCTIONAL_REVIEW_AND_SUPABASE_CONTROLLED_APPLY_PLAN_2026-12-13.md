@@ -329,3 +329,12 @@ A validação foi reiniciada depois da correcção e da documentação. Os resul
 - Não houve deployment, merge nem alteração remota do Supabase.
 
 **Decisão:** manter PR #130 em Draft. Não iniciar deployments até a CI integral ficar verde no HEAD exacto, a revisão de segurança/UX terminar e os testes browser essenciais estarem executados.
+
+
+### Recuperação explícita da outbox após reabertura
+
+Na revisão adicional de `ProximasCargas.tsx), foi identificado que as amostras antigas permaneciam guardadas no IndexedDB após refresh, mas só eram sincronizadas quando chegava uma nova amostra GPS ou um evento `online`. Ao retomar explicitamente a partilha GPS, a página agora chama primeiro a rotina de flush da outbox antes de depender de uma nova leitura GPS.
+
+Correcção: commit `30e95d87b43e3c22e6f8f6125be53f34e1bc2998` — `fix(gps): sincroniza amostras pendentes ao retomar a partilha`.
+
+A retoma continua a exigir acção explícita do motorista; não reactivamos tracking nem recolha de localização silenciosamente após reload. Falta ainda apresentar contagem/estado visível de amostras pendentes e validar o fluxo em browser com IndexedDB real.
