@@ -168,6 +168,7 @@ WITH imported AS (
       AND vehicle.id IS NOT NULL
       AND fl.route_distance_km > 0
       AND fl.route_duration_minutes > 0
+      AND fl.accepted_at IS NOT NULL
       AND fl.origin_lat IS NOT NULL AND fl.origin_lng IS NOT NULL
       AND fl.destination_lat IS NOT NULL AND fl.destination_lng IS NOT NULL THEN fl.accepted_at ELSE NULL END,
     CASE WHEN fl.driver_quote_status = 'approved'
@@ -176,6 +177,7 @@ WITH imported AS (
       AND vehicle.id IS NOT NULL
       AND fl.route_distance_km > 0
       AND fl.route_duration_minutes > 0
+      AND fl.accepted_at IS NOT NULL
       AND fl.origin_lat IS NOT NULL AND fl.origin_lng IS NOT NULL
       AND fl.destination_lat IS NOT NULL AND fl.destination_lng IS NOT NULL THEN fl.accepted_at ELSE NULL END
   FROM public.freight_loads AS fl
