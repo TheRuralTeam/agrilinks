@@ -160,9 +160,7 @@ ALTER TABLE public.freight_load_proposals ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.freight_load_proposal_events ENABLE ROW LEVEL SECURITY;
 
 CREATE OR REPLACE FUNCTION private.can_view_freight_load_proposal(
-  p_freight_load_id uuid,
-  p_driver_id uuid,
-  p_status text
+  p_proposal_id uuid
 )
 RETURNS boolean
 LANGUAGE sql
@@ -172,24 +170,25 @@ SET search_path = ''
 AS $function$
   SELECT EXISTS (
     SELECT 1
-    FROM public.freight_loads AS fl
-    WHERE fl.id = p_freight_load_id
+    FROM public.freight_load_proposals AS proposal
+    JOIN public.freight_loads AS fl ON fl.id = proposal.freight_load_id
+    WHERE proposal.id = p_proposal_id
       AND (
         fl.buyer_id = (SELECT auth.uid())
-        OR p_driver_id = (SELECT auth.uid())
+        OR proposal.driver_id = (SELECT auth.uid())
         OR (
           fl.supplier_id = (SELECT auth.uid())
-          AND p_status IN ('selected', 'approved', 'rejected', 'legacy_assigned')
+          AND proposal.status IN ('selected', 'approved', 'rejected', 'legacy_assigned')
         )
         OR public.is_agrilink_admin()
       )
   );
 $function$;
 
-REVOKE ALL ON FUNCTION private.can_view_freight_load_proposal(uuid,uuid,text)
+REVOKE ALL ON FUNCTION private.can_view_freight_load_proposal(uuid)
   FROM PUBLIC, anon;
 GRANT USAGE ON SCHEMA private TO authenticated;
-GRANT EXECUTE ON FUNCTION private.can_view_freight_load_proposal(uuid,uuid,text)
+GRANT EXECUTE ON FUNCTION private.can_view_freight_load_proposal(uuid)
   TO authenticated;
 
 DROP POLICY IF EXISTS "Marketplace participants view freight proposals"
@@ -198,7 +197,7 @@ CREATE POLICY "Marketplace participants view freight proposals"
   ON public.freight_load_proposals
   FOR SELECT TO authenticated
   USING (
-    (SELECT private.can_view_freight_load_proposal(freight_load_id, driver_id, status))
+    (SELECT private.can_view_freight_load_proposal(id))
   );
 
 REVOKE ALL ON public.freight_load_proposals FROM PUBLIC, anon, authenticated;
