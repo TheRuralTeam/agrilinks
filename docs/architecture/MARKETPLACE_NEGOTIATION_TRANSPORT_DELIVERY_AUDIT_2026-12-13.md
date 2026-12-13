@@ -271,3 +271,10 @@ A nova gate comercial é aplicada apenas quando `freight_loads.pre_order_id` est
 A coluna `supplier_quote_approved` passa a ter default `false`; cargas marketplace sem motorista são normalizadas para `false`. A trigger de atribuição exige preço acordado, aprovação do comprador e aprovação do fornecedor para cargas marketplace, mas não impõe essas aprovações comerciais às cargas genéricas.
 
 O ledger `freight_load_proposal_events` é append-only: UPDATE/DELETE são bloqueados por trigger e a eliminação do actor é restringida para preservar a autoria.
+
+
+### Reabertura segura após desatribuição
+
+A atribuição marketplace exige agora, além das flags comerciais, uma proposta persistida com o mesmo motorista e veículo, estado `approved`, selecção do comprador registada e resposta do fornecedor registada. A RPC genérica de aceitação não consegue reutilizar flags antigas para contornar esta condição.
+
+Quando uma carga marketplace não paga é reaberta para `available`, `open` ou `agendado` e perde o motorista, a trigger encerra a proposta anteriormente aprovada como `superseded`, grava o evento e limpa preço, veículo, distância/duração e aprovações antigas. Não permite esta reabertura depois de o pagamento começar nem depois de a carga entrar noutro estado operacional. A nova atribuição exige uma nova proposta, nova selecção e nova aprovação do fornecedor.
