@@ -412,7 +412,7 @@ const ProximasCargas = () => {
           id: proposal.id,
           status: proposal.status,
           price: Number(proposal.price),
-          price_method: proposal.price_method,
+          price_method: proposal.price_method === 'suggested' ? 'suggested' : 'manual',
           revision: Number(proposal.revision),
         };
       }
