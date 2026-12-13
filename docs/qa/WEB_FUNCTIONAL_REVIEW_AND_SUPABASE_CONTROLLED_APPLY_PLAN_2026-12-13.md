@@ -1,3 +1,20 @@
+# ADENDA — estado de validação após revisão contínua (2026-12-13 08:25 UTC)
+
+> Este adendo actualiza o estado de execução; não substitui nem apaga as evidências históricas abaixo.
+
+- PR: #130 — permanece Draft, aberto e não merged.
+- HEAD desta adenda: `25f07b4f1980dbcacfa7c47642f4f22150952d08`.
+- Commit anterior `b7ed063ae9c5c34f7169f04b15acfeb0e09f7ac4`: CI, clean replay (push e pull_request) e Driver freight notification SQL terminaram com sucesso.
+- Commit actual: o job `Marketplace SQL integration tests (isolated PostgreSQL fixtures)` terminou com sucesso no run `49086850775`; build, clean migration replay, driver notification verification e análise TypeScript ainda estavam em execução na última consulta. CodeQL terminou com conclusão `neutral`, não success. Supabase Preview foi skipped.
+- Alteração GPS em `src/pages/ProximasCargas.tsx`: a leitura agora ordena `recorded_at DESC` e escolhe a primeira amostra por carga. A CI do commit anterior passou; não existe ainda teste de componente/browser que prove o comportamento em runtime.
+- Alteração administrativa em `src/components/admin/AdminFreightOperations.tsx`: erros nas consultas de pré-compras e liquidações deixam de ser apresentados como ausência de registos. A UI mostra estado explícito de consulta indisponível. A alteração está pendente de build/type-check e de teste de componente com erros simulados.
+- Bloqueio GPS ainda aberto: `pendingLocationRef` continua em memória e retém no máximo uma amostra por carga. Não suporta recuperação após refresh/fecho/crash. A implementação de IndexedDB não deve avançar até confirmar o contrato RPC de batch, idempotência e semântica de ACK; retry após timeout pode duplicar histórico se o servidor não tiver chave de idempotência.
+- Bloqueio Web ainda aberto: a Preview Vercel continua indisponível/skip; não há browser E2E nem teste visual autenticado neste HEAD.
+- Supabase remoto: sem migrations, DDL, DML ou alterações financeiras executadas por esta sequência. A revisão remota descrita abaixo continua a ser evidência read-only anterior, não uma verificação pós-aplicação.
+- Decisão: manter PR #130 Draft; não fazer merge, deploy, aplicação de migrations nem certificação E2E.
+
+---
+
 # Revisão funcional Web e plano controlado de aplicação Supabase — 2026-12-13
 
 ## 1. Estado e evidência de referência
