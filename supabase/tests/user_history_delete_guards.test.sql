@@ -31,6 +31,7 @@ begin
      or position('public.p2p_transaction_events' in v_definition) = 0
      or position('public.freight_delivery_evidence' in v_definition) = 0
      or position('public.p2p_beneficiary_accounts' in v_definition) = 0
+     or position('public.payment_refunds' in v_definition) = 0
      or position('public.payment_authorized_recipients' in v_definition) = 0
      or position('public.authorized_payment_reconciliations' in v_definition) = 0
      or position('public.p2p_beneficiary_control_events' in v_definition) = 0 then
