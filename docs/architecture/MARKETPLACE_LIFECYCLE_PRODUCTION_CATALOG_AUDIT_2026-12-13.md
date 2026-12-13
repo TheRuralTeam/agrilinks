@@ -596,3 +596,33 @@ A constraint é criada `NOT VALID` e validada na mesma migration. O teste isolad
 - Clean replay pull_request `49077544680`: ainda em execução no momento desta atualização.
 
 Nenhuma migration foi aplicada ao Supabase remoto. Os blockers operacionais continuam: zero destinatários com custódia verificada e nenhuma versão legal publicada/aceite.
+
+
+---
+
+## Reparação forward-only do dispatch de motoristas — 2026-12-13
+
+O catálogo remoto ainda contém a RPC legada de 5 argumentos e não tem o trigger de aprovação de atribuição. Para evitar aplicar migrations antigas fora de ordem depois do ledger remoto de 12-12, foi criada uma migration de produção forward-only:
+
+`supabase/migrations/20261213140000_enforce_approved_driver_dispatch_forward.sql`
+
+A migration:
+- revoga e remove `submit_freight_quote(uuid,text,numeric,numeric,integer)` se ainda existir;
+- substitui `notify_verified_drivers_of_preorder_load()` para notificar apenas motoristas com email verificado, carta aprovada/válida e veículo ativo/aprovado, com capacidade, segurança, manutenção, inspeção e seguro válidos;
+- cria `private.enforce_approved_driver_freight_assignment()` como guard de fronteira de base de dados;
+- cria triggers separados para INSERT e UPDATE de atribuições. A separação foi feita após o teste isolado demonstrar que a forma combinada não bloqueava a autoatribuição no caminho INSERT;
+- bloqueia veículo ausente, capacidade insuficiente e autoatribuição, além de licença/veículo não aprovados ou documentos expirados.
+
+A RPC de 11 argumentos continua a ter internamente predicados menos estritos (`<> 'rejected'`), mas qualquer UPDATE que atribua driver/vehicle passa pelo trigger, que exige `approved`. O trigger passa a ser o gate autoritativo da atribuição.
+
+### Testes e correções do pipeline
+
+- Driver freight notification SQL run `49078453442`: success; aplica as duas migrations históricas e a migration forward-only, depois testa notificação, licença pendente, veículo pendente, seguro expirado, veículo ausente, capacidade insuficiente e autoatribuição.
+- CI run `49078453425`: Marketplace SQL integration job success; build success.
+- A primeira tentativa do teste driver falhou por um delimitador dollar-quote malformado no teste SQL; foi corrigido.
+- Uma execução de CI seguinte falhou porque o job principal não aplicava a migration forward-only antes de testar a nova regra de autoatribuição. O workflow `.github/workflows/ci.yml` foi alinhado para aplicar a mesma migration antes do teste; a execução posterior passou.
+- Clean migration replay run `49078453439`: ainda em execução no momento desta atualização.
+
+### Estado de produção
+
+A migration é apenas código na branch. A RPC legada e a ausência do guard continuam observadas no Supabase remoto até uma aplicação controlada e autorizada. Não executar `db push`, migration repair, DDL/DML, merge ou deploy sem autorização explícita e plano de rollback.
