@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS public.freight_load_proposals (
   origin_label text NOT NULL,
   destination_label text NOT NULL,
   currency text NOT NULL DEFAULT 'Kz',
-  price numeric(15,2) NOT NULL CHECK (price > 0 AND price <= 1000000000000),
+  price numeric(16,2) NOT NULL CHECK (price > 0 AND price <= 1000000000000),
   price_method text NOT NULL CHECK (price_method IN ('manual', 'suggested')),
   route_distance_km numeric(12,2) NOT NULL CHECK (route_distance_km > 0),
   route_duration_minutes integer NOT NULL CHECK (route_duration_minutes > 0),
