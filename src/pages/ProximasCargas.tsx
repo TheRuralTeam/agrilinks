@@ -31,6 +31,11 @@ import {
   FreightRoute,
 } from '../lib/freightGeo';
 import { toast } from 'sonner';
+import {
+  createQueuedFreightLocation,
+  flushFreightLocationOutbox,
+  freightLocationOutbox,
+} from '../lib/freightLocationOutbox';
 import { downloadFreightLoadPdf } from '../lib/freightPdf';
 import Loader from '../components/ui/Loader';
 
@@ -246,7 +251,7 @@ const ProximasCargas = () => {
   const [routeSetupSearchingPlaces, setRouteSetupSearchingPlaces] = useState(false);
   const locationWatchId = useRef<number | null>(null);
   const lastLocationWriteAt = useRef(0);
-  const pendingLocationRef = useRef<Record<string, FreightLoadLocation>>({});
+  const locationFlushInFlightRef = useRef<Set<string>>(new Set());
   const onlineFlushHandlerRef = useRef<(() => void) | null>(null);
   const locationRetryNoticeShown = useRef(false);
 
@@ -644,49 +649,65 @@ const ProximasCargas = () => {
     locationRetryNoticeShown.current = false;
     setSharingLocationFor(load.id);
 
-    const persistLocation = async (location: FreightLoadLocation) => {
-      if (!navigator.onLine) {
-        pendingLocationRef.current[load.id] = location;
-        setDriverLocations((previous) => ({ ...previous, [load.id]: location }));
-        return;
-      }
+    const flushPending = async () => {
+      if (!navigator.onLine || locationFlushInFlightRef.current.has(load.id)) return;
 
-      const { error } = await supabase.rpc('record_freight_load_location', {
-        p_freight_load_id: load.id,
-        p_latitude: location.latitude,
-        p_longitude: location.longitude,
-        p_accuracy_m: location.accuracy_m as number,
-        p_speed_mps: location.speed_mps as number,
-        p_heading_deg: location.heading_deg as number,
-        p_record_history: true,
-      });
+      locationFlushInFlightRef.current.add(load.id);
+      try {
+        await flushFreightLocationOutbox(load.id, freightLocationOutbox, async (sample) => {
+          const { error } = await supabase.rpc('record_freight_load_location_sample', {
+            p_freight_load_id: sample.freight_load_id,
+            p_sample_id: sample.sample_id,
+            p_latitude: sample.latitude,
+            p_longitude: sample.longitude,
+            p_accuracy_m: sample.accuracy_m,
+            p_speed_mps: sample.speed_mps,
+            p_heading_deg: sample.heading_deg,
+            p_sampled_at: sample.recorded_at,
+          });
 
-      if (error) {
-        if (error.code === '42501' || error.code === '22023') {
+          if (error) {
+            const syncError = new Error(error.message) as Error & { code?: string };
+            syncError.code = error.code;
+            throw syncError;
+          }
+        });
+
+        if (locationRetryNoticeShown.current) {
+          toast.success('Ligação restabelecida. As posições GPS pendentes foram sincronizadas.');
+          locationRetryNoticeShown.current = false;
+        }
+      } catch (error) {
+        const syncError = error as Error & { code?: string };
+        if (syncError.code === '42501' || syncError.code === '22023') {
           toast.error('A partilha GPS foi recusada pelo servidor. Confirme que esta carga está atribuída a si e em trânsito.');
           stopLocationSharing();
           return;
         }
-        pendingLocationRef.current[load.id] = location;
-        setDriverLocations((previous) => ({ ...previous, [load.id]: location }));
+
         if (!locationRetryNoticeShown.current) {
-          toast.error('Sem confirmação do servidor. A última posição será reenviada quando a ligação voltar.');
+          toast.error('Sem confirmação do servidor. As posições GPS permanecem guardadas neste dispositivo e serão reenviadas.');
           locationRetryNoticeShown.current = true;
         }
-        return;
-      }
-
-      delete pendingLocationRef.current[load.id];
-      setDriverLocations((previous) => ({ ...previous, [load.id]: location }));
-      if (locationRetryNoticeShown.current) {
-        toast.success('Ligação restabelecida. A posição GPS voltou a ser sincronizada.');
-        locationRetryNoticeShown.current = false;
+      } finally {
+        locationFlushInFlightRef.current.delete(load.id);
       }
     };
 
-    const flushPending = () => {
-      const pending = pendingLocationRef.current[load.id];
-      if (pending) void persistLocation(pending);
+    const persistLocation = async (location: FreightLoadLocation) => {
+      try {
+        const queuedSample = createQueuedFreightLocation(location);
+        // Persist before any network request so a refresh or tab close cannot lose it.
+        await freightLocationOutbox.enqueue(queuedSample);
+        setDriverLocations((previous) => ({ ...previous, [load.id]: location }));
+        if (navigator.onLine) await flushPending();
+      } catch (error) {
+        toast.error(
+          error instanceof DOMException && error.name === 'QuotaExceededError'
+            ? 'O armazenamento offline está cheio. Libere espaço antes de continuar a partilha GPS.'
+            : 'Não foi possível guardar a posição GPS neste dispositivo. A amostra não foi enviada.'
+        );
+      }
     };
     onlineFlushHandlerRef.current = flushPending;
     window.addEventListener('online', flushPending);
