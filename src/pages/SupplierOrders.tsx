@@ -18,7 +18,7 @@ interface SupplierOrder {
   total_price: number | null;
   created_at: string;
   product_name: string;
-  product_unit: string;
+  product_unit_snapshot: string | null;
   buyer_name: string;
   buyer_phone: string;
 }
@@ -100,7 +100,7 @@ export default function SupplierOrders() {
           return {
             ...order,
             product_name: productDetails.get(order.product_id)?.name || 'Produto',
-            product_unit: productDetails.get(order.product_id)?.unit || 'kg',
+            product_unit_snapshot: order.product_unit_snapshot || null,
             buyer_name: buyer?.full_name || 'Comprador',
             buyer_phone: buyer?.phone || '',
           } as SupplierOrder;
@@ -268,7 +268,7 @@ export default function SupplierOrders() {
           <div style={{ background: T.g50, borderRadius: R.md, padding: '10px 12px' }}>
             <p style={{ margin: 0, fontSize: 12.5, color: T.mid, fontWeight: 600 }}>Quantidade</p>
             <p style={{ margin: '3px 0 0', fontSize: 16, fontWeight: 800, color: T.ink }}>
-              {Number(order.quantity).toLocaleString('pt-AO')} {order.product_unit}
+              {Number(order.quantity).toLocaleString('pt-AO')} {order.product_unit_snapshot || 'Unidade não registada'}
             </p>
           </div>
           <div style={{ background: T.g50, borderRadius: R.md, padding: '10px 12px' }}>
