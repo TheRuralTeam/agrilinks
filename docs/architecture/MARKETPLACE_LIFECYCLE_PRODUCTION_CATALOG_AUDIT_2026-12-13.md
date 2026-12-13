@@ -110,6 +110,6 @@ A evolução deverá ser aditiva e compatível:
 
 ## Resultado
 
-<badge>Leitura concluída</badge>
+**Leitura concluída**
 
 O catálogo remoto foi consultado sem alterações. A auditoria estática e a auditoria do schema real apontam para as mesmas limitações de cardinalidade. O próximo passo seguro é reconciliar o ledger de migrations e reproduzir o schema localmente; só depois desenhar e testar a migration aditiva para propostas concorrentes e transporte agrupado.
