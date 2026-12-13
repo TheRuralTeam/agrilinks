@@ -390,3 +390,35 @@ A página `src/pages/Profile.tsx` apresentava propostas de frete ao fornecedor s
 - A UI corrigida ainda precisa de browser E2E e revisão visual no commit exacto.
 
 **Decisão:** manter PR #130 em Draft. Não fazer merge, deployment, nem aplicar migrations ao Supabase remoto nesta fase.
+
+
+## FASE B — propostas concorrentes de transporte (2026-12-13)
+
+### Implementação na branch
+
+- [x] Migration forward-only para propostas independentes por motorista/carga.
+- [x] Submissão/revisão sem atribuição imediata nem mutação da rota partilhada.
+- [x] Selecção exclusiva do comprador, com lock da carga e apenas uma proposta seleccionada.
+- [x] Aprovação/recusa independente do fornecedor.
+- [x] Atribuição final apenas depois da aprovação do fornecedor, com validação documental pela trigger existente.
+- [x] Encerramento das propostas concorrentes quando a atribuição fica concluída.
+- [x] Backfill conservador das atribuições legadas sem fabricar aprovação.
+- [x] RLS, RPC de leitura sujeito a RLS, privilégios mínimos e ledger privado.
+- [x] UI do motorista, comprador e fornecedor ligada aos novos RPCs e Realtime/polling.
+- [x] Teste de contrato/ACL integrado no clean replay.
+
+### Gates ainda por executar
+
+- [ ] Clean replay no HEAD exacto desta fase, incluindo a nova migration e teste.
+- [ ] Teste runtime com fixtures: pelo menos dois motoristas submetem propostas para a mesma carga; a carga permanece sem motorista.
+- [ ] Testar revisão idempotente do mesmo motorista e impedir propostas duplicadas.
+- [ ] Testar selecção concorrente do comprador e substituição da proposta seleccionada.
+- [ ] Testar recusa do fornecedor e selecção de uma proposta alternativa.
+- [ ] Testar aprovação do fornecedor com carta/veículo válidos e atribuição final única.
+- [ ] Testar rejeição da atribuição se carta, veículo, capacidade, manutenção, inspecção ou seguro deixarem de estar válidos após a proposta.
+- [ ] Testar que propostas concorrentes são fechadas depois da atribuição.
+- [ ] Regressão checkout, comissão, pagamento, entrega e reconciliação.
+- [ ] Browser E2E autenticado por comprador, fornecedor e motorista no Preview do commit exacto.
+- [ ] Revisão visual responsiva e acessibilidade dos três perfis.
+
+**Estado:** Implementação na branch — Em validação. Não certificada. Sem aplicação remota, merge ou deployment.
