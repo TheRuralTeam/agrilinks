@@ -143,6 +143,7 @@ interface BuyerFreightQuote {
   driver_id: string;
   driver_display_name: string;
   vehicle_display_name: string;
+  vehicle_id: string | null;
   product_name: string;
   weight_kg: number;
   origin_label: string;
@@ -150,8 +151,8 @@ interface BuyerFreightQuote {
   price: number;
   price_method: 'manual' | 'suggested';
   currency: string;
-  route_distance_km: number;
-  route_duration_minutes: number;
+  route_distance_km: number | null;
+  route_duration_minutes: number | null;
   revision: number;
   status: 'pending' | 'selected' | 'approved' | 'rejected' | 'superseded' | 'withdrawn' | 'legacy_assigned';
   selected_at: string | null;
@@ -3616,7 +3617,7 @@ const Profile = () => {
                           {quote.origin_label} → {quote.destination_label}
                         </div>
                         <div style={{ marginTop: 5, fontSize: 12, color: T.faint }}>
-                          {Number(quote.weight_kg).toLocaleString('pt-AO')} kg · {Number(quote.route_distance_km).toFixed(1)} km · {Math.round(quote.route_duration_minutes / 60)} h estimadas
+                          {Number(quote.weight_kg).toLocaleString('pt-AO')} kg · {quote.route_distance_km != null ? `${Number(quote.route_distance_km).toFixed(1)} km` : 'rota não registada'} · {quote.route_duration_minutes != null ? `${Math.round(quote.route_duration_minutes / 60)} h estimadas` : 'tempo não registado'}
                         </div>
                         <div style={{ marginTop: 5, fontSize: 11, color: T.muted }}>
                           Motorista: {quote.driver_display_name} · Veículo: {quote.vehicle_display_name}
@@ -3722,7 +3723,7 @@ const Profile = () => {
                               {proposal.origin_label} → {proposal.destination_label}
                             </div>
                             <div style={{ marginTop: 3, fontSize: 11, color: T.faint }}>
-                              {Number(proposal.weight_kg).toLocaleString('pt-AO')} kg · {Number(proposal.route_distance_km).toFixed(1)} km
+                              {Number(proposal.weight_kg).toLocaleString('pt-AO')} kg · {proposal.route_distance_km != null ? `${Number(proposal.route_distance_km).toFixed(1)} km` : 'rota não registada'}
                             </div>
                             <div style={{ marginTop: 4, fontSize: 11, color: T.muted }}>
                               Motorista: {proposal.driver_display_name} · Veículo: {proposal.vehicle_display_name}
