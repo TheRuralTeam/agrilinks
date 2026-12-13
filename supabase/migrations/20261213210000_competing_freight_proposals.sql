@@ -157,6 +157,7 @@ WITH imported AS (
         AND vehicle.id IS NOT NULL
         AND fl.route_distance_km > 0
         AND fl.route_duration_minutes > 0
+        AND fl.accepted_at IS NOT NULL
         AND fl.origin_lat IS NOT NULL AND fl.origin_lng IS NOT NULL
         AND fl.destination_lat IS NOT NULL AND fl.destination_lng IS NOT NULL THEN 'approved'
       ELSE 'legacy_assigned'
@@ -385,6 +386,7 @@ BEGIN
         AND approved_proposal.driver_id = NEW.driver_id
         AND approved_proposal.vehicle_id = NEW.vehicle_id
         AND approved_proposal.status = 'approved'
+        AND approved_proposal.selected_at IS NOT NULL
         AND approved_proposal.supplier_responded_at IS NOT NULL
     )
   ) THEN
