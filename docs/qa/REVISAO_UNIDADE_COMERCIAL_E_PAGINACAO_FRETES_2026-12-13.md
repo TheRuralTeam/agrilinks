@@ -11,7 +11,7 @@ A área do fornecedor obtinha a unidade a partir do registo actual de `products.
 
 ### Correcção
 - Adicionada a coluna nullable `pre_orders.product_unit_snapshot`.
-- A RPC `create_marketplace_pre_order(uuid,numeric,text,double precision,double precision,uuid)` passa a copiar `products.sale_unit` para a pré-compra dentro da mesma transacção que cria o pedido.
+- A RPC `create_marketplace_pre_order(uuid,numeric,text,double precision,double precision,uuid)` passa a copiar `products.sale_unit` para a pré-compra dentro da mesma transacção que cria o pedido.\n- Um trigger impede alterações posteriores ao snapshot, mesmo por operações administrativas que tentem actualizar essa coluna.
 - O caminho idempotente devolve a pré-compra já existente sem reescrever o snapshot.
 - O checkout agrupado continua a criar cada linha através da RPC de pré-compra; cada linha recebe o snapshot individual do produto.
 - A área do fornecedor e a área "Minhas compras" passam a ler a unidade guardada na pré-compra, nunca a unidade actual do anúncio.
