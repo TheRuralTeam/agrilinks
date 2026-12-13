@@ -222,6 +222,115 @@ UPDATE public.freight_loads
 SET supplier_quote_approved = false
 WHERE driver_id IS NULL;
 
+-- Enforce the commercial approvals at the same database boundary as the
+-- administrative driver/vehicle checks. No privileged alternate write path
+-- may assign a driver before buyer selection and supplier approval.
+CREATE OR REPLACE FUNCTION private.enforce_approved_driver_freight_assignment()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+DECLARE
+  v_assignment_changed boolean;
+  v_user_type text;
+  v_email_verified boolean;
+  v_license public.driver_licenses%ROWTYPE;
+  v_vehicle public.driver_vehicles%ROWTYPE;
+BEGIN
+  IF NEW.driver_id IS NULL THEN
+    RETURN NEW;
+  END IF;
+
+  v_assignment_changed := TG_OP = 'INSERT'
+    OR NEW.driver_id IS DISTINCT FROM OLD.driver_id
+    OR NEW.vehicle_id IS DISTINCT FROM OLD.vehicle_id
+    OR (NEW.status = 'accepted' AND OLD.status IS DISTINCT FROM 'accepted');
+
+  IF NOT v_assignment_changed THEN
+    RETURN NEW;
+  END IF;
+
+  IF NEW.driver_quote_status IS DISTINCT FROM 'approved'
+    OR NEW.buyer_quote_approved IS DISTINCT FROM TRUE
+    OR NEW.supplier_quote_approved IS DISTINCT FROM TRUE
+    OR NEW.driver_offered_price IS NULL
+    OR NEW.driver_offered_price <= 0 THEN
+    RAISE EXCEPTION 'A driver may only be assigned after buyer selection, supplier approval and a valid agreed freight price'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF NEW.vehicle_id IS NULL THEN
+    RAISE EXCEPTION 'A registered, approved vehicle is required for freight assignment'
+      USING ERRCODE = '42501';
+  END IF;
+
+  SELECT u.user_type::text, u.email_verified
+    INTO v_user_type, v_email_verified
+  FROM public.users AS u
+  WHERE u.id = NEW.driver_id
+  FOR SHARE;
+
+  IF v_user_type IS DISTINCT FROM 'motorista'
+    OR v_email_verified IS DISTINCT FROM TRUE THEN
+    RAISE EXCEPTION 'Only an email-verified driver can be assigned to freight'
+      USING ERRCODE = '42501';
+  END IF;
+
+  SELECT dl.* INTO v_license
+  FROM public.driver_licenses AS dl
+  WHERE dl.driver_id = NEW.driver_id
+  FOR SHARE;
+
+  IF NOT FOUND
+    OR v_license.verification_status IS DISTINCT FROM 'approved'
+    OR v_license.issued_at > current_date
+    OR v_license.expires_at < current_date THEN
+    RAISE EXCEPTION 'A valid, administratively approved driving licence is required'
+      USING ERRCODE = '42501';
+  END IF;
+
+  SELECT dv.* INTO v_vehicle
+  FROM public.driver_vehicles AS dv
+  WHERE dv.id = NEW.vehicle_id
+    AND dv.driver_id = NEW.driver_id
+    AND dv.is_active IS TRUE
+  FOR SHARE;
+
+  IF NOT FOUND
+    OR v_vehicle.verification_status IS DISTINCT FROM 'approved' THEN
+    RAISE EXCEPTION 'The selected vehicle must be active and administratively approved'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF NEW.weight_kg IS NULL OR NEW.weight_kg <= 0
+    OR v_vehicle.capacity_kg < NEW.weight_kg THEN
+    RAISE EXCEPTION 'The approved vehicle capacity is insufficient for this freight load'
+      USING ERRCODE = '22023';
+  END IF;
+
+  IF v_vehicle.brakes_ok IS DISTINCT FROM TRUE
+    OR v_vehicle.tires_ok IS DISTINCT FROM TRUE
+    OR v_vehicle.lights_ok IS DISTINCT FROM TRUE
+    OR v_vehicle.body_condition = 'needs_attention' THEN
+    RAISE EXCEPTION 'The selected vehicle does not meet minimum safety requirements'
+      USING ERRCODE = '22023';
+  END IF;
+
+  IF v_vehicle.maintenance_valid_until IS NULL
+    OR v_vehicle.maintenance_valid_until < current_date
+    OR v_vehicle.inspection_valid_until IS NULL
+    OR v_vehicle.inspection_valid_until < current_date
+    OR v_vehicle.insurance_valid_until IS NULL
+    OR v_vehicle.insurance_valid_until < current_date THEN
+    RAISE EXCEPTION 'Vehicle maintenance, inspection and insurance must be valid'
+      USING ERRCODE = '22023';
+  END IF;
+
+  RETURN NEW;
+END;
+$function$;
+
 -- Remove the old load-level response RPC. All new responses must target a
 -- specific proposal, not a freight_load row that already implies assignment.
 DROP FUNCTION IF EXISTS public.respond_to_freight_quote(uuid, boolean);
