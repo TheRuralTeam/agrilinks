@@ -1,0 +1,173 @@
+# Auditoria do ciclo comercial, negociação, transporte e entrega — 2026-12-13
+
+## Estado e âmbito
+
+- Branch de auditoria: `audit/marketplace-lifecycle-20261213`.
+- Base auditada: `main` no commit `b9676e7de07edc13a761310aaff8f35217aff59a`.
+- Esta é uma auditoria estática do código e das migrations versionadas. **Não representa uma nova consulta ao catálogo da base de dados de produção**, nem prova de execução E2E.
+- Nenhuma migration foi aplicada, nenhum dado financeiro foi criado/alterado e nenhum deployment foi iniciado.
+- O PR #129 (modernização E2EE do chat) permanece independente, aberto e em Draft. Não é condição para misturar alterações comerciais/logísticas nesta branch.
+
+## Resumo executivo
+
+A plataforma já possui uma base funcional relevante: pré-compras, aceitação do fornecedor, criação automática de carga, validação de veículos e cartas, cálculo/validação de rota, negociação de preço com aprovação de comprador e fornecedor, localização do motorista, evidência de entrega, confirmação do comprador, checkout com snapshot financeiro, reconciliação bancária independente e libertação administrativa das alocações.
+
+O principal problema não é ausência total de funcionalidades. É que o modelo atual trata essencialmente **uma pré-compra como uma carga e uma carga como uma única proposta de motorista**, enquanto o fluxo pretendido exige propostas concorrentes, potencialmente várias encomendas/paragens numa operação de transporte e prova/recibo individual por encomenda. Há ainda limitações de auditoria histórica e o QR atual não é um desafio de confirmação de entrega de utilização única.
+
+Por isso, não se deve começar por acrescentar componentes visuais isolados. Primeiro é necessário normalizar as entidades e as invariantes transacionais no backend; depois ligar os ecrãs e só então certificar o fluxo completo.
+
+## 1. O que já existe
+
+### 1.1 Pré-compra e aceitação do fornecedor
+
+- `pre_orders` é a entidade comercial usada pelo comprador e pelo fornecedor.
+- A página `src/pages/MyPurchases.tsx` carrega as pré-compras do comprador, produtos, cargas relacionadas e evidência de entrega.
+- A página `src/pages/SupplierOrders.tsx` carrega as pré-compras dos produtos do fornecedor e permite responder com aceitação/recusa.
+- A migration `20261013113000_allow_pre_order_acceptance_without_gps_route.sql` cria automaticamente uma linha em `freight_loads` quando a pré-compra passa a `accepted`. A aceitação comercial não exige que a rota GPS já esteja completa; a rota é confirmada numa etapa posterior.
+- A criação automática usa `ON CONFLICT (pre_order_id) ... DO NOTHING`, em coerência com o índice único atual por pré-compra.
+
+### 1.2 Transporte e propostas
+
+- `freight_loads` contém os dados de origem/destino, produto, peso, comprador, fornecedor, motorista, estado e dados de rota.
+- Existe índice único parcial `freight_loads_pre_order_id_uidx` em `pre_order_id`, pelo que o modelo atual admite no máximo uma carga associada a cada pré-compra.
+- A proposta atual é guardada diretamente na própria linha de `freight_loads`, através de campos como `driver_id`, `driver_offered_price`, `driver_price_method` e `driver_quote_status`.
+- A RPC `submit_freight_quote` bloqueia a linha da carga (`FOR UPDATE`) e, ao submeter a proposta, atribui imediatamente `driver_id`, muda o estado da carga e grava o preço proposto. Assim, a primeira proposta ocupa a carga; não existe uma coleção independente de propostas concorrentes para comparação.
+- A migration de negociação tripartida mantém flags `buyer_quote_approved` e `supplier_quote_approved` na carga. A aprovação é, portanto, sobre a única proposta guardada na carga.
+- Há controlos relevantes que devem ser preservados: identidade e verificação do motorista, carta válida, veículo ativo, capacidade, condições de segurança, manutenção, inspeção, seguro, disponibilidade declarada e validação das coordenadas/rota.
+
+### 1.3 Recolha, GPS e evidência
+
+- Existem eventos e localização associados à carga, incluindo `freight_load_events`, `freight_load_locations` e histórico de localização.
+- O fluxo de entrega já exige confirmação de passagem pelo fornecedor/motorista e evidência do motorista.
+- `freight_delivery_evidence` tem uma restrição `UNIQUE(freight_load_id)`: uma evidência por carga, não uma evidência independente por encomenda/paragem.
+- A submissão de evidência exige motorista atribuído, carga em trânsito, fotografia e assinatura carregadas, coordenadas GPS e paths vinculados à carga e ao motorista.
+- A conclusão da pré-compra é separada da ação do motorista: a confirmação do motorista não equivale à aceitação do comprador.
+- A função de conclusão exige carga entregue, motorista atribuído, handover do fornecedor, recolha confirmada, entrega confirmada, evidência válida e pré-compra paga; só depois da confirmação do comprador a pré-compra pode passar a concluída.
+
+### 1.4 QR atual
+
+- A migration `20261007070000_freight_load_qr_access_and_pdf.sql` cria `freight_loads.qr_token`, preenche-o com um UUID aleatório, torna-o obrigatório e único.
+- A RPC `get_freight_load_qr_details(text)` usa esse token para consultar detalhes da carga, depois de autenticar e verificar se o utilizador é participante ou administrador.
+- Este token é persistente e serve para consulta de detalhes. **Não é** um código temporário de confirmação de recebimento: não há, nesta implementação, expiração, hash de challenge, limite de tentativas nem consumo single-use.
+
+### 1.5 Pagamento e controlo financeiro
+
+- O checkout `create_authorized_recipient_payment_intent` exige pré-compra aceite, pagamento ainda não iniciado, proposta de frete aprovada pelo motorista/comprador/fornecedor, termos financeiros existentes e beneficiário ativo/verificado com custódia AgriLink ou parceiro licenciado e verificação por pessoa diferente do criador.
+- O intent guarda snapshot financeiro imutável com comprador, fornecedor, motorista, pré-compra, carga, produto, frete, comissões, montantes líquidos, moeda e snapshot do beneficiário.
+- A arquitetura financeira existente separa intenção de pagamento, comprovativo, reconciliação independente e libertação administrativa. O comprovativo do comprador não deve ser interpretado como crédito bancário confirmado.
+- A RPC administrativa de libertação valida reconciliação, entrega e correspondência das três alocações (fornecedor, motorista e comissão da plataforma), com auditoria e idempotência.
+- O desenho atual é por pré-compra/carga. Ao introduzir transporte agrupado, o snapshot e as alocações têm de continuar individualizados por encomenda; não se pode somar ou misturar dinheiro de compradores diferentes numa única liquidação indiferenciada.
+
+### 1.6 Histórico
+
+- Existe `order_transaction_events`, com referências a pré-compra, encomenda e carga, tipo de evento, estado anterior/novo, ator, metadata e data.
+- As FKs para `pre_orders`, `orders` e `freight_loads` usam `ON DELETE CASCADE`. Isso permite que a remoção da entidade principal apague também eventos históricos, o que é inadequado para um ledger/auditoria durável.
+- Os triggers atuais usam ramificações `ELSIF` para detetar alterações de estado e pagamento. Se ambos mudarem na mesma operação, apenas o primeiro ramo é registado. O mesmo padrão aparece na lógica de eventos de encomenda/carga para estado versus atribuição de motorista.
+- A leitura do histórico deve continuar limitada aos participantes autorizados e administradores; o objetivo é reforçar a imutabilidade, não abrir o ledger.
+
+## 2. Lacunas confirmadas face ao fluxo pretendido
+
+| Requisito | Situação observada no código | Consequência |
+|---|---|---|
+| Mais de três motoristas podem propor para a mesma entrega | A proposta fica em colunas de `freight_loads` e atribui imediatamente o motorista | Não é possível comparar propostas concorrentes |
+| Comprador escolhe uma única proposta entre várias | Não existe entidade independente de proposta com estado próprio | A unicidade não pode ser aplicada sobre propostas concorrentes |
+| Uma carga agrupa várias encomendas/compradores | Uma carga tem `pre_order_id` único e a migration cria uma carga por pré-compra | Não há relação carga–várias encomendas nem paragens independentes |
+| Evidência e recebimento por encomenda/paragem | Evidência é única por `freight_load_id` | Não permite prova individual em entregas múltiplas |
+| QR/código temporário para confirmar recebimento | Token atual é persistente e de consulta | Não protege confirmação single-use |
+| Histórico completo de todos os estados/eventos | Trigger com `ELSIF`; FKs com cascade | Eventos podem faltar ou desaparecer com remoções |
+| Timeline compartilhada para comprador, fornecedor e motorista | Existem históricos de pré-compra/carga e chat direto, mas não foi comprovada uma timeline de negociação agregada com participantes e eventos | A interface pode apresentar uma visão incompleta ou fragmentada |
+| Histórico do motorista associado à negociação | O motorista surge em carga/eventos, mas não foi confirmada uma consulta unificada no histórico do motorista | A experiência pode divergir por perfil |
+
+## 3. Modelo de domínio pretendido (proposta, ainda não implementada)
+
+Os nomes abaixo são nomes de trabalho para a arquitetura. **Não se afirma que estas tabelas já existam.** Antes de criar migrations, comparar com o catálogo real, migrations completas, tipos gerados e dados existentes.
+
+1. **Negociação** — entidade agregadora vinculada à pré-compra/encomenda, com participantes, estado comercial e referências aos eventos. Pode ser materializada ou derivada se uma entidade persistente adicional não trouxer valor.
+2. **Propostas de transporte** — entidade independente por motorista/carga, com preço, método, veículo, rota, validade, estado (submetida, retirada, rejeitada, aceite, expirada), timestamps e ator. A aceitação deve ser atómica no servidor, com índice/constraint que impeça duas propostas aceites para o mesmo pedido de transporte.
+3. **Atribuição** — só ocorre depois da escolha da proposta; não atribuir o motorista no momento em que submete uma proposta.
+4. **Transporte agrupado** — relação explícita entre uma operação de transporte e várias encomendas; cada encomenda mantém o seu comprador, fornecedor, valor, pagamento e estado comercial. Uma operação pode conter várias paragens ordenadas.
+5. **Paragens e entregas** — cada paragem identifica a encomenda/recetor e tem estados, localização, timestamps, evidência e confirmação próprios. Entrega parcial conclui apenas a encomenda correspondente.
+6. **Confirmação QR/código** — challenge separado do token de consulta da carga, com segredo aleatório de alta entropia, hash persistido, prazo curto, limite de tentativas, single-use, vínculo a encomenda/paragem, comprador e entrega. A validação deve ser uma RPC transacional e idempotente. Nunca guardar o código em texto simples no banco.
+7. **Ledger de eventos** — eventos append-only com referências estáveis, sem cascatas destrutivas; registar separadamente alterações simultâneas de estado comercial, financeiro e logístico.
+8. **Timeline** — projeção de leitura que combina eventos autorizados da negociação, proposta, pagamento, transporte, evidência e recibo. A timeline não é fonte de verdade; as tabelas transacionais e os eventos auditáveis são.
+9. **Offline** — eventos do dispositivo devem ter UUID/idempotency key, timestamp do dispositivo e timestamp de receção do servidor. A sincronização nunca pode reverter estado confirmado nem duplicar evidência, pagamento ou entrega.
+
+## 4. Invariantes que não podem ser violadas
+
+- **Comercial:** aceitar uma pré-compra não significa que esteja paga ou entregue. Recusar/cancelar não apaga histórico.
+- **Propostas:** vários motoristas podem concorrer; no máximo uma proposta aceite por pedido de transporte; a atribuição do motorista decorre dessa aceitação no servidor.
+- **Financeiro:** comprovativo submetido não é crédito confirmado. Só reconciliação independente valida entrada de fundos. Nenhuma aprovação comercial ou evento logístico liberta dinheiro por si só.
+- **Logística:** recolha, trânsito, evidência, entrega pelo motorista e recebimento pelo comprador são eventos distintos.
+- **Entrega agrupada:** a confirmação de uma paragem não conclui as restantes; cada encomenda tem evidência, recibo e estado financeiro próprios.
+- **P2P:** utilizador verificado não é automaticamente beneficiário autorizado. Só beneficiários AgriLink/parceiro licenciado, com custódia validada e revisão independente, podem ser usados.
+- **Idempotência:** reenvios, callbacks duplicados, perda de rede e retries não criam pagamentos, propostas aceites, recibos ou eventos duplicados.
+- **Privacidade:** dados bancários e documentos privados não podem ser expostos em queries públicas, logs ou metadata do cliente.
+- **Auditoria:** operações críticas não apagam o rasto histórico; correções são eventos compensatórios, não reescrita silenciosa.
+
+## 5. Sequência de implementação
+
+### Fase A — auditoria e segurança do modelo
+- [x] Confirmar no código versionado o índice único carga–pré-compra e o modelo de proposta embutido em `freight_loads`.
+- [x] Confirmar evidência única por carga e semântica do QR persistente.
+- [x] Identificar o ledger de eventos e os riscos de `ELSIF`/cascade.
+- [ ] Consultar novamente o catálogo real e reconciliar o ledger de migrations antes de qualquer DDL.
+- [ ] Inventariar RLS, grants, RPCs, triggers, índices e dependências das páginas envolvidas.
+
+### Fase B — propostas concorrentes
+- [ ] Criar modelo independente de propostas, depois de definir a relação correta entre pedido e operação de transporte.
+- [ ] Mover atribuição do motorista para a aceitação atómica da proposta.
+- [ ] Impor no banco a aceitação única e testar concorrência (dois compradores/duas sessões a aceitar propostas ao mesmo tempo).
+- [ ] Atualizar a página do motorista e a comparação/seleção do comprador.
+
+### Fase C — transporte agrupado e paragens
+- [ ] Definir relação operação–encomendas e paragens ordenadas.
+- [ ] Preservar pagamentos, beneficiários, evidências e recibos por encomenda.
+- [ ] Suportar entregas parciais sem concluir outras encomendas.
+- [ ] Atualizar GPS, offline, eventos e administração.
+
+### Fase D — QR, confirmação e recibos
+- [ ] Implementar challenge temporário single-use por encomenda/paragem.
+- [ ] Implementar código manual de contingência, expiração e bloqueio por tentativas.
+- [ ] Criar ficha de recebimento auditável e PDF com referências e evidências.
+- [ ] Testar duplicação, expiração, reutilização, destinatário incorreto e rede offline.
+
+### Fase E — timeline e relatórios
+- [ ] Corrigir captura de eventos simultâneos e impedir cascatas destrutivas no histórico.
+- [ ] Expor timeline por participante através de RPC/query segura e paginação.
+- [ ] Integrar históricos de comprador, fornecedor, motorista e administração.
+- [ ] Criar métricas e relatórios com separação comercial, financeira e logística.
+
+### Fase F — certificação E2E
+- [ ] Dois ou mais compradores, fornecedores e motoristas.
+- [ ] Pelo menos quatro propostas concorrentes para um pedido.
+- [ ] Duas encomendas de compradores diferentes numa operação agrupada.
+- [ ] Entrega parcial, entrega completa, cancelamento e reatribuição.
+- [ ] Rede offline antes/durante/depois da recolha e entrega.
+- [ ] Comprovativo sem crédito, crédito reconciliado, duplicação e tentativa de libertação antecipada.
+- [ ] QR expirado, reutilizado, incorreto e código manual.
+- [ ] RLS negativo por perfil, idempotência e auditoria.
+- [ ] Preview web e testes com contas reais de QA antes de merge/deploy.
+
+## 6. Critério de conclusão
+
+O ciclo só pode ser declarado concluído quando os testes automatizados e E2E provarem, de forma independente, os estados comercial, financeiro e logístico. Um build verde ou replay de migrations não substitui testes com vários utilizadores e dados de ponta a ponta. Até lá, a AgriLink não deve ser descrita como E2E certificada.
+
+## 7. Próxima ação técnica
+
+A próxima alteração deve ser uma migration/PR pequena e isolada para corrigir o ledger de eventos e acrescentar testes de regressão, mas apenas depois de verificar o catálogo remoto e confirmar que a cadeia de migrations pode ser reproduzida localmente sem tocar em produção. A seguir, desenhar e testar a tabela de propostas concorrentes em clone limpo, sem remover os campos antigos até existir migração de dados e compatibilidade validada.
+
+## Referências do código auditado
+
+- `supabase/migrations/20260917165958_reconstruct_freight_loads_baseline.sql`
+- `supabase/migrations/20261007070000_freight_load_qr_access_and_pdf.sql`
+- `supabase/migrations/20261008150000_criar_historico_transacional_e_comprovante_pedido.sql`
+- `supabase/migrations/20261013113000_allow_pre_order_acceptance_without_gps_route.sql`
+- `supabase/migrations/20261124180000_three_party_freight_negotiation.sql`
+- `supabase/migrations/20261126233809_remove_daily_driver_limit_and_enforce_vehicle_maintenance.sql`
+- `supabase/migrations/20261123120000_purchase_delivery_evidence.sql`
+- `supabase/migrations/20261202161442_gate_preorder_completion_on_buyer_receipt.sql`
+- `supabase/migrations/20261205230617_secure_marketplace_release_and_payout_bank_details.sql`
+- `supabase/migrations/20261208233624_agrilink_enforce_institutional_custody_at_payment_intent.sql`
+- `src/pages/MyPurchases.tsx`
+- `src/pages/SupplierOrders.tsx`
+- `src/pages/ProximasCargas.tsx`
