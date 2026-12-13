@@ -35,12 +35,13 @@ manifest="$backup_dir/MANIFEST.txt"
 } > "$manifest"
 chmod 600 "$manifest"
 
-mark_failed() {
-  if [[ -f "$manifest" ]]; then
+finalize_backup() {
+  local exit_code=$?
+  if [[ -f "$manifest" && "$exit_code" -ne 0 ]]; then
     sed -i 's/^status=.*/status=failed/' "$manifest"
   fi
 }
-trap mark_failed ERR
+trap finalize_backup EXIT
 
 printf 'A criar backup lógico privado de %s...\n' "$PROJECT_REF"
 
@@ -62,8 +63,6 @@ chmod 600 "$backup_dir/SHA256SUMS"
 
 sed -i 's/^status=.*/status=complete/' "$manifest"
 chmod 600 "$manifest"
-trap - ERR
-
 printf '\nBackup lógico concluído: %s\n' "$backup_dir"
 printf 'Verifique SHA256SUMS e copie a pasta para armazenamento privado fora deste computador.\n'
 printf 'ATENÇÃO: os ficheiros binários do Supabase Storage e configurações externas exigem backup separado.\n'
