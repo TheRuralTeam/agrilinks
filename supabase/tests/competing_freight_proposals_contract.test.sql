@@ -25,7 +25,11 @@ BEGIN
   IF has_table_privilege('authenticated', 'public.freight_load_proposals', 'INSERT')
     OR has_table_privilege('authenticated', 'public.freight_load_proposals', 'UPDATE')
     OR has_table_privilege('authenticated', 'public.freight_load_proposals', 'DELETE')
-    OR has_table_privilege('anon', 'public.freight_load_proposals', 'SELECT') THEN
+    OR has_table_privilege('anon', 'public.freight_load_proposals', 'SELECT')
+    OR has_table_privilege('service_role', 'public.freight_load_proposals', 'INSERT')
+    OR has_table_privilege('service_role', 'public.freight_load_proposals', 'UPDATE')
+    OR has_table_privilege('service_role', 'public.freight_load_proposals', 'DELETE')
+    OR has_table_privilege('service_role', 'public.freight_load_proposals', 'SELECT') THEN
     RAISE EXCEPTION 'FREIGHT_PROPOSAL_DIRECT_TABLE_WRITES_OR_ANON_READ_MUST_BE_DENIED';
   END IF;
 
@@ -99,7 +103,11 @@ BEGIN
 
   IF has_table_privilege('authenticated', 'public.freight_load_proposal_events', 'SELECT')
     OR has_table_privilege('authenticated', 'public.freight_load_proposal_events', 'INSERT')
-    OR has_table_privilege('anon', 'public.freight_load_proposal_events', 'SELECT') THEN
+    OR has_table_privilege('anon', 'public.freight_load_proposal_events', 'SELECT')
+    OR has_table_privilege('service_role', 'public.freight_load_proposal_events', 'SELECT')
+    OR has_table_privilege('service_role', 'public.freight_load_proposal_events', 'INSERT')
+    OR has_table_privilege('service_role', 'public.freight_load_proposal_events', 'UPDATE')
+    OR has_table_privilege('service_role', 'public.freight_load_proposal_events', 'DELETE') THEN
     RAISE EXCEPTION 'FREIGHT_PROPOSAL_EVENT_LEDGER_MUST_REMAIN_PRIVATE';
   END IF;
 
