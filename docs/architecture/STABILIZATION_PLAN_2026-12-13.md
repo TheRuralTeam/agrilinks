@@ -11,7 +11,8 @@ Este plano não autoriza merge, deploy, DDL/DML de produção, alteração de se
 - Repositório: TheRuralTeam/agrilinks.
 - Branch: audit/marketplace-lifecycle-20261213.
 - PR #130: aberto, Draft, não merged.
-- Commit de referência inicial dos testes: 7667ba34bd646a6671fd54fd16aa32dca808e9ee.\n- HEAD mais recente do PR confirmado nesta passagem: eb8bdd6eb4adbd70e5ef7e05a9770dfab9f26cf0.
+- Commit de referência inicial dos testes: 7667ba34bd646a6671fd54fd16aa32dca808e9ee.
+- HEAD mais recente do PR confirmado nesta passagem: eb8bdd6eb4adbd70e5ef7e05a9770dfab9f26cf0.
 - CI: run 49073036936, success no commit 7667ba34bd646a6671fd54fd16aa32dca808e9ee; HEAD eb8bdd6eb4adbd70e5ef7e05a9770dfab9f26cf0 também apresenta CI success.
 - Driver freight notification SQL: run 49073036916, success.
 - Supabase clean migration replay: run 49073036996, success.
