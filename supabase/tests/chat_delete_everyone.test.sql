@@ -123,23 +123,21 @@ END;
 $$;
 RESET ROLE;
 
--- Isolated PostgreSQL fixture only: exercise the participant DELETE RLS predicate.
--- Production clients must use supabase.storage.from(...).remove(...), never SQL DELETE.
-SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',false);
-SET ROLE authenticated;
+-- Tombstoned objects must remain unreadable to participants. Storage remove()
+-- requires SELECT + DELETE, so participant JWT deletion would conflict with this
+-- revocation. A server-side Edge Function performs physical deletion with its
+-- private service key after authenticating the caller and claiming only their jobs.
 DO $storage_delete_policy$
-DECLARE deleted_count integer;
 BEGIN
-  DELETE FROM storage.objects
-  WHERE bucket_id='chat-files'
-    AND name='00000000-0000-4000-8000-000000000001/10000000-0000-4000-8000-000000000001/30000000-0000-4000-8000-000000000001';
-  GET DIAGNOSTICS deleted_count = ROW_COUNT;
-  IF deleted_count <> 1 THEN
-    RAISE EXCEPTION 'participant DELETE policy did not authorize tombstoned attachment cleanup';
+  IF EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname='storage' AND tablename='objects'
+      AND policyname='Participants can delete tombstoned chat attachments'
+  ) THEN
+    RAISE EXCEPTION 'tombstoned attachment deletion must not be exposed to participant JWTs';
   END IF;
 END;
 $storage_delete_policy$;
-RESET ROLE;
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
 SET ROLE authenticated;
 DO $$
