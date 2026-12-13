@@ -18,6 +18,7 @@ interface SupplierOrder {
   total_price: number | null;
   created_at: string;
   product_name: string;
+  product_unit: string;
   buyer_name: string;
   buyer_phone: string;
 }
@@ -50,7 +51,7 @@ export default function SupplierOrders() {
     try {
       const { data: products, error: productsError } = await supabase
         .from('products')
-        .select('id,product_type')
+        .select('id,product_type,sale_unit')
         .eq('user_id', user.id);
       if (productsError) throw productsError;
 
@@ -71,8 +72,11 @@ export default function SupplierOrders() {
       if (error) throw error;
 
       const buyerIds = [...new Set((data || []).map((order) => order.user_id).filter(Boolean))];
-      const productNames = new Map(
-        (products || []).map((product) => [product.id, product.product_type])
+      const productDetails = new Map(
+        (products || []).map((product) => [
+          product.id,
+          { name: product.product_type, unit: product.sale_unit || 'kg' },
+        ])
       );
       let buyerNames = new Map<string, { full_name: string; phone: string }>();
 
@@ -95,7 +99,8 @@ export default function SupplierOrders() {
           const buyer = buyerNames.get(order.user_id);
           return {
             ...order,
-            product_name: productNames.get(order.product_id) || 'Produto',
+            product_name: productDetails.get(order.product_id)?.name || 'Produto',
+            product_unit: productDetails.get(order.product_id)?.unit || 'kg',
             buyer_name: buyer?.full_name || 'Comprador',
             buyer_phone: buyer?.phone || '',
           } as SupplierOrder;
@@ -263,7 +268,7 @@ export default function SupplierOrders() {
           <div style={{ background: T.g50, borderRadius: R.md, padding: '10px 12px' }}>
             <p style={{ margin: 0, fontSize: 12.5, color: T.mid, fontWeight: 600 }}>Quantidade</p>
             <p style={{ margin: '3px 0 0', fontSize: 16, fontWeight: 800, color: T.ink }}>
-              {Number(order.quantity).toLocaleString('pt-AO')} kg
+              {Number(order.quantity).toLocaleString('pt-AO')} {order.product_unit}
             </p>
           </div>
           <div style={{ background: T.g50, borderRadius: R.md, padding: '10px 12px' }}>
