@@ -4,6 +4,7 @@ DO $test$
 DECLARE
   v_definition text;
   v_function regprocedure := 'public.create_marketplace_pre_order(uuid,numeric,text,double precision,double precision,uuid)'::regprocedure;
+  v_config text[];
 BEGIN
   IF NOT EXISTS (
     SELECT 1
@@ -22,6 +23,15 @@ BEGIN
     RAISE EXCEPTION 'pre-order RPC does not persist the product unit snapshot';
   END IF;
 
+  SELECT p.proconfig INTO v_config
+  FROM pg_proc p
+  WHERE p.oid = v_function;
+
+  IF NOT (SELECT prosecdef FROM pg_proc WHERE oid = v_function)
+    OR NOT (coalesce(v_config, ARRAY[]::text[]) @> ARRAY['search_path=""']) THEN
+    RAISE EXCEPTION 'pre-order SECURITY DEFINER RPC must use an empty search_path';
+  END IF;
+
   IF NOT EXISTS (
     SELECT 1
     FROM pg_trigger
@@ -35,6 +45,11 @@ BEGIN
   IF has_function_privilege('anon', v_function, 'EXECUTE')
     OR NOT has_function_privilege('authenticated', v_function, 'EXECUTE') THEN
     RAISE EXCEPTION 'pre-order RPC grants are not restricted to authenticated users';
+  END IF;
+
+  IF has_function_privilege('anon', 'public.prevent_pre_order_unit_snapshot_mutation()', 'EXECUTE')
+    OR has_function_privilege('authenticated', 'public.prevent_pre_order_unit_snapshot_mutation()', 'EXECUTE') THEN
+    RAISE EXCEPTION 'snapshot trigger function must not be directly executable by client roles';
   END IF;
 END;
 $test$;
