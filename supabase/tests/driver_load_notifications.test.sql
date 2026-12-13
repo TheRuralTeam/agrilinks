@@ -246,4 +246,48 @@ BEGIN
 END;
 $notify_test$;
 
+
+
+-- INSERT must be guarded too; a pending licence cannot be assigned by bypassing the quote RPC.
+DO $dispatch_insert_test$
+BEGIN
+  BEGIN
+    INSERT INTO public.freight_loads (
+      id, pre_order_id, status, created_by, product_name, weight_kg,
+      origin_label, destination_label, driver_id, vehicle_id
+    ) VALUES (
+      '20000000-0000-0000-0000-000000000005',
+      '30000000-0000-0000-0000-000000000005',
+      'accepted',
+      '10000000-0000-0000-0000-000000000001',
+      'Feijão', 100, 'Huambo', 'Luanda',
+      '10000000-0000-0000-0000-000000000006',
+      (SELECT id FROM public.driver_vehicles WHERE driver_id = '10000000-0000-0000-0000-000000000006')
+    );
+    RAISE EXCEPTION 'Expected INSERT with pending licence to be rejected';
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    NULL;
+  END;
+
+  -- An approved licence does not permit INSERT with a vehicle pending review.
+  BEGIN
+    INSERT INTO public.freight_loads (
+      id, pre_order_id, status, created_by, product_name, weight_kg,
+      origin_label, destination_label, driver_id, vehicle_id
+    ) VALUES (
+      '20000000-0000-0000-0000-000000000006',
+      '30000000-0000-0000-0000-000000000006',
+      'accepted',
+      '10000000-0000-0000-0000-000000000001',
+      'Feijão', 100, 'Huambo', 'Luanda',
+      '10000000-0000-0000-0000-000000000005',
+      (SELECT id FROM public.driver_vehicles WHERE driver_id = '10000000-0000-0000-0000-000000000005')
+    );
+    RAISE EXCEPTION 'Expected INSERT with pending vehicle to be rejected';
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    NULL;
+  END;
+END;
+$dispatch_insert_test$;
+
 ROLLBACK;
