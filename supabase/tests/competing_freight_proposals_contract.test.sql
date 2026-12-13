@@ -178,7 +178,7 @@ BEGIN
     OR NOT (coalesce(v_config, ARRAY[]::text[]) @> ARRAY['search_path=""']) THEN
     RAISE EXCEPTION 'SUPPLIER_RESPONSE_SECURITY_CONTEXT_INVALID';
   END IF;
-  v_respond := lower(pg_get_functiondef(v_function));
+  v_respond := lower(regexp_replace(pg_get_functiondef(v_function), '[[:space:]]+', ' ', 'g'));
   IF position('only the supplier' IN v_respond) = 0
     OR position('status is distinct from ''selected''' IN v_respond) = 0
     OR position('set driver_id = v_proposal.driver_id' IN v_respond) = 0
