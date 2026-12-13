@@ -320,3 +320,12 @@ Gates do commit de código `17e8d01f2c2c1ce43333f6efad733672953bc644`:
 - Marketplace SQL integration e build no CI run `49078453425`: success.
 - Clean migration replay run `49078453439`: em execução nesta atualização.
 - A produção continua bloqueada: a migration ainda não foi aplicada remotamente; o catálogo remoto permanece com a RPC antiga e sem guard.
+
+
+---
+
+## Confirmação dos gates de código e estado do HEAD documental
+
+No commit de código `455c70ee3b575f0cf1b1756681230c70fe990479`, CI push `49078449641`, clean replay push `49078449628`, CI pull_request `49078453425` e Driver SQL `49078453442` concluíram com success. O replay duplicado pull_request `49078453439` foi cancelado por concorrência, mas o replay push do mesmo commit foi aprovado.
+
+No HEAD documental `4d6603132ae4236057bf7c92e5ea309cec2a3779`, CI `49078650770` e clean replay `49078650793` estão em execução; Driver SQL `49078652349` passou. Nenhuma operação remota foi executada.
