@@ -544,6 +544,12 @@ BEGIN
     RAISE EXCEPTION 'É necessário calcular uma rota rodoviária válida antes de propor um preço'
       USING ERRCODE = '22023';
   END IF;
+  IF (v_load.origin_lat IS NULL) <> (v_load.origin_lng IS NULL)
+    OR (v_load.destination_lat IS NULL) <> (v_load.destination_lng IS NULL) THEN
+    RAISE EXCEPTION 'A carga contém coordenadas GPS incompletas; corrige a origem ou o destino antes de propor o frete'
+      USING ERRCODE = '22023';
+  END IF;
+
   IF p_resolved_origin_lat IS NULL OR p_resolved_origin_lng IS NULL
     OR p_resolved_destination_lat IS NULL OR p_resolved_destination_lng IS NULL
     OR p_resolved_origin_lat NOT BETWEEN -18.5 AND -4.2
