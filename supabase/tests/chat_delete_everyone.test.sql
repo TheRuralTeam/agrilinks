@@ -50,7 +50,7 @@ BEGIN
     RAISE EXCEPTION 'attachment cleanup was not queued atomically';
   END IF;
 END;
-$;
+$$;
 
 -- Clients cannot bypass the RPC to tombstone a message without a queue or restore a deleted one.
 DO $tombstone_guard$
