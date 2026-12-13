@@ -18,6 +18,7 @@ DECLARE
   v_proposal_one uuid;
   v_proposal_two uuid;
   v_proposal_three uuid;
+  v_proposal_four uuid;
   v_result record;
   v_generic_accepted uuid;
   v_load_row public.freight_loads%ROWTYPE;
@@ -259,15 +260,15 @@ BEGIN
     'available', v_supplier, 'Kz'
   );
 
-  PERFORM set_config('request.jwt.claim.sub', v_driver_two::text, true);
-  SELECT public.accept_freight_load(v_generic_load, v_vehicle_two, true)
+  PERFORM set_config('request.jwt.claim.sub', v_driver_one::text, true);
+  SELECT public.accept_freight_load(v_generic_load, v_vehicle_one, true)
     INTO v_generic_accepted;
   IF v_generic_accepted IS DISTINCT FROM v_generic_load THEN
     RAISE EXCEPTION 'GENERIC_FREIGHT_ACCEPTANCE_MUST_REMAIN_AVAILABLE';
   END IF;
   SELECT * INTO v_load_row FROM public.freight_loads WHERE id = v_generic_load;
-  IF v_load_row.driver_id IS DISTINCT FROM v_driver_two
-    OR v_load_row.vehicle_id IS DISTINCT FROM v_vehicle_two
+  IF v_load_row.driver_id IS DISTINCT FROM v_driver_one
+    OR v_load_row.vehicle_id IS DISTINCT FROM v_vehicle_one
     OR v_load_row.status IS DISTINCT FROM 'accepted' THEN
     RAISE EXCEPTION 'GENERIC_FREIGHT_ASSIGNMENT_REGRESSION';
   END IF;
@@ -282,6 +283,61 @@ BEGIN
     RAISE EXCEPTION 'PROPOSAL_AUDIT_EVENTS_MISSING';
   END IF;
 
+  -- Reopening an unpaid load after driver unassignment must close the former
+  -- approval and clear every stale commercial flag before another proposal.
+  PERFORM set_config('request.jwt.claim.sub', v_supplier::text, true);
+  UPDATE public.freight_loads
+  SET driver_id = NULL, status = 'available'
+  WHERE id = v_load;
+
+  SELECT * INTO v_load_row FROM public.freight_loads WHERE id = v_load;
+  IF v_load_row.driver_id IS NOT NULL
+    OR v_load_row.vehicle_id IS NOT NULL
+    OR v_load_row.driver_quote_status <> 'not_offered'
+    OR v_load_row.buyer_quote_approved IS TRUE
+    OR v_load_row.supplier_quote_approved IS TRUE
+    OR v_load_row.driver_offered_price IS NOT NULL
+    OR v_load_row.status <> 'available'
+    OR (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_three) <> 'superseded' THEN
+    RAISE EXCEPTION 'REOPENED_MARKETPLACE_LOAD_MUST_CLEAR_STALE_ASSIGNMENT_AND_APPROVALS';
+  END IF;
+
+  -- A new driver can now compete; stale approvals cannot authorize the old
+  -- generic accept RPC to assign a marketplace load.
+  PERFORM set_config('request.jwt.claim.sub', v_driver_two::text, true);
+  SELECT * INTO v_result FROM public.submit_freight_quote(
+    v_load, 'manual', 11700, 12, 30,
+    -8.8383, 13.2344, -8.9150, 13.1900,
+    v_vehicle_two, -8.8383, 13.2344, -8.9150, 13.1900, true
+  );
+  v_proposal_four := v_result.id;
+
+  PERFORM set_config('request.jwt.claim.sub', v_buyer::text, true);
+  PERFORM * FROM public.select_freight_proposal(v_proposal_four);
+  PERFORM set_config('request.jwt.claim.sub', v_supplier::text, true);
+  PERFORM * FROM public.respond_to_freight_proposal(v_proposal_four, true);
+
+  SELECT * INTO v_load_row FROM public.freight_loads WHERE id = v_load;
+  IF v_load_row.driver_id IS DISTINCT FROM v_driver_two
+    OR v_load_row.vehicle_id IS DISTINCT FROM v_vehicle_two
+    OR v_load_row.status IS DISTINCT FROM 'accepted'
+    OR v_load_row.driver_quote_status IS DISTINCT FROM 'approved'
+    OR v_load_row.buyer_quote_approved IS DISTINCT FROM TRUE
+    OR v_load_row.supplier_quote_approved IS DISTINCT FROM TRUE
+    OR v_load_row.driver_offered_price IS DISTINCT FROM 11700 THEN
+    RAISE EXCEPTION 'REASSIGNMENT_AFTER_REOPEN_MUST_REQUIRE_A_FRESH_APPROVED_PROPOSAL';
+  END IF;
+  IF (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_four) <> 'approved'
+    OR (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_three) <> 'superseded' THEN
+    RAISE EXCEPTION 'REASSIGNMENT_MUST_PRESERVE_PREVIOUS_PROPOSAL_HISTORY';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.freight_load_proposal_events
+    WHERE proposal_id = v_proposal_three AND event_type = 'superseded'
+  ) THEN
+    RAISE EXCEPTION 'REOPENED_ASSIGNMENT_SUPERSESSION_EVENT_MISSING';
+  END IF;
+
 END;
 $runtime$;
 
@@ -291,7 +347,7 @@ SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000101
 SET LOCAL ROLE authenticated;
 DO $buyer_rls$
 BEGIN
-  IF (SELECT count(*) FROM public.get_my_freight_proposals()) <> 3 THEN
+  IF (SELECT count(*) FROM public.get_my_freight_proposals()) <> 4 THEN
     RAISE EXCEPTION 'BUYER_RLS_MUST_RETURN_ALL_COMPETING_PROPOSALS';
   END IF;
 END;
@@ -324,8 +380,8 @@ SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000104
 SET LOCAL ROLE authenticated;
 DO $driver_two_rls$
 BEGIN
-  IF (SELECT count(*) FROM public.get_my_freight_proposals()) <> 1 THEN
-    RAISE EXCEPTION 'SECOND_DRIVER_RLS_MUST_RETURN_ONLY_OWN_PROPOSAL';
+  IF (SELECT count(*) FROM public.get_my_freight_proposals()) <> 2 THEN
+    RAISE EXCEPTION 'SECOND_DRIVER_RLS_MUST_RETURN_ONLY_OWN_PROPOSALS';
   END IF;
 END;
 $driver_two_rls$;
