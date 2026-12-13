@@ -11,8 +11,8 @@ Este plano não autoriza merge, deploy, DDL/DML de produção, alteração de se
 - Repositório: TheRuralTeam/agrilinks.
 - Branch: audit/marketplace-lifecycle-20261213.
 - PR #130: aberto, Draft, não merged.
-- Commit de referência: 7667ba34bd646a6671fd54fd16aa32dca808e9ee.
-- CI: run 49073036936, success.
+- Commit de referência inicial dos testes: 7667ba34bd646a6671fd54fd16aa32dca808e9ee.\n- HEAD mais recente do PR confirmado nesta passagem: eb8bdd6eb4adbd70e5ef7e05a9770dfab9f26cf0.
+- CI: run 49073036936, success no commit 7667ba34bd646a6671fd54fd16aa32dca808e9ee; HEAD eb8bdd6eb4adbd70e5ef7e05a9770dfab9f26cf0 também apresenta CI success.
 - Driver freight notification SQL: run 49073036916, success.
 - Supabase clean migration replay: run 49073036996, success.
 - Catálogo remoto: consultado sem escrita; a RPC legada e a ausência do guard de atribuição continuam P0.
@@ -172,3 +172,15 @@ Das 78 migrations críticas sem timestamp exato, 33 têm candidato nominal únic
 - A função `private.enforce_approved_driver_freight_assignment()` e o trigger correspondente continuam ausentes.
 
 O blocker de elegibilidade é, assim, confirmado pelo comportamento instalado, não apenas pelo ledger. A auditoria continua read-only; sem DDL/DML, repair, push, deploy ou merge.
+
+
+## Confirmação no HEAD atual do PR #130 — 2026-12-13
+
+- HEAD consultado: `eb8bdd6eb4adbd70e5ef7e05a9770dfab9f26cf0`.
+- `Driver freight notification SQL`: success.
+- `CI`: success.
+- `Supabase clean migration replay`: success.
+- Check Vercel: success.
+- PR #130 permanece aberto, Draft e não merged.
+
+A nova leitura read-only do catálogo remoto confirma que a RPC antiga de cinco parâmetros continua instalada, a notificação ainda usa `users.load_capacity_kg`, a RPC de onze parâmetros ainda usa predicados diferentes de `rejected` em vez de exigir `approved`, e a função/trigger de guard de atribuição continuam ausentes. Portanto, o gate de CI está verde, mas o blocker P0 remoto mantém-se. Não houve alterações remotas.
