@@ -859,6 +859,7 @@ export type Database = {
       freight_load_location_history: {
         Row: {
           accuracy_m: number | null
+          client_sample_id: string | null
           freight_load_id: string
           heading_deg: number | null
           id: string
@@ -869,6 +870,7 @@ export type Database = {
         }
         Insert: {
           accuracy_m?: number | null
+          client_sample_id?: string | null
           freight_load_id: string
           heading_deg?: number | null
           id?: string
@@ -879,6 +881,7 @@ export type Database = {
         }
         Update: {
           accuracy_m?: number | null
+          client_sample_id?: string | null
           freight_load_id?: string
           heading_deg?: number | null
           id?: string
@@ -905,6 +908,7 @@ export type Database = {
           latitude: number
           longitude: number
           recorded_at: string
+          sampled_at: string
           speed_mps: number | null
         }
         Insert: {
@@ -914,6 +918,7 @@ export type Database = {
           latitude: number
           longitude: number
           recorded_at?: string
+          sampled_at?: string
           speed_mps?: number | null
         }
         Update: {
@@ -5569,6 +5574,19 @@ export type Database = {
           p_latitude: number
           p_longitude: number
           p_record_history: boolean
+          p_speed_mps: number
+        }
+        Returns: string
+      }
+      record_freight_load_location_sample: {
+        Args: {
+          p_accuracy_m: number
+          p_freight_load_id: string
+          p_heading_deg: number
+          p_latitude: number
+          p_longitude: number
+          p_sample_id: string
+          p_sampled_at: string
           p_speed_mps: number
         }
         Returns: string
