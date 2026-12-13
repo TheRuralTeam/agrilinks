@@ -62,3 +62,10 @@ create table public.marketplace_payouts (
   failure_reason text,
   updated_at timestamptz not null default now()
 );
+
+create table public.payment_authorized_recipients (
+  id uuid primary key default gen_random_uuid(),
+  custody_verified_at timestamptz,
+  custody_created_by uuid,
+  custody_verified_by uuid
+);
