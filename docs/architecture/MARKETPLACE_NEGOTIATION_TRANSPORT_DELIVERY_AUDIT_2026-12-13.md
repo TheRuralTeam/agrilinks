@@ -262,3 +262,12 @@ Migration: `20261213210000_competing_freight_proposals.sql`.
 Foi adicionado `supabase/tests/competing_freight_proposals_contract.test.sql` ao clean replay. Verifica RLS, privilégios, índices de concorrência, ausência dos RPCs/triggers legados, segurança das RPCs, serialização e a condição de que a submissão não atribui a carga.
 
 **Ainda não certificado:** o teste é estrutural/ACL, não é ainda um teste runtime completo com perfis autenticados concorrentes. Faltam testar duas ou mais submissões simultâneas, selecção concorrente, troca de selecção, recusa do fornecedor, aprovação final com trigger documental e regressão do checkout/commissionamento. Browser E2E e Preview continuam pendentes. Não aplicar esta migration ao Supabase remoto antes de clean replay, fixtures runtime, backup/restauro e revisão do catálogo remoto.
+
+
+### Preservação do fluxo de transporte genérico
+
+A nova gate comercial é aplicada apenas quando `freight_loads.pre_order_id` está associado a uma pré-compra marketplace. Cargas genéricas sem pré-compra continuam a usar `accept_freight_load(uuid, uuid, boolean)`, mantendo as validações de motorista, carta, veículo, capacidade, segurança, manutenção, inspecção e seguro. A ligação a uma pré-compra não pode ser alterada depois de estabelecida nem depois de existir atribuição.
+
+A coluna `supplier_quote_approved` passa a ter default `false`; cargas marketplace sem motorista são normalizadas para `false`. A trigger de atribuição exige preço acordado, aprovação do comprador e aprovação do fornecedor para cargas marketplace, mas não impõe essas aprovações comerciais às cargas genéricas.
+
+O ledger `freight_load_proposal_events` é append-only: UPDATE/DELETE são bloqueados por trigger e a eliminação do actor é restringida para preservar a autoria.
