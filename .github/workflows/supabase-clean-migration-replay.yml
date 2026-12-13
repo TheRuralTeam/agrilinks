@@ -61,11 +61,21 @@ jobs:
           eval "$(supabase status -o env)"
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/user_history_delete_guards.test.sql
 
-      - name: Verify GPS history and idempotent sample recording
+      - name: Verify GPS history contract after clean replay
         run: |
           set -euo pipefail
           eval "$(supabase status -o env)"
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/freight_location_history_contract.test.sql
+
+      - name: Exercise GPS RPC retries and authorization in an isolated database
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE freight_gps_runtime"
+          GPS_DB_URL="${DB_URL%/*}/freight_gps_runtime"
+          psql "$GPS_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/freight_location_history_runtime_fixture.sql
+          psql "$GPS_DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213180000_restore_idempotent_freight_location_history.sql
+          psql "$GPS_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/freight_location_history_runtime.test.sql
 
       - name: Verify migration ledger after replay
         run: |
