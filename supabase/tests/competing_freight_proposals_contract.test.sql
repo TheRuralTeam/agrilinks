@@ -78,6 +78,13 @@ BEGIN
     RAISE EXCEPTION 'LEGACY_SINGLE_DRIVER_SUBMIT_RPC_STILL_EXISTS';
   END IF;
 
+  IF to_regprocedure('public.submit_freight_quote(uuid,text,numeric,numeric,integer)') IS NOT NULL
+    OR to_regprocedure('public.submit_freight_quote(uuid,text,numeric,numeric,integer,uuid,double precision,double precision,double precision,double precision)') IS NOT NULL
+    OR to_regprocedure('public.accept_freight_load(uuid)') IS NOT NULL
+    OR to_regprocedure('public.accept_freight_load(uuid,uuid)') IS NOT NULL THEN
+    RAISE EXCEPTION 'LEGACY_IMMEDIATE_ASSIGNMENT_RPCS_MUST_BE_REMOVED';
+  END IF;
+
   IF to_regprocedure('public.get_my_freight_proposals()') IS NULL
     OR has_function_privilege('anon', 'public.get_my_freight_proposals()', 'EXECUTE')
     OR NOT has_function_privilege('authenticated', 'public.get_my_freight_proposals()', 'EXECUTE')
