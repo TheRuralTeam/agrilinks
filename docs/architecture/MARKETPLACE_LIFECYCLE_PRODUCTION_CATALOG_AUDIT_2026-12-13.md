@@ -715,3 +715,18 @@ O catálogo consultado continha 32 pré-compras, 23 cargas e 97 eventos de trans
 Foi preparada a migration forward-only `20261213160000_preserve_marketplace_history_on_delete.sql`, com guards de base de dados para produtos, pré-compras, encomendas e cargas, e uma versão endurecida de `admin_delete_product(uuid)` que recusa eliminar produtos com qualquer registo de marketplace antes de apagar likes/comentários. A remoção administrativa de pré-compras continua a ser soft delete; os registos sem histórico de marketplace continuam elegíveis para eliminação do produto.
 
 O teste estrutural/ACL `supabase/tests/marketplace_history_delete_guards.test.sql` foi adicionado ao workflow de clean replay, depois do `supabase db reset`. A validação ainda depende do resultado do workflow no HEAD atual. Nenhuma migration foi aplicada ao Supabase remoto.
+
+
+### Hard delete de utilizadores — preservação de evidência financeira e de auditoria — 2026-12-13
+
+A leitura da RPC remota `admin_delete_user(uuid)` revelou que a função elimina explicitamente encomendas, pré-compras, produtos, comissões, transações/carteiras e `audit_logs` do utilizador antes de remover a conta. A função é `SECURITY DEFINER` e executável por `authenticated` (a autorização interna exige admin). A tabela `users` também tem política administrativa de DELETE e várias FKs em cascata.
+
+Snapshot agregado read-only consultado: 2.270 registos em `audit_logs` e 14 carteiras de 14 utilizadores; `transactions`, `commissions`, `payment_intents`, `payment_allocations` e `payment_refunds` estavam vazios no snapshot. Não foram expostos IDs nem dados pessoais e nenhuma conta foi eliminada.
+
+Foi preparada a migration forward-only `20261213170000_preserve_user_financial_history_on_delete.sql`:
+- helper privado por ACL (`user_has_retained_marketplace_history`) que deteta histórico de auditoria, carteiras, pagamentos, comissões, pré-compras, encomendas, cargas, evidência de entrega, P2P, payouts, contratos futuros e pedidos de sourcing;
+- trigger `BEFORE DELETE` em `users` para bloquear hard delete quando a identidade é referenciada por histórico retido;
+- substituição de `admin_delete_user(uuid)` para executar o mesmo bloqueio antes de qualquer operação destrutiva, rejeitar autoeliminação e manter o hard delete apenas para contas sem histórico retido;
+- mensagem de erro orienta para desativação/anonymização controlada, que continua a ser um fluxo separado a implementar/rever.
+
+O teste estrutural/ACL `supabase/tests/user_history_delete_guards.test.sql` foi adicionado ao clean replay. O resultado de replay e a validação do novo HEAD ainda estão pendentes. Nenhuma alteração foi aplicada ao Supabase remoto.
