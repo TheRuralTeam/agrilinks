@@ -54,7 +54,15 @@ begin
     where table_schema='public' and table_name='pre_orders' and column_name='deleted_at'
   ) or not exists (
     select 1 from information_schema.columns
+    where table_schema='public' and table_name='pre_orders' and column_name='deleted_by'
+  ) or not exists (
+    select 1 from information_schema.columns
     where table_schema='public' and table_name='pre_orders' and column_name='deletion_reason'
+  ) or not exists (
+    select 1 from pg_constraint
+    where conrelid='public.pre_orders'::regclass
+      and conname='pre_orders_deleted_by_fkey'
+      and contype='f'
   ) then
     raise exception 'PRE_ORDER_SOFT_DELETE_WORKFLOW_NOT_AVAILABLE';
   end if;
