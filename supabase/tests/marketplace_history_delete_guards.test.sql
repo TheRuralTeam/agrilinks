@@ -49,6 +49,29 @@ begin
     raise exception 'MARKETPLACE_HISTORY_DELETE_GUARDS_MISSING_REFERENCED_LEDGER';
   end if;
 
+  if to_regclass('public.freight_settlements') is null
+     or not (select relrowsecurity from pg_class where oid = 'public.freight_settlements'::regclass)
+     or not exists (
+       select 1 from pg_policies
+       where schemaname='public'
+         and tablename='freight_settlements'
+         and policyname='Freight participants can read settlements'
+         and cmd='SELECT'
+     )
+     or not exists (
+       select 1 from pg_policies
+       where schemaname='public'
+         and tablename='freight_settlements'
+         and policyname='AgriLink admins can update freight settlements'
+         and cmd='UPDATE'
+     )
+     or has_table_privilege('anon', 'public.freight_settlements', 'SELECT')
+     or has_table_privilege('authenticated', 'public.freight_settlements', 'INSERT')
+     or has_table_privilege('authenticated', 'public.freight_settlements', 'DELETE')
+     or not has_table_privilege('authenticated', 'public.freight_settlements', 'UPDATE') then
+    raise exception 'FREIGHT_SETTLEMENT_SCHEMA_OR_RLS_INVALID';
+  end if;
+
   if to_regclass('public.freight_tracking_locations') is null
      or not (select relrowsecurity from pg_class where oid = 'public.freight_tracking_locations'::regclass)
      or not exists (
