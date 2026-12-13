@@ -95,6 +95,7 @@ const AdminFreightOperations: React.FC = () => {
   const [locations, setLocations] = useState<Location[]>([]);
   const [preOrders, setPreOrders] = useState<PreOrder[]>([]);
   const [settlements, setSettlements] = useState<Settlement[]>([]);
+  const [relatedDataErrors, setRelatedDataErrors] = useState({ preOrders: false, settlements: false });
   const [deliveryEvidenceByLoad, setDeliveryEvidenceByLoad] = useState<Map<string, DeliveryEvidence>>(new Map());
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -132,10 +133,12 @@ const AdminFreightOperations: React.FC = () => {
       setVehicles((vehicleResult.data || []) as Vehicle[]);
       setEvents((eventResult.data || []) as LoadEvent[]);
       setLocations((locationResult.data || []) as Location[]);
-      setPreOrders((orderResult.data || []) as PreOrder[]);
-      setSettlements((settlementResult.data || []) as Settlement[]);
-      if (orderResult.error) console.warn("[AdminFreightOperations] Não foi possível carregar os estados de pagamento.", orderResult.error);
-      if (settlementResult.error) console.warn("[AdminFreightOperations] Não foi possível carregar as liquidações.", settlementResult.error);
+      setPreOrders(orderResult.error ? [] : (orderResult.data || []) as PreOrder[]);
+      setSettlements(settlementResult.error ? [] : (settlementResult.data || []) as Settlement[]);
+      setRelatedDataErrors({
+        preOrders: Boolean(orderResult.error),
+        settlements: Boolean(settlementResult.error),
+      });
       if (evidenceResult.error) throw evidenceResult.error;
 
       const evidenceRows = evidenceResult.data || [];
@@ -290,8 +293,8 @@ const AdminFreightOperations: React.FC = () => {
                       <TableCell className="min-w-44">
                         <div className="text-xs">{QUOTE[load.driver_quote_status] || load.driver_quote_status}</div>
                         <div className="text-xs font-medium">{money(load.driver_offered_price, load.currency)}</div>
-                        <div className="text-[11px] text-muted-foreground">Pagamento: {order?.payment_status || "Sem pré-compra"}</div>
-                        {settlement && <div className="text-[11px] text-muted-foreground">Liquidação: {settlement.status}</div>}
+                        <div className="text-[11px] text-muted-foreground">Pagamento: {relatedDataErrors.preOrders ? "Estado da pré-compra indisponível — erro de consulta" : order?.payment_status || "Sem pré-compra"}</div>
+                        {relatedDataErrors.settlements ? <div className="text-[11px] text-destructive">Liquidação indisponível — erro de consulta</div> : settlement && <div className="text-[11px] text-muted-foreground">Liquidação: {settlement.status}</div>}
                       </TableCell>
                       <TableCell>
                         {point ? <a className="inline-flex items-center gap-1 text-xs text-primary underline" href={mapUrl(point.latitude, point.longitude)} target="_blank" rel="noreferrer"><MapPin className="h-3 w-3" /> Abrir posição</a> : <span className="text-xs text-muted-foreground">Sem GPS</span>}
@@ -320,7 +323,7 @@ const AdminFreightOperations: React.FC = () => {
               <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Veículo</p><p className="font-semibold">{selectedVehicle ? `${selectedVehicle.make} ${selectedVehicle.model} · ${selectedVehicle.plate_number}` : "Não associado"}</p><p className="text-xs text-muted-foreground">{selectedVehicle ? `${selectedVehicle.vehicle_type} · capacidade ${selectedVehicle.capacity_kg} kg` : "—"}</p></div>
               <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Origem</p><p className="font-medium">{selected.origin_label}</p>{selected.origin_lat != null && selected.origin_lng != null && <a className="text-xs text-primary underline" href={mapUrl(selected.origin_lat,selected.origin_lng)} target="_blank" rel="noreferrer">Abrir origem no mapa</a>}</div>
               <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Destino</p><p className="font-medium">{selected.destination_label}</p>{selected.destination_lat != null && selected.destination_lng != null && <a className="text-xs text-primary underline" href={mapUrl(selected.destination_lat,selected.destination_lng)} target="_blank" rel="noreferrer">Abrir destino no mapa</a>}</div>
-              <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Recolha prevista</p><p className="font-semibold">{dateOnly(selectedOrder?.requested_delivery_date || selected.pickup_date)}</p><p className="text-xs text-muted-foreground">Rota: {selected.route_distance_km ?? "—"} km · {selected.route_duration_minutes ?? "—"} min</p></div>
+              <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Recolha prevista</p><p className="font-semibold">{dateOnly(selectedOrder?.requested_delivery_date || selected.pickup_date)}</p>{relatedDataErrors.preOrders && <p className="text-xs text-destructive">Não foi possível confirmar os dados da pré-compra.</p>}<p className="text-xs text-muted-foreground">Rota: {selected.route_distance_km ?? "—"} km · {selected.route_duration_minutes ?? "—"} min</p></div>
               <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Proposta de frete</p><p className="font-semibold">{money(selected.driver_offered_price,selected.currency)}</p><p className="text-xs text-muted-foreground">{QUOTE[selected.driver_quote_status] || selected.driver_quote_status}</p></div>
             </div>
             {selectedVehicle && <section className="space-y-2 rounded-lg border p-3">
@@ -367,7 +370,7 @@ const AdminFreightOperations: React.FC = () => {
               <h3 className="font-semibold text-sm">Histórico de eventos</h3>
               {loadEvents(selected.id).length ? loadEvents(selected.id).map(event => <div key={event.id} className="flex items-start justify-between gap-3 border-b py-2 last:border-0 text-sm"><span>{EVENT[event.event_type] || event.event_type}</span><span className="shrink-0 text-xs text-muted-foreground">{dateTime(event.created_at)}</span></div>) : <p className="text-sm text-muted-foreground">Sem eventos registados.</p>}
             </section>
-            {selectedSettlement && <section className="rounded-lg border p-3">
+            {relatedDataErrors.settlements ? <section className="rounded-lg border border-destructive/40 p-3"><h3 className="font-semibold text-sm">Liquidação</h3><p className="text-sm text-destructive">Não foi possível consultar a liquidação desta carga. Actualize os dados antes de tomar decisões operacionais.</p></section> : selectedSettlement && <section className="rounded-lg border p-3">
               <h3 className="font-semibold text-sm">Liquidação</h3>
               <div className="grid grid-cols-2 gap-2 text-sm"><p>Valor bruto: {money(selectedSettlement.gross_amount,selected.currency)}</p><p>Comissão AgriLink: {money(selectedSettlement.agrilink_commission,selected.currency)}</p><p>Motorista: {money(selectedSettlement.driver_amount,selected.currency)}</p><p>Estado: {selectedSettlement.status}</p><p>Pago em: {dateTime(selectedSettlement.paid_at)}</p></div>
             </section>}
