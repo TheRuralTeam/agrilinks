@@ -12,7 +12,20 @@ as $function$
   select p_user_id is not null and (
     exists (select 1 from public.audit_logs a where a.user_id = p_user_id)
     or exists (select 1 from public.commissions c where c.user_id = p_user_id)
-    or exists (select 1 from public.wallets w where w.user_id = p_user_id)
+    or exists (
+      select 1
+      from public.wallets w
+      where w.user_id = p_user_id
+        and (
+          w.available_balance <> 0
+          or w.blocked_balance <> 0
+          or w.total_earned <> 0
+          or w.total_spent <> 0
+          or w.total_withdrawn <> 0
+          or exists (select 1 from public.transactions t where t.wallet_id = w.id)
+          or exists (select 1 from public.payment_intents pi where pi.wallet_id = w.id)
+        )
+    )
     or exists (select 1 from public.transactions t where t.related_user_id = p_user_id)
     or exists (select 1 from public.payment_intents pi where pi.user_id = p_user_id)
     or exists (select 1 from public.payment_allocations pa where pa.recipient_user_id = p_user_id)
