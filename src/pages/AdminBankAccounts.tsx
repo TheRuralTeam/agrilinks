@@ -319,7 +319,7 @@ export default function AdminBankAccounts() {
             {visibleInstitutions.map((item) => <article key={item.id} className="rounded-xl border border-[#E5ECE5] p-4">
               <div className="flex items-start justify-between"><div className="rounded-lg bg-[#EEF5EF] p-2 text-[#397348]">{item.institution_type === "bank" ? <Building2 className="h-5 w-5" /> : <WalletCards className="h-5 w-5" />}</div><span className={item.active ? "rounded-full bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-800" : "rounded-full bg-gray-100 px-2 py-1 text-[11px] font-semibold text-gray-600"}>{item.active ? "Activa" : "Inactiva"}</span></div>
               <h3 className="mt-3 font-semibold">{item.name}</h3><p className="mt-1 text-xs text-gray-500">{item.code} · {item.institution_type === "bank" ? "Banco" : item.institution_type === "mobile_money" ? "Carteira móvel" : "Prestador"}</p>
-              <div className="mt-3 flex gap-2"><Button size="sm" variant="outline" onClick={() => startInstitutionEdit(item)}><Pencil className="mr-1 h-3.5 w-3.5" /> Editar</Button><Button size="sm" variant="outline" onClick={() => void archiveInstitution(item)}><Archive className="mr-1 h-3.5 w-3.5" /> Arquivar</Button></div>
+              <div className="mt-3 flex gap-2"><Button size="sm" variant="outline" disabled={saving} onClick={() => startInstitutionEdit(item)}><Pencil className="mr-1 h-3.5 w-3.5" /> Editar</Button><Button size="sm" variant="outline" disabled={saving} onClick={() => void archiveInstitution(item)}><Archive className="mr-1 h-3.5 w-3.5" /> Arquivar</Button></div>
             </article>)}
             {visibleInstitutions.length === 0 && <p className="py-6 text-center text-sm text-gray-500">Nenhuma instituição encontrada.</p>}
           </div>}
@@ -346,11 +346,11 @@ export default function AdminBankAccounts() {
                 <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
                   <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{item.display_name}</h3>{item.active && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">Activa</span>}{item.archived_at && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px]">Arquivada</span>}{item.verified_at && <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] text-blue-800">Conta verificada</span>}{custody?.custody_verified_at ? <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">Custódia validada</span> : <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">Custódia não validada</span>}</div><p className="mt-1 break-all text-sm text-gray-600">{institutionNameFor(item.bank_name)} · {item.account_holder} · {item.currency}</p><p className="mt-1 break-all font-mono text-xs text-gray-500">{item.account_identifier}</p><p className="mt-1 text-xs text-gray-500">{CHANNELS.find((c) => c.value === item.channel)?.label || item.channel}</p></div>
                   {!item.archived_at && <div className="flex flex-wrap gap-2">
-                    <Button size="sm" variant="outline" onClick={() => editRecipient(item)}><Pencil className="mr-1 h-3.5 w-3.5" /> Editar</Button>
-                    {!item.verified_at && <Button size="sm" variant="outline" onClick={() => void recipientAction(item,"verify")}>Verificar conta</Button>}
-                    {item.verified_at && !item.active && <Button size="sm" onClick={() => void recipientAction(item,"activate")}>Activar</Button>}
-                    {item.active && <Button size="sm" variant="outline" onClick={() => void recipientAction(item,"deactivate")}>Desactivar</Button>}
-                    <Button size="sm" variant="outline" onClick={() => void recipientAction(item,"archive")}><Archive className="mr-1 h-3.5 w-3.5" /> Arquivar</Button>
+                    <Button size="sm" variant="outline" disabled={saving} onClick={() => editRecipient(item)}><Pencil className="mr-1 h-3.5 w-3.5" /> Editar</Button>
+                    {!item.verified_at && <Button size="sm" variant="outline" disabled={saving} onClick={() => void recipientAction(item,"verify")}>Verificar conta</Button>}
+                    {item.verified_at && !item.active && <Button size="sm" disabled={saving} onClick={() => void recipientAction(item,"activate")}>Activar</Button>}
+                    {item.active && <Button size="sm" variant="outline" disabled={saving} onClick={() => void recipientAction(item,"deactivate")}>Desactivar</Button>}
+                    <Button size="sm" variant="outline" disabled={saving} onClick={() => void recipientAction(item,"archive")}><Archive className="mr-1 h-3.5 w-3.5" /> Arquivar</Button>
                   </div>}
                 </div>
                 <div className="grid gap-2 rounded-lg bg-[#F8FBF8] p-3 md:grid-cols-2">
