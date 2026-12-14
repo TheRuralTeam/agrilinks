@@ -76,5 +76,16 @@ begin
   if to_regprocedure('public.admin_verify_payment_recipient_custody(uuid)') is not null then
     raise exception 'LEGACY_CUSTODY_APPROVAL_RPC_MUST_BE_REMOVED';
   end if;
+  select pg_get_functiondef('public.admin_set_payment_recipient_active(uuid,boolean)'::regprocedure)
+  into v_definition;
+  if position('RECIPIENT_CUSTODY_MUST_BE_APPROVED' in v_definition)=0
+    or position('custody_review_status' in v_definition)=0
+    or position('assert_payment_admin' in v_definition)=0 then
+    raise exception 'PAYMENT_RECIPIENT_ACTIVATION_MUST_REQUIRE_APPROVED_CUSTODY';
+  end if;
+  if has_function_privilege('anon','public.admin_set_payment_recipient_active(uuid,boolean)','EXECUTE')
+    or not has_function_privilege('authenticated','public.admin_set_payment_recipient_active(uuid,boolean)','EXECUTE') then
+    raise exception 'PAYMENT_RECIPIENT_ACTIVATION_RPC_GRANTS_INVALID';
+  end if;
 end;
 $test$;
