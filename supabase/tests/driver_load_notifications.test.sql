@@ -79,6 +79,23 @@ BEGIN
 END;
 $$;
 
+-- Marketplace assignment must fail closed until the proposal schema and
+-- buyer/supplier approval lifecycle are installed by the forward migrations.
+DO $marketplace_gate_test$
+BEGIN
+  BEGIN
+    UPDATE public.freight_loads
+    SET driver_id = '10000000-0000-0000-0000-000000000002',
+        vehicle_id = (SELECT id FROM public.driver_vehicles WHERE driver_id = '10000000-0000-0000-0000-000000000002'),
+        status = 'accepted'
+    WHERE id = '20000000-0000-0000-0000-000000000001';
+    RAISE EXCEPTION 'Expected marketplace assignment to remain blocked until proposal approvals are available';
+  EXCEPTION WHEN SQLSTATE '55000' THEN
+    NULL;
+  END;
+END;
+$marketplace_gate_test$;
+
 -- Keep driver-eligibility assertions on a generic freight row. Marketplace
 -- assignments additionally require the buyer/supplier proposal approvals tested
 -- by competing_freight_proposals_contract.test.sql.
