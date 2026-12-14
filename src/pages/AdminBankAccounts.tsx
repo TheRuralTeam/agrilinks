@@ -222,7 +222,7 @@ export default function AdminBankAccounts() {
   const custodyDraft = (recipientId: string): CustodyDraft => custodyDrafts[recipientId] ?? {
     model: "agrilink_account",
     owner: custodyRecords.find((item) => item.recipient_id === recipientId)?.custody_owner_legal_name ?? "",
-    partner: (() => { const record = custodyRecords.find((item) => item.recipient_id === recipientId); return record?.custody_partner_name ?? ""; })(),
+    partner: (() => { const record = custodyRecords.find((item) => item.recipient_id === recipientId); return record?.custody_partner_name ?? record?.custody_principal_legal_name ?? ""; })(),
     reference: custodyRecords.find((item) => item.recipient_id === recipientId)?.custody_authorization_reference ?? "",
     reviewReference: "",
     reviewNote: "",
