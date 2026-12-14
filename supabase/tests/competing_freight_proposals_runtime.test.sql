@@ -87,11 +87,25 @@ BEGIN
     'pending_approval', 'kg'
   );
 
+  -- Simulate the moderation step: the supplier's new product must be active
+  -- before a buyer can create a pre-order against it.
+  UPDATE public.products
+  SET status = 'active'
+  WHERE id = v_product;
+
+  -- Pre-order creation must run as its buyer and begin in an allowed intent state.
+  PERFORM set_config('request.jwt.claim.sub', v_buyer::text, true);
   INSERT INTO public.pre_orders (
     id, product_id, user_id, quantity, location, status, payment_status, total_price
   ) VALUES (
-    v_pre_order, v_product, v_buyer, 10, 'Viana, Luanda', 'accepted', 'unpaid', 100000
+    v_pre_order, v_product, v_buyer, 10, 'Viana, Luanda', 'pending', 'unpaid', 100000
   );
+
+  -- The commercial acceptance is a later lifecycle transition, not an INSERT state.
+  PERFORM set_config('request.jwt.claim.sub', v_supplier::text, true);
+  UPDATE public.pre_orders
+  SET status = 'accepted'
+  WHERE id = v_pre_order;
 
   INSERT INTO public.freight_loads (
     id, created_by, product_id, product_name, weight_kg,
