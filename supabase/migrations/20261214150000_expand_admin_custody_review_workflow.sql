@@ -147,7 +147,7 @@ begin
   if not found then
     raise exception 'PAYMENT_RECIPIENT_NOT_FOUND' using errcode='P0002';
   end if;
-  if lower(regexp_replace(btrim(v_account_holder),'\\s+',' ','g')) is distinct from lower(regexp_replace(btrim(p_owner_legal_name),'\\s+',' ','g')) then
+  if lower(regexp_replace(btrim(v_account_holder),'\s+',' ','g')) is distinct from lower(regexp_replace(btrim(p_owner_legal_name),'\s+',' ','g')) then
     raise exception 'CUSTODY_OWNER_MUST_MATCH_BANK_ACCOUNT_HOLDER' using errcode='23514';
   end if;
 
@@ -221,7 +221,7 @@ begin
     or nullif(btrim(v_recipient.custody_owner_legal_name),'') is null
     or nullif(btrim(v_recipient.custody_authorization_reference),'') is null
     or (v_recipient.custody_model='licensed_partner' and nullif(btrim(v_recipient.custody_partner_name),'') is null)
-    or lower(regexp_replace(btrim(v_recipient.custody_owner_legal_name),'\\s+',' ','g')) is distinct from lower(regexp_replace(btrim(v_recipient.account_holder),'\\s+',' ','g'))
+    or lower(regexp_replace(btrim(v_recipient.custody_owner_legal_name),'\s+',' ','g')) is distinct from lower(regexp_replace(btrim(v_recipient.account_holder),'\s+',' ','g'))
     or (v_recipient.custody_model='authorized_representative'
       and nullif(btrim(v_recipient.custody_principal_legal_name),'') is null) then
     raise exception 'INDEPENDENT_CUSTODY_REVIEW_REQUIRED' using errcode='23514';
