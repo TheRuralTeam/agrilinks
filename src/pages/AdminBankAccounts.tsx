@@ -10,7 +10,7 @@ type Institution = { id: string; code: string; name: string; institution_type: "
 type Recipient = { id: string; display_name: string; channel: string; bank_name: string | null; account_identifier: string; account_holder: string; instructions: string | null; currency: string; active: boolean; verified_at: string | null; verified_by: string | null; verification_reference?: string | null; max_amount: number | null; sort_order: number; archived_at: string | null; created_at: string; updated_at: string };
 type WorkflowSettings = { verification_method: "manual_review"; require_verification_reference: boolean; auto_check_duplicate_identifiers: boolean; auto_normalize_identifiers: boolean; require_independent_creator_verifier_activator: true; required_distinct_actors: 3 };
 type CustodyRecord = { recipient_id: string; custody_model: "unverified" | "agrilink_account" | "licensed_partner" | "authorized_representative"; custody_owner_legal_name: string | null; custody_partner_name: string | null; custody_principal_legal_name: string | null; custody_authorization_reference: string | null; custody_created_by: string | null; custody_verified_by: string | null; custody_verified_at: string | null; custody_review_status: "not_configured" | "pending_review" | "approved" | "rejected" | "needs_information" | "suspended"; custody_review_reference: string | null; custody_review_note: string | null; custody_reviewed_by: string | null; custody_reviewed_at: string | null };
-type CustodyEvent = { event_id: string; actor_user_id: string | null; event_type: string; previous_status: string | null; new_status: string; evidence_reference: string | null; decision_note: string | null; created_at: string };
+type CustodyEvent = { event_id: string; actor_user_id: string | null; event_type: string; previous_status: string | null; new_status: string; evidence_reference: string | null; decision_note: string | null; evidence_storage_path: string | null; evidence_url?: string | null; created_at: string };
 type CustodyDraft = { model: "agrilink_account" | "licensed_partner" | "authorized_representative"; owner: string; partner: string; reference: string; reviewReference: string; reviewNote: string };
 
 const CHANNELS = [
@@ -44,6 +44,7 @@ export default function AdminBankAccounts() {
   const [custodyRecords, setCustodyRecords] = useState<CustodyRecord[]>([]);
   const [custodyDrafts, setCustodyDrafts] = useState<Record<string, CustodyDraft>>({});
   const [custodyEvents, setCustodyEvents] = useState<Record<string, CustodyEvent[]>>({});
+  const [custodyEvidenceFiles, setCustodyEvidenceFiles] = useState<Record<string, File | null>>({});
   const [expandedCustodyHistory, setExpandedCustodyHistory] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
@@ -258,14 +259,34 @@ export default function AdminBankAccounts() {
       return;
     }
     const labels = { approve: "aprovar", reject: "rejeitar", needs_information: "solicitar informação adicional", suspend: "suspender" };
+    const evidenceFile = custodyEvidenceFiles[item.id] ?? null;
+    if (decision === "approve" && !evidenceFile) {
+      toast.error("Anexe o comprovativo bancário, contrato ou documento que sustenta a aprovação.");
+      return;
+    }
+    if (evidenceFile && (evidenceFile.size > 10 * 1024 * 1024 || !["application/pdf","image/jpeg","image/png","image/webp"].includes(evidenceFile.type))) {
+      toast.error("A evidência deve ser PDF, JPG, PNG ou WEBP e não pode exceder 10 MB.");
+      return;
+    }
     if (saving || !window.confirm(`Confirma ${labels[decision]} a custódia de “${item.display_name}”? A decisão ficará registada no histórico.`)) return;
     setSaving(true);
+    let uploadedEvidencePath: string | null = null;
     try {
+      if (evidenceFile) {
+        const safeName = evidenceFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+        uploadedEvidencePath = `${item.id}/${crypto.randomUUID()}-${safeName}`;
+        const { error: uploadError } = await supabase.storage.from("payment-custody-evidence").upload(uploadedEvidencePath, evidenceFile, {
+          upsert: false,
+          contentType: evidenceFile.type,
+        });
+        if (uploadError) throw uploadError;
+      }
       const { data, error } = await supabase.rpc("admin_review_payment_recipient_custody", {
         p_recipient_id: item.id,
         p_decision: decision,
         p_evidence_reference: draft.reviewReference.trim(),
         p_decision_note: draft.reviewNote.trim(),
+        p_evidence_storage_path: uploadedEvidencePath,
       });
       if (error) throw error;
       const result = Array.isArray(data) ? data[0] : data;
@@ -276,19 +297,30 @@ export default function AdminBankAccounts() {
       await load();
       await loadCustodyHistory(item.id);
     } catch (error) {
+      if (uploadedEvidencePath) {
+        await supabase.storage.from("payment-custody-evidence").remove([uploadedEvidencePath]);
+      }
       const message = error instanceof Error ? error.message : "Não foi possível concluir a revisão.";
       toast.error(message.includes("INDEPENDENT_CUSTODY_REVIEW_REQUIRED")
         ? "A revisão exige outro administrador e dados completos de titularidade e autorização."
         : message.includes("CUSTODY_REVIEW_DECISION_EVIDENCE_AND_REASON_REQUIRED")
           ? "A decisão exige referência de evidência e fundamentação."
-          : message);
+          : message.includes("CUSTODY_EVIDENCE_FILE_NOT_FOUND_OR_OUT_OF_SCOPE")
+            ? "O documento anexado não foi encontrado no arquivo privado da AgriLink."
+            : message);
     } finally { setSaving(false); }
   };
 
   const loadCustodyHistory = async (recipientId: string) => {
     const { data, error } = await supabase.rpc("admin_list_payment_recipient_custody_events", { p_recipient_id: recipientId });
     if (error) { toast.error("Não foi possível carregar o histórico de custódia."); return; }
-    setCustodyEvents((v) => ({ ...v, [recipientId]: (data || []) as CustodyEvent[] }));
+    const events = (data || []) as CustodyEvent[];
+    const withSignedUrls = await Promise.all(events.map(async (event) => {
+      if (!event.evidence_storage_path) return event;
+      const { data: signed, error: signedError } = await supabase.storage.from("payment-custody-evidence").createSignedUrl(event.evidence_storage_path, 60);
+      return { ...event, evidence_url: signedError ? null : signed?.signedUrl ?? null };
+    }));
+    setCustodyEvents((v) => ({ ...v, [recipientId]: withSignedUrls }));
   };
 
   const saveWorkflowSettings = async () => {
@@ -397,6 +429,11 @@ export default function AdminBankAccounts() {
                       <div className="grid gap-2 md:col-span-2">
                         <Input aria-label="Referência da evidência de custódia" placeholder="Referência da evidência consultada (documento, contrato, confirmação bancária)" value={draft.reviewReference} onChange={(e) => setCustodyDrafts((v) => ({ ...v, [item.id]: { ...draft, reviewReference: e.target.value } }))} />
                         <Input aria-label="Fundamentação da decisão de custódia" placeholder="Fundamentação da decisão e verificações realizadas" value={draft.reviewNote} onChange={(e) => setCustodyDrafts((v) => ({ ...v, [item.id]: { ...draft, reviewNote: e.target.value } }))} />
+                        <div className="space-y-1">
+                          <Input type="file" aria-label="Anexar evidência documental de custódia" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" onChange={(e) => setCustodyEvidenceFiles((v) => ({ ...v, [item.id]: e.target.files?.[0] ?? null }))} />
+                          <p className="text-xs text-gray-500">Arquivo privado, acessível apenas a administradores com permissão financeira. PDF/JPG/PNG/WEBP, máximo 10 MB. Obrigatório para aprovar.</p>
+                          {custodyEvidenceFiles[item.id] && <p className="text-xs text-gray-700">Seleccionado: {custodyEvidenceFiles[item.id]?.name}</p>}
+                        </div>
                       </div>
                       <div className="flex flex-wrap gap-2 md:col-span-2">
                         <Button size="sm" disabled={saving || !custody?.custody_created_by || !draft.reviewReference.trim() || !draft.reviewNote.trim()} onClick={() => void reviewCustody(item,"approve")}>Aprovar custódia</Button>
@@ -406,7 +443,7 @@ export default function AdminBankAccounts() {
                         <Button size="sm" variant="ghost" disabled={saving} onClick={() => { const next = !expandedCustodyHistory[item.id]; setExpandedCustodyHistory((v) => ({ ...v, [item.id]: next })); if (next && !custodyEvents[item.id]) void loadCustodyHistory(item.id); }}>Histórico de revisão</Button>
                       </div>
                       {custody?.custody_reviewed_at && <p className="text-xs text-gray-500 md:col-span-2">Última decisão: {custody.custody_review_status} · {new Date(custody.custody_reviewed_at).toLocaleString("pt-AO")} · Revisor {custody.custody_reviewed_by || "não disponível"} · Evidência: {custody.custody_review_reference || "—"} · {custody.custody_review_note || ""}</p>}
-                      {expandedCustodyHistory[item.id] && <div className="space-y-2 rounded-lg border bg-white p-3 md:col-span-2"><div className="flex items-center justify-between"><strong className="text-sm">Histórico imutável</strong><Button size="sm" variant="ghost" onClick={() => void loadCustodyHistory(item.id)}>Actualizar histórico</Button></div>{(custodyEvents[item.id] || []).map((event) => <div key={event.event_id} className="border-t py-2 text-xs"><p className="font-semibold">{event.event_type} · {event.previous_status || "—"} → {event.new_status}</p><p className="text-gray-500">{new Date(event.created_at).toLocaleString("pt-AO")} · Admin {event.actor_user_id || "não disponível"}</p><p>Referência: {event.evidence_reference || "—"}</p><p>{event.decision_note || ""}</p></div>)}{custodyEvents[item.id]?.length === 0 && <p className="text-xs text-gray-500">Sem eventos registados.</p>}</div>}
+                      {expandedCustodyHistory[item.id] && <div className="space-y-2 rounded-lg border bg-white p-3 md:col-span-2"><div className="flex items-center justify-between"><strong className="text-sm">Histórico imutável</strong><Button size="sm" variant="ghost" onClick={() => void loadCustodyHistory(item.id)}>Actualizar histórico</Button></div>{(custodyEvents[item.id] || []).map((event) => <div key={event.event_id} className="border-t py-2 text-xs"><p className="font-semibold">{event.event_type} · {event.previous_status || "—"} → {event.new_status}</p><p className="text-gray-500">{new Date(event.created_at).toLocaleString("pt-AO")} · Admin {event.actor_user_id || "não disponível"}</p><p>Referência: {event.evidence_reference || "—"}</p><p>{event.decision_note || ""}</p>{event.evidence_url && <a className="font-semibold text-emerald-800 underline" href={event.evidence_url} target="_blank" rel="noreferrer">Abrir evidência documental</a>}</div>)}{custodyEvents[item.id]?.length === 0 && <p className="text-xs text-gray-500">Sem eventos registados.</p>}</div>}
                     </>}
                   </div>
                   <p className="text-xs text-gray-500 md:col-span-2">Apenas destinos com conta verificada e custódia aprovada por administrador independente podem aparecer no checkout. A decisão exige referência de evidência e fundamentação; os eventos ficam num histórico append-only. A revisão administrativa não substitui confirmação bancária, validação jurídica ou prova de titularidade.</p>
