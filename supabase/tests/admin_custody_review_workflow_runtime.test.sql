@@ -56,7 +56,8 @@ begin
   end;
 
   insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
-  values('payment-custody-evidence','payment-custody-evidence',false,10485760,array['application/pdf']);
+  values('payment-custody-evidence','payment-custody-evidence',false,10485760,array['application/pdf'])
+  on conflict(id) do nothing;
   insert into storage.objects(bucket_id,name)
   values('payment-custody-evidence',v_recipient::text || '/qa-bank-statement.pdf');
 
@@ -103,7 +104,7 @@ begin
 
   if not exists (
     select 1 from public.admin_list_payment_recipient_custody_events(v_recipient)
-    where event_type='approved' and evidence_reference='QA-BANK-STATEMENT-001' and evidence_storage_path=v_recipient::text || '/qa-bank-statement.pdf'
+    where event_type='approved' and evidence_reference='QA-BANK-STATEMENT-001' and evidence_storage_path=(v_recipient::text || '/qa-bank-statement.pdf')
   ) then raise exception 'ADMIN_CUSTODY_HISTORY_RPC_MUST_RETURN_APPROVAL_EVIDENCE'; end if;
 end;
 $runtime$;
