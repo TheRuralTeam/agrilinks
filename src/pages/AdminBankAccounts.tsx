@@ -232,7 +232,8 @@ export default function AdminBankAccounts() {
       toast.error(msg.includes("SEPARATION_OF_DUTIES_REQUIRED") ? "Esta operação exige outro administrador, diferente do criador e do verificador." :
         msg.includes("CREATOR_NOT_RECORDED") ? "Conta antiga sem registo de criador: recrie-a para activar a separação de funções." :
         msg.includes("VERIFICATION_REFERENCE_REQUIRED") ? "A política exige uma referência de evidência para verificar a conta." :
-        msg.includes("RECIPIENT_MUST_BE_VERIFIED") ? "A conta precisa de verificação antes da activação." : msg);
+        msg.includes("RECIPIENT_MUST_BE_VERIFIED") ? "A conta precisa de verificação antes da activação." :
+        msg.includes("RECIPIENT_CUSTODY_MUST_BE_APPROVED") ? "A custódia institucional tem de estar aprovada por outro administrador antes de activar o destino." : msg);
     } finally {
       setSaving(false);
     }
