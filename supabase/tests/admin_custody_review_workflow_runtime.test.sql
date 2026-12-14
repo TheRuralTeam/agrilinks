@@ -101,7 +101,8 @@ begin
   if v_status <> 'suspended'
     or (select custody_verified_at from public.payment_authorized_recipients where id=v_recipient) is not null
     or (select custody_verified_by from public.payment_authorized_recipients where id=v_recipient) is not null
-    or (select active from public.payment_authorized_recipients where id=v_recipient) then
+    or (select active from public.payment_authorized_recipients where id=v_recipient)
+    or (select activated_by from public.payment_authorized_recipients where id=v_recipient) is not null then
     raise exception 'CUSTODY_SUSPENSION_MUST_REVOKE_ELIGIBILITY';
   end if;
 
