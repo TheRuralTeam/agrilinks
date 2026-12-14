@@ -95,6 +95,11 @@ BEGIN
     RETURN NEW;
   END IF;
 
+  IF NEW.created_by = NEW.driver_id THEN
+    RAISE EXCEPTION 'The freight creator cannot assign themselves as the delivery driver'
+      USING ERRCODE = '42501';
+  END IF;
+
   IF v_is_marketplace AND (
     NEW.driver_quote_status IS DISTINCT FROM 'approved'
     OR NEW.buyer_quote_approved IS DISTINCT FROM TRUE
