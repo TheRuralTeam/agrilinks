@@ -166,6 +166,8 @@ begin
       custody_reviewed_by=null,
       custody_reviewed_at=null,
       active=false,
+      activated_by=null,
+      updated_by=auth.uid(),
       updated_at=now()
   where id=p_recipient_id;
 
@@ -315,6 +317,8 @@ begin
       custody_verified_by=case when p_decision='approve' then auth.uid() else null end,
       custody_verified_at=case when p_decision='approve' then now() else null end,
       active=case when p_decision='approve' then active else false end,
+      activated_by=case when p_decision='approve' then activated_by else null end,
+      updated_by=auth.uid(),
       updated_at=now()
   where id=p_recipient_id;
 
