@@ -58,5 +58,9 @@ begin
     and conname='payment_authorized_recipients_custody_review_status_check') then
     raise exception 'CUSTODY_REVIEW_STATUS_CONSTRAINT_MISSING';
   end if;
+  if not exists(select 1 from pg_constraint where conrelid='public.payment_authorized_recipients'::regclass
+    and conname='payment_authorized_recipients_custody_review_approval_check' and convalidated) then
+    raise exception 'CUSTODY_APPROVAL_STATE_MUST_MATCH_VERIFICATION_FIELDS';
+  end if;
 end;
 $test$;
