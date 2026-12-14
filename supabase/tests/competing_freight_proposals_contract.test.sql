@@ -8,6 +8,8 @@ DECLARE
   v_respond text;
   v_config text[];
   v_function regprocedure;
+  v_guard text;
+  v_trigger_count integer;
 BEGIN
   IF to_regclass('public.freight_load_proposals') IS NULL
     OR to_regclass('public.freight_load_proposal_events') IS NULL THEN
@@ -192,27 +194,37 @@ BEGIN
     OR NOT (coalesce(v_config, ARRAY[]::text[]) @> ARRAY['search_path=""']) THEN
     RAISE EXCEPTION 'FINAL_ASSIGNMENT_GUARD_SECURITY_CONTEXT_INVALID';
   END IF;
-  v_respond := lower(pg_get_functiondef(v_function));
-  IF position('v_is_marketplace and' IN v_respond) = 0
-    OR position('old.pre_order_id is not null' IN v_respond) = 0
-    OR position('new.pre_order_id is distinct from old.pre_order_id' IN v_respond) = 0
-    OR position('old.driver_id is not null and new.driver_id is null' IN v_respond) = 0
-    OR position('approved_proposal.status = ''approved''' IN v_respond) = 0
-    OR position('approved_proposal.selected_at is not null' IN v_respond) = 0
-    OR position('approved_proposal.supplier_responded_at is not null' IN v_respond) = 0
-    OR position('new.buyer_quote_approved is distinct from true' IN v_respond) = 0
-    OR position('new.supplier_quote_approved is distinct from true' IN v_respond) = 0
-    OR position('new.driver_quote_status is distinct from ''approved''' IN v_respond) = 0 THEN
-    RAISE EXCEPTION 'FINAL_ASSIGNMENT_GUARD_MUST_REQUIRE_BOTH_COMMERCIAL_APPROVALS';
+  v_guard := lower(pg_get_functiondef(v_function));
+  IF position('v_is_marketplace and' IN v_guard) = 0
+    OR position('old.pre_order_id is not null' IN v_guard) = 0
+    OR position('new.pre_order_id is distinct from old.pre_order_id' IN v_guard) = 0
+    OR position('old.driver_id is not null and new.driver_id is null' IN v_guard) = 0
+    OR position('approved_proposal.status = ''approved''' IN v_guard) = 0
+    OR position('approved_proposal.selected_at is not null' IN v_guard) = 0
+    OR position('approved_proposal.supplier_responded_at is not null' IN v_guard) = 0
+    OR position('new.buyer_quote_approved is distinct from true' IN v_guard) = 0
+    OR position('new.supplier_quote_approved is distinct from true' IN v_guard) = 0
+    OR position('new.driver_quote_status is distinct from ''approved''' IN v_guard) = 0
+    OR position('new.created_by = new.driver_id' IN v_guard) = 0
+    OR position('to_regclass(''public.freight_load_proposals'') is null' IN v_guard) = 0
+    OR position('execute $proposal_check
+END;
+$contract$;
+ IN v_guard) = 0 THEN
+    RAISE EXCEPTION 'FINAL_ASSIGNMENT_GUARD_MUST_REMAIN_FAIL_CLOSED_AND_REQUIRE_BOTH_COMMERCIAL_APPROVALS';
   END IF;
 
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_trigger
-    WHERE tgrelid = 'public.freight_loads'::regclass
-      AND tgname = 'trg_enforce_approved_driver_freight_assignment'
-      AND NOT tgisinternal
-  ) THEN
-    RAISE EXCEPTION 'APPROVED_DRIVER_ASSIGNMENT_GUARD_MISSING';
+  SELECT count(*) INTO v_trigger_count
+  FROM pg_trigger
+  WHERE tgrelid = 'public.freight_loads'::regclass
+    AND tgname IN (
+      'trg_enforce_approved_driver_freight_assignment',
+      'trg_enforce_approved_driver_freight_assignment_update'
+    )
+    AND NOT tgisinternal;
+
+  IF v_trigger_count <> 2 THEN
+    RAISE EXCEPTION 'APPROVED_DRIVER_ASSIGNMENT_INSERT_AND_UPDATE_GUARDS_MUST_BOTH_EXIST';
   END IF;
 END;
 $contract$;
