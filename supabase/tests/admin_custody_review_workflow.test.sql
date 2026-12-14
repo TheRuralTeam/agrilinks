@@ -62,6 +62,16 @@ begin
     and conname='payment_authorized_recipients_custody_review_approval_check' and convalidated) then
     raise exception 'CUSTODY_APPROVAL_STATE_MUST_MATCH_VERIFICATION_FIELDS';
   end if;
+  if not exists(
+    select 1 from public.payment_authorized_recipients
+    where display_name='Legacy approved custody QA'
+      and custody_review_status='approved'
+      and custody_review_reference='QA-LEGACY-AUTH-REF'
+      and custody_reviewed_by='70000000-0000-4000-8000-000000000002'
+      and custody_reviewed_at='2026-12-01 10:00:00+00'::timestamptz
+  ) then
+    raise exception 'LEGACY_CUSTODY_APPROVAL_METADATA_NOT_BACKFILLED';
+  end if;
   if to_regprocedure('public.admin_verify_payment_recipient_custody(uuid)') is not null then
     raise exception 'LEGACY_CUSTODY_APPROVAL_RPC_MUST_BE_REMOVED';
   end if;
