@@ -20,7 +20,7 @@ BEGIN
     SELECT 1
     FROM pg_trigger
     WHERE tgrelid = 'public.pre_orders'::regclass
-      AND tgname = 'require_pre_order_delivery_coordinates'
+      AND tgfoid = 'public.validate_pre_order_delivery_coordinates()'::regprocedure
       AND NOT tgisinternal
   ) THEN
     RAISE EXCEPTION 'PRE_ORDER_VALIDATION_TRIGGER_MISSING';
