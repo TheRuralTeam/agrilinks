@@ -66,6 +66,15 @@ BEGIN
 END;
 $function$;
 
+-- The function alone does not enforce the pre-order contract: attach it to the
+-- INSERT path explicitly. Keep this INSERT-only because administrative and
+-- payment lifecycle updates are performed under a different actor identity.
+DROP TRIGGER IF EXISTS trg_validate_pre_order_delivery_coordinates ON public.pre_orders;
+CREATE TRIGGER trg_validate_pre_order_delivery_coordinates
+BEFORE INSERT ON public.pre_orders
+FOR EACH ROW
+EXECUTE FUNCTION public.validate_pre_order_delivery_coordinates();
+
 CREATE OR REPLACE FUNCTION public.consume_marketplace_reservation()
 RETURNS trigger
 LANGUAGE plpgsql
