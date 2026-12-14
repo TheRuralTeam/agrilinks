@@ -103,9 +103,13 @@ BEGIN
   -- Pre-order creation must run as its buyer and begin in an allowed intent state.
   PERFORM set_config('request.jwt.claim.sub', v_buyer::text, true);
   INSERT INTO public.pre_orders (
-    id, product_id, user_id, quantity, location, status, payment_status, total_price
+    id, product_id, user_id, quantity, location,
+    destination_lat, destination_lng,
+    status, payment_status, total_price
   ) VALUES (
-    v_pre_order, v_product, v_buyer, 10, 'Viana, Luanda', 'pending', 'unpaid', 100000
+    v_pre_order, v_product, v_buyer, 10, 'Viana, Luanda',
+    -8.9150, 13.1900,
+    'pending', 'unpaid', 100000
   );
 
   -- The commercial acceptance is a later lifecycle transition, not an INSERT state.
