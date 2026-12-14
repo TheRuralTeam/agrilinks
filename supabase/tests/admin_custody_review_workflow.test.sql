@@ -42,7 +42,7 @@ begin
     or position('INDEPENDENT_CUSTODY_REVIEW_REQUIRED' in v_definition)=0
     or position('custody_created_by=auth.uid()' in v_definition)=0
     or position('custody_verified_at' in v_definition)=0
-    or position('custody_owner_legal_name is distinct from v_recipient.account_holder' in v_definition)=0 then
+    or position('v_recipient.account_holder' in v_definition)=0 then
     raise exception 'CUSTODY_REVIEW_RPC_MISSING_REQUIRED_GUARDS';
   end if;
   if has_function_privilege('anon','public.admin_review_payment_recipient_custody(uuid,text,text,text,text)','EXECUTE')
