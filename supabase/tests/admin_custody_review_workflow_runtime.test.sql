@@ -30,8 +30,13 @@ begin
   on conflict do nothing;
 
   insert into public.payment_authorized_recipients(
-    display_name,channel,account_identifier,account_holder,bank_name,currency,active
-  ) values ('Custody QA destination','bank_transfer','QA-CUSTODY-001','AgriLink - Comércio e Prestação de Serviços','BFA','AOA',false)
+    display_name,channel,account_identifier,account_holder,bank_name,currency,active,
+    created_by,verified_by,verified_at
+  ) values (
+    'Custody QA destination','bank_transfer','QA-CUSTODY-001',
+    'AgriLink - Comércio e Prestação de Serviços','BFA','AOA',false,
+    v_creator,v_reviewer,now()
+  )
   returning id into v_recipient;
 
   perform set_config('request.jwt.claim.sub',v_creator::text,true);
@@ -45,6 +50,15 @@ begin
     or (select custody_verified_at from public.payment_authorized_recipients where id=v_recipient) is not null then
     raise exception 'CUSTODY_CONFIGURATION_MUST_REMAIN_PENDING_AND_INACTIVE';
   end if;
+
+  perform set_config('request.jwt.claim.sub',v_second_reviewer::text,true);
+  begin
+    perform public.admin_set_payment_recipient_active(v_recipient,true);
+    raise exception 'TEST_EXPECTED_ACTIVATION_WITHOUT_CUSTODY_REJECTION';
+  exception when invalid_parameter_value then
+    if sqlerrm not like 'RECIPIENT_CUSTODY_MUST_BE_APPROVED%' then raise; end if;
+  end;
+  perform set_config('request.jwt.claim.sub',v_creator::text,true);
 
   insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
   values('payment-custody-evidence','payment-custody-evidence',false,10485760,array['application/pdf'])
@@ -75,6 +89,11 @@ begin
   end if;
 
   perform set_config('request.jwt.claim.sub',v_second_reviewer::text,true);
+  if not public.admin_set_payment_recipient_active(v_recipient,true)
+    or not (select active from public.payment_authorized_recipients where id=v_recipient) then
+    raise exception 'APPROVED_CUSTODY_DESTINATION_MUST_BE_ACTIVATABLE_BY_THIRD_ADMIN';
+  end if;
+
   select review_status into v_status
   from public.admin_review_payment_recipient_custody(
     v_recipient,'suspend','QA-SUSPENSION-001','Suspensão de QA para confirmar bloqueio do destino.'
