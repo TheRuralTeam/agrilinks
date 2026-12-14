@@ -315,7 +315,7 @@ export default function AdminBankAccounts() {
     const events = (data || []) as CustodyEvent[];
     const withSignedUrls = await Promise.all(events.map(async (event) => {
       if (!event.evidence_storage_path) return event;
-      const { data: signed, error: signedError } = await supabase.storage.from("payment-custody-evidence").createSignedUrl(event.evidence_storage_path, 60);
+      const { data: signed, error: signedError } = await supabase.storage.from("payment-custody-evidence").createSignedUrl(event.evidence_storage_path, 600);
       return { ...event, evidence_url: signedError ? null : signed?.signedUrl ?? null };
     }));
     setCustodyEvents((v) => ({ ...v, [recipientId]: withSignedUrls }));
@@ -434,7 +434,7 @@ export default function AdminBankAccounts() {
                         </div>
                       </div>
                       <div className="flex flex-wrap gap-2 md:col-span-2">
-                        <Button size="sm" disabled={saving || !custody?.custody_created_by || !draft.reviewReference.trim() || !draft.reviewNote.trim()} onClick={() => void reviewCustody(item,"approve")}>Aprovar custódia</Button>
+                        <Button size="sm" disabled={saving || !custody?.custody_created_by || !draft.reviewReference.trim() || !draft.reviewNote.trim() || !custodyEvidenceFiles[item.id]} onClick={() => void reviewCustody(item,"approve")}>Aprovar custódia</Button>
                         <Button size="sm" variant="outline" disabled={saving || !custody?.custody_created_by || !draft.reviewReference.trim() || !draft.reviewNote.trim()} onClick={() => void reviewCustody(item,"needs_information")}>Solicitar informação</Button>
                         <Button size="sm" variant="outline" disabled={saving || !custody?.custody_created_by || !draft.reviewReference.trim() || !draft.reviewNote.trim()} onClick={() => void reviewCustody(item,"reject")}>Rejeitar</Button>
                         {custody?.custody_review_status === "approved" && <Button size="sm" variant="destructive" disabled={saving || !draft.reviewReference.trim() || !draft.reviewNote.trim()} onClick={() => void reviewCustody(item,"suspend")}>Suspender custódia</Button>}
