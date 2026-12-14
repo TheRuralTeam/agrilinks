@@ -8,6 +8,20 @@ begin
   if not (select relrowsecurity from pg_class where oid='private.payment_recipient_custody_events'::regclass) then
     raise exception 'CUSTODY_AUDIT_EVENTS_MUST_ENABLE_RLS';
   end if;
+  if not exists(select 1 from storage.buckets where id='payment-custody-evidence' and public is false
+    and file_size_limit=10485760) then
+    raise exception 'CUSTODY_EVIDENCE_BUCKET_MUST_BE_PRIVATE_AND_SIZE_LIMITED';
+  end if;
+  if not exists(select 1 from pg_policies where schemaname='storage' and tablename='objects'
+    and policyname='payment_custody_evidence_admin_insert')
+    or not exists(select 1 from pg_policies where schemaname='storage' and tablename='objects'
+    and policyname='payment_custody_evidence_admin_select') then
+    raise exception 'CUSTODY_EVIDENCE_STORAGE_POLICIES_MISSING';
+  end if;
+  if exists(select 1 from pg_policies where schemaname='storage' and tablename='objects'
+    and policyname='payment_custody_evidence_admin_delete') then
+    raise exception 'CUSTODY_EVIDENCE_MUST_NOT_BE_CLIENT_DELETABLE';
+  end if;
   if has_table_privilege('anon','private.payment_recipient_custody_events','SELECT')
     or has_table_privilege('authenticated','private.payment_recipient_custody_events','SELECT') then
     raise exception 'CUSTODY_AUDIT_EVENTS_MUST_BE_PRIVATE';
