@@ -133,7 +133,7 @@ declare
   v_account_holder text;
 begin
   perform public.assert_payment_admin();
-  if p_custody_model not in ('agrilink_account','licensed_partner','authorized_representative')
+  if p_custody_model is null or p_custody_model not in ('agrilink_account','licensed_partner','authorized_representative')
     or nullif(btrim(p_owner_legal_name),'') is null
     or nullif(btrim(p_authorization_reference),'') is null
     or (p_custody_model in ('licensed_partner','authorized_representative') and nullif(btrim(p_partner_name),'') is null) then
