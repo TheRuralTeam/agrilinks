@@ -40,7 +40,7 @@ alter table public.payment_authorized_recipients
 create table if not exists private.payment_recipient_custody_events (
   id uuid primary key default gen_random_uuid(),
   recipient_id uuid not null references public.payment_authorized_recipients(id) on delete restrict,
-  actor_user_id uuid references auth.users(id) on delete set null,
+  actor_user_id uuid references auth.users(id) on delete restrict,
   event_type text not null check (event_type in ('configured','approved','rejected','needs_information','suspended','reopened')),
   previous_status text,
   new_status text not null,
