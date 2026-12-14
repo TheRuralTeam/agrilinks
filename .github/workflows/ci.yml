@@ -247,6 +247,7 @@ jobs:
           createdb -h 127.0.0.1 -U postgres chat_presence
           createdb -h 127.0.0.1 -U postgres driver_notifications
           createdb -h 127.0.0.1 -U postgres beneficiary_kyc
+          createdb -h 127.0.0.1 -U postgres custody_review
 
       - name: Test driver eligibility and removal of legacy freight quote RPC
         run: |
