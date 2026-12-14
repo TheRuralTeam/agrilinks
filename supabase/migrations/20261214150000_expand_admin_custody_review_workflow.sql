@@ -26,6 +26,17 @@ set custody_review_status = case
 end
 where custody_review_status='not_configured';
 
+alter table public.payment_authorized_recipients
+  drop constraint if exists payment_authorized_recipients_custody_review_approval_check;
+alter table public.payment_authorized_recipients
+  add constraint payment_authorized_recipients_custody_review_approval_check
+  check (
+    (custody_review_status='approved' and custody_verified_at is not null and custody_verified_by is not null)
+    or (custody_review_status<>'approved' and custody_verified_at is null and custody_verified_by is null)
+  ) not valid;
+alter table public.payment_authorized_recipients
+  validate constraint payment_authorized_recipients_custody_review_approval_check;
+
 create table if not exists private.payment_recipient_custody_events (
   id uuid primary key default gen_random_uuid(),
   recipient_id uuid not null references public.payment_authorized_recipients(id) on delete restrict,
