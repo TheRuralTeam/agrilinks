@@ -202,3 +202,68 @@ Em produção, `create_freight_load_for_accepted_pre_order()` cria a carga imedi
 - Uma intenção combinada tem de congelar o valor final e as duas componentes antes da submissão.
 - O release pós-entrega tem de localizar e reconciliar todas as intenções/componentes da compra, verificar a soma, e libertar exatamente as três alocações uma única vez.
 - Cancelamento e expiração devem libertar stock apenas se ainda estiver reservado; não podem alterar pagamentos já reconciliados nem marcar reembolsos como executados sem evidência bancária.
+
+
+## 8. Confirmação adicional do catálogo remoto e limites operacionais sem custo
+
+O utilizador não autorizou custos adicionais. Por isso, não foi criada uma Supabase Development Branch nem qualquer recurso faturável. O trabalho continua limitado a GitHub e consultas read-only ao projeto existente. Não criar projetos, branches Supabase, compute adicional ou serviços pagos sem nova autorização.
+
+### 8.1 Definições remotas confirmadas
+
+A leitura de `pg_get_functiondef` em produção confirmou:
+
+- `expire_marketplace_reservations()` contém apenas `RETURN 0`; não existe expiração efetiva.
+- `consume_marketplace_reservation()` reduz `products.reserved_quantity` e limpa a reserva quando `pre_orders.status` transita para `accepted` ou `completed`, desde que `stock_reserved=true`.
+- `guard_order_payment_until_freight_agreed()` exige carga com motorista e as três aprovações de cotação para qualquer intenção `order_payment`/ `p2p_payment` associada à pré-compra.
+- `create_marketplace_payment_allocations()` só processa uma intenção `order_payment` com snapshot completo de produto + frete, e cria seller/driver/platform_fee no mesmo evento de sucesso.
+- `admin_confirm_authorized_recipient_payment(...)` aceita apenas `provider_id='agrilink_authorized_recipient'`, `purpose='order_payment'`, estado `processing`, snapshot completo e referência do comprador; depois marca a pré-compra inteira como `paid`.
+- `sync_order_payment_status()` marca `orders.payment_status='paid'` com base no sucesso de uma única intenção associada a `order_id`. É necessário substituir a semântica por soma reconciliada das componentes, sem assumir que uma intenção representa o total da compra.
+
+### 8.2 Estrutura de dados observada
+
+- `payment_intents` contém `financial_snapshot`, `purpose`, `idempotency_key`, `pre_order_id`, `status`, `amount`, `currency` e timestamps.
+- `pre_orders` contém `payment_status`, `stock_reserved` e `reservation_expires_at`, mas não tem estados independentes de produto/frete.
+- `products` contém `quantity` e `reserved_quantity`.
+- `authorized_payment_reconciliations` tem `payment_intent_id UNIQUE` e `bank_credit_reference UNIQUE`, pelo que já impede reutilização de uma referência bancária e reconciliação duplicada por intenção.
+- `payment_allocations` tem `payment_intent_id` obrigatório e não tem, na estrutura consultada, uma chave explícita para agregar várias intenções na mesma compra.
+- Não foi encontrada relação `marketplace_stock_reservations`; não assumir que existe um ledger dedicado de reservas.
+
+### 8.3 Grants das funções consultadas
+
+- `admin_confirm_authorized_recipient_payment`: executável por `authenticated` e `service_role`; a autorização efetiva depende de `assert_payment_admin()`.
+- `expire_marketplace_reservations` e `consume_marketplace_reservation`: sem EXECUTE para `anon` e `authenticated`; EXECUTE para `service_role`.
+- Não expor as funções de manutenção de stock diretamente aos clientes. A nova API deve validar actor, estado e autorização, e executar mudanças atómicas com auditoria.
+
+### 8.4 Plano de execução compatível com a restrição de custo
+
+1. Continuar a auditoria e desenho de contrato usando GitHub e SQL estritamente read-only.
+2. Não escrever migrations à mão nem inventar timestamps. O skill Supabase exige gerar o ficheiro com `supabase migration new`; o repositório não está montado num ambiente local nesta sessão, e não há uma branch Supabase gratuita confirmada.
+3. Antes de escrever uma migration, obter acesso a um ambiente local gratuito com o repositório e Supabase CLI, ou executar o fluxo de desenvolvimento local no computador do utilizador. Não substituir teste isolado por aplicação experimental em produção.
+4. Depois de criada localmente, submeter a migration e testes à branch GitHub; executar CI/clean replay; rever diff estrutural; manter produção intacta.
+5. Se o clean replay ou os testes runtime não puderem ser executados, marcar a implementação como não validada e não publicar.
+
+### 8.5 Matriz mínima de testes runtime
+
+| Cenário | Resultado obrigatório |
+|---|---|
+| Pagamento de produto antes de existir motorista | Permitido, após aceitação e preço/disponibilidade do fornecedor |
+| Comprovativo do comprador sem crédito confirmado | Não altera estado financeiro nem reserva stock |
+| Crédito do produto reconciliado | Reserva stock atomicamente e ativa procura de propostas |
+| Proposta antes do produto reconciliado | Rejeitada |
+| Proposta após produto reconciliado | Permitida; preço/condições ficam versionados |
+| Pagamento do frete antes da proposta aceite | Rejeitado |
+| Pagamento integral antes de frete congelado | Rejeitado |
+| Pagamento integral depois de frete aceite | Uma intenção externa com duas componentes imutáveis |
+| Repetição da mesma chave de idempotência | Devolve a mesma intenção |
+| Mesma referência bancária noutra intenção | Rejeitada |
+| Valor/moeda/destinatário divergente | Reconciliação rejeitada |
+| Expiração concorrente da reserva | Só uma execução liberta stock; repetição não altera quantidades |
+| Cancelamento antes do crédito | Liberta apenas reserva existente; sem refund fictício |
+| Cancelamento depois do crédito | Exige fluxo de reembolso auditado; não declara refund pago sem evidência |
+| Motorista declara entrega sem receção do comprador | Alocações continuam bloqueadas |
+| Comprador confirma receção com divergência | Abre disputa; não liberta fundos automaticamente |
+| Entrega e reconciliação de todas as componentes | Exatamente três alocações consolidadas; release idempotente |
+| Duas componentes reconciliadas parcialmente | Nenhum payout libertado |
+| Repetição do release | Não cria nem paga duplicados |
+
+**Estado após esta auditoria:** diagnóstico remoto reforçado; nenhum DDL/DML, migration, pagamento, reserva, deployment ou recurso pago foi criado. A implementação funcional e o clean replay continuam pendentes de ambiente local gratuito com o repositório e Supabase CLI.
