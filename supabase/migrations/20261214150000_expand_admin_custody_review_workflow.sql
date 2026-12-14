@@ -55,6 +55,11 @@ create trigger trg_prevent_payment_recipient_custody_event_mutation
 before update or delete on private.payment_recipient_custody_events
 for each row execute function private.prevent_payment_recipient_custody_event_mutation();
 
+drop trigger if exists trg_prevent_payment_recipient_custody_event_truncate on private.payment_recipient_custody_events;
+create trigger trg_prevent_payment_recipient_custody_event_truncate
+before truncate on private.payment_recipient_custody_events
+for each statement execute function private.prevent_payment_recipient_custody_event_mutation();
+
 create or replace function public.admin_configure_payment_recipient_custody(
   p_recipient_id uuid,
   p_custody_model text,
