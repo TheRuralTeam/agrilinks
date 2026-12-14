@@ -4798,10 +4798,6 @@ export type Database = {
         Args: { p_recipient_id: string; p_custody_model: string; p_owner_legal_name: string; p_partner_name?: string | null; p_authorization_reference: string }
         Returns: undefined
       }
-      admin_verify_payment_recipient_custody: {
-        Args: { p_recipient_id: string }
-        Returns: undefined
-      }
       admin_review_payment_recipient_custody: {
         Args: { p_recipient_id: string; p_decision: string; p_evidence_reference: string; p_decision_note: string; p_evidence_storage_path?: string | null }
         Returns: { review_status: string; reviewed_at: string }[]
