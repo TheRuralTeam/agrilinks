@@ -271,6 +271,15 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213130000_enforce_custody_review_actor_separation.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/custody_review_actor_separation.test.sql
 
+      - name: Test evidence-based admin custody review
+        run: |
+          set -euo pipefail
+          DB_URL="postgresql://postgres:postgres@127.0.0.1:5432/custody_review"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/admin_custody_review_workflow_fixture.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214150000_expand_admin_custody_review_workflow.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/admin_custody_review_workflow.test.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/admin_custody_review_workflow_runtime.test.sql
+
       - name: Test direct chat conversation unification
         run: |
           set -euo pipefail
