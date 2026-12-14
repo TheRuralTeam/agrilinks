@@ -136,6 +136,9 @@ export default function SupplierOrders() {
 
     const channel = supabase
       .channel(`supplier-preorders-${user.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_load_proposals', filter: `supplier_id=eq.${user.id}` }, () => {
+        void loadOrders();
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'pre_orders' }, () => {
         void loadOrders();
       })
