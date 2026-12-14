@@ -150,3 +150,55 @@ O pagamento do produto só reserva stock depois do crédito bancário independen
 **Nenhuma alteração foi aplicada ao Supabase de produção. Nenhuma migration, RPC, trigger, alocação, pagamento ou beneficiário foi alterado durante esta auditoria.**
 
 A próxima implementação deve ser uma alteração coordenada de backend + testes + serviços/UI, e não um relaxamento isolado de condições SQL.
+
+
+## 6. Segunda auditoria read-only: reserva de stock e confirmação
+
+Consulta direta ao catálogo e às definições das funções em produção, 2026-12-14:
+
+### 6.1 Expiração de reservas é atualmente um no-op
+
+A função `public.expire_marketplace_reservations()` devolve sempre `0` e não expira nem liberta qualquer reserva. Isto é um bloqueio operacional P0: reservas expiradas podem permanecer sem um mecanismo funcional de limpeza. Não executar a função como se fosse um processo de expiração válido.
+
+### 6.2 Consumo de reserva está acoplado à aceitação comercial
+
+O trigger `trg_consume_marketplace_reservation` chama `consume_marketplace_reservation()` quando o pedido passa para `accepted` ou `completed` e `stock_reserved=true`. A função reduz `products.reserved_quantity`, limpa `stock_reserved` e `reservation_expires_at`.
+
+Isto precisa de ser reconciliado com o requisito aprovado: a reserva efetiva só deve ser criada após confirmação independente do pagamento da mercadoria, não apenas por aceitação do fornecedor. A nova implementação deve separar:
+- stock disponível;
+- stock reservado, com expiração;
+- stock consumido/expedido;
+- stock libertado por cancelamento/expiração.
+
+Não alterar este trigger isoladamente: é necessário auditar o fluxo que incrementa `reserved_quantity` e `products.quantity`, os cancelamentos e a expedição, para não duplicar nem perder unidades.
+
+### 6.3 Confirmação bancária já tem base estruturada, mas está presa a pagamento integral
+
+A RPC `admin_confirm_authorized_recipient_payment`:
+- exige `assert_payment_admin()`;
+- exige referência bancária, valor, moeda, destinatário, data de crédito e evidência;
+- impede o pagador de rever o próprio pagamento;
+- cria reconciliação única por intenção e referência bancária globalmente única;
+- marca a intenção como `succeeded` e a pré-compra como `paid`.
+
+A confirmação independente está corretamente representada em princípio, mas a RPC pressupõe uma única intenção `order_payment` com snapshot de produto + frete e escreve diretamente `pre_orders.payment_status='paid'`. Para suportar duas etapas, o resultado da reconciliação deve atualizar a componente correta (produto ou frete) sem declarar a compra inteira paga prematuramente.
+
+### 6.4 Trigger de alocações e release dependem de um snapshot combinado
+
+`create_marketplace_payment_allocations()` exige supplier, driver, product gross, freight gross e as duas comissões. Cria as três alocações após sucesso da intenção. A RPC `admin_release_marketplace_allocations_after_delivery(uuid)` exige três alocações, uma intenção reconciliada cujo snapshot corresponda à carga, e confirmação de receção do comprador.
+
+O gate de release é rigoroso para o modelo combinado, mas a implementação por etapas deve produzir o mesmo conjunto consolidado de alocações sem depender de uma única intenção externa. O release deve reconciliar a soma das componentes de pagamento e bloquear release parcial, duplicado ou divergente.
+
+### 6.5 Notificações e criação da carga começam na aceitação
+
+Em produção, `create_freight_load_for_accepted_pre_order()` cria a carga imediatamente após aceitação do fornecedor. A notificação de motoristas está associada ao INSERT de `freight_loads`. A nova sequência deve manter a carga em estado não despachável enquanto o pagamento da mercadoria não estiver reconciliado e o stock não estiver reservado. A publicação das propostas deve ocorrer apenas depois desses gates.
+
+## 7. Novos critérios de aceitação P0
+
+- `expire_marketplace_reservations()` só pode devolver reservas realmente expiradas e libertadas; a operação deve ser idempotente e concorrente-segura.
+- A aceitação do fornecedor não pode consumir stock nem iniciar procura pública de motorista antes da reconciliação da mercadoria.
+- A confirmação da componente produto não pode marcar o frete como pago.
+- A confirmação do frete não pode criar nova reserva de produto.
+- Uma intenção combinada tem de congelar o valor final e as duas componentes antes da submissão.
+- O release pós-entrega tem de localizar e reconciliar todas as intenções/componentes da compra, verificar a soma, e libertar exatamente as três alocações uma única vez.
+- Cancelamento e expiração devem libertar stock apenas se ainda estiver reservado; não podem alterar pagamentos já reconciliados nem marcar reembolsos como executados sem evidência bancária.
