@@ -16,6 +16,10 @@ begin
     and tgname='trg_prevent_payment_recipient_custody_event_mutation' and not tgisinternal) then
     raise exception 'CUSTODY_AUDIT_EVENTS_MUST_BE_APPEND_ONLY';
   end if;
+  if not exists(select 1 from pg_trigger where tgrelid='private.payment_recipient_custody_events'::regclass
+    and tgname='trg_prevent_payment_recipient_custody_event_truncate' and not tgisinternal) then
+    raise exception 'CUSTODY_AUDIT_EVENTS_MUST_REJECT_TRUNCATE';
+  end if;
 
   select pg_get_functiondef('public.admin_review_payment_recipient_custody(uuid,text,text,text)'::regprocedure)
   into v_definition;
