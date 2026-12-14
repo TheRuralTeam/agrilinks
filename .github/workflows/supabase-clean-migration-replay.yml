@@ -84,6 +84,12 @@ jobs:
           eval "$(supabase status -o env)"
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pre_order_unit_snapshot_contract.test.sql
 
+      - name: Verify bank-confirmed stock reservation contract
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/marketplace_bank_confirmed_stock_reservation_contract.test.sql
+
       - name: Verify user financial history deletion guards
         run: |
           set -euo pipefail
