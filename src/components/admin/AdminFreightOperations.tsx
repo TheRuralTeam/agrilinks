@@ -86,6 +86,8 @@ const money = (value: number | null | undefined, currency = "Kz") => value == nu
   ? "—"
   : new Intl.NumberFormat("pt-AO", { maximumFractionDigits: 2 }).format(Number(value)) + " " + currency;
 const mapUrl = (lat: number, lng: number) => "https://www.google.com/maps?q=" + encodeURIComponent(lat + "," + lng);
+const PAGE_SIZE = 50;
+const EMPTY_SUMMARY = { active: 0, inTransit: 0, pendingQuotes: 0, awaitingReceipt: 0 };
 
 const AdminFreightOperations: React.FC = () => {
   const [loads, setLoads] = useState<Load[]>([]);
@@ -95,21 +97,86 @@ const AdminFreightOperations: React.FC = () => {
   const [locations, setLocations] = useState<Location[]>([]);
   const [preOrders, setPreOrders] = useState<PreOrder[]>([]);
   const [settlements, setSettlements] = useState<Settlement[]>([]);
+  const [relatedDataErrors, setRelatedDataErrors] = useState({ preOrders: false, settlements: false });
   const [deliveryEvidenceByLoad, setDeliveryEvidenceByLoad] = useState<Map<string, DeliveryEvidence>>(new Map());
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [selected, setSelected] = useState<Load | null>(null);
+  const [page, setPage] = useState(0);
+  const [totalLoads, setTotalLoads] = useState(0);
+  const [summary, setSummary] = useState(EMPTY_SUMMARY);
+
+  const fetchSummary = useCallback(async () => {
+    try {
+      const countLoads = async (configure: (builder: any) => any) => {
+        let builder = (supabase as any).from("freight_loads").select("id", { count: "exact", head: true });
+        builder = configure(builder);
+        const result = await builder;
+        if (result.error) throw result.error;
+        return result.count || 0;
+      };
+      const [active, inTransit, pendingQuotes, awaitingReceipt] = await Promise.all([
+        countLoads((builder) => builder.not("status", "in", '("delivered","cancelled")').not("driver_id", "is", null)),
+        countLoads((builder) => builder.eq("status", "in_transit")),
+        countLoads((builder) => builder.eq("driver_quote_status", "pending_buyer_approval")),
+        countLoads((builder) => builder.eq("status", "delivered").or("driver_delivery_confirmed_at.is.null,buyer_receipt_confirmed_at.is.null,supplier_handover_confirmed_at.is.null")),
+      ]);
+      setSummary({ active, inTransit, pendingQuotes, awaitingReceipt });
+    } catch (error) {
+      console.error("[AdminFreightOperations] Falha ao actualizar indicadores:", error);
+      toast.error("Não foi possível actualizar os indicadores de transporte.");
+    }
+  }, []);
 
   const fetchData = useCallback(async (silent = false) => {
     if (silent) setRefreshing(true); else setLoading(true);
     try {
-      const loadResult = await (supabase as any).from("freight_loads")
-        .select("id,driver_id,vehicle_id,product_name,weight_kg,origin_label,origin_lat,origin_lng,destination_label,destination_lat,destination_lng,pickup_date,offered_price,currency,status,accepted_at,driver_commitment_confirmed_at,in_transit_at,delivered_at,created_at,updated_at,pre_order_id,driver_offered_price,driver_quote_status,route_distance_km,route_duration_minutes,supplier_id,buyer_id,supplier_handover_confirmed_at,driver_pickup_confirmed_at,driver_delivery_confirmed_at,buyer_receipt_confirmed_at,driver_arrived_at")
-        .order("created_at", { ascending: false }).limit(250);
+      const term = query.trim().replace(/[^\p{L}\p{N}\s.-]/gu, " ").trim().slice(0, 80);
+      let matchingUserIds: string[] = [];
+      let matchingVehicleIds: string[] = [];
+      if (term) {
+        const [matchingUsers, matchingVehicles] = await Promise.all([
+          (supabase as any).from("users").select("id").ilike("full_name", `%${term}%`).limit(500),
+          (supabase as any).from("driver_vehicles").select("id").ilike("plate_number", `%${term}%`).limit(500),
+        ]);
+        if (matchingUsers.error) throw matchingUsers.error;
+        if (matchingVehicles.error) throw matchingVehicles.error;
+        matchingUserIds = (matchingUsers.data || []).map((row: { id: string }) => row.id);
+        matchingVehicleIds = (matchingVehicles.data || []).map((row: { id: string }) => row.id);
+      }
+
+      let loadQuery = (supabase as any).from("freight_loads")
+        .select("id,driver_id,vehicle_id,product_name,weight_kg,origin_label,origin_lat,origin_lng,destination_label,destination_lat,destination_lng,pickup_date,offered_price,currency,status,accepted_at,driver_commitment_confirmed_at,in_transit_at,delivered_at,created_at,updated_at,pre_order_id,driver_offered_price,driver_quote_status,route_distance_km,route_duration_minutes,supplier_id,buyer_id,supplier_handover_confirmed_at,driver_pickup_confirmed_at,driver_delivery_confirmed_at,buyer_receipt_confirmed_at,driver_arrived_at", { count: "exact" })
+        .order("created_at", { ascending: false })
+        .range(page * PAGE_SIZE, (page + 1) * PAGE_SIZE - 1);
+      if (statusFilter !== "all") loadQuery = loadQuery.eq("status", statusFilter);
+      if (term) {
+        const clauses = [
+          `product_name.ilike.%${term}%`,
+          `origin_label.ilike.%${term}%`,
+          `destination_label.ilike.%${term}%`,
+        ];
+        if (/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(term)) clauses.push(`id.eq.${term}`);
+        if (matchingUserIds.length) {
+          const ids = matchingUserIds.join(",");
+          clauses.push(`driver_id.in.(${ids})`, `supplier_id.in.(${ids})`, `buyer_id.in.(${ids})`);
+        }
+        if (matchingVehicleIds.length) clauses.push(`vehicle_id.in.(${matchingVehicleIds.join(",")})`);
+        loadQuery = loadQuery.or(clauses.join(","));
+      }
+      const loadResult = await loadQuery;
       if (loadResult.error) throw loadResult.error;
+      const matchingCount = loadResult.count || 0;
+      if (page > 0 && page * PAGE_SIZE >= matchingCount) {
+        setTotalLoads(matchingCount);
+        setPage(Math.max(0, Math.ceil(matchingCount / PAGE_SIZE) - 1));
+        return;
+      }
       const rows = (loadResult.data || []) as Load[];
+      setTotalLoads(matchingCount);
+
       setLoads(rows);
       const userIds = [...new Set(rows.flatMap(row => [row.driver_id, row.supplier_id, row.buyer_id]).filter(Boolean))] as string[];
       const vehicleIds = [...new Set(rows.map(row => row.vehicle_id).filter(Boolean))] as string[];
@@ -132,10 +199,12 @@ const AdminFreightOperations: React.FC = () => {
       setVehicles((vehicleResult.data || []) as Vehicle[]);
       setEvents((eventResult.data || []) as LoadEvent[]);
       setLocations((locationResult.data || []) as Location[]);
-      setPreOrders((orderResult.data || []) as PreOrder[]);
-      setSettlements((settlementResult.data || []) as Settlement[]);
-      if (orderResult.error) console.warn("[AdminFreightOperations] Não foi possível carregar os estados de pagamento.", orderResult.error);
-      if (settlementResult.error) console.warn("[AdminFreightOperations] Não foi possível carregar as liquidações.", settlementResult.error);
+      setPreOrders(orderResult.error ? [] : (orderResult.data || []) as PreOrder[]);
+      setSettlements(settlementResult.error ? [] : (settlementResult.data || []) as Settlement[]);
+      setRelatedDataErrors({
+        preOrders: Boolean(orderResult.error),
+        settlements: Boolean(settlementResult.error),
+      });
       if (evidenceResult.error) throw evidenceResult.error;
 
       const evidenceRows = evidenceResult.data || [];
@@ -166,19 +235,20 @@ const AdminFreightOperations: React.FC = () => {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [page, query, statusFilter]);
 
   useEffect(() => { void fetchData(); }, [fetchData]);
+  useEffect(() => { void fetchSummary(); }, [fetchSummary]);
 
   useEffect(() => {
     const channel = supabase.channel("admin-freight-operations")
-      .on("postgres_changes", { event: "*", schema: "public", table: "freight_loads" }, () => void fetchData(true))
+      .on("postgres_changes", { event: "*", schema: "public", table: "freight_loads" }, () => { void fetchData(true); void fetchSummary(); })
       .on("postgres_changes", { event: "*", schema: "public", table: "freight_delivery_evidence" }, () => void fetchData(true))
       .on("postgres_changes", { event: "*", schema: "public", table: "freight_load_events" }, () => void fetchData(true))
       .on("postgres_changes", { event: "*", schema: "public", table: "freight_load_locations" }, () => void fetchData(true))
       .subscribe();
     return () => { void supabase.removeChannel(channel); };
-  }, [fetchData]);
+  }, [fetchData, fetchSummary]);
 
   const personById = useMemo(() => new Map<string, Person>(people.map(person => [person.id, person] as const)), [people]);
   const vehicleById = useMemo(() => new Map<string, Vehicle>(vehicles.map(vehicle => [vehicle.id, vehicle] as const)), [vehicles]);
@@ -189,21 +259,12 @@ const AdminFreightOperations: React.FC = () => {
     return map;
   }, [locations]);
   const settlementByLoad = useMemo(() => new Map<string, Settlement>(settlements.map(item => [item.freight_load_id, item] as const)), [settlements]);
-  const visibleLoads = useMemo(() => {
-    const term = query.trim().toLocaleLowerCase("pt-AO");
-    return loads.filter(load => {
-      const driver = load.driver_id ? personById.get(load.driver_id) : null;
-      const vehicle = load.vehicle_id ? vehicleById.get(load.vehicle_id) : null;
-      const matchesText = !term || [load.product_name, load.origin_label, load.destination_label, driver?.full_name, vehicle?.plate_number, load.id]
-        .some(value => String(value || "").toLocaleLowerCase("pt-AO").includes(term));
-      return matchesText && (statusFilter === "all" || load.status === statusFilter);
-    });
-  }, [loads, query, statusFilter, personById, vehicleById]);
-
-  const activeCount = loads.filter(load => !["delivered", "cancelled"].includes(load.status) && Boolean(load.driver_id)).length;
-  const transitCount = loads.filter(load => load.status === "in_transit").length;
-  const pendingQuoteCount = loads.filter(load => load.driver_quote_status === "pending_buyer_approval").length;
-  const awaitingReceiptCount = loads.filter(load => load.status === "delivered" && (!load.driver_delivery_confirmed_at || !load.buyer_receipt_confirmed_at || !load.supplier_handover_confirmed_at)).length;
+  const visibleLoads = loads;
+  const activeCount = summary.active;
+  const transitCount = summary.inTransit;
+  const pendingQuoteCount = summary.pendingQuotes;
+  const awaitingReceiptCount = summary.awaitingReceipt;
+  const totalPages = Math.max(1, Math.ceil(totalLoads / PAGE_SIZE));
 
   const getCompletion = (load: Load) => {
     const checks = [load.driver_delivery_confirmed_at, load.supplier_handover_confirmed_at, load.buyer_receipt_confirmed_at];
@@ -229,25 +290,25 @@ const AdminFreightOperations: React.FC = () => {
             <CardTitle className="flex items-center gap-2"><Truck className="h-5 w-5 text-primary" /> Operações de transporte</CardTitle>
             <CardDescription>Monitorização das cargas, motoristas, veículos, confirmações e localização real</CardDescription>
           </div>
-          <Button variant="outline" size="sm" onClick={() => void fetchData(true)} disabled={refreshing}>
+          <Button variant="outline" size="sm" onClick={() => { void fetchData(true); void fetchSummary(); }} disabled={refreshing}>
             <RefreshCw className={`mr-2 h-4 w-4 ${refreshing ? "animate-spin" : ""}`} /> Actualizar
           </Button>
         </CardHeader>
       </Card>
 
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-        <Card><CardContent className="pt-5"><div className="flex items-center gap-3"><Package className="h-5 w-5 text-blue-600" /><div><p className="text-2xl font-bold">{activeCount}</p><p className="text-xs text-muted-foreground">Cargas activas atribuídas</p></div></div></CardContent></Card>
-        <Card><CardContent className="pt-5"><div className="flex items-center gap-3"><Truck className="h-5 w-5 text-violet-600" /><div><p className="text-2xl font-bold">{transitCount}</p><p className="text-xs text-muted-foreground">Em trânsito</p></div></div></CardContent></Card>
-        <Card><CardContent className="pt-5"><div className="flex items-center gap-3"><Clock3 className="h-5 w-5 text-amber-600" /><div><p className="text-2xl font-bold">{pendingQuoteCount}</p><p className="text-xs text-muted-foreground">Propostas à espera do comprador</p></div></div></CardContent></Card>
-        <Card><CardContent className="pt-5"><div className="flex items-center gap-3"><AlertTriangle className="h-5 w-5 text-orange-600" /><div><p className="text-2xl font-bold">{awaitingReceiptCount}</p><p className="text-xs text-muted-foreground">Entregues sem todas as confirmações</p></div></div></CardContent></Card>
+        <Card><CardContent className="pt-5"><div className="flex items-center gap-3"><Package className="h-5 w-5 text-blue-600" /><div><p className="text-2xl font-bold">{activeCount}</p><p className="text-xs text-muted-foreground">Cargas activas atribuídas · total</p></div></div></CardContent></Card>
+        <Card><CardContent className="pt-5"><div className="flex items-center gap-3"><Truck className="h-5 w-5 text-violet-600" /><div><p className="text-2xl font-bold">{transitCount}</p><p className="text-xs text-muted-foreground">Em trânsito · total</p></div></div></CardContent></Card>
+        <Card><CardContent className="pt-5"><div className="flex items-center gap-3"><Clock3 className="h-5 w-5 text-amber-600" /><div><p className="text-2xl font-bold">{pendingQuoteCount}</p><p className="text-xs text-muted-foreground">Propostas pendentes · total</p></div></div></CardContent></Card>
+        <Card><CardContent className="pt-5"><div className="flex items-center gap-3"><AlertTriangle className="h-5 w-5 text-orange-600" /><div><p className="text-2xl font-bold">{awaitingReceiptCount}</p><p className="text-xs text-muted-foreground">Entregas incompletas · total</p></div></div></CardContent></Card>
       </div>
 
       <Card>
         <CardHeader><CardTitle className="text-base">Cargas e entregas</CardTitle><CardDescription>Os estados apresentados vêm directamente dos registos operacionais. GPS e confirmações só aparecem quando foram efectivamente registados.</CardDescription></CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-col sm:flex-row gap-3">
-            <Input value={query} onChange={event => setQuery(event.target.value)} placeholder="Pesquisar produto, motorista, matrícula ou código da carga…" className="sm:max-w-md" />
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <Input value={query} onChange={event => { setPage(0); setQuery(event.target.value); }} placeholder="Pesquisar produto, motorista, matrícula ou ID completo da carga…" className="sm:max-w-md" />
+            <Select value={statusFilter} onValueChange={value => { setPage(0); setStatusFilter(value); }}>
               <SelectTrigger className="sm:w-56"><SelectValue placeholder="Filtrar por estado" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Todos os estados</SelectItem>
@@ -290,8 +351,8 @@ const AdminFreightOperations: React.FC = () => {
                       <TableCell className="min-w-44">
                         <div className="text-xs">{QUOTE[load.driver_quote_status] || load.driver_quote_status}</div>
                         <div className="text-xs font-medium">{money(load.driver_offered_price, load.currency)}</div>
-                        <div className="text-[11px] text-muted-foreground">Pagamento: {order?.payment_status || "Sem pré-compra"}</div>
-                        {settlement && <div className="text-[11px] text-muted-foreground">Liquidação: {settlement.status}</div>}
+                        <div className="text-[11px] text-muted-foreground">Pagamento: {relatedDataErrors.preOrders ? "Estado da pré-compra indisponível — erro de consulta" : order?.payment_status || "Sem pré-compra"}</div>
+                        {relatedDataErrors.settlements ? <div className="text-[11px] text-destructive">Liquidação indisponível — erro de consulta</div> : settlement && <div className="text-[11px] text-muted-foreground">Liquidação: {settlement.status}</div>}
                       </TableCell>
                       <TableCell>
                         {point ? <a className="inline-flex items-center gap-1 text-xs text-primary underline" href={mapUrl(point.latitude, point.longitude)} target="_blank" rel="noreferrer"><MapPin className="h-3 w-3" /> Abrir posição</a> : <span className="text-xs text-muted-foreground">Sem GPS</span>}
@@ -303,6 +364,20 @@ const AdminFreightOperations: React.FC = () => {
               </Table>
             </div>
           )}
+          <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs text-muted-foreground" aria-live="polite">
+              {totalLoads === 0 ? "Nenhuma carga encontrada." : `A mostrar ${page * PAGE_SIZE + 1}–${Math.min((page + 1) * PAGE_SIZE, totalLoads)} de ${totalLoads} cargas`}
+            </p>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" onClick={() => setPage(current => Math.max(0, current - 1))} disabled={page === 0 || loading || refreshing}>
+                Anterior
+              </Button>
+              <span className="min-w-20 text-center text-xs text-muted-foreground">Página {page + 1} de {totalPages}</span>
+              <Button variant="outline" size="sm" onClick={() => setPage(current => Math.min(totalPages - 1, current + 1))} disabled={page >= totalPages - 1 || loading || refreshing}>
+                Seguinte
+              </Button>
+            </div>
+          </div>
         </CardContent>
       </Card>
 
@@ -320,7 +395,7 @@ const AdminFreightOperations: React.FC = () => {
               <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Veículo</p><p className="font-semibold">{selectedVehicle ? `${selectedVehicle.make} ${selectedVehicle.model} · ${selectedVehicle.plate_number}` : "Não associado"}</p><p className="text-xs text-muted-foreground">{selectedVehicle ? `${selectedVehicle.vehicle_type} · capacidade ${selectedVehicle.capacity_kg} kg` : "—"}</p></div>
               <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Origem</p><p className="font-medium">{selected.origin_label}</p>{selected.origin_lat != null && selected.origin_lng != null && <a className="text-xs text-primary underline" href={mapUrl(selected.origin_lat,selected.origin_lng)} target="_blank" rel="noreferrer">Abrir origem no mapa</a>}</div>
               <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Destino</p><p className="font-medium">{selected.destination_label}</p>{selected.destination_lat != null && selected.destination_lng != null && <a className="text-xs text-primary underline" href={mapUrl(selected.destination_lat,selected.destination_lng)} target="_blank" rel="noreferrer">Abrir destino no mapa</a>}</div>
-              <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Recolha prevista</p><p className="font-semibold">{dateOnly(selectedOrder?.requested_delivery_date || selected.pickup_date)}</p><p className="text-xs text-muted-foreground">Rota: {selected.route_distance_km ?? "—"} km · {selected.route_duration_minutes ?? "—"} min</p></div>
+              <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Recolha prevista</p><p className="font-semibold">{dateOnly(selectedOrder?.requested_delivery_date || selected.pickup_date)}</p>{relatedDataErrors.preOrders && <p className="text-xs text-destructive">Não foi possível confirmar os dados da pré-compra.</p>}<p className="text-xs text-muted-foreground">Rota: {selected.route_distance_km ?? "—"} km · {selected.route_duration_minutes ?? "—"} min</p></div>
               <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Proposta de frete</p><p className="font-semibold">{money(selected.driver_offered_price,selected.currency)}</p><p className="text-xs text-muted-foreground">{QUOTE[selected.driver_quote_status] || selected.driver_quote_status}</p></div>
             </div>
             {selectedVehicle && <section className="space-y-2 rounded-lg border p-3">
@@ -367,7 +442,7 @@ const AdminFreightOperations: React.FC = () => {
               <h3 className="font-semibold text-sm">Histórico de eventos</h3>
               {loadEvents(selected.id).length ? loadEvents(selected.id).map(event => <div key={event.id} className="flex items-start justify-between gap-3 border-b py-2 last:border-0 text-sm"><span>{EVENT[event.event_type] || event.event_type}</span><span className="shrink-0 text-xs text-muted-foreground">{dateTime(event.created_at)}</span></div>) : <p className="text-sm text-muted-foreground">Sem eventos registados.</p>}
             </section>
-            {selectedSettlement && <section className="rounded-lg border p-3">
+            {relatedDataErrors.settlements ? <section className="rounded-lg border border-destructive/40 p-3"><h3 className="font-semibold text-sm">Liquidação</h3><p className="text-sm text-destructive">Não foi possível consultar a liquidação desta carga. Actualize os dados antes de tomar decisões operacionais.</p></section> : selectedSettlement && <section className="rounded-lg border p-3">
               <h3 className="font-semibold text-sm">Liquidação</h3>
               <div className="grid grid-cols-2 gap-2 text-sm"><p>Valor bruto: {money(selectedSettlement.gross_amount,selected.currency)}</p><p>Comissão AgriLink: {money(selectedSettlement.agrilink_commission,selected.currency)}</p><p>Motorista: {money(selectedSettlement.driver_amount,selected.currency)}</p><p>Estado: {selectedSettlement.status}</p><p>Pago em: {dateTime(selectedSettlement.paid_at)}</p></div>
             </section>}

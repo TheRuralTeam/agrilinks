@@ -180,6 +180,9 @@ jobs:
           $test$;
           SQL
 
+      - name: Validar sintaxe do backup lógico sem aceder à produção
+        run: bash -n scripts/backup-supabase-logical.sh
+
       - name: Auditar nomes das migrations (informativo)
         run: npm run audit:migrations
 
@@ -242,6 +245,41 @@ jobs:
           createdb -h 127.0.0.1 -U postgres marketplace_finance
           createdb -h 127.0.0.1 -U postgres direct_chat
           createdb -h 127.0.0.1 -U postgres chat_presence
+          createdb -h 127.0.0.1 -U postgres driver_notifications
+          createdb -h 127.0.0.1 -U postgres beneficiary_kyc
+          createdb -h 127.0.0.1 -U postgres custody_review
+
+      - name: Test driver eligibility and removal of legacy freight quote RPC
+        run: |
+          set -euo pipefail
+          DB_URL="postgresql://postgres:postgres@127.0.0.1:5432/driver_notifications"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/driver_load_notifications_fixture.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261206120000_notify_drivers_using_registered_vehicle_capacity.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261208130000_require_approved_driver_dispatch.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214010617_enforce_approved_driver_dispatch_forward.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214012419_restore_marketplace_commercial_assignment_guard.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/driver_load_notifications.test.sql
+
+      - name: Test latest KYC status for payout and P2P beneficiaries
+        run: |
+          set -euo pipefail
+          DB_URL="postgresql://postgres:postgres@127.0.0.1:5432/beneficiary_kyc"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/beneficiary_kyc_latest_case_fixture.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213100000_enforce_latest_kyc_status_for_beneficiary_activation.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/beneficiary_kyc_latest_case.test.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213120000_revoke_beneficiary_access_on_kyc_regression.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/beneficiary_kyc_revocation.test.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213130000_enforce_custody_review_actor_separation.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/custody_review_actor_separation.test.sql
+
+      - name: Test evidence-based admin custody review
+        run: |
+          set -euo pipefail
+          DB_URL="postgresql://postgres:postgres@127.0.0.1:5432/custody_review"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/admin_custody_review_workflow_fixture.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214150000_expand_admin_custody_review_workflow.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/admin_custody_review_workflow.test.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/admin_custody_review_workflow_runtime.test.sql
 
       - name: Test direct chat conversation unification
         run: |

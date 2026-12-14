@@ -31,6 +31,11 @@ import {
   FreightRoute,
 } from '../lib/freightGeo';
 import { toast } from 'sonner';
+import {
+  createQueuedFreightLocation,
+  flushFreightLocationOutbox,
+  freightLocationOutbox,
+} from '../lib/freightLocationOutbox';
 import { downloadFreightLoadPdf } from '../lib/freightPdf';
 import Loader from '../components/ui/Loader';
 
@@ -174,6 +179,7 @@ const ProximasCargas = () => {
   const { user, userProfile } = useAuth();
   const { requireAct } = useCanAct();
   const [loads, setLoads] = useState<FreightLoad[]>([]);
+  const [myFreightProposals, setMyFreightProposals] = useState<Record<string, { id: string; status: string; price: number; price_method: 'manual' | 'suggested'; revision: number }>>({});
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [deliveryEvidenceLoadId, setDeliveryEvidenceLoadId] = useState<string | null>(null);
@@ -246,9 +252,24 @@ const ProximasCargas = () => {
   const [routeSetupSearchingPlaces, setRouteSetupSearchingPlaces] = useState(false);
   const locationWatchId = useRef<number | null>(null);
   const lastLocationWriteAt = useRef(0);
-  const pendingLocationRef = useRef<Record<string, FreightLoadLocation>>({});
+  const locationFlushInFlightRef = useRef<Set<string>>(new Set());
+  const locationRetryAttemptRef = useRef(0);
+  const locationRetryAtRef = useRef(0);
+  const locationRetryTimerRef = useRef<number | null>(null);
   const onlineFlushHandlerRef = useRef<(() => void) | null>(null);
   const locationRetryNoticeShown = useRef(false);
+
+  useEffect(() => () => {
+    if (locationWatchId.current != null && navigator.geolocation) {
+      navigator.geolocation.clearWatch(locationWatchId.current);
+    }
+    if (onlineFlushHandlerRef.current) {
+      window.removeEventListener('online', onlineFlushHandlerRef.current);
+    }
+    if (locationRetryTimerRef.current != null) {
+      window.clearTimeout(locationRetryTimerRef.current);
+    }
+  }, []);
 
   // The route-repair search must query the geocoder, not only filter previously saved places.
   useEffect(() => {
@@ -374,9 +395,38 @@ const ProximasCargas = () => {
     }
   }, [user?.id, userProfile?.user_type]);
 
+  const fetchMyFreightProposals = useCallback(async () => {
+    if (!user?.id || userProfile?.user_type !== 'motorista') {
+      setMyFreightProposals({});
+      return;
+    }
+    const { data, error } = await supabase.rpc('get_my_freight_proposals');
+    if (error) {
+      console.warn('[AgriLink] Não foi possível carregar as tuas propostas de transporte.', error);
+      return;
+    }
+    const latestByLoad: Record<string, { id: string; status: string; price: number; price_method: 'manual' | 'suggested'; revision: number }> = {};
+    for (const proposal of (data || []).filter((row) => row.driver_id === user.id)) {
+      if (!latestByLoad[proposal.freight_load_id]) {
+        latestByLoad[proposal.freight_load_id] = {
+          id: proposal.id,
+          status: proposal.status,
+          price: Number(proposal.price),
+          price_method: proposal.price_method === 'suggested' ? 'suggested' : 'manual',
+          revision: Number(proposal.revision),
+        };
+      }
+    }
+    setMyFreightProposals(latestByLoad);
+  }, [user?.id, userProfile?.user_type]);
+
   useEffect(() => {
     void fetchLoads();
   }, [fetchLoads, user?.id]);
+
+  useEffect(() => {
+    void fetchMyFreightProposals();
+  }, [fetchMyFreightProposals]);
 
   // Keep the driver marketplace current while the page remains open.
   // Realtime is the primary path; a low-frequency refresh is the fallback
@@ -385,7 +435,9 @@ const ProximasCargas = () => {
     if (!user?.id || userProfile?.user_type !== 'motorista') return;
 
     const refreshVisibleLoads = () => {
-      if (document.visibilityState === 'visible') void fetchLoads();
+      if (document.visibilityState === 'visible') {
+        void Promise.all([fetchLoads(), fetchMyFreightProposals()]);
+      }
     };
 
     const channel = supabase
@@ -393,6 +445,11 @@ const ProximasCargas = () => {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'freight_loads' },
+        refreshVisibleLoads
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'freight_load_proposals', filter: `driver_id=eq.${user.id}` },
         refreshVisibleLoads
       )
       .subscribe();
@@ -405,7 +462,7 @@ const ProximasCargas = () => {
       window.removeEventListener('focus', refreshVisibleLoads);
       void supabase.removeChannel(channel);
     };
-  }, [fetchLoads, user?.id, userProfile?.user_type]);
+  }, [fetchLoads, fetchMyFreightProposals, user?.id, userProfile?.user_type]);
 
   useEffect(() => {
     if (!user?.id || userProfile?.user_type !== 'motorista') {
@@ -591,11 +648,19 @@ const ProximasCargas = () => {
       const { data, error } = await supabase
         .from('freight_load_locations')
         .select('*')
-        .in('freight_load_id', ids);
+        .in('freight_load_id', ids)
+        .order('recorded_at', { ascending: false });
       if (cancelled || error || !data) return;
-      setDriverLocations(
-        Object.fromEntries(data.map((location) => [location.freight_load_id, location]))
-      );
+
+      // The first row per load is the newest GPS sample. Keep the selection
+      // deterministic even when the database returns multiple samples.
+      const latestByLoad = new Map<string, FreightLoadLocation>();
+      for (const location of data) {
+        if (!latestByLoad.has(location.freight_load_id)) {
+          latestByLoad.set(location.freight_load_id, location);
+        }
+      }
+      setDriverLocations(Object.fromEntries(latestByLoad));
     };
 
     void loadLocations();
@@ -613,6 +678,10 @@ const ProximasCargas = () => {
       navigator.geolocation.clearWatch(locationWatchId.current);
     }
     locationWatchId.current = null;
+    if (locationRetryTimerRef.current != null) {
+      window.clearTimeout(locationRetryTimerRef.current);
+      locationRetryTimerRef.current = null;
+    }
     if (onlineFlushHandlerRef.current) {
       window.removeEventListener('online', onlineFlushHandlerRef.current);
       onlineFlushHandlerRef.current = null;
@@ -634,54 +703,96 @@ const ProximasCargas = () => {
     stopLocationSharing();
     lastLocationWriteAt.current = 0;
     locationRetryNoticeShown.current = false;
+    locationRetryAttemptRef.current = 0;
+    locationRetryAtRef.current = 0;
     setSharingLocationFor(load.id);
 
-    const persistLocation = async (location: FreightLoadLocation) => {
-      if (!navigator.onLine) {
-        pendingLocationRef.current[load.id] = location;
-        setDriverLocations((previous) => ({ ...previous, [load.id]: location }));
-        return;
-      }
+    const flushPending = async () => {
+      if (
+        !navigator.onLine ||
+        Date.now() < locationRetryAtRef.current ||
+        locationFlushInFlightRef.current.has(load.id)
+      ) return;
 
-      const { error } = await supabase.rpc('record_freight_load_location', {
-        p_freight_load_id: load.id,
-        p_latitude: location.latitude,
-        p_longitude: location.longitude,
-        p_accuracy_m: location.accuracy_m as number,
-        p_speed_mps: location.speed_mps as number,
-        p_heading_deg: location.heading_deg as number,
-        p_record_history: true,
-      });
+      locationFlushInFlightRef.current.add(load.id);
+      try {
+        await flushFreightLocationOutbox(load.id, freightLocationOutbox, async (sample) => {
+          const { error } = await supabase.rpc('record_freight_load_location_sample', {
+            p_freight_load_id: sample.freight_load_id,
+            p_sample_id: sample.sample_id,
+            p_latitude: sample.latitude,
+            p_longitude: sample.longitude,
+            p_accuracy_m: sample.accuracy_m,
+            p_speed_mps: sample.speed_mps,
+            p_heading_deg: sample.heading_deg,
+            p_sampled_at: sample.recorded_at,
+          });
 
-      if (error) {
-        if (error.code === '42501' || error.code === '22023') {
+          if (error) {
+            const syncError = new Error(error.message) as Error & { code?: string };
+            syncError.code = error.code;
+            throw syncError;
+          }
+        });
+
+        locationRetryAttemptRef.current = 0;
+        locationRetryAtRef.current = 0;
+        if (locationRetryNoticeShown.current) {
+          toast.success('Ligação restabelecida. As posições GPS pendentes foram sincronizadas.');
+          locationRetryNoticeShown.current = false;
+        }
+      } catch (error) {
+        const syncError = error as Error & { code?: string };
+        if (syncError.code === '42501' || syncError.code === '22023') {
           toast.error('A partilha GPS foi recusada pelo servidor. Confirme que esta carga está atribuída a si e em trânsito.');
           stopLocationSharing();
           return;
         }
-        pendingLocationRef.current[load.id] = location;
-        setDriverLocations((previous) => ({ ...previous, [load.id]: location }));
+
+        locationRetryAttemptRef.current += 1;
+        const retryDelayMs = Math.min(
+          15_000 * (2 ** (locationRetryAttemptRef.current - 1)),
+          5 * 60_000
+        );
+        locationRetryAtRef.current = Date.now() + retryDelayMs;
+        if (locationRetryTimerRef.current != null) {
+          window.clearTimeout(locationRetryTimerRef.current);
+        }
+        // Retry even if no new GPS fix arrives after connectivity is restored.
+        locationRetryTimerRef.current = window.setTimeout(() => {
+          locationRetryTimerRef.current = null;
+          void flushPending();
+        }, retryDelayMs);
         if (!locationRetryNoticeShown.current) {
-          toast.error('Sem confirmação do servidor. A última posição será reenviada quando a ligação voltar.');
+          toast.error('Sem confirmação do servidor. As posições GPS permanecem guardadas neste dispositivo; a sincronização será repetida com espera progressiva.');
           locationRetryNoticeShown.current = true;
         }
-        return;
-      }
-
-      delete pendingLocationRef.current[load.id];
-      setDriverLocations((previous) => ({ ...previous, [load.id]: location }));
-      if (locationRetryNoticeShown.current) {
-        toast.success('Ligação restabelecida. A posição GPS voltou a ser sincronizada.');
-        locationRetryNoticeShown.current = false;
+      } finally {
+        locationFlushInFlightRef.current.delete(load.id);
       }
     };
 
-    const flushPending = () => {
-      const pending = pendingLocationRef.current[load.id];
-      if (pending) void persistLocation(pending);
+    const persistLocation = async (location: FreightLoadLocation) => {
+      try {
+        const queuedSample = createQueuedFreightLocation(location);
+        // Persist before any network request so a refresh or tab close cannot lose it.
+        await freightLocationOutbox.enqueue(queuedSample);
+        setDriverLocations((previous) => ({ ...previous, [load.id]: location }));
+        if (navigator.onLine) await flushPending();
+      } catch (error) {
+        toast.error(
+          error instanceof DOMException && error.name === 'QuotaExceededError'
+            ? 'O armazenamento offline está cheio. Libere espaço antes de continuar a partilha GPS.'
+            : 'Não foi possível guardar a posição GPS neste dispositivo. A amostra não foi enviada.'
+        );
+      }
     };
     onlineFlushHandlerRef.current = flushPending;
     window.addEventListener('online', flushPending);
+
+    // When the driver explicitly resumes GPS after reopening the page, first
+    // reconcile samples persisted by the previous tab/session before tracking new ones.
+    if (navigator.onLine) void flushPending();
 
     locationWatchId.current = navigator.geolocation.watchPosition(
       async (position) => {
@@ -844,22 +955,8 @@ const ProximasCargas = () => {
         return;
       }
 
-      // Persist coordinates recovered from the buyer's saved address, so the map and later tracking use the same route.
-      if (
-        load.origin_lat !== originPoint[0] || load.origin_lng !== originPoint[1] ||
-        load.destination_lat !== destinationPoint[0] || load.destination_lng !== destinationPoint[1]
-      ) {
-        const { error } = await supabase.rpc('set_freight_load_route_details' as never, {
-          p_freight_load_id: load.id,
-          p_origin_lat: originPoint[0],
-          p_origin_lng: originPoint[1],
-          p_destination_lat: destinationPoint[0],
-          p_destination_lng: destinationPoint[1],
-          p_destination_label: (destinationText || load.destination_label || 'Destino do comprador').slice(0, 180),
-        } as never);
-        if (error) throw error;
-      }
-
+      // Keep each proposal's snapped route private to that proposal. Do not
+      // mutate the shared freight_loads route while competing drivers quote.
       const route = await calculateFreightRoute(originPoint, destinationPoint);
       if (route.originSnapDistanceKm > 25 || route.destinationSnapDistanceKm > 25) {
         throw new Error('A estrada mais próxima está a mais de 25 km de um dos pontos GPS. Corrija a localização da recolha ou do destino antes de enviar a proposta.');
@@ -870,6 +967,10 @@ const ProximasCargas = () => {
         p_manual_price: quotePriceMethod === 'manual' ? Number(manualQuotePrice) : null as unknown as number,
         p_route_distance_km: route.distanceKm,
         p_route_duration_minutes: route.durationMinutes,
+        p_resolved_origin_lat: originPoint[0],
+        p_resolved_origin_lng: originPoint[1],
+        p_resolved_destination_lat: destinationPoint[0],
+        p_resolved_destination_lng: destinationPoint[1],
         p_vehicle_id: selectedVehicle.id,
         p_snapped_origin_lat: route.snappedOrigin[0],
         p_snapped_origin_lng: route.snappedOrigin[1],
@@ -878,10 +979,10 @@ const ProximasCargas = () => {
         p_driver_commitment_confirmed: true,
       } as never);
       if (error) throw error;
-      toast.success('Proposta enviada ao comprador. O pagamento só será liberado depois da aprovação do preço.');
+      toast.success('Proposta enviada. A carga continua disponível enquanto o comprador compara as ofertas; só será atribuída após a aprovação do fornecedor.');
       setQuoteDraftLoadId(null);
       setManualQuotePrice('');
-      await fetchLoads();
+      await Promise.all([fetchLoads(), fetchMyFreightProposals()]);
     } catch (error: any) {
       toast.error(error?.message || 'Não foi possível aceitar a carga e calcular o frete.');
     } finally { setBusyId(null); }
@@ -1904,7 +2005,42 @@ const ProximasCargas = () => {
                   </section>
                 )}
 
-{(tab === 'disponiveis' && Boolean(load.pre_order_id)) || (tab === 'minhas' && isAssignedDriver && load.status === 'accepted' && load.driver_quote_status === 'rejected') ? (
+{tab === 'disponiveis' && Boolean(myFreightProposals[load.id]) &&
+                  ['pending', 'selected'].includes(myFreightProposals[load.id].status) &&
+                  quoteDraftLoadId !== load.id && (
+                    <section style={{ marginTop: 14, display: 'grid', gap: 8, padding: 12, border: `1px solid ${T.gold}`, borderRadius: 12, background: T.goldBg }}>
+                      <strong style={{ fontSize: 12, color: T.ink }}>
+                        {myFreightProposals[load.id].status === 'selected'
+                          ? 'O comprador seleccionou a tua proposta. Aguarda a aprovação do fornecedor.'
+                          : 'A tua proposta está em análise pelo comprador.'}
+                      </strong>
+                      <span style={{ fontSize: 11, color: T.muted }}>
+                        {money(myFreightProposals[load.id].price, load.currency)} · revisão {myFreightProposals[load.id].revision}
+                      </span>
+                      {myFreightProposals[load.id].status === 'pending' && (
+                        <button
+                          type="button"
+                          disabled={busyId === load.id}
+                          onClick={() => {
+                            setDeliveryCommitmentAccepted(false);
+                            setQuoteDraftLoadId(load.id);
+                            setQuotePriceMethod(myFreightProposals[load.id].price_method);
+                            setManualQuotePrice(String(myFreightProposals[load.id].price));
+                            setVehicleDraftLoadId(load.id);
+                            setVehicleDraftAction('quote');
+                          }}
+                          style={{ width: '100%', padding: '10px 12px', border: `1px solid ${T.rule}`, borderRadius: 10, background: T.white, color: T.green, fontFamily: FONT, fontWeight: 800 }}
+                        >
+                          Actualizar proposta
+                        </button>
+                      )}
+                    </section>
+                  )}
+
+                {tab === 'disponiveis' && Boolean(load.pre_order_id) && (
+                  !['pending', 'selected'].includes(myFreightProposals[load.id]?.status || '') ||
+                  quoteDraftLoadId === load.id
+                ) ? (
                   <section style={{ marginTop: 14, display: 'grid', gap: 10, padding: 12, border: `1px solid ${T.rule}`, borderRadius: 12, background: T.canvas }}>
                     {quoteDraftLoadId !== load.id ? (
                       <>

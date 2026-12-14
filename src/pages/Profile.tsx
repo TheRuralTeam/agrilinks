@@ -136,20 +136,28 @@ interface BuyerPreOrder {
 }
 interface BuyerFreightQuote {
   id: string;
+  freight_load_id: string;
   pre_order_id: string;
+  buyer_id: string;
+  supplier_id: string;
+  driver_id: string;
+  driver_display_name: string;
+  vehicle_display_name: string;
   product_name: string;
   weight_kg: number;
   origin_label: string;
   destination_label: string;
-  driver_offered_price: number | null;
+  price: number;
+  price_method: 'manual' | 'suggested';
   currency: string;
-  driver_quote_status: string;
   route_distance_km: number | null;
   route_duration_minutes: number | null;
-  status: string;
+  revision: number;
+  status: 'pending' | 'selected' | 'approved' | 'rejected' | 'superseded' | 'withdrawn' | 'legacy_assigned';
+  selected_at: string | null;
+  supplier_responded_at: string | null;
   created_at: string;
-  buyer_quote_approved: boolean;
-  supplier_quote_approved: boolean;
+  updated_at: string;
 }
 type SupplierFreightProposal = BuyerFreightQuote;
 interface SourcingRequest {
@@ -1344,16 +1352,12 @@ const Profile = () => {
       return;
     }
     try {
-      const { data, error } = await (supabase as any)
-        .from('freight_loads')
-        .select(
-          'id, pre_order_id, product_name, weight_kg, origin_label, destination_label, driver_offered_price, currency, driver_quote_status, buyer_quote_approved, supplier_quote_approved, route_distance_km, route_duration_minutes, status, created_at'
-        )
-        .eq('buyer_id', user.id)
-        .in('driver_quote_status', ['pending_buyer_approval', 'approved', 'rejected'])
-        .order('created_at', { ascending: false });
+      const { data, error } = await supabase.rpc('get_my_freight_proposals');
       if (error) throw error;
-      setBuyerFreightQuotes((data || []) as BuyerFreightQuote[]);
+      const buyerProposals = ((data || []) as BuyerFreightQuote[])
+        .filter((proposal) => proposal.buyer_id === user.id)
+        .sort((a, b) => Number(a.price) - Number(b.price) || b.created_at.localeCompare(a.created_at));
+      setBuyerFreightQuotes(buyerProposals);
       clearProfileLoadError('buyerFreightQuotes');
     } catch (error) {
       console.error(error);
@@ -1367,16 +1371,14 @@ const Profile = () => {
       return;
     }
     try {
-      const { data, error } = await (supabase as any)
-        .from('freight_loads')
-        .select(
-          'id, pre_order_id, product_name, weight_kg, origin_label, destination_label, driver_offered_price, currency, driver_quote_status, buyer_quote_approved, supplier_quote_approved, route_distance_km, route_duration_minutes, status, created_at'
-        )
-        .eq('supplier_id', user.id)
-        .in('driver_quote_status', ['pending_buyer_approval', 'approved', 'rejected'])
-        .order('created_at', { ascending: false });
+      const { data, error } = await supabase.rpc('get_my_freight_proposals');
       if (error) throw error;
-      setSupplierFreightProposals((data || []) as SupplierFreightProposal[]);
+      const supplierProposals = ((data || []) as SupplierFreightProposal[])
+        .filter((proposal) => proposal.supplier_id === user.id &&
+          (['selected', 'approved', 'rejected', 'legacy_assigned'].includes(proposal.status) ||
+            (proposal.status === 'superseded' && proposal.supplier_responded_at !== null)))
+        .sort((a, b) => b.created_at.localeCompare(a.created_at));
+      setSupplierFreightProposals(supplierProposals);
       clearProfileLoadError('supplierFreightProposals');
     } catch (error) {
       console.error(error);
@@ -1388,7 +1390,7 @@ const Profile = () => {
     }
   }, [user?.id, clearProfileLoadError, reportProfileLoadError]);
 
-  const downloadTransactionReceipt = async (preOrderId: string) => {
+    const downloadTransactionReceipt = async (preOrderId: string) => {
     if (receiptBusyId) return;
     setReceiptBusyId(preOrderId);
     try {
@@ -1408,20 +1410,50 @@ const Profile = () => {
     }
   };
 
-  const respondToFreightQuote = async (freightLoadId: string, approved: boolean) => {
+  const selectFreightProposal = async (proposalId: string) => {
     if (!user?.id) {
-      requireAuth('responder a uma proposta de transporte');
+      requireAuth('seleccionar uma proposta de transporte');
       return;
     }
-    setFreightQuoteBusyId(freightLoadId);
+    setFreightQuoteBusyId(proposalId);
     try {
-      const { error } = await supabase.rpc('respond_to_freight_quote', {
-        p_freight_load_id: freightLoadId,
+      const { error } = await supabase.rpc('select_freight_proposal', {
+        p_proposal_id: proposalId,
+      });
+      if (error) throw error;
+      toast({
+        title: 'Proposta seleccionada',
+        description: 'O fornecedor foi notificado. A atribuição só fica concluída após a sua aprovação.',
+      });
+      await Promise.all([fetchBuyerFreightQuotes(), fetchSupplierFreightProposals()]);
+    } catch (error: any) {
+      toast({
+        title: 'Não foi possível seleccionar a proposta',
+        description: error.message,
+        variant: 'destructive',
+      } as any);
+    } finally {
+      setFreightQuoteBusyId(null);
+    }
+  };
+
+  const respondToFreightProposal = async (proposalId: string, approved: boolean) => {
+    if (!user?.id) {
+      requireAuth('responder à proposta de transporte seleccionada');
+      return;
+    }
+    setFreightQuoteBusyId(proposalId);
+    try {
+      const { error } = await supabase.rpc('respond_to_freight_proposal', {
+        p_proposal_id: proposalId,
         p_approved: approved,
       });
       if (error) throw error;
       toast({
-        title: approved ? 'Preço de transporte aprovado.' : 'Proposta de transporte recusada.',
+        title: approved ? 'Atribuição aprovada e motorista confirmado.' : 'Proposta recusada.',
+        description: approved
+          ? 'O motorista e o veículo foram atribuídos. A confirmação financeira continua independente.'
+          : 'O comprador pode agora seleccionar outra proposta.',
       });
       await Promise.all([fetchBuyerFreightQuotes(), fetchSupplierFreightProposals()]);
     } catch (error: any) {
@@ -1564,6 +1596,39 @@ const Profile = () => {
     navigator.clipboard.writeText(agentCode);
     toast({ title: t('profile.codeCopied') });
   };
+
+  useEffect(() => {
+    if (!user?.id) return;
+    const userType = userProfile?.user_type;
+    const proposalFilter = userType === 'comprador'
+      ? `buyer_id=eq.${user.id}`
+      : userType === 'agricultor' || userType === 'agente'
+        ? `supplier_id=eq.${user.id}`
+        : null;
+    if (!proposalFilter) return;
+
+    const channel = supabase
+      .channel(`profile-freight-proposals-${user.id}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'freight_load_proposals', filter: proposalFilter },
+        () => {
+          if (userType === 'comprador') void fetchBuyerFreightQuotes();
+          if (userType === 'agricultor' || userType === 'agente')
+            void fetchSupplierFreightProposals();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [
+    user?.id,
+    userProfile?.user_type,
+    fetchBuyerFreightQuotes,
+    fetchSupplierFreightProposals,
+  ]);
 
   useEffect(() => {
     if (!user) {
@@ -3466,9 +3531,7 @@ const Profile = () => {
                         const freightQuote = buyerFreightQuotes.find(
                           (quote) => quote.pre_order_id === r.id
                         );
-                        const freightAgreed =
-                          freightQuote?.driver_quote_status === 'approved' &&
-                          freightQuote.buyer_quote_approved;
+                        const freightAgreed = freightQuote?.status === 'approved';
                         const label =
                           r.payment_status === 'paid'
                             ? 'Pago'
@@ -3547,99 +3610,61 @@ const Profile = () => {
                       padding: 16,
                     }}
                   >
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        gap: 16,
-                        flexWrap: 'wrap',
-                      }}
-                    >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
                       <div>
-                        <div style={{ fontSize: 14, fontWeight: 800, color: T.ink }}>
-                          {quote.product_name}
-                        </div>
+                        <div style={{ fontSize: 14, fontWeight: 800, color: T.ink }}>{quote.product_name}</div>
                         <div style={{ marginTop: 4, fontSize: 12, color: T.muted }}>
                           {quote.origin_label} → {quote.destination_label}
                         </div>
                         <div style={{ marginTop: 5, fontSize: 12, color: T.faint }}>
-                          {Number(quote.weight_kg).toLocaleString('pt-AO')} kg ·{' '}
-                          {quote.route_distance_km != null
-                            ? Number(quote.route_distance_km).toFixed(1) + ' km'
-                            : 'rota indisponível'}{' '}
-                          ·{' '}
-                          {quote.route_duration_minutes != null
-                            ? Math.round(quote.route_duration_minutes / 60) + ' h estimadas'
-                            : 'tempo indisponível'}
+                          {Number(quote.weight_kg).toLocaleString('pt-AO')} kg · {quote.route_distance_km != null ? `${Number(quote.route_distance_km).toFixed(1)} km` : 'rota não registada'} · {quote.route_duration_minutes != null ? `${Math.round(quote.route_duration_minutes / 60)} h estimadas` : 'tempo não registado'}
                         </div>
+                        <div style={{ marginTop: 5, fontSize: 11, color: T.muted }}>
+                          Motorista: {quote.driver_display_name} · Veículo: {quote.vehicle_display_name}
+                        </div>
+                        <div style={{ marginTop: 3, fontSize: 10, color: T.faint }}>Proposta v{quote.revision}</div>
                       </div>
                       <div style={{ textAlign: 'right' }}>
                         <div style={{ fontSize: 16, fontWeight: 800, color: T.g600 }}>
-                          {quote.driver_offered_price == null
-                            ? '—'
-                            : Number(quote.driver_offered_price).toLocaleString('pt-AO') +
-                              ' ' +
-                              (quote.currency || 'Kz')}
+                          {Number(quote.price).toLocaleString('pt-AO')} {quote.currency || 'Kz'}
                         </div>
-                        <div
-                          style={{
-                            marginTop: 3,
-                            fontSize: 11,
-                            color:
-                              quote.driver_quote_status === 'approved'
-                                ? T.g600
-                                : quote.driver_quote_status === 'rejected'
-                                  ? T.danger
-                                  : T.gold,
-                            fontWeight: 700,
-                          }}
-                        >
-                          {quote.driver_quote_status === 'approved'
-                            ? 'Preço aprovado por ti'
-                            : quote.driver_quote_status === 'rejected'
-                              ? 'Recusada · o motorista pode rever o preço'
-                              : 'A aguardar a tua decisão'}
+                        <div style={{
+                          marginTop: 3, fontSize: 11, fontWeight: 700,
+                          color: quote.status === 'approved' ? T.g600
+                            : quote.status === 'rejected' || quote.status === 'superseded' ? T.danger
+                              : quote.status === 'selected' ? T.gold : T.muted,
+                        }}>
+                          {quote.status === 'approved' ? 'Atribuição confirmada'
+                            : quote.status === 'selected' ? 'Seleccionada · aguarda aprovação do fornecedor'
+                              : quote.status === 'rejected' ? 'Recusada pelo fornecedor'
+                                : quote.status === 'superseded' ? 'Encerrada · selecção alterada ou carga reaberta'
+                                  : quote.status === 'withdrawn' ? 'Retirada pelo motorista'
+                                    : quote.status === 'legacy_assigned' ? 'Atribuição anterior preservada'
+                                      : 'Disponível para comparação'}
                         </div>
                       </div>
                     </div>
-                    {quote.driver_quote_status === 'pending_buyer_approval' &&
-                      !quote.buyer_quote_approved && (
-                        <div
+                    {quote.status === 'pending' && (
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 13 }}>
+                        <button
+                          type="button"
+                          disabled={freightQuoteBusyId === quote.id}
+                          onClick={() => void selectFreightProposal(quote.id)}
                           style={{
-                            display: 'flex',
-                            gap: 8,
-                            justifyContent: 'flex-end',
-                            marginTop: 13,
-                            flexWrap: 'wrap',
+                            border: 'none', borderRadius: 10, padding: '10px 14px',
+                            background: T.green, color: T.white, fontWeight: 800,
+                            cursor: 'pointer', opacity: freightQuoteBusyId === quote.id ? 0.6 : 1,
                           }}
                         >
-                          <IconBtn
-                            icon={<Trash2 size={13} strokeWidth={1.75} />}
-                            title={
-                              freightQuoteBusyId === quote.id
-                                ? 'A processar…'
-                                : 'Recusar transporte'
-                            }
-                            danger
-                            onClick={() => {
-                              if (freightQuoteBusyId !== quote.id)
-                                void respondToFreightQuote(quote.id, false);
-                            }}
-                          />
-                          <IconBtn
-                            icon={<CheckCircle size={13} strokeWidth={1.75} />}
-                            title={
-                              freightQuoteBusyId === quote.id
-                                ? 'A processar…'
-                                : 'Aprovar transporte'
-                            }
-                            onClick={() => {
-                              if (freightQuoteBusyId !== quote.id)
-                                void respondToFreightQuote(quote.id, true);
-                            }}
-                          />
-                        </div>
-                      )}
+                          {freightQuoteBusyId === quote.id ? 'A seleccionar…' : 'Seleccionar motorista'}
+                        </button>
+                      </div>
+                    )}
+                    {quote.status === 'selected' && (
+                      <p style={{ margin: '10px 0 0', fontSize: 11, color: T.muted }}>
+                        A proposta foi encaminhada ao fornecedor. Ainda não existe atribuição logística nem autorização para iniciar a viagem.
+                      </p>
+                    )}
                   </section>
                 ))}
               </div>
@@ -3689,60 +3714,68 @@ const Profile = () => {
                           padding: 14,
                         }}
                       >
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'flex-start',
-                            justifyContent: 'space-between',
-                            gap: 12,
-                            flexWrap: 'wrap',
-                          }}
-                        >
+                        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
                           <div>
                             <div style={{ fontSize: 13, fontWeight: 800, color: T.ink }}>
-                              Proposta de transporte · {proposal.product_name}
+                              {proposal.status === 'legacy_assigned' ? 'Atribuição anterior'
+                                : proposal.status === 'approved' ? 'Atribuição confirmada'
+                                  : proposal.status === 'rejected' ? 'Proposta recusada'
+                                    : proposal.status === 'superseded' ? 'Atribuição anterior encerrada'
+                                      : 'Proposta seleccionada'} · {proposal.product_name}
                             </div>
                             <div style={{ marginTop: 4, fontSize: 12, color: T.muted }}>
                               {proposal.origin_label} → {proposal.destination_label}
                             </div>
                             <div style={{ marginTop: 3, fontSize: 11, color: T.faint }}>
-                              {Number(proposal.weight_kg).toLocaleString('pt-AO')} kg ·{' '}
-                              {proposal.route_distance_km != null
-                                ? `${Number(proposal.route_distance_km).toFixed(1)} km`
-                                : 'rota por confirmar'}
+                              {Number(proposal.weight_kg).toLocaleString('pt-AO')} kg · {proposal.route_distance_km != null ? `${Number(proposal.route_distance_km).toFixed(1)} km` : 'rota não registada'}
+                            </div>
+                            <div style={{ marginTop: 4, fontSize: 11, color: T.muted }}>
+                              Motorista: {proposal.driver_display_name} · Veículo: {proposal.vehicle_display_name}
                             </div>
                           </div>
                           <div style={{ textAlign: 'right' }}>
                             <div style={{ fontSize: 15, fontWeight: 800, color: T.g600 }}>
-                              {proposal.driver_offered_price == null
-                                ? '—'
-                                : `${Number(proposal.driver_offered_price).toLocaleString('pt-AO')} ${proposal.currency || 'Kz'}`}
+                              {Number(proposal.price).toLocaleString('pt-AO')} {proposal.currency || 'Kz'}
                             </div>
-                            <div
-                              style={{
-                                marginTop: 3,
-                                fontSize: 11,
-                                fontWeight: 700,
-                                color:
-                                  proposal.driver_quote_status === 'approved'
-                                    ? T.g600
-                                    : proposal.driver_quote_status === 'rejected'
-                                      ? T.danger
-                                      : T.gold,
-                              }}
-                            >
-                              {proposal.driver_quote_status === 'approved'
-                                ? 'Preço aprovado pelo comprador'
-                                : proposal.driver_quote_status === 'rejected'
-                                  ? 'Recusada · aguarda novo preço do motorista'
-                                  : 'A aguardar decisão do comprador'}
+                            <div style={{ marginTop: 3, fontSize: 11, fontWeight: 700, color: proposal.status === 'approved' ? T.g600 : proposal.status === 'rejected' ? T.danger : T.gold }}>
+                              {proposal.status === 'approved' ? 'Atribuição confirmada'
+                                : proposal.status === 'rejected' ? 'Recusada'
+                                  : proposal.status === 'legacy_assigned' ? 'Atribuição anterior preservada'
+                                    : 'A aguardar a tua decisão'}
                             </div>
                           </div>
                         </div>
+                        {proposal.status === 'selected' && (
+                          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 13, flexWrap: 'wrap' }}>
+                            <IconBtn
+                              icon={<Trash2 size={13} strokeWidth={1.75} />}
+                              title={freightQuoteBusyId === proposal.id ? 'A processar…' : 'Recusar proposta'}
+                              danger
+                              onClick={() => {
+                                if (freightQuoteBusyId !== proposal.id)
+                                  void respondToFreightProposal(proposal.id, false);
+                              }}
+                            />
+                            <IconBtn
+                              icon={<CheckCircle size={13} strokeWidth={1.75} />}
+                              title={freightQuoteBusyId === proposal.id ? 'A processar…' : 'Aprovar e atribuir motorista'}
+                              onClick={() => {
+                                if (freightQuoteBusyId !== proposal.id)
+                                  void respondToFreightProposal(proposal.id, true);
+                              }}
+                            />
+                          </div>
+                        )}
                         <p style={{ margin: '10px 0 0', fontSize: 11, color: T.muted }}>
-                          O preço de transporte é aprovado pelo comprador. Após a confirmação do
-                          pagamento, a AgriLink retém 8% do produto e contabiliza o teu valor
-                          líquido.
+                          {proposal.status === 'selected'
+                            ? 'A tua decisão conclui a atribuição do motorista e veículo. A confirmação bancária e a prova de entrega continuam a ser etapas independentes.'
+                            : proposal.status === 'approved'
+                              ? 'A atribuição logística está concluída. A confirmação bancária e a prova de entrega continuam a ser etapas independentes.'
+                              : proposal.status === 'rejected'
+                                ? 'A recusa não atribuiu o motorista; o comprador pode seleccionar outra proposta.'
+                                : proposal.status === 'superseded'
+                                  ? 'A atribuição anterior foi encerrada após a reabertura da carga; o histórico foi preservado.'
+                                  : 'Este registo pertence ao modelo anterior e foi preservado sem alterar o histórico.'}
                         </p>
                       </section>
                     ))}
