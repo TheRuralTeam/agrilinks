@@ -47,6 +47,8 @@ export default function AdminBankAccounts() {
   const [custodyEvidenceFiles, setCustodyEvidenceFiles] = useState<Record<string, File | null>>({});
   const [expandedCustodyHistory, setExpandedCustodyHistory] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState("");
+  const [recipientQuery, setRecipientQuery] = useState("");
+  const [custodyStatusFilter, setCustodyStatusFilter] = useState<"all" | CustodyRecord["custody_review_status"]>("all");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -95,6 +97,23 @@ export default function AdminBankAccounts() {
   const compatibleInstitutions = useMemo(() => institutions.filter((item) =>
     item.active && !item.archived_at && item.institution_type === institutionTypeForChannel(accountForm.channel)
   ), [institutions, accountForm.channel]);
+
+  const visibleRecipients = useMemo(() => recipients.filter((item) => {
+    const custody = custodyRecords.find((entry) => entry.recipient_id === item.id);
+    const matchesQuery = `${item.display_name} ${item.account_holder} ${item.bank_name || ""} ${item.channel}`
+      .toLowerCase().includes(recipientQuery.trim().toLowerCase());
+    const matchesStatus = custodyStatusFilter === "all"
+      || (custody?.custody_review_status ?? "not_configured") === custodyStatusFilter;
+    return matchesQuery && matchesStatus;
+  }), [recipients, custodyRecords, recipientQuery, custodyStatusFilter]);
+
+  const custodyCounts = useMemo(() => ({
+    pending: custodyRecords.filter((item) => item.custody_review_status === "pending_review").length,
+    approved: custodyRecords.filter((item) => item.custody_review_status === "approved").length,
+    needsInformation: custodyRecords.filter((item) => item.custody_review_status === "needs_information").length,
+    rejected: custodyRecords.filter((item) => item.custody_review_status === "rejected").length,
+    suspended: custodyRecords.filter((item) => item.custody_review_status === "suspended").length,
+  }), [custodyRecords]);
 
   const saveInstitution = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -387,6 +406,25 @@ export default function AdminBankAccounts() {
         <section className="space-y-4 rounded-2xl border border-[#E1E9E1] bg-white p-4 shadow-sm sm:p-6">
           <div className="flex items-center gap-2"><WalletCards className="h-5 w-5 text-[#397348]" /><h2 className="text-lg font-semibold">Contas beneficiárias AgriLink</h2></div>
           <p className="text-sm text-gray-500">Os dados inseridos são enviados directamente às funções administrativas protegidas. Nunca partilhe PIN, palavra-passe ou credenciais bancárias.</p>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="rounded-lg border bg-amber-50 p-3"><p className="text-xs text-amber-900">Aguardam revisão</p><p className="text-xl font-bold text-amber-950">{custodyCounts.pending}</p></div>
+            <div className="rounded-lg border bg-emerald-50 p-3"><p className="text-xs text-emerald-900">Aprovadas</p><p className="text-xl font-bold text-emerald-950">{custodyCounts.approved}</p></div>
+            <div className="rounded-lg border bg-blue-50 p-3"><p className="text-xs text-blue-900">Informação solicitada</p><p className="text-xl font-bold text-blue-950">{custodyCounts.needsInformation}</p></div>
+            <div className="rounded-lg border bg-rose-50 p-3"><p className="text-xs text-rose-900">Rejeitadas</p><p className="text-xl font-bold text-rose-950">{custodyCounts.rejected}</p></div>
+            <div className="rounded-lg border bg-gray-50 p-3"><p className="text-xs text-gray-700">Suspensas</p><p className="text-xl font-bold text-gray-900">{custodyCounts.suspended}</p></div>
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Input aria-label="Pesquisar contas beneficiárias" placeholder="Pesquisar destino, titular, banco ou canal…" value={recipientQuery} onChange={(e) => setRecipientQuery(e.target.value)} />
+            <select aria-label="Filtrar por estado de custódia" className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={custodyStatusFilter} onChange={(e) => setCustodyStatusFilter(e.target.value as typeof custodyStatusFilter)}>
+              <option value="all">Todos os estados de custódia</option>
+              <option value="not_configured">Não configuradas</option>
+              <option value="pending_review">Aguardam revisão</option>
+              <option value="approved">Aprovadas</option>
+              <option value="needs_information">Informação solicitada</option>
+              <option value="rejected">Rejeitadas</option>
+              <option value="suspended">Suspensas</option>
+            </select>
+          </div>
           <form onSubmit={saveRecipient} className="grid gap-3 rounded-xl border border-[#DCE8DE] bg-[#F8FBF8] p-4 md:grid-cols-2">
             <Input placeholder="Designação (ex.: Conta AgriLink BFA)" value={accountForm.display_name} onChange={(e) => setAccountForm((v) => ({ ...v, display_name: e.target.value }))} required />
             <select value={accountForm.channel} onChange={(e) => { const channel = e.target.value; const type = institutionTypeForChannel(channel); const nextInstitution = institutions.find((item) => item.active && !item.archived_at && item.institution_type === type); setAccountForm((v) => ({ ...v, channel, bank_name: nextInstitution?.code ?? defaultInstitutionForChannel(channel) })); }} className="h-10 rounded-md border border-input bg-background px-3 text-sm">{CHANNELS.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select>
@@ -398,7 +436,7 @@ export default function AdminBankAccounts() {
             <div className="flex flex-wrap gap-2"><Button type="submit" disabled={saving}>{saving ? "A guardar…" : accountForm.id ? "Actualizar conta" : "Criar conta"}</Button>{accountForm.id && <Button type="button" variant="outline" onClick={() => setAccountForm(emptyAccount)}>Cancelar edição</Button>}</div>
           </form>
           {loading ? <p className="py-8 text-center text-sm text-gray-500">A carregar contas…</p> : <div className="space-y-3">
-            {recipients.map((item) => {
+            {visibleRecipients.map((item) => {
               const custody = custodyRecords.find((entry) => entry.recipient_id === item.id);
               const draft = custodyDraft(item.id);
               return <article key={item.id} className="space-y-4 rounded-xl border border-[#E5ECE5] p-4">
@@ -448,7 +486,7 @@ export default function AdminBankAccounts() {
                 </div>
               </article>;
             })}
-            {recipients.length === 0 && <p className="py-6 text-center text-sm text-gray-500">Ainda não existem contas beneficiárias configuradas.</p>}
+            {visibleRecipients.length === 0 && <p className="py-6 text-center text-sm text-gray-500">{recipients.length === 0 ? "Ainda não existem contas beneficiárias configuradas." : "Nenhuma conta corresponde aos filtros seleccionados."}</p>}
           </div>}
         </section>
 
