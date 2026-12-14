@@ -373,6 +373,7 @@ DECLARE
   v_license public.driver_licenses%ROWTYPE;
   v_vehicle public.driver_vehicles%ROWTYPE;
   v_payment_status text;
+  v_has_approved_proposal boolean;
 BEGIN
   v_is_marketplace := NEW.pre_order_id IS NOT NULL;
 
@@ -472,18 +473,32 @@ BEGIN
     OR NEW.supplier_quote_approved IS DISTINCT FROM TRUE
     OR NEW.driver_offered_price IS NULL
     OR NEW.driver_offered_price <= 0
-    OR NOT EXISTS (
-      SELECT 1 FROM public.freight_load_proposals AS approved_proposal
-      WHERE approved_proposal.freight_load_id = NEW.id
-        AND approved_proposal.driver_id = NEW.driver_id
-        AND approved_proposal.vehicle_id = NEW.vehicle_id
-        AND approved_proposal.status = 'approved'
-        AND approved_proposal.selected_at IS NOT NULL
-        AND approved_proposal.supplier_responded_at IS NOT NULL
-    )
   ) THEN
     RAISE EXCEPTION 'Marketplace freight may only be assigned after buyer selection, supplier approval and a valid agreed freight price'
       USING ERRCODE = '42501';
+  END IF;
+
+  IF v_is_marketplace THEN
+    -- Dynamic SQL avoids resolving the proposal relation before the explicit
+    -- fail-closed schema check above has run on older production deployments.
+    EXECUTE $proposal_check$
+      SELECT EXISTS (
+        SELECT 1 FROM public.freight_load_proposals AS approved_proposal
+        WHERE approved_proposal.freight_load_id = $1
+          AND approved_proposal.driver_id = $2
+          AND approved_proposal.vehicle_id = $3
+          AND approved_proposal.status = 'approved'
+          AND approved_proposal.selected_at IS NOT NULL
+          AND approved_proposal.supplier_responded_at IS NOT NULL
+      )
+    $proposal_check$
+    INTO v_has_approved_proposal
+    USING NEW.id, NEW.driver_id, NEW.vehicle_id;
+
+    IF NOT v_has_approved_proposal THEN
+      RAISE EXCEPTION 'Marketplace freight may only be assigned after buyer selection, supplier approval and a valid agreed freight price'
+        USING ERRCODE = '42501';
+    END IF;
   END IF;
 
   IF NEW.vehicle_id IS NULL THEN
