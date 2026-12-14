@@ -79,12 +79,25 @@ BEGIN
 END;
 $$;
 
+-- Keep driver-eligibility assertions on a generic freight row. Marketplace
+-- assignments additionally require the buyer/supplier proposal approvals tested
+-- by competing_freight_proposals_contract.test.sql.
+INSERT INTO public.freight_loads (
+  id, pre_order_id, status, created_by, product_name, weight_kg, origin_label, destination_label
+) VALUES (
+  '20000000-0000-0000-0000-000000000007',
+  NULL,
+  'available',
+  '10000000-0000-0000-0000-000000000001',
+  'Milho', 1000, 'Huambo', 'Luanda'
+);
+
 -- Approved driver + approved vehicle can be assigned.
 UPDATE public.freight_loads
 SET driver_id = '10000000-0000-0000-0000-000000000002',
     vehicle_id = (SELECT id FROM public.driver_vehicles WHERE driver_id = '10000000-0000-0000-0000-000000000002'),
     status = 'accepted'
-WHERE id = '20000000-0000-0000-0000-000000000001';
+WHERE id = '20000000-0000-0000-0000-000000000007';
 
 -- A pending licence must be rejected even when the vehicle is approved.
 DO $$
@@ -94,7 +107,7 @@ BEGIN
     SET driver_id = '10000000-0000-0000-0000-000000000006',
         vehicle_id = (SELECT id FROM public.driver_vehicles WHERE driver_id = '10000000-0000-0000-0000-000000000006'),
         status = 'accepted'
-    WHERE id = '20000000-0000-0000-0000-000000000001';
+    WHERE id = '20000000-0000-0000-0000-000000000007';
     RAISE EXCEPTION 'Expected pending licence assignment to be rejected';
   EXCEPTION WHEN SQLSTATE '42501' THEN
     NULL;
@@ -106,7 +119,7 @@ BEGIN
     SET driver_id = '10000000-0000-0000-0000-000000000005',
         vehicle_id = (SELECT id FROM public.driver_vehicles WHERE driver_id = '10000000-0000-0000-0000-000000000005'),
         status = 'accepted'
-    WHERE id = '20000000-0000-0000-0000-000000000001';
+    WHERE id = '20000000-0000-0000-0000-000000000007';
     RAISE EXCEPTION 'Expected pending vehicle assignment to be rejected';
   EXCEPTION WHEN SQLSTATE '42501' THEN
     NULL;
@@ -118,7 +131,7 @@ BEGIN
     SET driver_id = '10000000-0000-0000-0000-000000000004',
         vehicle_id = (SELECT id FROM public.driver_vehicles WHERE driver_id = '10000000-0000-0000-0000-000000000004'),
         status = 'accepted'
-    WHERE id = '20000000-0000-0000-0000-000000000001';
+    WHERE id = '20000000-0000-0000-0000-000000000007';
     RAISE EXCEPTION 'Expected expired insurance assignment to be rejected';
   EXCEPTION WHEN SQLSTATE '22023' THEN
     NULL;
@@ -131,7 +144,7 @@ INSERT INTO public.freight_loads (
   id, pre_order_id, status, created_by, product_name, weight_kg, origin_label, destination_label
 ) VALUES (
   '20000000-0000-0000-0000-000000000002',
-  '30000000-0000-0000-0000-000000000002',
+  NULL,
   'available',
   '10000000-0000-0000-0000-000000000001',
   'Feijão', 2000, 'Huambo', 'Luanda'
@@ -170,7 +183,7 @@ BEGIN
       origin_label, destination_label, driver_id, vehicle_id
     ) VALUES (
       '20000000-0000-0000-0000-000000000003',
-      '30000000-0000-0000-0000-000000000003',
+      NULL,
       'accepted',
       '10000000-0000-0000-0000-000000000002',
       'Milho', 100, 'Huambo', 'Luanda',
@@ -257,7 +270,7 @@ BEGIN
       origin_label, destination_label, driver_id, vehicle_id
     ) VALUES (
       '20000000-0000-0000-0000-000000000005',
-      '30000000-0000-0000-0000-000000000005',
+      NULL,
       'accepted',
       '10000000-0000-0000-0000-000000000001',
       'Feijão', 100, 'Huambo', 'Luanda',
@@ -276,7 +289,7 @@ BEGIN
       origin_label, destination_label, driver_id, vehicle_id
     ) VALUES (
       '20000000-0000-0000-0000-000000000006',
-      '30000000-0000-0000-0000-000000000006',
+      NULL,
       'accepted',
       '10000000-0000-0000-0000-000000000001',
       'Feijão', 100, 'Huambo', 'Luanda',
