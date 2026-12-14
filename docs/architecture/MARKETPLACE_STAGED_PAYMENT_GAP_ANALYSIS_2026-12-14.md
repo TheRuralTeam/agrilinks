@@ -267,3 +267,44 @@ A leitura de `pg_get_functiondef` em produção confirmou:
 | Repetição do release | Não cria nem paga duplicados |
 
 **Estado após esta auditoria:** diagnóstico remoto reforçado; nenhum DDL/DML, migration, pagamento, reserva, deployment ou recurso pago foi criado. A implementação funcional e o clean replay continuam pendentes de ambiente local gratuito com o repositório e Supabase CLI.
+
+
+## 9. Auditoria do contrato frontend — checkout e acompanhamento
+
+Leitura do código da branch de trabalho, sem alterar comportamento:
+
+### 9.1 Serviço de checkout atual
+
+Ficheiro: `src/features/marketplace/marketplaceCheckoutService.ts`.
+
+- `MarketplaceCheckoutSummary` expõe apenas totais de produto/frete, total, moeda, `payment_ready` e motivo. Não expõe modalidade de pagamento, estado independente de cada componente, versão do snapshot ou prazo de reserva.
+- `createAuthorizedRecipientPaymentIntent(preOrderId, recipientId)` cria uma única intenção através de `create_authorized_recipient_payment_intent`; não recebe componente (`product`, `freight` ou `combined`) nem uma chave de etapa.
+- A chave de idempotência é atualmente indexada por pré-compra + destinatário/provider. Não distingue pagamento de mercadoria de pagamento de transporte. Reutilizar o mesmo âmbito para duas etapas produziria colisão semântica; não adaptar o frontend antes do contrato SQL novo.
+- A submissão de comprovativo é ligada a uma intenção única. Não existe no serviço uma representação tipada da reconciliação parcial de componentes.
+- `confirmFreightReceipt` confirma a receção logística, mas o serviço não apresenta um contrato de reconciliação consolidada de múltiplas intenções para liquidação.
+
+### 9.2 Histórico e checkout do comprador
+
+Ficheiro: `src/pages/MyPurchases.tsx`.
+
+- O tipo `Purchase` lê `payment_status` como estado financeiro único; não lê estados independentes de produto e frete nem a modalidade escolhida.
+- `openPaymentOptions` carrega resumo e destinatários autorizados em paralelo, sem selecionar um fluxo de pagamento por componente.
+- `createPayment` cria uma única intenção para a pré-compra. Não há ação distinta para pagar mercadoria e depois frete, nem checkout integral explicitamente identificado.
+- Os indicadores do histórico classificam compras por `payment_status === 'paid'`; não conseguem representar produto pago/frete pendente ou reconciliação parcial.
+- A confirmação de receção está ligada ao fluxo de transporte, mas a interface não expõe o estado consolidado das componentes financeiras nem a razão de um payout permanecer bloqueado.
+- A leitura do histórico usa `pre_orders`, `freight_loads`, propostas e evidências; erros de consulta de propostas/evidências precisam de estados de falha distintos e não podem ser confundidos com ausência de propostas/evidências.
+
+### 9.3 Impacto e decisão de implementação
+
+O frontend atual implementa um checkout de intenção única e não suporta ainda o contrato comercial aprovado de pagamento faseado/integral. Não é seguro acrescentar apenas um seletor visual: o serviço, os tipos Supabase, as RPCs, a reconciliação administrativa, as alocações e o histórico têm de partilhar o mesmo identificador de componente e snapshot imutável.
+
+A implementação frontend deve aguardar o contrato backend versionado e incluir:
+1. modalidade `staged` ou `combined` persistida no servidor;
+2. estados separados de produto e frete, derivados de reconciliações e não de inputs do browser;
+3. idempotência independente por componente, com reutilização segura em retry;
+4. instruções e comprovativos ligados à intenção/componente correta;
+5. resumo financeiro que discrimine valores congelados e pendências;
+6. estados de reserva, expiração, disputa, receção e liquidação;
+7. realtime/refetch que atualize todos os participantes sem avançar estados comerciais ou financeiros por efeito colateral.
+
+**Conclusão desta passagem:** o bloqueio não é apenas SQL. O contrato de frontend atual também é de intenção única. Não foi feita alteração funcional nesta passagem, nem foi criado um commit de código de runtime.
