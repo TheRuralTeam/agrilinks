@@ -9,6 +9,8 @@ declare
   v_status text;
   v_count integer;
   v_rejected boolean := false;
+  v_activation boolean;
+  v_activation_state text;
 begin
   insert into auth.users (
     id,aud,role,email,encrypted_password,email_confirmed_at,
@@ -89,9 +91,17 @@ begin
   end if;
 
   perform set_config('request.jwt.claim.sub',v_second_reviewer::text,true);
-  if not public.admin_set_payment_recipient_active(v_recipient,true)
+  select public.admin_set_payment_recipient_active(v_recipient,true) into v_activation;
+  select format(
+    'active=%s; result=%s; recipient_creator=%s; recipient_verifier=%s; actor=%s; custody_status=%s; custody_creator=%s; custody_verifier=%s; custody_reviewer=%s; verified_at=%s; custody_verified_at=%s',
+    r.active,v_activation,r.created_by,r.verified_by,auth.uid(),r.custody_review_status,
+    r.custody_created_by,r.custody_verified_by,r.custody_reviewed_by,r.verified_at,r.custody_verified_at
+  ) into v_activation_state
+  from public.payment_authorized_recipients r where r.id=v_recipient;
+  if not coalesce(v_activation,false)
     or not (select active from public.payment_authorized_recipients where id=v_recipient) then
-    raise exception 'APPROVED_CUSTODY_DESTINATION_MUST_BE_ACTIVATABLE_BY_THIRD_ADMIN';
+    raise exception 'APPROVED_CUSTODY_DESTINATION_MUST_BE_ACTIVATABLE_BY_THIRD_ADMIN'
+      using detail=v_activation_state;
   end if;
 
   select review_status into v_status
