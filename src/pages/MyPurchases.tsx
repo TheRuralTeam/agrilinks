@@ -113,6 +113,8 @@ export default function MyPurchases() {
   const [proofReferences, setProofReferences] = useState<Record<string, string>>({})
   const [proofNotes, setProofNotes] = useState<Record<string, string>>({})
   const [receiptStates, setReceiptStates] = useState<Record<string, FreightReceiptState>>({})
+  const [freightProposals, setFreightProposals] = useState<FreightProposal[]>([])
+  const [freightProposalError, setFreightProposalError] = useState<string | null>(null)
   const [confirmedPaymentReceiptIds, setConfirmedPaymentReceiptIds] = useState<string[]>([])
   const [paymentReceiptEligibilityError, setPaymentReceiptEligibilityError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -138,6 +140,14 @@ export default function MyPurchases() {
       if (error) throw error
 
       const rows = (data ?? []) as Purchase[]
+      try {
+        const proposals = await fetchMyFreightProposals();
+        setFreightProposals(proposals.filter((proposal) => rows.some((row) => row.id === proposal.pre_order_id)));
+        setFreightProposalError(null);
+      } catch (proposalError) {
+        setFreightProposals([]);
+        setFreightProposalError(proposalError instanceof Error ? proposalError.message : 'Não foi possível consultar as propostas de transporte.');
+      }
       try {
         setConfirmedPaymentReceiptIds(await fetchConfirmedPaymentReceiptIds())
         setPaymentReceiptEligibilityError(null)
@@ -252,6 +262,20 @@ export default function MyPurchases() {
       document.removeEventListener('visibilitychange', refreshOnReturn)
     }
   }, [loadPurchases])
+
+  const chooseFreightProposal = async (purchaseId: string, proposalId: string) => {
+    if (busyId) return;
+    setBusyId(purchaseId);
+    try {
+      await selectFreightProposal(proposalId);
+      toast({ title: 'Proposta seleccionada', description: 'O fornecedor foi notificado. O motorista só será atribuído depois da aprovação do fornecedor.' });
+      await loadPurchases(true);
+    } catch (error) {
+      toast({ title: 'Não foi possível seleccionar a proposta', description: error instanceof Error ? error.message : 'A selecção não foi confirmada pelo servidor.', variant: 'destructive' });
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const openPaymentOptions = async (purchase: Purchase) => {
     setCheckout((current) => ({ ...current, [purchase.id]: { summary: null, recipients: [], loading: true, error: null } }))
@@ -416,6 +440,34 @@ export default function MyPurchases() {
                     <div><p className="text-sm text-muted-foreground">Total registado</p><p className="font-semibold">{money(Number(purchase.total_price || 0))}</p></div>
                     <div><p className="text-sm text-muted-foreground">Local de entrega</p><p className="flex items-center gap-1 font-medium"><MapPin className="h-4 w-4 shrink-0" />{purchase.location || 'A combinar'}</p></div>
                   </div>
+
+                  {freightProposals.some((proposal) => proposal.pre_order_id === purchase.id) && (
+                    <section className="space-y-3 rounded-lg border p-4" aria-label="Propostas de transporte">
+                      <div>
+                        <p className="font-semibold">Propostas de transporte</p>
+                        <p className="text-sm text-muted-foreground">Compara os preços e selecciona uma proposta. A selecção não atribui automaticamente o motorista: o fornecedor ainda tem de aprovar.</p>
+                      </div>
+                      {freightProposals.filter((proposal) => proposal.pre_order_id === purchase.id).map((proposal) => (
+                        <div key={proposal.id} className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3">
+                          <div className="min-w-0">
+                            <p className="font-medium">{proposal.driver_display_name} · {proposal.vehicle_display_name}</p>
+                            <p className="text-sm text-muted-foreground">{proposal.origin_label} → {proposal.destination_label}</p>
+                            <p className="text-sm text-muted-foreground">{Number(proposal.route_distance_km).toLocaleString('pt-AO')} km · {Number(proposal.route_duration_minutes).toLocaleString('pt-AO')} min · Revisão {proposal.revision}</p>
+                            <p className="font-semibold">{money(Number(proposal.price), proposal.currency === 'Kz' ? 'AOA' : proposal.currency)}</p>
+                            <Badge variant={proposal.status === 'selected' ? 'default' : proposal.status === 'approved' ? 'default' : 'outline'}>{({ pending: 'Disponível', selected: 'A aguardar aprovação do fornecedor', approved: 'Aprovada e atribuída', rejected: 'Recusada pelo fornecedor', superseded: 'Substituída', withdrawn: 'Retirada', legacy_assigned: 'Atribuição anterior' } as Record<string, string>)[proposal.status] || proposal.status}</Badge>
+                          </div>
+                          {proposal.status === 'pending' && purchase.status === 'accepted' && purchase.payment_status !== 'paid' && (
+                            <Button className="min-h-11" onClick={() => void chooseFreightProposal(purchase.id, proposal.id)} disabled={busyId === purchase.id}>
+                              {busyId === purchase.id ? 'A seleccionar…' : 'Seleccionar proposta'}
+                            </Button>
+                          )}
+                        </div>
+                      ))}
+                    </section>
+                  )}
+                  {freightProposalError && purchase.status === 'accepted' && (
+                    <p role="status" className="rounded-md border border-amber-300 p-3 text-sm text-muted-foreground">A consulta de propostas de transporte está temporariamente indisponível. Não selecciones um motorista fora da plataforma. Actualiza a página ou tenta novamente mais tarde.</p>
+                  )}
 
                   {canStartPayment && (
                     <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-4 dark:border-amber-900 dark:bg-amber-950/20">
