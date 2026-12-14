@@ -87,11 +87,17 @@ BEGIN
     'pending_approval', 'kg'
   );
 
-  -- Simulate the moderation step: the supplier's new product must be active
-  -- before a buyer can create a pre-order against it.
+  -- Simulate trusted moderation/provisioning, not a supplier self-approval.
+  -- The product owner guard permits a service-role operation only when there
+  -- is no end-user identity; keep this narrow and restore the supplier JWT
+  -- immediately after the status transition.
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  PERFORM set_config('request.jwt.claim.role', 'service_role', true);
   UPDATE public.products
   SET status = 'active'
   WHERE id = v_product;
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  PERFORM set_config('request.jwt.claim.sub', v_supplier::text, true);
 
   -- Pre-order creation must run as its buyer and begin in an allowed intent state.
   PERFORM set_config('request.jwt.claim.sub', v_buyer::text, true);
