@@ -21,7 +21,7 @@ begin
     raise exception 'CUSTODY_AUDIT_EVENTS_MUST_REJECT_TRUNCATE';
   end if;
 
-  select pg_get_functiondef('public.admin_review_payment_recipient_custody(uuid,text,text,text)'::regprocedure)
+  select pg_get_functiondef('public.admin_review_payment_recipient_custody(uuid,text,text,text,text)'::regprocedure)
   into v_definition;
   if position('assert_payment_admin' in v_definition)=0
     or position('CUSTODY_REVIEW_DECISION_EVIDENCE_AND_REASON_REQUIRED' in v_definition)=0
@@ -30,8 +30,8 @@ begin
     or position('custody_verified_at' in v_definition)=0 then
     raise exception 'CUSTODY_REVIEW_RPC_MISSING_REQUIRED_GUARDS';
   end if;
-  if has_function_privilege('anon','public.admin_review_payment_recipient_custody(uuid,text,text,text)','EXECUTE')
-    or not has_function_privilege('authenticated','public.admin_review_payment_recipient_custody(uuid,text,text,text)','EXECUTE') then
+  if has_function_privilege('anon','public.admin_review_payment_recipient_custody(uuid,text,text,text,text)','EXECUTE')
+    or not has_function_privilege('authenticated','public.admin_review_payment_recipient_custody(uuid,text,text,text,text)','EXECUTE') then
     raise exception 'CUSTODY_REVIEW_RPC_GRANTS_INVALID';
   end if;
 
