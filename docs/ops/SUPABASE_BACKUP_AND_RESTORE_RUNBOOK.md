@@ -83,3 +83,17 @@ Não executar `db push`, `migration repair`, DDL/DML, nem aplicar migrations ao 
 - sequência exacta, pré-condições, verificações pós-aplicação e plano de recuperação aprovados.
 
 O backup é um mecanismo de recuperação, não autorização para alterar produção nem prova de que uma migration é segura.
+
+
+## Revisão de custódia dos destinos de pagamento
+
+A revisão administrativa de custódia tem de ser executada após backup e antes de activar um destino de recebimento:
+
+- Um administrador configura o modelo de custódia; outro administrador, distinto, revê e decide.
+- A aprovação exige referência documental, fundamentação e anexo PDF/JPG/PNG/WEBP até 10 MB.
+- A evidência fica no bucket privado `payment-custody-evidence`, acessível apenas a administradores com `manage_payments`; o cliente não pode apagar ficheiros.
+- As decisões são registadas em `private.payment_recipient_custody_events`, com histórico append-only.
+- Rejeição, pedido de informação ou suspensão revogam a elegibilidade e desactivam o destino.
+- A aprovação da custódia não activa a conta nem confirma crédito bancário. Verificação da conta, activação e reconciliação bancária permanecem controlos separados.
+
+A migração `20261214150000_expand_admin_custody_review_workflow.sql` e os testes `admin_custody_review_workflow.test.sql` / `admin_custody_review_workflow_runtime.test.sql` devem passar em clean replay e CI antes de qualquer aplicação à produção.
