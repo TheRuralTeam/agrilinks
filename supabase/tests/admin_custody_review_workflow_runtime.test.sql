@@ -54,7 +54,8 @@ begin
 
   begin
     perform * from public.admin_review_payment_recipient_custody(
-      v_recipient,'approve','QA-SELF-REVIEW-001','Tentativa de auto-aprovação'
+      v_recipient,'approve','QA-SELF-REVIEW-001','Tentativa de auto-aprovação',
+      v_recipient::text || '/qa-bank-statement.pdf'
     );
     raise exception 'TEST_EXPECTED_SELF_REVIEW_REJECTION';
   exception when check_violation then
