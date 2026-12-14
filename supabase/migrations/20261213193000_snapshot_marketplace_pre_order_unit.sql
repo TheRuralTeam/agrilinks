@@ -1,4 +1,5 @@
 -- Preserve the commercial unit agreed at checkout.
+-- New pre-orders do not expire: stock is not reserved until independent bank-credit confirmation.
 -- Historical rows remain NULL when their original unit cannot be reconstructed safely.
 BEGIN;
 
@@ -56,7 +57,6 @@ DECLARE
   v_user_id uuid := auth.uid();
   v_product public.products%ROWTYPE;
   v_order public.pre_orders%ROWTYPE;
-  v_reservation_expires timestamptz := now() + interval '15 minutes';
   v_total numeric;
 BEGIN
   IF v_user_id IS NULL THEN
@@ -139,7 +139,7 @@ BEGIN
   VALUES(
     p_product_id, v_user_id, p_quantity::integer, btrim(p_location),
     v_total, 'pending', 'unpaid', p_delivery_lat, p_delivery_lng, false,
-    v_reservation_expires, v_product.price, p_idempotency_key,
+    NULL, v_product.price, p_idempotency_key,
     COALESCE(NULLIF(btrim(v_product.sale_unit), ''), 'kg')
   )
   RETURNING * INTO v_order;
