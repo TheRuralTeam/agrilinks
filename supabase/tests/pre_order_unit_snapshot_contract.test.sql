@@ -42,6 +42,23 @@ BEGIN
     RAISE EXCEPTION 'pre-order unit snapshot immutability trigger is missing';
   END IF;
 
+  IF position('15 minutes' IN v_definition) > 0
+    OR position('v_reservation_expires' IN v_definition) > 0 THEN
+    RAISE EXCEPTION 'pre-order RPC must not introduce a timed reservation expiry';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_trigger t
+    JOIN pg_proc p ON p.oid = t.tgfoid
+    WHERE t.tgrelid = 'public.pre_orders'::regclass
+      AND t.tgname = 'trg_pre_order_no_expiration'
+      AND NOT t.tgisinternal
+      AND position('NEW.reservation_expires_at := NULL' IN pg_get_functiondef(p.oid)) > 0
+  ) THEN
+    RAISE EXCEPTION 'historical no-expiration contract must remain enforced on insert';
+  END IF;
+
   IF has_function_privilege('anon', v_function, 'EXECUTE')
     OR NOT has_function_privilege('authenticated', v_function, 'EXECUTE') THEN
     RAISE EXCEPTION 'pre-order RPC grants are not restricted to authenticated users';
