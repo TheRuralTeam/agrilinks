@@ -4,8 +4,10 @@ on:
   pull_request:
     branches: [main]
   push:
+    # Full replay runs on PRs and main; avoid duplicate Docker image pulls
+    # for every feature-branch push while the same PR replay is queued.
     branches:
-      - 'audit/**'
+      - main
   workflow_dispatch:
 
 permissions:
