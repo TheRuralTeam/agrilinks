@@ -44,6 +44,7 @@ export default function AdminBankAccounts() {
   const [custodyDrafts, setCustodyDrafts] = useState<Record<string, CustodyDraft>>({});
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [showInstitutionForm, setShowInstitutionForm] = useState(false);
   const [institutionEdit, setInstitutionEdit] = useState<Institution | null>(null);
@@ -56,6 +57,7 @@ export default function AdminBankAccounts() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const [institutionResult, recipientResult, workflowResult, custodyResult] = await Promise.all([
         supabase.rpc("admin_list_payment_institutions"),
@@ -73,6 +75,8 @@ export default function AdminBankAccounts() {
       setWorkflowSettings(((workflowResult.data || [])[0] || null) as WorkflowSettings | null);
     } catch (error) {
       console.error("Falha ao carregar catálogo financeiro:", error);
+      const message = error instanceof Error ? error.message : "Não foi possível consultar o catálogo financeiro.";
+      setLoadError(message);
       toast.error("Não foi possível carregar as contas. Confirme a permissão de gestão financeira.");
     } finally {
       setLoading(false);
@@ -123,11 +127,19 @@ export default function AdminBankAccounts() {
   };
 
   const archiveInstitution = async (item: Institution) => {
-    if (!window.confirm(`Arquivar ${item.name}? Instituições associadas a contas não podem ser arquivadas.`)) return;
-    const { error } = await supabase.rpc("admin_archive_payment_institution", { p_institution_id: item.id });
-    if (error) { toast.error(error.message.includes("INSTITUTION_HAS_LIVE_RECIPIENTS") ? "Arquive primeiro as contas associadas." : "Não foi possível arquivar."); return; }
-    toast.success("Instituição arquivada.");
-    await load();
+    if (saving || !window.confirm(`Arquivar ${item.name}? Instituições associadas a contas não podem ser arquivadas.`)) return;
+    setSaving(true);
+    try {
+      const { error } = await supabase.rpc("admin_archive_payment_institution", { p_institution_id: item.id });
+      if (error) throw error;
+      toast.success("Instituição arquivada.");
+      await load();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Não foi possível arquivar a instituição.";
+      toast.error(message.includes("INSTITUTION_HAS_LIVE_RECIPIENTS") ? "Arquive primeiro as contas associadas." : message);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const saveRecipient = async (event: FormEvent<HTMLFormElement>) => {
@@ -174,7 +186,7 @@ export default function AdminBankAccounts() {
 
   const recipientAction = async (item: Recipient, action: "verify" | "activate" | "deactivate" | "archive") => {
     const labels = { verify: "verificar", activate: "activar", deactivate: "desactivar", archive: "arquivar" };
-    if (!window.confirm(`Confirmar ${labels[action]} a conta “${item.display_name}”?`)) return;
+    if (saving || !window.confirm(`Confirmar ${labels[action]} a conta “${item.display_name}”?`)) return;
     const verificationReference = action === "verify" && workflowSettings?.require_verification_reference
       ? window.prompt("Referência da evidência de verificação (ticket, documento ou confirmação bancária):")
       : null;
@@ -182,21 +194,25 @@ export default function AdminBankAccounts() {
       toast.error("A verificação exige uma referência de evidência.");
       return;
     }
-    const result = action === "verify"
-      ? await supabase.rpc("admin_verify_payment_recipient", { p_recipient_id: item.id, p_verification_reference: verificationReference?.trim() || null })
-      : action === "archive"
-        ? await supabase.rpc("admin_archive_payment_recipient", { p_recipient_id: item.id })
-        : await supabase.rpc("admin_set_payment_recipient_active", { p_recipient_id: item.id, p_active: action === "activate" });
-    if (result.error) {
-      const msg = result.error.message || "";
+    setSaving(true);
+    try {
+      const result = action === "verify"
+        ? await supabase.rpc("admin_verify_payment_recipient", { p_recipient_id: item.id, p_verification_reference: verificationReference?.trim() || null })
+        : action === "archive"
+          ? await supabase.rpc("admin_archive_payment_recipient", { p_recipient_id: item.id })
+          : await supabase.rpc("admin_set_payment_recipient_active", { p_recipient_id: item.id, p_active: action === "activate" });
+      if (result.error) throw result.error;
+      toast.success(action === "verify" ? "Conta verificada." : action === "activate" ? "Conta activada." : action === "deactivate" ? "Conta desactivada." : "Conta arquivada.");
+      await load();
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : "Operação não autorizada ou não concluída.";
       toast.error(msg.includes("SEPARATION_OF_DUTIES_REQUIRED") ? "Esta operação exige outro administrador, diferente do criador e do verificador." :
         msg.includes("CREATOR_NOT_RECORDED") ? "Conta antiga sem registo de criador: recrie-a para activar a separação de funções." :
         msg.includes("VERIFICATION_REFERENCE_REQUIRED") ? "A política exige uma referência de evidência para verificar a conta." :
-        msg.includes("RECIPIENT_MUST_BE_VERIFIED") ? "A conta precisa de verificação antes da activação." : "Operação não autorizada ou não concluída.");
-      return;
+        msg.includes("RECIPIENT_MUST_BE_VERIFIED") ? "A conta precisa de verificação antes da activação." : msg);
+    } finally {
+      setSaving(false);
     }
-    toast.success(action === "verify" ? "Conta verificada." : action === "activate" ? "Conta activada." : action === "deactivate" ? "Conta desactivada." : "Conta arquivada.");
-    await load();
   };
 
 
@@ -281,6 +297,7 @@ export default function AdminBankAccounts() {
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Bancos e contas beneficiárias</h1>
           <p className="max-w-3xl text-sm leading-6 text-gray-600">Catálogo institucional e destinos oficiais de recebimento AgriLink. As operações são executadas por RPCs com autorização no servidor.</p>
         </header>
+        {loadError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900"><span>Não foi possível carregar as configurações bancárias: {loadError}</span><Button variant="outline" onClick={() => void load()} disabled={loading || saving}>Tentar novamente</Button></div>}
         <div role="alert" className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
           <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" />
           <div><strong>Controlo financeiro.</strong> A criação, verificação e activação são etapas distintas. O criador não pode verificar a própria conta; criador, verificador e activador têm de ser três utilizadores diferentes. Contas antigas sem autoria auditável não podem ser activadas.</div>
