@@ -245,6 +245,47 @@ BEGIN
     RAISE EXCEPTION 'ORDER_NOT_PAYABLE' USING ERRCODE='23514';
   END IF;
 
+  IF v_order.stock_reserved THEN
+    SELECT p.* INTO v_product
+    FROM public.products AS p
+    WHERE p.id = v_order.product_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+      UPDATE public.payment_intents
+      SET failure_code = 'BANK_CREDIT_CONFIRMED_STOCK_RECONCILIATION_REQUIRED',
+          updated_at = now()
+      WHERE id = v_intent.id;
+      INSERT INTO public.audit_logs(user_id, action, event_type, details)
+      VALUES (auth.uid(), 'payment.stock_reservation_blocked',
+        'BANK_CREDIT_CONFIRMED_STOCK_RECONCILIATION_REQUIRED',
+        jsonb_build_object('payment_intent_id', v_intent.id,
+          'pre_order_id', v_order.id, 'product_id', v_order.product_id,
+          'reconciliation_id', v_reconciliation_id, 'reason', 'PRODUCT_NOT_FOUND'));
+      RETURN false;
+    END IF;
+
+    SELECT COALESCE(sum(po.quantity), 0) INTO v_reserved_total
+    FROM public.pre_orders AS po
+    WHERE po.product_id = v_product.id AND po.stock_reserved = true;
+
+    IF COALESCE(v_product.reserved_quantity, 0) <> v_reserved_total THEN
+      UPDATE public.payment_intents
+      SET failure_code = 'BANK_CREDIT_CONFIRMED_STOCK_RECONCILIATION_REQUIRED',
+          updated_at = now()
+      WHERE id = v_intent.id;
+      INSERT INTO public.audit_logs(user_id, action, event_type, details)
+      VALUES (auth.uid(), 'payment.stock_reservation_blocked',
+        'BANK_CREDIT_CONFIRMED_STOCK_RECONCILIATION_REQUIRED',
+        jsonb_build_object('payment_intent_id', v_intent.id,
+          'pre_order_id', v_order.id, 'product_id', v_order.product_id,
+          'reconciliation_id', v_reconciliation_id,
+          'product_reserved_quantity', v_product.reserved_quantity,
+          'pre_order_reserved_total', v_reserved_total));
+      RETURN false;
+    END IF;
+  END IF;
+
   IF NOT v_order.stock_reserved THEN
     SELECT p.* INTO v_product
     FROM public.products AS p
