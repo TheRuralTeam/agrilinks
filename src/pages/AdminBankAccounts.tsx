@@ -9,8 +9,9 @@ import { toast } from "sonner";
 type Institution = { id: string; code: string; name: string; institution_type: "bank" | "mobile_money" | "payment_provider"; active: boolean; sort_order: number; archived_at: string | null };
 type Recipient = { id: string; display_name: string; channel: string; bank_name: string | null; account_identifier: string; account_holder: string; instructions: string | null; currency: string; active: boolean; verified_at: string | null; verified_by: string | null; verification_reference?: string | null; max_amount: number | null; sort_order: number; archived_at: string | null; created_at: string; updated_at: string };
 type WorkflowSettings = { verification_method: "manual_review"; require_verification_reference: boolean; auto_check_duplicate_identifiers: boolean; auto_normalize_identifiers: boolean; require_independent_creator_verifier_activator: true; required_distinct_actors: 3 };
-type CustodyRecord = { recipient_id: string; custody_model: "unverified" | "agrilink_account" | "licensed_partner" | "authorized_representative"; custody_owner_legal_name: string | null; custody_partner_name: string | null; custody_authorization_reference: string | null; custody_created_by: string | null; custody_verified_by: string | null; custody_verified_at: string | null };
-type CustodyDraft = { model: "agrilink_account" | "licensed_partner" | "authorized_representative"; owner: string; partner: string; reference: string };
+type CustodyRecord = { recipient_id: string; custody_model: "unverified" | "agrilink_account" | "licensed_partner" | "authorized_representative"; custody_owner_legal_name: string | null; custody_partner_name: string | null; custody_principal_legal_name: string | null; custody_authorization_reference: string | null; custody_created_by: string | null; custody_verified_by: string | null; custody_verified_at: string | null; custody_review_status: "not_configured" | "pending_review" | "approved" | "rejected" | "needs_information" | "suspended"; custody_review_reference: string | null; custody_review_note: string | null; custody_reviewed_by: string | null; custody_reviewed_at: string | null };
+type CustodyEvent = { event_id: string; actor_user_id: string | null; event_type: string; previous_status: string | null; new_status: string; evidence_reference: string | null; decision_note: string | null; created_at: string };
+type CustodyDraft = { model: "agrilink_account" | "licensed_partner" | "authorized_representative"; owner: string; partner: string; reference: string; reviewReference: string; reviewNote: string };
 
 const CHANNELS = [
   { value: "bank_transfer", label: "Transferência bancária" },
@@ -42,6 +43,8 @@ export default function AdminBankAccounts() {
   const [recipients, setRecipients] = useState<Recipient[]>([]);
   const [custodyRecords, setCustodyRecords] = useState<CustodyRecord[]>([]);
   const [custodyDrafts, setCustodyDrafts] = useState<Record<string, CustodyDraft>>({});
+  const [custodyEvents, setCustodyEvents] = useState<Record<string, CustodyEvent[]>>({});
+  const [expandedCustodyHistory, setExpandedCustodyHistory] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -221,6 +224,8 @@ export default function AdminBankAccounts() {
     owner: custodyRecords.find((item) => item.recipient_id === recipientId)?.custody_owner_legal_name ?? "",
     partner: (() => { const record = custodyRecords.find((item) => item.recipient_id === recipientId); return record?.custody_partner_name ?? ""; })(),
     reference: custodyRecords.find((item) => item.recipient_id === recipientId)?.custody_authorization_reference ?? "",
+    reviewReference: "",
+    reviewNote: "",
   };
 
   const configureCustody = async (item: Recipient) => {
@@ -246,20 +251,44 @@ export default function AdminBankAccounts() {
     } finally { setSaving(false); }
   };
 
-  const verifyCustody = async (item: Recipient) => {
-    if (!window.confirm("Confirma que verificou documentalmente a titularidade institucional e, quando aplicável, a autorização do parceiro financeiro?")) return;
+  const reviewCustody = async (item: Recipient, decision: "approve" | "reject" | "needs_information" | "suspend") => {
+    const draft = custodyDraft(item.id);
+    if (!draft.reviewReference.trim() || !draft.reviewNote.trim()) {
+      toast.error("Indique a referência da evidência consultada e a fundamentação da decisão.");
+      return;
+    }
+    const labels = { approve: "aprovar", reject: "rejeitar", needs_information: "solicitar informação adicional", suspend: "suspender" };
+    if (saving || !window.confirm(`Confirma ${labels[decision]} a custódia de “${item.display_name}”? A decisão ficará registada no histórico.`)) return;
     setSaving(true);
     try {
-      const { error } = await supabase.rpc("admin_verify_payment_recipient_custody", { p_recipient_id: item.id });
+      const { data, error } = await supabase.rpc("admin_review_payment_recipient_custody", {
+        p_recipient_id: item.id,
+        p_decision: decision,
+        p_evidence_reference: draft.reviewReference.trim(),
+        p_decision_note: draft.reviewNote.trim(),
+      });
       if (error) throw error;
-      toast.success("Verificação independente de custódia concluída.");
+      const result = Array.isArray(data) ? data[0] : data;
+      const expected = decision === "approve" ? "approved" : decision === "reject" ? "rejected" : decision;
+      if (!result || result.review_status !== expected) throw new Error("CUSTODY_REVIEW_RESULT_NOT_CONFIRMED");
+      toast.success(decision === "approve" ? "Custódia aprovada por revisão independente." : decision === "reject" ? "Custódia rejeitada e destino desactivado." : decision === "suspend" ? "Custódia suspensa e destino desactivado." : "Informação adicional solicitada; destino permanece indisponível.");
+      setCustodyDrafts((v) => ({ ...v, [item.id]: { ...draft, reviewReference: "", reviewNote: "" } }));
       await load();
+      await loadCustodyHistory(item.id);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Não foi possível verificar a custódia.";
+      const message = error instanceof Error ? error.message : "Não foi possível concluir a revisão.";
       toast.error(message.includes("INDEPENDENT_CUSTODY_REVIEW_REQUIRED")
-        ? "A verificação exige um segundo administrador e dados de titularidade/autorização completos."
-        : message);
+        ? "A revisão exige outro administrador e dados completos de titularidade e autorização."
+        : message.includes("CUSTODY_REVIEW_DECISION_EVIDENCE_AND_REASON_REQUIRED")
+          ? "A decisão exige referência de evidência e fundamentação."
+          : message);
     } finally { setSaving(false); }
+  };
+
+  const loadCustodyHistory = async (recipientId: string) => {
+    const { data, error } = await supabase.rpc("admin_list_payment_recipient_custody_events", { p_recipient_id: recipientId });
+    if (error) { toast.error("Não foi possível carregar o histórico de custódia."); return; }
+    setCustodyEvents((v) => ({ ...v, [recipientId]: (data || []) as CustodyEvent[] }));
   };
 
   const saveWorkflowSettings = async () => {
@@ -344,7 +373,7 @@ export default function AdminBankAccounts() {
               const draft = custodyDraft(item.id);
               return <article key={item.id} className="space-y-4 rounded-xl border border-[#E5ECE5] p-4">
                 <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
-                  <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{item.display_name}</h3>{item.active && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">Activa</span>}{item.archived_at && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px]">Arquivada</span>}{item.verified_at && <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] text-blue-800">Conta verificada</span>}{custody?.custody_verified_at ? <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">Custódia validada</span> : <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">Custódia não validada</span>}</div><p className="mt-1 break-all text-sm text-gray-600">{institutionNameFor(item.bank_name)} · {item.account_holder} · {item.currency}</p><p className="mt-1 break-all font-mono text-xs text-gray-500">{item.account_identifier}</p><p className="mt-1 text-xs text-gray-500">{CHANNELS.find((c) => c.value === item.channel)?.label || item.channel}</p></div>
+                  <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{item.display_name}</h3>{item.active && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">Activa</span>}{item.archived_at && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px]">Arquivada</span>}{item.verified_at && <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] text-blue-800">Conta verificada</span>}{custody?.custody_review_status === "approved" ? <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">Custódia aprovada</span> : <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">{custody?.custody_review_status === "pending_review" ? "A aguardar revisão" : custody?.custody_review_status === "needs_information" ? "Informação adicional solicitada" : custody?.custody_review_status === "rejected" ? "Custódia rejeitada" : custody?.custody_review_status === "suspended" ? "Custódia suspensa" : "Custódia não configurada"}</span>}</div><p className="mt-1 break-all text-sm text-gray-600">{institutionNameFor(item.bank_name)} · {item.account_holder} · {item.currency}</p><p className="mt-1 break-all font-mono text-xs text-gray-500">{item.account_identifier}</p><p className="mt-1 text-xs text-gray-500">{CHANNELS.find((c) => c.value === item.channel)?.label || item.channel}</p></div>
                   {!item.archived_at && <div className="flex flex-wrap gap-2">
                     <Button size="sm" variant="outline" disabled={saving} onClick={() => editRecipient(item)}><Pencil className="mr-1 h-3.5 w-3.5" /> Editar</Button>
                     {!item.verified_at && <Button size="sm" variant="outline" disabled={saving} onClick={() => void recipientAction(item,"verify")}>Verificar conta</Button>}
@@ -364,10 +393,23 @@ export default function AdminBankAccounts() {
                   <Input placeholder="Referência documental da autorização de cobrança / licença / contrato" value={draft.reference} onChange={(e) => setCustodyDrafts((v) => ({ ...v, [item.id]: { ...draft, reference: e.target.value } }))} />
                   <div className="flex flex-wrap gap-2 md:col-span-2">
                     <Button size="sm" variant="outline" disabled={saving} onClick={() => void configureCustody(item)}>Registar enquadramento</Button>
-                    {!custody?.custody_verified_at && <Button size="sm" disabled={saving || !custody?.custody_created_by} onClick={() => void verifyCustody(item)}>Verificar por segundo administrador</Button>}
-                    {custody?.custody_verified_at && <span className="self-center text-xs text-emerald-800">Verificado em {new Date(custody.custody_verified_at).toLocaleString("pt-AO")}</span>}
+                    {custody?.custody_review_status !== "not_configured" && <>
+                      <div className="grid gap-2 md:col-span-2">
+                        <Input aria-label="Referência da evidência de custódia" placeholder="Referência da evidência consultada (documento, contrato, confirmação bancária)" value={draft.reviewReference} onChange={(e) => setCustodyDrafts((v) => ({ ...v, [item.id]: { ...draft, reviewReference: e.target.value } }))} />
+                        <Input aria-label="Fundamentação da decisão de custódia" placeholder="Fundamentação da decisão e verificações realizadas" value={draft.reviewNote} onChange={(e) => setCustodyDrafts((v) => ({ ...v, [item.id]: { ...draft, reviewNote: e.target.value } }))} />
+                      </div>
+                      <div className="flex flex-wrap gap-2 md:col-span-2">
+                        <Button size="sm" disabled={saving || !custody?.custody_created_by || !draft.reviewReference.trim() || !draft.reviewNote.trim()} onClick={() => void reviewCustody(item,"approve")}>Aprovar custódia</Button>
+                        <Button size="sm" variant="outline" disabled={saving || !custody?.custody_created_by || !draft.reviewReference.trim() || !draft.reviewNote.trim()} onClick={() => void reviewCustody(item,"needs_information")}>Solicitar informação</Button>
+                        <Button size="sm" variant="outline" disabled={saving || !custody?.custody_created_by || !draft.reviewReference.trim() || !draft.reviewNote.trim()} onClick={() => void reviewCustody(item,"reject")}>Rejeitar</Button>
+                        {custody?.custody_review_status === "approved" && <Button size="sm" variant="destructive" disabled={saving || !draft.reviewReference.trim() || !draft.reviewNote.trim()} onClick={() => void reviewCustody(item,"suspend")}>Suspender custódia</Button>}
+                        <Button size="sm" variant="ghost" disabled={saving} onClick={() => { const next = !expandedCustodyHistory[item.id]; setExpandedCustodyHistory((v) => ({ ...v, [item.id]: next })); if (next && !custodyEvents[item.id]) void loadCustodyHistory(item.id); }}>Histórico de revisão</Button>
+                      </div>
+                      {custody?.custody_reviewed_at && <p className="text-xs text-gray-500 md:col-span-2">Última decisão: {custody.custody_review_status} · {new Date(custody.custody_reviewed_at).toLocaleString("pt-AO")} · Revisor {custody.custody_reviewed_by || "não disponível"} · Evidência: {custody.custody_review_reference || "—"} · {custody.custody_review_note || ""}</p>}
+                      {expandedCustodyHistory[item.id] && <div className="space-y-2 rounded-lg border bg-white p-3 md:col-span-2"><div className="flex items-center justify-between"><strong className="text-sm">Histórico imutável</strong><Button size="sm" variant="ghost" onClick={() => void loadCustodyHistory(item.id)}>Actualizar histórico</Button></div>{(custodyEvents[item.id] || []).map((event) => <div key={event.event_id} className="border-t py-2 text-xs"><p className="font-semibold">{event.event_type} · {event.previous_status || "—"} → {event.new_status}</p><p className="text-gray-500">{new Date(event.created_at).toLocaleString("pt-AO")} · Admin {event.actor_user_id || "não disponível"}</p><p>Referência: {event.evidence_reference || "—"}</p><p>{event.decision_note || ""}</p></div>)}{custodyEvents[item.id]?.length === 0 && <p className="text-xs text-gray-500">Sem eventos registados.</p>}</div>}
+                    </>}
                   </div>
-                  <p className="text-xs text-gray-500 md:col-span-2">Apenas destinos com conta verificada e custódia institucional validada por outro administrador podem aparecer no checkout. A referência deve corresponder a evidência documental real; preencher este formulário não substitui a validação jurídica ou bancária.</p>
+                  <p className="text-xs text-gray-500 md:col-span-2">Apenas destinos com conta verificada e custódia aprovada por administrador independente podem aparecer no checkout. A decisão exige referência de evidência e fundamentação; os eventos ficam num histórico append-only. A revisão administrativa não substitui confirmação bancária, validação jurídica ou prova de titularidade.</p>
                 </div>
               </article>;
             })}
