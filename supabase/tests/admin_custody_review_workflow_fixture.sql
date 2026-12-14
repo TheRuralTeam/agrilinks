@@ -73,6 +73,9 @@ create table public.payment_authorized_recipients(
   active boolean not null default false,
   verified_at timestamptz,
   verified_by uuid references auth.users(id),
+  created_by uuid references auth.users(id),
+  activated_by uuid references auth.users(id),
+  updated_by uuid references auth.users(id),
   max_amount numeric,
   sort_order integer not null default 100,
   archived_at timestamptz,
@@ -99,6 +102,15 @@ create table public.payment_authorized_recipients(
     or (custody_verified_at is not null and custody_created_by is not null and custody_verified_by is not null and custody_verified_by is distinct from custody_created_by)
   )
 );
+create table public.audit_logs(
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users(id),
+  action text not null,
+  event_type text not null,
+  details jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at)
 values
  ('70000000-0000-4000-8000-000000000001','authenticated','authenticated','legacy-custody-creator@test.agrilink','synthetic-only',now()),
