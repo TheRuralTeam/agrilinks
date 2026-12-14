@@ -1,0 +1,105 @@
+begin;
+
+do $runtime$
+declare
+  v_creator uuid := '80000000-0000-4000-8000-000000000101';
+  v_reviewer uuid := '80000000-0000-4000-8000-000000000102';
+  v_second_reviewer uuid := '80000000-0000-4000-8000-000000000103';
+  v_recipient uuid;
+  v_status text;
+  v_count integer;
+  v_rejected boolean := false;
+begin
+  insert into auth.users (
+    id,aud,role,email,encrypted_password,email_confirmed_at,
+    raw_app_meta_data,raw_user_meta_data,created_at,updated_at
+  ) values
+    (v_creator,'authenticated','authenticated','custody-creator@test.agrilink','synthetic-only',now(),
+     '{"provider":"email","providers":["email"]}'::jsonb,
+     '{"full_name":"Custody Creator QA","user_type":"admin"}'::jsonb,now(),now()),
+    (v_reviewer,'authenticated','authenticated','custody-reviewer@test.agrilink','synthetic-only',now(),
+     '{"provider":"email","providers":["email"]}'::jsonb,
+     '{"full_name":"Custody Reviewer QA","user_type":"admin"}'::jsonb,now(),now()),
+    (v_second_reviewer,'authenticated','authenticated','custody-reviewer-two@test.agrilink','synthetic-only',now(),
+     '{"provider":"email","providers":["email"]}'::jsonb,
+     '{"full_name":"Custody Reviewer Two QA","user_type":"admin"}'::jsonb,now(),now())
+  on conflict (id) do nothing;
+
+  insert into public.admin_permissions(user_id,permission)
+  values (v_creator,'manage_payments'),(v_reviewer,'manage_payments'),(v_second_reviewer,'manage_payments')
+  on conflict do nothing;
+
+  insert into public.payment_authorized_recipients(
+    display_name,channel,account_identifier,account_holder,bank_name,currency,active
+  ) values ('Custody QA destination','bank_transfer','QA-CUSTODY-001','AgriLink - Comércio e Prestação de Serviços','BFA','AOA',false)
+  returning id into v_recipient;
+
+  perform set_config('request.jwt.claim.sub',v_creator::text,true);
+  perform set_config('request.jwt.claim.role','authenticated',true);
+  perform public.admin_configure_payment_recipient_custody(
+    v_recipient,'agrilink_account','AgriLink - Comércio e Prestação de Serviços',null,'QA-BANK-OWNERSHIP-REF-001'
+  );
+
+  if (select custody_review_status from public.payment_authorized_recipients where id=v_recipient) <> 'pending_review'
+    or (select active from public.payment_authorized_recipients where id=v_recipient)
+    or (select custody_verified_at from public.payment_authorized_recipients where id=v_recipient) is not null then
+    raise exception 'CUSTODY_CONFIGURATION_MUST_REMAIN_PENDING_AND_INACTIVE';
+  end if;
+
+  begin
+    perform * from public.admin_review_payment_recipient_custody(
+      v_recipient,'approve','QA-SELF-REVIEW-001','Tentativa de auto-aprovação'
+    );
+    raise exception 'TEST_EXPECTED_SELF_REVIEW_REJECTION';
+  exception when check_violation then
+    if sqlerrm not like 'INDEPENDENT_CUSTODY_REVIEW_REQUIRED%' then raise; end if;
+  end;
+
+  perform set_config('request.jwt.claim.sub',v_reviewer::text,true);
+  select review_status into v_status
+  from public.admin_review_payment_recipient_custody(
+    v_recipient,'approve','QA-BANK-STATEMENT-001','Titularidade e autorização verificadas contra documento bancário original.'
+  );
+  if v_status <> 'approved'
+    or (select custody_verified_by from public.payment_authorized_recipients where id=v_recipient) <> v_reviewer
+    or (select custody_verified_at from public.payment_authorized_recipients where id=v_recipient) is null then
+    raise exception 'INDEPENDENT_CUSTODY_APPROVAL_NOT_PERSISTED';
+  end if;
+
+  perform set_config('request.jwt.claim.sub',v_second_reviewer::text,true);
+  select review_status into v_status
+  from public.admin_review_payment_recipient_custody(
+    v_recipient,'suspend','QA-SUSPENSION-001','Suspensão de QA para confirmar bloqueio do destino.'
+  );
+  if v_status <> 'suspended'
+    or (select custody_verified_at from public.payment_authorized_recipients where id=v_recipient) is not null
+    or (select custody_verified_by from public.payment_authorized_recipients where id=v_recipient) is not null
+    or (select active from public.payment_authorized_recipients where id=v_recipient) then
+    raise exception 'CUSTODY_SUSPENSION_MUST_REVOKE_ELIGIBILITY';
+  end if;
+
+  select count(*) into v_count from private.payment_recipient_custody_events where recipient_id=v_recipient;
+  if v_count <> 3 then raise exception 'CUSTODY_DECISIONS_MUST_BE_AUDITED'; end if;
+
+  begin
+    update private.payment_recipient_custody_events set decision_note='tamper' where recipient_id=v_recipient;
+    raise exception 'TEST_EXPECTED_CUSTODY_EVENT_UPDATE_REJECTION';
+  exception when insufficient_privilege then
+    if sqlerrm not like 'PAYMENT_RECIPIENT_CUSTODY_HISTORY_IS_APPEND_ONLY%' then raise; end if;
+  end;
+
+  begin
+    delete from private.payment_recipient_custody_events where recipient_id=v_recipient;
+    raise exception 'TEST_EXPECTED_CUSTODY_EVENT_DELETE_REJECTION';
+  exception when insufficient_privilege then
+    if sqlerrm not like 'PAYMENT_RECIPIENT_CUSTODY_HISTORY_IS_APPEND_ONLY%' then raise; end if;
+  end;
+
+  if not exists (
+    select 1 from public.admin_list_payment_recipient_custody_events(v_recipient)
+    where event_type='approved' and evidence_reference='QA-BANK-STATEMENT-001'
+  ) then raise exception 'ADMIN_CUSTODY_HISTORY_RPC_MUST_RETURN_APPROVAL_EVIDENCE'; end if;
+end;
+$runtime$;
+
+rollback;
