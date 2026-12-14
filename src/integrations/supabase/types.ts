@@ -4803,12 +4803,12 @@ export type Database = {
         Returns: undefined
       }
       admin_review_payment_recipient_custody: {
-        Args: { p_recipient_id: string; p_decision: string; p_evidence_reference: string; p_decision_note: string }
+        Args: { p_recipient_id: string; p_decision: string; p_evidence_reference: string; p_decision_note: string; p_evidence_storage_path?: string | null }
         Returns: { review_status: string; reviewed_at: string }[]
       }
       admin_list_payment_recipient_custody_events: {
         Args: { p_recipient_id: string }
-        Returns: { event_id: string; actor_user_id: string | null; event_type: string; previous_status: string | null; new_status: string; evidence_reference: string | null; decision_note: string | null; created_at: string }[]
+        Returns: { event_id: string; actor_user_id: string | null; event_type: string; previous_status: string | null; new_status: string; evidence_reference: string | null; decision_note: string | null; evidence_storage_path: string | null; created_at: string }[]
       }
       admin_create_payment_recipient: {
         Args: { p_display_name: string; p_channel: string; p_account_identifier: string; p_account_holder: string; p_bank_name?: string | null; p_instructions?: string | null; p_max_amount?: number | null; p_sort_order?: number }
