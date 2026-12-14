@@ -10,7 +10,7 @@ BEGIN
     'public.validate_pre_order_delivery_coordinates()'::regprocedure
   );
   IF position('NEW.stock_reserved := false' IN v_pre_order_trigger) = 0
-     OR position('UPDATE public.products' IN upper(v_pre_order_trigger)) > 0
+     OR position('update public.products' IN lower(v_pre_order_trigger)) > 0
      OR position('reserved_quantity' IN v_pre_order_trigger) > 0
      OR position('NEW.reservation_expires_at := NULL' IN v_pre_order_trigger) = 0 THEN
     RAISE EXCEPTION 'PRE_ORDER_CREATION_MUST_NOT_RESERVE_STOCK';
@@ -49,7 +49,7 @@ BEGIN
   v_release := pg_get_functiondef('public.release_marketplace_reservation(uuid,boolean)'::regprocedure);
   IF position('IF NOT FOUND OR NOT v_order.stock_reserved' IN v_release) = 0
      OR position('reserved_quantity' IN v_release) = 0
-     OR position('status = ''active''' IN v_release) > 0 THEN
+     OR position('status = ''active''' IN lower(v_release)) > 0 THEN
     RAISE EXCEPTION 'RESERVATION_RELEASE_MUST_BE_IDEMPOTENT_AND_MUST_NOT_REACTIVATE_REMOVED_PRODUCTS';
   END IF;
 
