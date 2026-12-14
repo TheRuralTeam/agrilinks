@@ -85,8 +85,29 @@ begin
     raise exception 'CUSTODY_SUSPENSION_MUST_REVOKE_ELIGIBILITY';
   end if;
 
+  perform set_config('request.jwt.claim.sub',v_reviewer::text,true);
+  select review_status into v_status
+  from public.admin_review_payment_recipient_custody(
+    v_recipient,'needs_information','QA-ADDITIONAL-INFO-001','Solicitar declaração bancária actualizada.'
+  );
+  if v_status <> 'needs_information'
+    or (select active from public.payment_authorized_recipients where id=v_recipient)
+    or (select custody_verified_at from public.payment_authorized_recipients where id=v_recipient) is not null then
+    raise exception 'REQUEST_INFORMATION_MUST_KEEP_DESTINATION_BLOCKED';
+  end if;
+
+  select review_status into v_status
+  from public.admin_review_payment_recipient_custody(
+    v_recipient,'reject','QA-REJECTION-001','Documento não comprova a titularidade legal.'
+  );
+  if v_status <> 'rejected'
+    or (select active from public.payment_authorized_recipients where id=v_recipient)
+    or (select custody_verified_at from public.payment_authorized_recipients where id=v_recipient) is not null then
+    raise exception 'REJECTION_MUST_KEEP_DESTINATION_BLOCKED';
+  end if;
+
   select count(*) into v_count from private.payment_recipient_custody_events where recipient_id=v_recipient;
-  if v_count <> 3 then raise exception 'CUSTODY_DECISIONS_MUST_BE_AUDITED'; end if;
+  if v_count <> 5 then raise exception 'ALL_CUSTODY_DECISIONS_MUST_BE_AUDITED'; end if;
 
   begin
     update private.payment_recipient_custody_events set decision_note='tamper' where recipient_id=v_recipient;
