@@ -4792,7 +4792,7 @@ export type Database = {
       }
       admin_list_payment_recipient_custody: {
         Args: Record<PropertyKey, never>
-        Returns: { recipient_id: string; display_name: string; channel: string; bank_name: string | null; account_holder: string; custody_model: string; custody_owner_legal_name: string | null; custody_partner_name: string | null; custody_authorization_reference: string | null; custody_created_by: string | null; custody_verified_by: string | null; custody_verified_at: string | null; active: boolean; verified_at: string | null }[]
+        Returns: { recipient_id: string; display_name: string; channel: string; bank_name: string | null; account_holder: string; custody_model: string; custody_owner_legal_name: string | null; custody_partner_name: string | null; custody_authorization_reference: string | null; custody_created_by: string | null; custody_verified_by: string | null; custody_verified_at: string | null; active: boolean; verified_at: string | null; custody_principal_legal_name: string | null; custody_review_status: string; custody_review_reference: string | null; custody_review_note: string | null; custody_reviewed_by: string | null; custody_reviewed_at: string | null }[]
       }
       admin_configure_payment_recipient_custody: {
         Args: { p_recipient_id: string; p_custody_model: string; p_owner_legal_name: string; p_partner_name?: string | null; p_authorization_reference: string }
@@ -4801,6 +4801,14 @@ export type Database = {
       admin_verify_payment_recipient_custody: {
         Args: { p_recipient_id: string }
         Returns: undefined
+      }
+      admin_review_payment_recipient_custody: {
+        Args: { p_recipient_id: string; p_decision: string; p_evidence_reference: string; p_decision_note: string }
+        Returns: { review_status: string; reviewed_at: string }[]
+      }
+      admin_list_payment_recipient_custody_events: {
+        Args: { p_recipient_id: string }
+        Returns: { event_id: string; actor_user_id: string | null; event_type: string; previous_status: string | null; new_status: string; evidence_reference: string | null; decision_note: string | null; created_at: string }[]
       }
       admin_create_payment_recipient: {
         Args: { p_display_name: string; p_channel: string; p_account_identifier: string; p_account_holder: string; p_bank_name?: string | null; p_instructions?: string | null; p_max_amount?: number | null; p_sort_order?: number }
