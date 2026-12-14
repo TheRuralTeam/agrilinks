@@ -179,7 +179,7 @@ declare
 begin
   perform public.assert_payment_admin();
 
-  if p_decision not in ('approve','reject','needs_information','suspend')
+  if p_decision is null or p_decision not in ('approve','reject','needs_information','suspend')
     or nullif(btrim(p_evidence_reference),'') is null
     or nullif(btrim(p_decision_note),'') is null
     or (p_decision='approve' and nullif(btrim(p_evidence_storage_path),'') is null) then
