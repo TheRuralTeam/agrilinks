@@ -228,13 +228,13 @@ export default function SupplierOrders() {
         style={{
           background: T.white,
           borderRadius: R.md,
-          padding: 16,
+          padding: 'clamp(12px, 2.5vw, 16px)',
           display: 'flex',
           flexDirection: 'column',
           gap: 14,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
           <div
             aria-hidden="true"
             style={{
@@ -291,13 +291,17 @@ export default function SupplierOrders() {
               color: t.fg,
               fontSize: 12.5,
               fontWeight: 700,
+              maxWidth: '100%',
+              whiteSpace: 'normal',
+              overflowWrap: 'anywhere',
+              textAlign: 'center',
             }}
           >
             {statusLabel[order.status] || order.status}
           </span>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 8 }}>
           <div style={{ background: T.g50, borderRadius: R.md, padding: '10px 12px' }}>
             <p style={{ margin: 0, fontSize: 12.5, color: T.mid, fontWeight: 600 }}>Quantidade</p>
             <p style={{ margin: '3px 0 0', fontSize: 16, fontWeight: 800, color: T.ink }}>
@@ -376,9 +380,9 @@ export default function SupplierOrders() {
                   <p style={{ margin: '3px 0 0', color: T.mid, fontSize: 12 }}>{Number(proposal.weight_kg).toLocaleString('pt-AO')} kg · {Number(proposal.route_distance_km).toLocaleString('pt-AO')} km · {Number(proposal.route_duration_minutes).toLocaleString('pt-AO')} min</p>
                   <p style={{ margin: '5px 0 0', color: T.g900, fontWeight: 900 }}>{Number(proposal.price).toLocaleString('pt-AO')} {proposal.currency}</p>
                 </div>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button type="button" disabled={busy} onClick={() => void decideFreightProposal(order.id, proposal.id, false)} style={{ flex: 1, minHeight: 44, border: 0, borderRadius: R.md, background: T.dangerBg, color: T.danger, fontWeight: 800, cursor: busy ? 'wait' : 'pointer' }}>Recusar proposta</button>
-                  <button type="button" disabled={busy} onClick={() => void decideFreightProposal(order.id, proposal.id, true)} style={{ flex: 1.3, minHeight: 44, border: 0, borderRadius: R.md, background: T.g600, color: T.white, fontWeight: 800, cursor: busy ? 'wait' : 'pointer' }}>{busy ? 'A confirmar…' : 'Aprovar transporte'}</button>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button type="button" disabled={busy} onClick={() => void decideFreightProposal(order.id, proposal.id, false)} style={{ flex: '1 1 160px', minWidth: 0, minHeight: 44, border: 0, borderRadius: R.md, background: T.dangerBg, color: T.danger, fontWeight: 800, cursor: busy ? 'wait' : 'pointer' }}>Recusar proposta</button>
+                  <button type="button" disabled={busy} onClick={() => void decideFreightProposal(order.id, proposal.id, true)} style={{ flex: '1 1 190px', minWidth: 0, minHeight: 44, border: 0, borderRadius: R.md, background: T.g600, color: T.white, fontWeight: 800, cursor: busy ? 'wait' : 'pointer' }}>{busy ? 'A confirmar…' : 'Aprovar transporte'}</button>
                 </div>
               </div>
             ))}
@@ -388,13 +392,14 @@ export default function SupplierOrders() {
           <p role="status" style={{ margin: 0, padding: 10, border: `1px solid ${T.gold}`, borderRadius: R.md, color: T.mid, fontSize: 12.5 }}>A consulta de propostas de transporte está indisponível. Não confirmes um motorista por fora da plataforma; actualiza para tentar novamente.</p>
         )}
         {isPending(order) && (
-          <div style={{ display: 'flex', gap: 10 }}>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <button
               type="button"
               disabled={busy}
               onClick={() => void respond(order, 'rejected')}
               style={{
-                flex: 1,
+                flex: '1 1 140px',
+                minWidth: 0,
                 minHeight: 48,
                 border: 0,
                 borderRadius: R.md,
@@ -418,7 +423,8 @@ export default function SupplierOrders() {
               disabled={busy}
               onClick={() => void respond(order, 'accepted')}
               style={{
-                flex: 1.4,
+                flex: '1 1 180px',
+                minWidth: 0,
                 minHeight: 48,
                 border: 0,
                 borderRadius: R.md,
