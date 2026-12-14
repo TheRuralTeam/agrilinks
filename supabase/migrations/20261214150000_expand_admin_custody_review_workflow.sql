@@ -130,6 +130,7 @@ set search_path=''
 as $function$
 declare
   v_previous_status text;
+  v_account_holder text;
 begin
   perform public.assert_payment_admin();
   if p_custody_model not in ('agrilink_account','licensed_partner','authorized_representative')
@@ -139,12 +140,15 @@ begin
     raise exception 'INSTITUTIONAL_CUSTODY_DETAILS_REQUIRED' using errcode='22023';
   end if;
 
-  select custody_review_status into v_previous_status
+  select custody_review_status,account_holder into v_previous_status,v_account_holder
   from public.payment_authorized_recipients
   where id=p_recipient_id
   for update;
   if not found then
     raise exception 'PAYMENT_RECIPIENT_NOT_FOUND' using errcode='P0002';
+  end if;
+  if v_account_holder is distinct from btrim(p_owner_legal_name) then
+    raise exception 'CUSTODY_OWNER_MUST_MATCH_BANK_ACCOUNT_HOLDER' using errcode='23514';
   end if;
 
   update public.payment_authorized_recipients
@@ -217,10 +221,9 @@ begin
     or nullif(btrim(v_recipient.custody_owner_legal_name),'') is null
     or nullif(btrim(v_recipient.custody_authorization_reference),'') is null
     or (v_recipient.custody_model='licensed_partner' and nullif(btrim(v_recipient.custody_partner_name),'') is null)
-    or (v_recipient.custody_model='authorized_representative' and (
-      nullif(btrim(v_recipient.custody_principal_legal_name),'') is null
-      or v_recipient.custody_owner_legal_name is distinct from v_recipient.account_holder
-    )) then
+    or v_recipient.custody_owner_legal_name is distinct from v_recipient.account_holder
+    or (v_recipient.custody_model='authorized_representative'
+      and nullif(btrim(v_recipient.custody_principal_legal_name),'') is null) then
     raise exception 'INDEPENDENT_CUSTODY_REVIEW_REQUIRED' using errcode='23514';
   end if;
 
