@@ -15,15 +15,30 @@ alter table public.payment_authorized_recipients
 
 update public.payment_authorized_recipients
 set custody_review_status = case
-  when custody_verified_at is not null
-    and custody_created_by is not null
-    and custody_verified_by is not null
-    and custody_created_by is distinct from custody_verified_by then 'approved'
-  when custody_model <> 'unverified'
-    and nullif(btrim(custody_owner_legal_name),'') is not null
-    and nullif(btrim(custody_authorization_reference),'') is not null then 'pending_review'
-  else 'not_configured'
-end
+      when custody_verified_at is not null
+        and custody_created_by is not null
+        and custody_verified_by is not null
+        and custody_created_by is distinct from custody_verified_by then 'approved'
+      when custody_model <> 'unverified'
+        and nullif(btrim(custody_owner_legal_name),'') is not null
+        and nullif(btrim(custody_authorization_reference),'') is not null then 'pending_review'
+      else 'not_configured'
+    end,
+    custody_review_reference = case
+      when custody_verified_at is not null and custody_verified_by is not null
+        then custody_authorization_reference
+      else custody_review_reference
+    end,
+    custody_reviewed_by = case
+      when custody_verified_at is not null and custody_verified_by is not null
+        then custody_verified_by
+      else custody_reviewed_by
+    end,
+    custody_reviewed_at = case
+      when custody_verified_at is not null and custody_verified_by is not null
+        then custody_verified_at
+      else custody_reviewed_at
+    end
 where custody_review_status='not_configured';
 
 alter table public.payment_authorized_recipients
