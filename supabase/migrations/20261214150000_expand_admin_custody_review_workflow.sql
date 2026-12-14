@@ -263,11 +263,7 @@ grant execute on function public.admin_list_payment_recipient_custody_events(uui
 commit;
 );
 
-drop policy if exists payment_custody_evidence_admin_delete on storage.objects;
-create policy payment_custody_evidence_admin_delete on storage.objects
-for delete to authenticated
-using(bucket_id='payment-custody-evidence'
-  and public.has_admin_permission(auth.uid(),'manage_payments'::public.admin_permission));
+-- Evidence linked to audit events is intentionally non-deletable by client administrators.
 
 create or replace function private.prevent_payment_recipient_custody_event_mutation()
 returns trigger language plpgsql security definer set search_path=''
