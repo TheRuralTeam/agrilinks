@@ -114,17 +114,31 @@ BEGIN
   SET status = 'accepted'
   WHERE id = v_pre_order;
 
-  INSERT INTO public.freight_loads (
-    id, created_by, product_id, product_name, weight_kg,
-    origin_label, origin_lat, origin_lng,
-    destination_label, destination_lat, destination_lng,
-    status, pre_order_id, supplier_id, buyer_id, currency
-  ) VALUES (
-    v_load, v_supplier, v_product, 'Tomate QA', 10,
-    'Viana, Luanda', -8.8383, 13.2344,
-    'Luanda QA', -8.9150, 13.1900,
-    'available', v_pre_order, v_supplier, v_buyer, 'Kz'
-  );
+  -- The accepted-pre-order trigger creates the freight load itself.
+  -- Reuse that row instead of inserting a second row for the unique pre_order_id.
+  SELECT fl.id INTO v_load
+  FROM public.freight_loads AS fl
+  WHERE fl.pre_order_id = v_pre_order;
+
+  IF v_load IS NULL THEN
+    RAISE EXCEPTION 'ACCEPTED_PRE_ORDER_MUST_CREATE_FREIGHT_LOAD';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.freight_loads AS fl
+    WHERE fl.id = v_load
+      AND fl.product_id = v_product
+      AND fl.supplier_id = v_supplier
+      AND fl.buyer_id = v_buyer
+      AND fl.status = 'available'
+      AND fl.origin_lat = -8.8383
+      AND fl.origin_lng = 13.2344
+      AND fl.destination_lat = -8.9150
+      AND fl.destination_lng = 13.1900
+  ) THEN
+    RAISE EXCEPTION 'AUTO_CREATED_FREIGHT_LOAD_MUST_MATCH_ACCEPTED_PRE_ORDER';
+  END IF;
 
   -- First driver submits, retries unchanged (idempotent), then revises.
   PERFORM set_config('request.jwt.claim.sub', v_driver_one::text, true);
