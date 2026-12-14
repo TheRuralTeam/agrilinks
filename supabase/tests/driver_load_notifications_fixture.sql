@@ -67,5 +67,14 @@ CREATE TABLE public.freight_loads (
   origin_label text NOT NULL,
   destination_label text NOT NULL,
   driver_id uuid,
-  vehicle_id uuid
+  vehicle_id uuid,
+  driver_quote_status text NOT NULL DEFAULT 'not_offered',
+  buyer_quote_approved boolean NOT NULL DEFAULT false,
+  supplier_quote_approved boolean NOT NULL DEFAULT false,
+  driver_offered_price numeric,
+  driver_price_method text,
+  route_distance_km numeric,
+  route_duration_minutes integer,
+  accepted_at timestamptz,
+  driver_commitment_confirmed_at timestamptz
 );
