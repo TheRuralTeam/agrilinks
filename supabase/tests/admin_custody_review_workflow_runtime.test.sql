@@ -55,10 +55,16 @@ begin
     if sqlerrm not like 'INDEPENDENT_CUSTODY_REVIEW_REQUIRED%' then raise; end if;
   end;
 
+  insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+  values('payment-custody-evidence','payment-custody-evidence',false,10485760,array['application/pdf']);
+  insert into storage.objects(bucket_id,name)
+  values('payment-custody-evidence',v_recipient::text || '/qa-bank-statement.pdf');
+
   perform set_config('request.jwt.claim.sub',v_reviewer::text,true);
   select review_status into v_status
   from public.admin_review_payment_recipient_custody(
-    v_recipient,'approve','QA-BANK-STATEMENT-001','Titularidade e autorização verificadas contra documento bancário original.'
+    v_recipient,'approve','QA-BANK-STATEMENT-001','Titularidade e autorização verificadas contra documento bancário original.',
+    v_recipient::text || '/qa-bank-statement.pdf'
   );
   if v_status <> 'approved'
     or (select custody_verified_by from public.payment_authorized_recipients where id=v_recipient) <> v_reviewer
@@ -97,7 +103,7 @@ begin
 
   if not exists (
     select 1 from public.admin_list_payment_recipient_custody_events(v_recipient)
-    where event_type='approved' and evidence_reference='QA-BANK-STATEMENT-001'
+    where event_type='approved' and evidence_reference='QA-BANK-STATEMENT-001' and evidence_storage_path=v_recipient::text || '/qa-bank-statement.pdf'
   ) then raise exception 'ADMIN_CUSTODY_HISTORY_RPC_MUST_RETURN_APPROVAL_EVIDENCE'; end if;
 end;
 $runtime$;
