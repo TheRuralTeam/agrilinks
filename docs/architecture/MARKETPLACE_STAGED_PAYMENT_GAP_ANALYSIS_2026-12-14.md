@@ -308,3 +308,27 @@ A implementação frontend deve aguardar o contrato backend versionado e incluir
 7. realtime/refetch que atualize todos os participantes sem avançar estados comerciais ou financeiros por efeito colateral.
 
 **Conclusão desta passagem:** o bloqueio não é apenas SQL. O contrato de frontend atual também é de intenção única. Não foi feita alteração funcional nesta passagem, nem foi criado um commit de código de runtime.
+
+
+## 10. Confirmação adicional dos bloqueios no contrato SQL existente
+
+Leitura direta de `supabase/migrations/20261130100000_financial_p0_reconciliation_and_snapshot.sql` confirma que as limitações não são apenas de apresentação:
+
+1. `get_marketplace_checkout_summary(uuid)` só abre checkout quando a encomenda está aceite, ainda tem `payment_status='unpaid'`, existe carga com motorista e as três aprovações do frete estão concluídas. Portanto, não permite pagar o produto antes de existir motorista/proposta aceite.
+2. `get_marketplace_payment_recipients(uuid)` repete o mesmo gate de motorista/frete aprovado e calcula o limite do destinatário sobre o total combinado.
+3. `create_authorized_recipient_payment_intent(uuid,uuid,uuid)` não recebe modalidade nem componente. Cria uma intenção `purpose='order_payment'` cujo montante é produto + frete e cujo snapshot contém ambos, além das duas comissões. Não pode representar pagamento de produto isolado nem pagamento posterior do frete.
+4. `admin_list_pending_manual_payment_reconciliations()` lista apenas `purpose='order_payment'`; a confirmação administrativa exige o valor total da intenção e reconcilia a intenção inteira. Não existe nesta interface uma reconciliação parcial de componentes.
+5. O snapshot financeiro congela o destinatário, produto, fornecedor, motorista, carga, montantes e comissões. Esta imutabilidade é útil e deve ser preservada; a nova arquitetura deve criar snapshots por componente ou um snapshot combinado com subcomponentes explícitos, sem editar retroativamente intenções já emitidas.
+
+### Consequência técnica
+
+Não é seguro corrigir isto removendo o gate de frete ou mudando apenas `payment_status`. A alteração precisa de uma máquina de estados financeira por componente, com:
+- identificador e chave de idempotência por componente;
+- reconciliação bancária única por intenção e referência;
+- reserva de stock acionada exclusivamente pela reconciliação do produto;
+- elegibilidade de propostas dependente do produto reconciliado;
+- frete cobrado apenas após proposta aceite, salvo modalidade combinada;
+- alocações consolidadas por compra, mas ligadas a cada componente reconciliado;
+- payout bloqueado até entrega confirmada, ausência de disputa e reconciliação de todos os componentes exigidos.
+
+**Gate de segurança mantido:** não alterar estas RPCs em produção e não introduzir uma migration de substituição sem clean replay e testes de concorrência/rollback no ambiente local.
