@@ -294,12 +294,10 @@ export default function AdminBankAccounts() {
       if (!result || result.review_status !== expected) throw new Error("CUSTODY_REVIEW_RESULT_NOT_CONFIRMED");
       toast.success(decision === "approve" ? "Custódia aprovada por revisão independente." : decision === "reject" ? "Custódia rejeitada e destino desactivado." : decision === "suspend" ? "Custódia suspensa e destino desactivado." : "Informação adicional solicitada; destino permanece indisponível.");
       setCustodyDrafts((v) => ({ ...v, [item.id]: { ...draft, reviewReference: "", reviewNote: "" } }));
+      setCustodyEvidenceFiles((v) => ({ ...v, [item.id]: null }));
       await load();
       await loadCustodyHistory(item.id);
     } catch (error) {
-      if (uploadedEvidencePath) {
-        await supabase.storage.from("payment-custody-evidence").remove([uploadedEvidencePath]);
-      }
       const message = error instanceof Error ? error.message : "Não foi possível concluir a revisão.";
       toast.error(message.includes("INDEPENDENT_CUSTODY_REVIEW_REQUIRED")
         ? "A revisão exige outro administrador e dados completos de titularidade e autorização."
