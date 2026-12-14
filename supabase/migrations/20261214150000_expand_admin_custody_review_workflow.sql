@@ -199,11 +199,31 @@ begin
 end;
 $$;
 
+create or replace function public.admin_list_payment_recipient_custody_events(p_recipient_id uuid)
+returns table(event_id uuid,actor_user_id uuid,event_type text,previous_status text,new_status text,evidence_reference text,decision_note text,created_at timestamptz)
+language plpgsql security definer set search_path=''
+as $
+begin
+ perform public.assert_payment_admin();
+ if not exists(select 1 from public.payment_authorized_recipients where id=p_recipient_id) then
+  raise exception 'PAYMENT_RECIPIENT_NOT_FOUND' using errcode='P0002';
+ end if;
+ return query
+ select e.id,e.actor_user_id,e.event_type,e.previous_status,e.new_status,e.evidence_reference,e.decision_note,e.created_at
+ from private.payment_recipient_custody_events e
+ where e.recipient_id=p_recipient_id
+ order by e.created_at desc
+ limit 50;
+end;
+$;
+
 revoke all on function public.admin_configure_payment_recipient_custody(uuid,text,text,text,text) from public,anon;
 revoke all on function public.admin_review_payment_recipient_custody(uuid,text,text,text) from public,anon;
 revoke all on function public.admin_list_payment_recipient_custody() from public,anon;
+revoke all on function public.admin_list_payment_recipient_custody_events(uuid) from public,anon;
 grant execute on function public.admin_configure_payment_recipient_custody(uuid,text,text,text,text) to authenticated;
 grant execute on function public.admin_review_payment_recipient_custody(uuid,text,text,text) to authenticated;
 grant execute on function public.admin_list_payment_recipient_custody() to authenticated;
+grant execute on function public.admin_list_payment_recipient_custody_events(uuid) to authenticated;
 
 commit;
