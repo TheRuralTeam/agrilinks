@@ -39,8 +39,11 @@ jobs:
           docker version
           docker compose version
 
+      # Inbucket/Mailpit is not needed by SQL migration replay or its
+      # integration tests. Excluding it avoids binding the runner's 54324
+      # SMTP/web ports, which collided with another service on hosted runners.
       - name: Start isolated local Supabase stack
-        run: supabase start -x studio,imgproxy,logflare,vector,supavisor
+        run: supabase start -x studio,imgproxy,logflare,vector,supavisor,inbucket
 
       - name: Replay every migration against an empty database
         run: supabase db reset
