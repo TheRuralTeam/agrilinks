@@ -80,11 +80,12 @@ BEGIN
 
   INSERT INTO public.products (
     id, user_id, product_type, quantity, harvest_date, price, province_id,
-    municipality_id, logistics_access, farmer_name, contact, status, unit
+    municipality_id, logistics_access, farmer_name, contact, status, unit,
+    location_lat, location_lng
   ) VALUES (
     v_product, v_supplier, 'Tomate QA', 100, current_date, 10000,
     'LUANDA', 'VIANA', 'sim', 'Fornecedor QA', '+244900000001',
-    'pending_approval', 'kg'
+    'pending_approval', 'kg', -8.8383, 13.2344
   );
 
   -- Simulate trusted moderation/provisioning, not a supplier self-approval.
