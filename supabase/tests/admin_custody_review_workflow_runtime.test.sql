@@ -46,6 +46,12 @@ begin
     raise exception 'CUSTODY_CONFIGURATION_MUST_REMAIN_PENDING_AND_INACTIVE';
   end if;
 
+  insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+  values('payment-custody-evidence','payment-custody-evidence',false,10485760,array['application/pdf'])
+  on conflict(id) do nothing;
+  insert into storage.objects(bucket_id,name)
+  values('payment-custody-evidence',v_recipient::text || '/qa-bank-statement.pdf');
+
   begin
     perform * from public.admin_review_payment_recipient_custody(
       v_recipient,'approve','QA-SELF-REVIEW-001','Tentativa de auto-aprovação'
@@ -54,12 +60,6 @@ begin
   exception when check_violation then
     if sqlerrm not like 'INDEPENDENT_CUSTODY_REVIEW_REQUIRED%' then raise; end if;
   end;
-
-  insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
-  values('payment-custody-evidence','payment-custody-evidence',false,10485760,array['application/pdf'])
-  on conflict(id) do nothing;
-  insert into storage.objects(bucket_id,name)
-  values('payment-custody-evidence',v_recipient::text || '/qa-bank-statement.pdf');
 
   perform set_config('request.jwt.claim.sub',v_reviewer::text,true);
   select review_status into v_status
