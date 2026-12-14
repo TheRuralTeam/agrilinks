@@ -99,3 +99,20 @@ create table public.payment_authorized_recipients(
     or (custody_verified_at is not null and custody_created_by is not null and custody_verified_by is not null and custody_verified_by is distinct from custody_created_by)
   )
 );
+insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at)
+values
+ ('70000000-0000-4000-8000-000000000001','authenticated','authenticated','legacy-custody-creator@test.agrilink','synthetic-only',now()),
+ ('70000000-0000-4000-8000-000000000002','authenticated','authenticated','legacy-custody-reviewer@test.agrilink','synthetic-only',now());
+
+insert into public.payment_authorized_recipients(
+  display_name,channel,account_identifier,account_holder,bank_name,currency,active,
+  custody_model,custody_owner_legal_name,custody_authorization_reference,
+  custody_created_by,custody_verified_by,custody_verified_at
+) values (
+  'Legacy approved custody QA','bank_transfer','QA-LEGACY-CUSTODY-001',
+  'AgriLink - Comércio e Prestação de Serviços','BFA','AOA',true,
+  'agrilink_account','AgriLink - Comércio e Prestação de Serviços','QA-LEGACY-AUTH-REF',
+  '70000000-0000-4000-8000-000000000001','70000000-0000-4000-8000-000000000002',
+  '2026-12-01 10:00:00+00'
+);
+
