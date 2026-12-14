@@ -100,6 +100,15 @@ BEGIN
       USING ERRCODE = '42501';
   END IF;
 
+  -- Do not permit marketplace assignment until the proposal lifecycle is installed.
+  -- This keeps older production schemas fail-closed during the staged migration rollout.
+  IF v_is_marketplace
+    AND (to_regclass('public.freight_load_proposals') IS NULL
+      OR to_regclass('public.freight_load_proposal_events') IS NULL) THEN
+    RAISE EXCEPTION 'Marketplace proposal approval workflow is not installed; assignment is blocked'
+      USING ERRCODE = '55000';
+  END IF;
+
   IF v_is_marketplace AND (
     NEW.driver_quote_status IS DISTINCT FROM 'approved'
     OR NEW.buyer_quote_approved IS DISTINCT FROM TRUE
