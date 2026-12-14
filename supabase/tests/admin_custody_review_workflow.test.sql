@@ -1,0 +1,44 @@
+do $test$
+declare
+  v_definition text;
+begin
+  if to_regclass('private.payment_recipient_custody_events') is null then
+    raise exception 'CUSTODY_AUDIT_EVENT_TABLE_MISSING';
+  end if;
+  if not (select relrowsecurity from pg_class where oid='private.payment_recipient_custody_events'::regclass) then
+    raise exception 'CUSTODY_AUDIT_EVENTS_MUST_ENABLE_RLS';
+  end if;
+  if has_table_privilege('anon','private.payment_recipient_custody_events','SELECT')
+    or has_table_privilege('authenticated','private.payment_recipient_custody_events','SELECT') then
+    raise exception 'CUSTODY_AUDIT_EVENTS_MUST_BE_PRIVATE';
+  end if;
+  if not exists(select 1 from pg_trigger where tgrelid='private.payment_recipient_custody_events'::regclass
+    and tgname='trg_prevent_payment_recipient_custody_event_mutation' and not tgisinternal) then
+    raise exception 'CUSTODY_AUDIT_EVENTS_MUST_BE_APPEND_ONLY';
+  end if;
+
+  select pg_get_functiondef('public.admin_review_payment_recipient_custody(uuid,text,text,text)'::regprocedure)
+  into v_definition;
+  if position('assert_payment_admin' in v_definition)=0
+    or position('CUSTODY_REVIEW_DECISION_EVIDENCE_AND_REASON_REQUIRED' in v_definition)=0
+    or position('INDEPENDENT_CUSTODY_REVIEW_REQUIRED' in v_definition)=0
+    or position('custody_created_by=auth.uid()' in v_definition)=0
+    or position('custody_verified_at' in v_definition)=0 then
+    raise exception 'CUSTODY_REVIEW_RPC_MISSING_REQUIRED_GUARDS';
+  end if;
+  if has_function_privilege('anon','public.admin_review_payment_recipient_custody(uuid,text,text,text)','EXECUTE')
+    or not has_function_privilege('authenticated','public.admin_review_payment_recipient_custody(uuid,text,text,text)','EXECUTE') then
+    raise exception 'CUSTODY_REVIEW_RPC_GRANTS_INVALID';
+  end if;
+
+  if not has_function_privilege('authenticated','public.admin_list_payment_recipient_custody_events(uuid)','EXECUTE')
+    or has_function_privilege('anon','public.admin_list_payment_recipient_custody_events(uuid)','EXECUTE') then
+    raise exception 'CUSTODY_EVENT_HISTORY_RPC_GRANTS_INVALID';
+  end if;
+
+  if not exists(select 1 from pg_constraint where conrelid='public.payment_authorized_recipients'::regclass
+    and conname='payment_authorized_recipients_custody_review_status_check') then
+    raise exception 'CUSTODY_REVIEW_STATUS_CONSTRAINT_MISSING';
+  end if;
+end;
+$test$;
