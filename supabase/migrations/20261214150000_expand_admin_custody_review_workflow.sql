@@ -161,6 +161,7 @@ end;
 $function$;
 
 drop function if exists public.admin_review_payment_recipient_custody(uuid,text,text,text);
+drop function if exists public.admin_verify_payment_recipient_custody(uuid);
 create or replace function public.admin_review_payment_recipient_custody(
   p_recipient_id uuid,
   p_decision text,
