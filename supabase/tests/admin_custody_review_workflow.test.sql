@@ -62,5 +62,8 @@ begin
     and conname='payment_authorized_recipients_custody_review_approval_check' and convalidated) then
     raise exception 'CUSTODY_APPROVAL_STATE_MUST_MATCH_VERIFICATION_FIELDS';
   end if;
+  if to_regprocedure('public.admin_verify_payment_recipient_custody(uuid)') is not null then
+    raise exception 'LEGACY_CUSTODY_APPROVAL_RPC_MUST_BE_REMOVED';
+  end if;
 end;
 $test$;
