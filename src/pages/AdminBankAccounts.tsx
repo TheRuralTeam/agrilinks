@@ -269,7 +269,7 @@ export default function AdminBankAccounts() {
     } catch (error) {
       const message = error instanceof Error ? error.message : "Não foi possível registar a custódia.";
       toast.error(message.includes("CUSTODY_OWNER_MUST_MATCH_BANK_ACCOUNT_HOLDER")
-        ? "O titular legal indicado tem de coincidir exactamente com o titular bancário registado."
+        ? "O titular legal indicado tem de corresponder ao titular bancário registado; diferenças de maiúsculas e espaços são normalizadas."
         : message);
     } finally { setSaving(false); }
   };
@@ -324,7 +324,7 @@ export default function AdminBankAccounts() {
       toast.error(message.includes("INDEPENDENT_CUSTODY_REVIEW_REQUIRED")
         ? "A revisão exige outro administrador e dados completos de titularidade e autorização."
         : message.includes("CUSTODY_OWNER_MUST_MATCH_BANK_ACCOUNT_HOLDER")
-          ? "O titular legal declarado não coincide com o titular bancário da conta."
+          ? "O titular legal declarado não corresponde ao titular bancário da conta."
           : message.includes("CUSTODY_REVIEW_DECISION_EVIDENCE_AND_REASON_REQUIRED")
           ? "A decisão exige referência de evidência e fundamentação."
           : message.includes("CUSTODY_EVIDENCE_FILE_NOT_FOUND_OR_OUT_OF_SCOPE")
