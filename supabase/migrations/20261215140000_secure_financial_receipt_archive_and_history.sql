@@ -322,6 +322,33 @@ $$;
 revoke all on function public.get_payment_reconciliation_receipt(uuid) from public,anon;
 grant execute on function public.get_payment_reconciliation_receipt(uuid) to authenticated;
 
+
+create or replace function public.get_my_payment_reconciliation_receipts()
+returns table(
+  reconciliation_id uuid,
+  payment_intent_id uuid,
+  credited_amount numeric,
+  currency character,
+  bank_credit_reference text,
+  reconciled_at timestamptz
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $
+  select r.id,r.payment_intent_id,r.credited_amount,r.currency,
+    r.bank_credit_reference,r.reconciled_at
+  from public.authorized_payment_reconciliations r
+  where public.can_access_financial_receipt(
+    'payment_reconciliation',r.id,(select auth.uid())
+  )
+  order by r.reconciled_at desc nulls last,r.id desc
+  limit 100;
+$;
+revoke all on function public.get_my_payment_reconciliation_receipts() from public,anon;
+grant execute on function public.get_my_payment_reconciliation_receipts() to authenticated;
+
 create or replace function public.get_marketplace_payout_receipt(p_payout_id uuid)
 returns jsonb
 language plpgsql
