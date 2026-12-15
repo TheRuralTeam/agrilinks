@@ -54,6 +54,36 @@ jobs:
           eval "$(supabase status -o env)"
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/finance_beneficiary_controls_and_confirmed_receipt.test.sql
 
+      - name: Verify P2P manual-bank custody gate remains closed
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/p2p_live_gate_lock.test.sql
+
+      - name: Verify P2P destination matching and dispute reporting
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/p2p_destination_match_and_reporting.test.sql
+
+      - name: Verify P2P payment proof and beneficiary receipt gates
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/p2p_payment_proof_and_beneficiary_receipt.test.sql
+
+      - name: Verify P2P beneficiary nomination and explicit consent
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/p2p_beneficiary_admin_nominations.test.sql
+
+      - name: Verify P2P history, immutable account snapshots and private receipts
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/p2p_history_and_receipt_archives.test.sql
+
       - name: Verify marketplace history deletion guards
         run: |
           set -euo pipefail
