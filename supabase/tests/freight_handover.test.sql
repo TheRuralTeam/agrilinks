@@ -102,6 +102,28 @@ begin
 end
 $legacy_rpc_assert$;
 
+select set_config('request.jwt.claim.sub','40000000-0000-4000-8000-000000000071',false);
+set role authenticated;
+do $legacy_fail_closed$
+begin
+ begin
+  perform public.confirm_freight_handover('40000000-0000-4000-8000-000000000076');
+  raise exception 'Legacy timestamp-only handover unexpectedly succeeded';
+ exception when insufficient_privilege then
+  if sqlerrm <> 'SUPPLIER_HANDOVER_EVIDENCE_REQUIRED' then raise; end if;
+ end;
+end
+$legacy_fail_closed$;
+reset role;
+
+do $legacy_timestamp_assert$
+begin
+ if (select supplier_handover_confirmed_at from public.freight_loads where id='40000000-0000-4000-8000-000000000076') is null then
+  raise exception 'Evidence-backed handover timestamp was unexpectedly removed';
+ end if;
+end
+$legacy_timestamp_assert$;
+
 do $driver_assert$
 begin
  if (select status from public.freight_loads where id='40000000-0000-4000-8000-000000000076') <> 'delivered'
