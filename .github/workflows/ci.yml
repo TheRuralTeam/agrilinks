@@ -283,6 +283,7 @@ jobs:
           createdb -h 127.0.0.1 -U postgres chat_replies
           createdb -h 127.0.0.1 -U postgres chat_delete_everyone
           createdb -h 127.0.0.1 -U postgres driver_notifications
+          createdb -h 127.0.0.1 -U postgres driver_vehicle_review
           createdb -h 127.0.0.1 -U postgres beneficiary_kyc
           createdb -h 127.0.0.1 -U postgres custody_review
 
@@ -296,6 +297,14 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214010617_enforce_approved_driver_dispatch_forward.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214012419_restore_marketplace_commercial_assignment_guard.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/driver_load_notifications.test.sql
+
+      - name: Test secure driver vehicle documents and independent review
+        run: |
+          set -euo pipefail
+          DB_URL="postgresql://postgres:postgres@127.0.0.1:5432/driver_vehicle_review"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/driver_vehicle_review_fixture.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261215134500_secure_driver_vehicle_documents_and_review.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/driver_vehicle_review.test.sql
 
       - name: Test latest KYC status for payout and P2P beneficiaries
         run: |
