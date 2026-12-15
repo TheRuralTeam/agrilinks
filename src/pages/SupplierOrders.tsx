@@ -6,7 +6,17 @@ import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../integrations/supabase/client';
 import { respondToPreOrder } from '../features/orders/adminPreOrderService';
 import { R, T } from '../lib/brand';
+import SupplierHandoverEvidenceForm from '../components/SupplierHandoverEvidenceForm';
 import { fetchMyFreightProposals, respondToFreightProposal, type FreightProposal } from '../features/freight/freightProposalService';
+
+interface SupplierHandoverLoad {
+  id: string;
+  pre_order_id: string;
+  status: string;
+  driver_id: string | null;
+  supplier_handover_confirmed_at: string | null;
+  weight_kg: number | null;
+}
 
 interface SupplierOrder {
   id: string;
@@ -42,11 +52,13 @@ export default function SupplierOrders() {
   const [tab, setTab] = useState<'pending' | 'closed'>('pending');
   const [freightProposals, setFreightProposals] = useState<FreightProposal[]>([]);
   const [freightProposalError, setFreightProposalError] = useState<string | null>(null);
+  const [handoverLoads, setHandoverLoads] = useState<Record<string, SupplierHandoverLoad>>({});
 
   const loadOrders = useCallback(async () => {
     if (!user?.id) {
       setOrders([]);
       setFreightProposals([]);
+      setHandoverLoads({});
       setLoading(false);
       return;
     }
@@ -63,6 +75,7 @@ export default function SupplierOrders() {
       if (productIds.length === 0) {
         setOrders([]);
         setFreightProposals([]);
+        setHandoverLoads({});
         return;
       }
 
@@ -111,6 +124,27 @@ export default function SupplierOrders() {
           } as SupplierOrder;
         })
       );
+      const orderIds = (data || []).map((order) => order.id);
+      if (orderIds.length > 0) {
+        const { data: loads, error: loadsError } = await supabase
+          .from('freight_loads')
+          .select('id,pre_order_id,status,driver_id,supplier_handover_confirmed_at,weight_kg,created_at')
+          .eq('supplier_id', user.id)
+          .in('pre_order_id', orderIds)
+          .order('created_at', { ascending: false });
+        if (loadsError) {
+          console.error('Não foi possível consultar as notas de entrega do fornecedor:', loadsError);
+          setHandoverLoads({});
+        } else {
+          const byOrder: Record<string, SupplierHandoverLoad> = {};
+          for (const load of loads || []) {
+            if (load.pre_order_id && !byOrder[load.pre_order_id]) byOrder[load.pre_order_id] = load as SupplierHandoverLoad;
+          }
+          setHandoverLoads(byOrder);
+        }
+      } else {
+        setHandoverLoads({});
+      }
       try {
         const proposals = await fetchMyFreightProposals();
         setFreightProposals(proposals.filter((proposal) => proposal.supplier_id === user.id));
@@ -318,6 +352,23 @@ export default function SupplierOrders() {
           </div>
         </div>
 
+        {(() => {
+          const handover = handoverLoads[order.id];
+          if (!handover) return null;
+          if (handover.status === 'at_pickup' && !handover.supplier_handover_confirmed_at && handover.driver_id && order.payment_status === 'paid') {
+            return <SupplierHandoverEvidenceForm freightLoadId={handover.id} supplierId={user!.id} expectedQuantityKg={Number(handover.weight_kg || order.quantity)} onSubmitted={() => void loadOrders()} />;
+          }
+          if (handover.supplier_handover_confirmed_at && handover.status === 'at_pickup') {
+            return <p role="status" style={{ margin: 0, padding: 12, borderRadius: R.md, background: T.g50, color: T.g900, fontSize: 13 }}>Nota de entrega enviada. Aguarda a confirmação de recepção do motorista.</p>;
+          }
+          if (handover.status === 'in_transit') {
+            return <p role="status" style={{ margin: 0, padding: 12, borderRadius: R.md, background: T.g50, color: T.g900, fontSize: 13 }}>O motorista confirmou a recepção da carga. Transporte em curso.</p>;
+          }
+          if (handover.status === 'delivered') {
+            return <p role="status" style={{ margin: 0, padding: 12, borderRadius: R.md, background: T.g50, color: T.g900, fontSize: 13 }}>Transporte concluído. A recepção pelo comprador continua a ser uma confirmação independente.</p>;
+          }
+          return null;
+        })()}
         <div
           style={{
             display: 'flex',
