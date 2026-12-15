@@ -4,6 +4,7 @@ DECLARE
   v_pre_order_trigger text;
   v_pre_order_trigger_count integer;
   v_payment_confirmation text;
+  v_allocation_function text;
   v_consume text;
   v_release text;
 BEGIN
@@ -38,6 +39,20 @@ BEGIN
      OR position('reserved_quantity = reserved_quantity + v_order.quantity' IN v_payment_confirmation) = 0
      OR position('SET status = ''succeeded''' IN v_payment_confirmation) = 0 THEN
     RAISE EXCEPTION 'BANK_CONFIRMATION_MUST_RECONCILE_AND_RESERVE_ATOMICALLY';
+  END IF;
+
+  SELECT pg_get_functiondef('public.create_marketplace_payment_allocations()'::regprocedure)
+  INTO v_allocation_function;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgrelid = 'public.payment_intents'::regclass
+      AND tgfoid = 'public.create_marketplace_payment_allocations()'::regprocedure
+      AND NOT tgisinternal
+  ) OR position('''seller''' IN v_allocation_function) = 0
+     OR position('''driver''' IN v_allocation_function) = 0
+     OR position('''platform_fee''' IN v_allocation_function) = 0
+     OR position('''blocked''' IN v_allocation_function) = 0 THEN
+    RAISE EXCEPTION 'BANK_CONFIRMED_PAYMENT_MUST_CREATE_THREE_BLOCKED_ALLOCATIONS';
   END IF;
 
   v_consume := pg_get_functiondef('public.consume_marketplace_reservation()'::regprocedure);
