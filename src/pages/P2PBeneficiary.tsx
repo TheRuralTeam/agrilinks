@@ -22,6 +22,7 @@ import {
   fetchMyP2POrders,
   fetchMyP2POrdersPage,
   fetchP2PBeneficiaryOnboardingEnabled,
+  fetchP2PManualBankEnabled,
   openP2PDispute,
   submitP2PPaymentTrace,
   submitP2PBeneficiaryApplication,
@@ -86,6 +87,7 @@ export default function P2PBeneficiaryPage() {
   const [loading, setLoading] = useState(true)
   const [gateLoading, setGateLoading] = useState(true)
   const [p2pEnabled, setP2pEnabled] = useState(false)
+  const [livePaymentsEnabled, setLivePaymentsEnabled] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [legalName, setLegalName] = useState('')
   const [phone, setPhone] = useState('')
@@ -116,18 +118,28 @@ export default function P2PBeneficiaryPage() {
       const [app, ben] = await Promise.all([fetchMyP2PApplication(), fetchMyP2PBeneficiary()])
       setApplication(app)
       setBeneficiary(ben)
-      const firstHistoryPage = await fetchMyP2POrdersPage({ limit: 50 })
-      setBuyerP2POrders(firstHistoryPage)
-      setBuyerHistoryHasMore(firstHistoryPage.length === 50)
+      if (livePaymentsEnabled) {
+        const firstHistoryPage = await fetchMyP2POrdersPage({ limit: 50 })
+        setBuyerP2POrders(firstHistoryPage)
+        setBuyerHistoryHasMore(firstHistoryPage.length === 50)
+      } else {
+        setBuyerP2POrders([])
+        setBuyerHistoryHasMore(false)
+      }
       if (ben) {
-        const [acc, m, o] = await Promise.all([
-          fetchMyP2PAccounts(ben.id),
-          fetchMyP2PMatches(ben.id),
-          fetchMyP2POrders(ben.id),
-        ])
+        const acc = await fetchMyP2PAccounts(ben.id)
         setAccounts(acc)
-        setMatches(m)
-        setOrders(o)
+        if (livePaymentsEnabled) {
+          const [m, o] = await Promise.all([
+            fetchMyP2PMatches(ben.id),
+            fetchMyP2POrders(ben.id),
+          ])
+          setMatches(m)
+          setOrders(o)
+        } else {
+          setMatches([])
+          setOrders([])
+        }
       } else {
         setAccounts([])
         setMatches([])
@@ -141,16 +153,20 @@ export default function P2PBeneficiaryPage() {
           .order('created_at', { ascending: true })
         if (error) throw error
         setAdminApplications((data ?? []) as P2PApplication[])
-        const { data: reviewOrders, error: reviewError } = await supabase.from('p2p_orders').select('*').in('status', ['payment_detected','under_review','disputed']).order('created_at', { ascending: true })
-        if (reviewError) throw reviewError
-        setAdminReviewOrders((reviewOrders ?? []) as P2POrder[])
+        if (livePaymentsEnabled) {
+          const { data: reviewOrders, error: reviewError } = await supabase.from('p2p_orders').select('*').in('status', ['payment_detected','under_review','disputed']).order('created_at', { ascending: true })
+          if (reviewError) throw reviewError
+          setAdminReviewOrders((reviewOrders ?? []) as P2POrder[])
+        } else {
+          setAdminReviewOrders([])
+        }
       }
     } catch (error: any) {
       toast({ title: 'P2P', description: error?.message ?? 'Não foi possível carregar o módulo.', variant: 'destructive' })
     } finally {
       setLoading(false)
     }
-  }, [user?.id, canReview, p2pEnabled])
+  }, [user?.id, canReview, p2pEnabled, livePaymentsEnabled])
 
   const loadMoreBuyerHistory = async () => {
     const last = buyerP2POrders[buyerP2POrders.length - 1]
@@ -169,9 +185,15 @@ export default function P2PBeneficiaryPage() {
 
   useEffect(() => {
     let active = true
-    void fetchP2PBeneficiaryOnboardingEnabled()
-      .then((enabled) => { if (active) setP2pEnabled(enabled) })
-      .catch(() => { if (active) setP2pEnabled(false) })
+    void Promise.all([
+      fetchP2PBeneficiaryOnboardingEnabled().catch(() => false),
+      fetchP2PManualBankEnabled().catch(() => false),
+    ])
+      .then(([onboardingEnabled, paymentsEnabled]) => {
+        if (!active) return
+        setP2pEnabled(onboardingEnabled)
+        setLivePaymentsEnabled(paymentsEnabled)
+      })
       .finally(() => { if (active) setGateLoading(false) })
     return () => { active = false }
   }, [])
