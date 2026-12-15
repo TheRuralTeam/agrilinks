@@ -393,7 +393,7 @@ language sql
 stable
 security definer
 set search_path = ''
-as $
+as $fn$
   select r.id,r.payment_intent_id,r.credited_amount,r.currency,
     r.bank_credit_reference,r.reconciled_at
   from public.authorized_payment_reconciliations r
@@ -402,7 +402,7 @@ as $
   )
   order by r.reconciled_at desc nulls last,r.id desc
   limit 100;
-$;
+$fn$;
 revoke all on function public.get_my_payment_reconciliation_receipts() from public,anon;
 grant execute on function public.get_my_payment_reconciliation_receipts() to authenticated;
 
