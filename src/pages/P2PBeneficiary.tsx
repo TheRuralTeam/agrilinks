@@ -92,6 +92,7 @@ export default function P2PBeneficiaryPage() {
   const [legalName, setLegalName] = useState('')
   const [phone, setPhone] = useState('')
   const [notes, setNotes] = useState('')
+  const [consentConfirmed, setConsentConfirmed] = useState(false)
   const [selectedChannels, setSelectedChannels] = useState<P2PPaymentChannel[]>(['unitel_money'])
   const [paymentAccount, setPaymentAccount] = useState<P2PAccount | null>(null)
   const [buyerP2POrders, setBuyerP2POrders] = useState<P2POrder[]>([])
@@ -117,6 +118,12 @@ export default function P2PBeneficiaryPage() {
     try {
       const [app, ben] = await Promise.all([fetchMyP2PApplication(), fetchMyP2PBeneficiary()])
       setApplication(app)
+      if (app?.invited_by && !app.user_consent_at && app.user_id === currentUserId) {
+        setLegalName(app.legal_name ?? '')
+        setPhone(app.phone ?? '')
+        setSelectedChannels((app.requested_channels ?? ['bank_transfer']) as P2PPaymentChannel[])
+        setNotes(app.notes ?? '')
+      }
       setBeneficiary(ben)
       if (livePaymentsEnabled) {
         const firstHistoryPage = await fetchMyP2POrdersPage({ limit: 50 })
@@ -215,7 +222,8 @@ export default function P2PBeneficiaryPage() {
   }
 
   const submitApplication = async () => {
-    if (!legalName.trim() || selectedChannels.length === 0) return
+    const confirmingInvitation = Boolean(application?.invited_by && !application.user_consent_at && application.user_id === user?.id)
+    if (!legalName.trim() || selectedChannels.length === 0 || (confirmingInvitation && !consentConfirmed)) return
     setBusy('application')
     try {
       await submitP2PBeneficiaryApplication({ legalName, phone, channels: selectedChannels, notes })
@@ -480,16 +488,47 @@ export default function P2PBeneficiaryPage() {
           <CardHeader><CardTitle className="text-base">Tornar-se beneficiário oficial</CardTitle></CardHeader>
           <CardContent className="space-y-5">
             {application ? (
-              <div className="flex items-start gap-3 rounded-md border p-4">
-                {application.status === 'rejected' ? <AlertTriangle className="mt-0.5 h-5 w-5" /> : <Clock3 className="mt-0.5 h-5 w-5" />}
-                <div>
-                  <p className="font-medium">{statusLabel[application.status] ?? application.status}</p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {application.status === 'rejected'
-                      ? application.rejection_reason ?? 'A candidatura não foi aprovada.'
-                      : 'A candidatura está sujeita a verificação e aprovação administrativa. Nenhum pagamento pode ser recebido enquanto não houver aprovação.'}
-                  </p>
+              <div className="space-y-4">
+                <div className="flex items-start gap-3 rounded-md border p-4">
+                  {application.status === 'rejected' ? <AlertTriangle className="mt-0.5 h-5 w-5" /> : <Clock3 className="mt-0.5 h-5 w-5" />}
+                  <div>
+                    <p className="font-medium">{statusLabel[application.status] ?? application.status}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {application.status === 'rejected'
+                        ? application.rejection_reason ?? 'A candidatura não foi aprovada.'
+                        : application.invited_by && !application.user_consent_at
+                          ? 'Recebeu um convite. Reveja os seus dados e confirme voluntariamente a candidatura para a equipa poder iniciar a verificação.'
+                          : 'A candidatura está sujeita a verificação e aprovação administrativa. Nenhum pagamento pode ser recebido enquanto não houver aprovação.'}
+                    </p>
+                  </div>
                 </div>
+                {application.invited_by && !application.user_consent_at && application.user_id === user?.id && (
+                  <div className="space-y-4 rounded-md border p-4">
+                    <div className="grid gap-4 md:grid-cols-2">
+                      <div><Label>Nome completo / denominação</Label><Input value={legalName} onChange={(e) => setLegalName(e.target.value)} /></div>
+                      <div><Label>Telefone</Label><Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+244 ..." /></div>
+                    </div>
+                    <div>
+                      <Label>Canais de pagamento aceites</Label>
+                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                        {channels.map((channel) => (
+                          <label key={channel.id} className="flex items-center gap-2 rounded-md border p-3 text-sm">
+                            <Checkbox checked={selectedChannels.includes(channel.id)} onCheckedChange={() => toggleChannel(channel.id)} />
+                            {channel.label}
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                    <div><Label>Observações</Label><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
+                    <label className="flex items-start gap-3 rounded-md bg-muted/50 p-3 text-sm">
+                      <Checkbox checked={consentConfirmed} onCheckedChange={(checked) => setConsentConfirmed(checked === true)} />
+                      <span>Confirmo que fui informado sobre a candidatura P2P, que os dados acima são correctos e que autorizo a AgriLink a iniciar a análise. Compreendo que esta confirmação não aprova a candidatura nem activa pagamentos.</span>
+                    </label>
+                    <Button onClick={submitApplication} disabled={busy === 'application' || !legalName.trim() || !phone.trim() || selectedChannels.length === 0 || !consentConfirmed}>
+                      {busy === 'application' ? 'A confirmar…' : 'Confirmar candidatura e consentimento'} <ArrowRight className="ml-2 h-4 w-4" />
+                    </Button>
+                  </div>
+                )}
               </div>
             ) : (
               <>
