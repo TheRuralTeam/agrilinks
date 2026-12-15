@@ -14,7 +14,6 @@ insert into public.driver_vehicles(
  'Camião','Marca','Modelo','LD-12-34-AB','Azul',2020,10000,'Veículo em boas condições gerais.',true,true,true,'good','DOC-001',
  current_date+30,current_date+30,current_date+30,'pending_review'
 );
-insert into storage.buckets(id,name,public) values('driver-vehicle-documents','driver-vehicle-documents',false);
 insert into storage.objects(bucket_id,name) values
  ('driver-vehicle-documents','00000000-0000-4000-8000-000000000001/10000000-0000-4000-8000-000000000001/registration-30000000-0000-4000-8000-000000000001.pdf'),
  ('driver-vehicle-documents','00000000-0000-4000-8000-000000000001/10000000-0000-4000-8000-000000000001/insurance-30000000-0000-4000-8000-000000000002.pdf'),
