@@ -68,3 +68,14 @@ begin
  exception when insufficient_privilege then null;
  end;
 end $$;
+
+-- Only authenticated users may invoke the review RPC; authorization is enforced in its body.
+do $acl$
+begin
+ if has_function_privilege('anon','public.review_driver_vehicle(uuid,text,text)','EXECUTE')
+   or not has_function_privilege('authenticated','public.review_driver_vehicle(uuid,text,text)','EXECUTE')
+   or has_function_privilege('anon','public.reopen_driver_vehicle_review_on_owner_change()','EXECUTE')
+   or has_function_privilege('authenticated','public.reopen_driver_vehicle_review_on_owner_change()','EXECUTE') then
+   raise exception 'Vehicle review function ACLs are not restricted';
+ end if;
+end $acl$;
