@@ -79,10 +79,10 @@ BEGIN
       SET application_id = EXCLUDED.application_id,
           status = CASE
             WHEN existing.status IN ('active', 'suspended', 'revoked')
-              THEN public.p2p_beneficiaries.status
+              THEN existing.status
             ELSE 'pending'
           END,
-          approved_at = coalesce(public.p2p_beneficiaries.approved_at, now()),
+          approved_at = coalesce(existing.approved_at, now()),
           approved_by = coalesce(existing.approved_by, auth.uid()),
           verified_at = CASE WHEN existing.status = 'active' THEN existing.verified_at ELSE NULL END,
           verified_by = CASE WHEN existing.status = 'active' THEN existing.verified_by ELSE NULL END,
