@@ -21,6 +21,7 @@ declare
   v_email_verified boolean;
   v_load public.freight_loads%rowtype;
   v_order public.pre_orders%rowtype;
+  v_vehicle public.driver_vehicles%rowtype;
   v_event_type text;
 begin
   if v_actor_id is null then
@@ -57,6 +58,19 @@ begin
   if v_load.driver_id is distinct from v_actor_id
     and not public.has_role(v_actor_id,'admin'::public.app_role) then
     raise exception 'Only the assigned driver can update this freight load' using errcode='42501';
+  end if;
+
+  if p_status='in_transit' then
+    if v_load.vehicle_id is null then
+      raise exception 'An assigned vehicle is required before transport starts' using errcode='42501';
+    end if;
+    select dv.* into v_vehicle
+    from public.driver_vehicles dv
+    where dv.id=v_load.vehicle_id and dv.driver_id=v_load.driver_id
+    for update;
+    if not found or v_vehicle.verification_status is distinct from 'approved' or v_vehicle.is_active is distinct from true then
+      raise exception 'VEHICLE_NOT_APPROVED' using errcode='42501';
+    end if;
   end if;
 
   if v_load.pre_order_id is not null and p_status in ('in_transit','delivered') then
