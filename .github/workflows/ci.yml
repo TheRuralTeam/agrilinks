@@ -196,6 +196,16 @@ jobs:
           psql -h localhost -U postgres -d chat_cleanup_secret_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261215144000_fix_chat_cleanup_service_worker_api_key.sql
           psql -h localhost -U postgres -d chat_cleanup_secret_test -v ON_ERROR_STOP=1 -f supabase/tests/chat_cleanup_secret.test.sql
 
+      - name: Testar leitura segura dos dados bancários do próprio utilizador
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb -h localhost -U postgres payout_bank_status_test
+          psql -h localhost -U postgres -d payout_bank_status_test -v ON_ERROR_STOP=1 -f supabase/tests/payout_beneficiary_status_v2_fixture.sql
+          psql -h localhost -U postgres -d payout_bank_status_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261215150000_add_payout_beneficiary_status_v2.sql
+          psql -h localhost -U postgres -d payout_bank_status_test -v ON_ERROR_STOP=1 -f supabase/tests/payout_beneficiary_status_v2.test.sql
+
       - name: Verificar ACLs das funções trigger de retenção histórica
         env:
           PGPASSWORD: postgres
