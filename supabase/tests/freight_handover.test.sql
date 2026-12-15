@@ -122,8 +122,10 @@ begin
  begin
   update public.freight_loads set status='in_transit' where id='40000000-0000-4000-8000-000000000077';
   raise exception 'Freight load entered transit without handover evidence';
- exception when raise_exception then
-  if sqlerrm = 'Freight load entered transit without handover evidence' then raise; end if;
+ exception when sqlstate '42501' then
+  if sqlerrm <> 'Supplier handover receipt and driver acknowledgement are required before transport' then
+   raise;
+  end if;
  end;
 end
 $guard_assert$;
