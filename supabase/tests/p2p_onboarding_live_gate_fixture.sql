@@ -56,25 +56,25 @@ $$;
 
 CREATE OR REPLACE FUNCTION public.admin_review_p2p_beneficiary_application_with_level(uuid,text,smallint,text,text)
 RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
-AS $
+AS $p2p_review$
 BEGIN
   IF NOT public.is_p2p_manual_bank_enabled() THEN
     RAISE EXCEPTION 'P2P_COMPLIANCE_POLICY_NOT_ENABLED';
   END IF;
   RETURN gen_random_uuid();
 END;
-$;
+$p2p_review$;
 
 CREATE OR REPLACE FUNCTION public.admin_set_p2p_verification_level(uuid,smallint,text)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
-AS $
+AS $p2p_level$
 BEGIN
   IF NOT public.is_p2p_manual_bank_enabled() THEN
     RAISE EXCEPTION 'P2P_COMPLIANCE_POLICY_NOT_ENABLED';
   END IF;
   RETURN true;
 END;
-$;
+$p2p_level$;
 
 CREATE OR REPLACE FUNCTION public.submit_p2p_beneficiary_bank_account(text,text,text,numeric)
 RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
