@@ -31,6 +31,18 @@ insert into public.freight_loads(
  '40000000-0000-4000-8000-000000000075',
  'approved','at_pickup',500
 );
+insert into public.freight_loads(
+ id,created_by,driver_id,supplier_id,buyer_id,vehicle_id,pre_order_id,driver_quote_status,status,weight_kg
+) values (
+ '40000000-0000-4000-8000-000000000080',
+ '40000000-0000-4000-8000-000000000073',
+ '40000000-0000-4000-8000-000000000072',
+ '40000000-0000-4000-8000-000000000071',
+ '40000000-0000-4000-8000-000000000073',
+ '40000000-0000-4000-8000-000000000074',
+ '40000000-0000-4000-8000-000000000075',
+ 'approved','accepted',250
+);
 
 select set_config('request.jwt.claim.sub','40000000-0000-4000-8000-000000000071',false);
 set role authenticated;
@@ -59,6 +71,7 @@ $supplier_assert$;
 select set_config('request.jwt.claim.sub','40000000-0000-4000-8000-000000000072',false);
 set role authenticated;
 select public.confirm_supplier_handover_receipt('40000000-0000-4000-8000-000000000076');
+select public.advance_freight_load_status('40000000-0000-4000-8000-000000000080','at_pickup');
 select public.record_freight_load_location_batch(
  '40000000-0000-4000-8000-000000000076',
  '40000000-0000-4000-8000-000000000078',
@@ -77,12 +90,20 @@ select public.record_freight_load_location_batch(
   'latitude',-12.5,'longitude',13.4,'accuracy_m',8,'speed_mps',3,'heading_deg',180
  ))
 );
+select public.advance_freight_load_status('40000000-0000-4000-8000-000000000076','delivered');
 reset role;
 
 do $driver_assert$
 begin
- if (select status from public.freight_loads where id='40000000-0000-4000-8000-000000000076') <> 'in_transit' then
-  raise exception 'Driver acknowledgement did not start transit';
+ if (select status from public.freight_loads where id='40000000-0000-4000-8000-000000000076') <> 'delivered'
+   or (select driver_delivery_confirmed_at from public.freight_loads where id='40000000-0000-4000-8000-000000000076') is null then
+  raise exception 'Verified driver could not complete the delivery transition';
+ end if;
+ if (select status from public.freight_loads where id='40000000-0000-4000-8000-000000000080') <> 'at_pickup' then
+  raise exception 'Verified driver could not register arrival at pickup';
+ end if;
+ if not exists(select 1 from public.freight_load_events where freight_load_id='40000000-0000-4000-8000-000000000080' and event_type='driver_pickup') then
+  raise exception 'Pickup event type was not mapped to the freight event contract';
  end if;
  if (select count(*) from public.freight_load_location_history where freight_load_id='40000000-0000-4000-8000-000000000076') <> 1 then
   raise exception 'Offline GPS batch is not idempotent';
