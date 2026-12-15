@@ -195,3 +195,63 @@ A recuperação selectiva de #130 e #131 e a incorporação documental de #133 e
 - Não existem tabelas de arquivo de recibos financeiros/payouts consultadas pela PR #96.
 - A tabela de evidência de entrega e o histórico GPS existem; a presença das tabelas não substitui a prova de fluxo UI/E2E.
 - A RPC de transição de frete inclui a confirmação de entrega do motorista.
+
+
+## Estado operacional revalidado — 15-12-2026, 14:40 UTC
+
+Esta secção prevalece sobre snapshots anteriores deste documento.
+
+### Migrations e serviços já presentes no Supabase
+
+O ledger remoto contém as alterações de chat e worker, gestão documental de veículos, arquivo financeiro, submissão de dados bancários de payout e estado de beneficiários. A consulta read-only confirmou:
+
+- RPC `submit_my_marketplace_payout_bank_details`, `review_driver_vehicle`, `archive_financial_receipt` e `get_my_marketplace_payout_beneficiary_status_v2` presentes.
+- Quatro campos de documento/fotografia de veículos presentes.
+- Tabela `financial_receipt_archives` presente; o tipo `marketplace_payout` é arquivado nessa tabela comum, não numa tabela separada `marketplace_payout_receipts`.
+- Fila de eliminação de anexos presente, sem itens pendentes.
+- Segredo `chat_cleanup_cron_secret` presente no Vault.
+- Cron `agrilink-chat-attachment-cleanup` activo a cada minuto; última execução observada com estado `succeeded`.
+- Edge Function `process-chat-attachment-deletions-cron` observada com respostas HTTP 200 nos logs; isto confirma invocação, não uma eliminação real de Storage, porque não havia fila de trabalho.
+- Edge Functions do worker já estão publicadas; não voltar a publicar sem alteração de código.
+
+### Migrations ainda ausentes do ledger remoto
+
+As três migrations de frete abaixo ainda não estão aplicadas:
+
+1. `20261215160000_hide_freight_qr_token_from_table_reads.sql`
+2. `20261215170000_add_supplier_handover_evidence_and_location_batch.sql`
+3. `20261215180000_harden_freight_status_transition.sql`
+
+Dependências de schema verificadas: colunas concedidas da tabela `freight_loads` presentes; coluna `qr_token` presente; tabelas de eventos e histórico GPS presentes; extensões `pg_cron` e `pg_net` presentes.
+
+A primeira migration foi tornada auto-suficiente no replay ao garantir `driver_pickup_confirmed_at` antes dos grants. A migration de handover revoga também a RPC legada timestamp-only `confirm_freight_handover(uuid)`, que ainda existia em produção com lógica antiga. A revogação é intencional: o fluxo Web exige evidência do fornecedor e confirmação explícita do motorista; não deve aceitar uma confirmação de timestamp sem prova.
+
+### Estado operacional que não pode ser corrigido por suposição
+
+- Cargas: 16 `available`, 7 `accepted`, 1 `at_pickup`.
+- A carga actualmente em `at_pickup` tem pré-compra não paga, motorista e fornecedor associados, sem timestamp de entrega ao fornecedor. Deve permanecer bloqueada; não criar evidência nem marcar pagamento artificialmente.
+- Quatro veículos aguardam revisão administrativa.
+- Três beneficiários bancários de payout aguardam revisão.
+- `payment_intents` e `payment_allocations` sem registos; não há venda financeira E2E real que permita certificar reconciliação e payout.
+
+### Defeitos de validação corrigidos nesta branch
+
+- Garantida a coluna `driver_pickup_confirmed_at` antes da concessão de privilégios no replay.
+- Fixture de frete alinhada com a coluna `delivered_at` usada pela função de transição.
+- Teste de bloqueio de handover corrigido para capturar e validar o SQLSTATE `42501` produzido pelo trigger, em vez de capturar apenas `P0001`.
+- Tipos TypeScript regenerados a partir do schema remoto actual, incluindo `supplier_id` em `freight_loads`.
+- Array de caminhos de fotografias tipado explicitamente como `string[]`.
+
+### Auditoria de segurança Supabase
+
+No instante da consulta, não havia findings de severidade crítica. O Security Advisor ainda reportava avisos que não devem ser resolvidos com revogações em massa:
+
+- 36 tabelas com RLS activo sem policies próprias; incluem tabelas privadas/internas e requerem revisão de grants e caminhos de acesso via RPC/service role.
+- 150 funções `SECURITY DEFINER` executáveis por `authenticated`; a maioria dos corpos inspeccionados verifica `auth.uid()` e/ou permissões. O aviso do linter não prova vulnerabilidade por si só; cada função de escrita/financeira deve continuar sujeita a revisão de autorização.
+- Três funções executáveis por `anon`: leitura de documentos legais publicados, formulário público de contacto e validação de código de agente. São superfícies públicas deliberadas e precisam de limites/validação próprios.
+- `pg_net` instalado no schema `public`.
+- Protecção de palavras-passe comprometidas desactivada no Supabase Auth; requer alteração nas definições de Auth do projecto, não disponível por esta integração.
+
+### Estado dos workflows
+
+Os workflows para o HEAD actual devem ser considerados pendentes até a execução de CI, clean migration replay e teste de notificações de frete terminar com conclusão verde. Não inferir sucesso a partir de execuções anteriores.
