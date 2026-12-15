@@ -63,7 +63,7 @@ BEGIN
         updated_at = now()
     WHERE id = p_application_id;
 
-    INSERT INTO public.p2p_beneficiaries (
+    INSERT INTO public.p2p_beneficiaries AS existing (
       user_id, application_id, status, verified_at, verified_by,
       approved_at, approved_by, verification_level,
       per_transaction_limit, daily_limit, monthly_limit,
@@ -78,20 +78,22 @@ BEGIN
     ON CONFLICT (user_id) DO UPDATE
       SET application_id = EXCLUDED.application_id,
           status = CASE
-            WHEN public.p2p_beneficiaries.status IN ('active', 'suspended', 'revoked')
+            WHEN existing.status IN ('active', 'suspended', 'revoked')
               THEN public.p2p_beneficiaries.status
             ELSE 'pending'
           END,
           approved_at = coalesce(public.p2p_beneficiaries.approved_at, now()),
-          approved_by = coalesce(public.p2p_beneficiaries.approved_by, auth.uid()),
+          approved_by = coalesce(existing.approved_by, auth.uid()),
+          verified_at = CASE WHEN existing.status = 'active' THEN existing.verified_at ELSE NULL END,
+          verified_by = CASE WHEN existing.status = 'active' THEN existing.verified_by ELSE NULL END,
           verification_level = EXCLUDED.verification_level,
           per_transaction_limit = EXCLUDED.per_transaction_limit,
           daily_limit = EXCLUDED.daily_limit,
           monthly_limit = EXCLUDED.monthly_limit,
           simultaneous_limit = EXCLUDED.simultaneous_limit,
           availability_status = CASE
-            WHEN public.p2p_beneficiaries.status = 'active'
-              THEN public.p2p_beneficiaries.availability_status
+            WHEN existing.status = 'active'
+              THEN existing.availability_status
             ELSE 'offline'
           END,
           updated_at = now()
