@@ -23,12 +23,6 @@ function constantTimeEqual(a: string, b: string): boolean {
 Deno.serve(async (request: Request): Promise<Response> => {
   if (request.method !== "POST") return jsonResponse({ error: "Method not allowed." }, 405);
 
-  const expectedSecret = Deno.env.get("CHAT_CLEANUP_CRON_SECRET");
-  const suppliedSecret = request.headers.get("x-chat-cleanup-secret") ?? "";
-  if (!expectedSecret || !constantTimeEqual(suppliedSecret, expectedSecret)) {
-    return jsonResponse({ error: "Unauthorized." }, 401);
-  }
-
   const url = Deno.env.get("SUPABASE_URL");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SECRET_KEY");
   if (!url || !serviceKey) return jsonResponse({ error: "Cleanup service unavailable." }, 500);
@@ -36,6 +30,15 @@ Deno.serve(async (request: Request): Promise<Response> => {
   const admin = createClient(url, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+  const { data: expectedSecret, error: secretError } = await admin.rpc("get_chat_cleanup_cron_secret_service");
+  if (secretError || typeof expectedSecret !== "string" || expectedSecret.length < 32) {
+    console.error("Scheduled chat cleanup secret is unavailable:", secretError?.message ?? "not configured");
+    return jsonResponse({ error: "Cleanup worker is not configured." }, 503);
+  }
+  const suppliedSecret = request.headers.get("x-chat-cleanup-secret") ?? "";
+  if (!constantTimeEqual(suppliedSecret, expectedSecret)) {
+    return jsonResponse({ error: "Unauthorized." }, 401);
+  }
   const { data: jobs, error: claimError } = await admin.rpc("claim_chat_attachment_deletions_service");
   if (claimError) {
     console.error("Scheduled chat cleanup claim failed:", claimError.message);
