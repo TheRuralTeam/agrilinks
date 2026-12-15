@@ -391,7 +391,7 @@ const Messages = () => {
       const peerIsPresent =
         Object.prototype.hasOwnProperty.call(state, otherParticipantId) ||
         Object.values(state).some((presences) =>
-          presences.some((presence) => presence.user_id === otherParticipantId),
+          presences.some((presence) => "user_id" in presence && presence.user_id === otherParticipantId),
         );
       if (peerIsPresent) {
         peerExplicitlyLeft = false;
