@@ -78,5 +78,33 @@ BEGIN
   IF NOT v_secure_approval_granted THEN
     RAISE EXCEPTION 'The secure beneficiary review RPC must remain available to authenticated callers and enforce manage_payments internally';
   END IF;
+  -- Approval is a candidacy decision, never operator activation or KYC evidence.
+  IF position(
+    'public.admin_review_p2p_beneficiary_application('
+    IN pg_get_functiondef('public.admin_review_p2p_beneficiary_application_with_level(uuid,text,smallint,text,text)'::regprocedure)
+  ) > 0 THEN
+    RAISE EXCEPTION 'P2P application approval must not delegate to the legacy activation RPC';
+  END IF;
+
+  IF position(
+    'LATEST_VERIFIED_KYC_REQUIRED_FOR_P2P_OPERATOR'
+    IN pg_get_functiondef('public.admin_set_p2p_beneficiary_control(uuid,text,text)'::regprocedure)
+  ) = 0 OR position(
+    'VERIFIED_BANK_ACCOUNT_REQUIRED_FOR_P2P_ACTIVATION'
+    IN pg_get_functiondef('public.admin_set_p2p_beneficiary_control(uuid,text,text)'::regprocedure)
+  ) = 0 THEN
+    RAISE EXCEPTION 'P2P activation must require latest verified KYC and an independently verified bank account';
+  END IF;
+
+  IF position(
+    'operator_activated'
+    IN pg_get_functiondef('public.admin_review_p2p_beneficiary_application_with_level(uuid,text,smallint,text,text)'::regprocedure)
+  ) = 0 OR position(
+    '''pending'''
+    IN pg_get_functiondef('public.admin_review_p2p_beneficiary_application_with_level(uuid,text,smallint,text,text)'::regprocedure)
+  ) = 0 THEN
+    RAISE EXCEPTION 'P2P application approval must leave the operator pending';
+  END IF;
+
 END;
 $test$;
