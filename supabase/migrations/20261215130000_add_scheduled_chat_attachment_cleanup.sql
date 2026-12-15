@@ -90,7 +90,7 @@ grant execute on function public.fail_chat_attachment_deletion_service(uuid, tex
 
 -- Supabase-managed pg_cron + pg_net + Vault are already installed in this project.
 -- No request is sent unless the operator has provisioned chat_cleanup_cron_secret in Vault.
-do $
+do $$
 declare
   v_job_id bigint;
 begin
