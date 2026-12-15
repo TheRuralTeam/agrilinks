@@ -56,20 +56,20 @@ begin
     raise exception 'FINANCIAL_RECEIPTS_BUCKET_MUST_BE_PRIVATE';
   end if;
 
-  if position('p_uid is distinct from auth.uid()' in lower(pg_get_functiondef('public.can_view_financial_receipt(text,uuid,uuid)'::regprocedure)))=0 then
+  if position('p_user_id is distinct from auth.uid()' in lower(pg_get_functiondef('public.can_access_financial_receipt(text,uuid,uuid)'::regprocedure)))=0 then
     raise exception 'RECEIPT_ACCESS_HELPER_MUST_BIND_UID_TO_AUTH_UID';
   end if;
 
   if not exists (
     select 1 from pg_policies
     where schemaname='public' and tablename='financial_receipt_archives'
-      and policyname='financial receipt archives participant read'
+      and policyname='Users read related financial receipt archives'
   ) then raise exception 'RECEIPT_ARCHIVE_RLS_POLICY_MISSING'; end if;
 
   if not exists (
     select 1 from pg_policies
     where schemaname='storage' and tablename='objects'
-      and policyname='financial receipts participant read'
+      and policyname='Related users read archived financial receipts'
   ) then raise exception 'RECEIPT_STORAGE_READ_POLICY_MISSING'; end if;
 
   if has_function_privilege('anon','public.get_my_p2p_operations_page(integer,timestamp with time zone,uuid)','EXECUTE') then
