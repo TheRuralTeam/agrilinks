@@ -247,12 +247,25 @@ set search_path = ''
 as $function$
 declare
   v_actor uuid := auth.uid();
+  v_user_type text;
+  v_email_verified boolean;
   v_load public.freight_loads%rowtype;
+  v_order public.pre_orders%rowtype;
   v_evidence_id uuid;
   v_acknowledged_at timestamptz;
 begin
   if v_actor is null then
     raise exception 'Authentication required' using errcode = '42501';
+  end if;
+
+  select u.user_type::text,u.email_verified
+    into v_user_type,v_email_verified
+  from public.users u
+  where u.id=v_actor;
+
+  if v_user_type is distinct from 'motorista'
+    or v_email_verified is distinct from true then
+    raise exception 'Only a verified driver can acknowledge supplier handover' using errcode = '42501';
   end if;
 
   select fl.* into v_load
@@ -264,6 +277,21 @@ begin
   end if;
   if v_load.driver_id is distinct from v_actor then
     raise exception 'Only the assigned driver can acknowledge the supplier handover' using errcode = '42501';
+  end if;
+  if v_load.vehicle_id is null then
+    raise exception 'An assigned vehicle is required before handover acknowledgement' using errcode = '42501';
+  end if;
+  if v_load.pre_order_id is not null then
+    select po.* into v_order
+    from public.pre_orders po
+    where po.id=v_load.pre_order_id
+    for update;
+    if not found or v_order.payment_status is distinct from 'paid' then
+      raise exception 'The linked order must be paid before transport starts' using errcode = '42501';
+    end if;
+    if v_load.driver_quote_status is distinct from 'approved' then
+      raise exception 'The buyer must approve the driver quote before transport starts' using errcode = '42501';
+    end if;
   end if;
   if v_load.status <> 'at_pickup' then
     if v_load.status = 'in_transit' and v_load.supplier_handover_confirmed_at is not null then
@@ -280,6 +308,7 @@ begin
   where e.freight_load_id = v_load.id
     and e.supplier_id = v_load.supplier_id
     and e.driver_id = v_actor
+    and e.vehicle_id is not distinct from v_load.vehicle_id
     and e.driver_acknowledged_at is null
   for update;
   if not found then
