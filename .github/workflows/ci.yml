@@ -190,8 +190,10 @@ jobs:
           set -euo pipefail
           createdb -h localhost -U postgres chat_cleanup_secret_test
           psql -h localhost -U postgres -d chat_cleanup_secret_test -v ON_ERROR_STOP=1 -f supabase/tests/chat_cleanup_secret_fixture.sql
+          psql -h localhost -U postgres -d chat_cleanup_secret_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261215130000_add_scheduled_chat_attachment_cleanup.sql
           psql -h localhost -U postgres -d chat_cleanup_secret_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261215142000_add_chat_cleanup_secret_service_rpc.sql
           psql -h localhost -U postgres -d chat_cleanup_secret_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261215143000_fix_chat_cleanup_secret_service_role_api_key.sql
+          psql -h localhost -U postgres -d chat_cleanup_secret_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261215144000_fix_chat_cleanup_service_worker_api_key.sql
           psql -h localhost -U postgres -d chat_cleanup_secret_test -v ON_ERROR_STOP=1 -f supabase/tests/chat_cleanup_secret.test.sql
 
       - name: Verificar ACLs das funções trigger de retenção histórica
