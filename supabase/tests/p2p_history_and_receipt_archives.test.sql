@@ -30,7 +30,7 @@ begin
 
   select pg_get_functiondef('public.get_payment_reconciliation_receipt(uuid)'::regprocedure)
     into v_definition;
-  if position('PAYMENT_RECEIPT_FORBIDDEN' in v_definition)=0
+  if position('FINANCIAL_RECEIPT_FORBIDDEN' in v_definition)=0
      or position('bank_credit_reference' in v_definition)=0 then
     raise exception 'PAYMENT_RECONCILIATION_RECEIPT_CONTRACT_INVALID';
   end if;
