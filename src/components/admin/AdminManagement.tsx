@@ -25,6 +25,7 @@ import {
   AlertTriangle,
   Sparkles,
   Headphones,
+  Landmark,
 } from "lucide-react";
 import { Input } from "../ui/input";
 import {
@@ -85,6 +86,13 @@ const PERMISSIONS = [
     description: "Acesso a dados de mercado e estatísticas",
     icon: BarChart3,
     color: "text-pink-500"
+  },
+  {
+    key: "manage_payments",
+    label: "Gestão Financeira",
+    description: "Gerir métodos P2P, contas beneficiárias, verificações e reconciliação financeira",
+    icon: Landmark,
+    color: "text-emerald-600"
   },
   { 
     key: "manage_admins", 
@@ -343,11 +351,10 @@ const AdminManagement: React.FC<AdminManagementProps> = ({
     if (!userToPromoteRoot) return;
 
     try {
-      // Update user to be root admin
-      const { error: updateError } = await supabase
-        .from("users")
-        .update({ is_root_admin: true })
-        .eq("id", userToPromoteRoot.id);
+      const { error: updateError } = await supabase.rpc(
+        "admin_promote_root_admin" as never,
+        { p_user_id: userToPromoteRoot.id } as never
+      );
 
       if (updateError) throw updateError;
 
@@ -364,10 +371,10 @@ const AdminManagement: React.FC<AdminManagementProps> = ({
 
   const promoteToSuperRoot = async (admin: AdminUser) => {
     try {
-      const { error } = await supabase
-        .from("users")
-        .update({ is_super_root: true })
-        .eq("id", admin.id);
+      const { error } = await supabase.rpc(
+        "admin_promote_super_root" as never,
+        { p_user_id: admin.id } as never
+      );
 
       if (error) throw error;
 
@@ -382,10 +389,10 @@ const AdminManagement: React.FC<AdminManagementProps> = ({
 
   const demoteFromRoot = async (admin: AdminUser) => {
     try {
-      const { error } = await supabase
-        .from("users")
-        .update({ is_root_admin: false, is_super_root: false })
-        .eq("id", admin.id);
+      const { error } = await supabase.rpc(
+        "admin_demote_root_admin" as never,
+        { p_user_id: admin.id } as never
+      );
 
       if (error) throw error;
 
