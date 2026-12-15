@@ -1070,6 +1070,7 @@ export type Database = {
         Update: {
           accepted_at?: string | null
           buyer_id?: string | null
+          supplier_id?: string | null
           buyer_receipt_confirmed_at?: string | null
           contract_id?: string | null
           created_at?: string
