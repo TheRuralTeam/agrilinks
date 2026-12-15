@@ -284,6 +284,7 @@ jobs:
           createdb -h 127.0.0.1 -U postgres chat_delete_everyone
           createdb -h 127.0.0.1 -U postgres driver_notifications
           createdb -h 127.0.0.1 -U postgres driver_vehicle_review
+          createdb -h 127.0.0.1 -U postgres financial_receipts
           createdb -h 127.0.0.1 -U postgres beneficiary_kyc
           createdb -h 127.0.0.1 -U postgres custody_review
 
@@ -305,6 +306,14 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/driver_vehicle_review_fixture.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261215134500_secure_driver_vehicle_documents_and_review.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/driver_vehicle_review.test.sql
+
+      - name: Test private financial receipt archives and immutable P2P account snapshots
+        run: |
+          set -euo pipefail
+          DB_URL="postgresql://postgres:postgres@127.0.0.1:5432/financial_receipts"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/financial_receipt_archive_fixture.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261215140000_secure_financial_receipt_archive_and_history.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/financial_receipt_archive.test.sql
 
       - name: Test latest KYC status for payout and P2P beneficiaries
         run: |
