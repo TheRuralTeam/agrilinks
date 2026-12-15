@@ -11,18 +11,12 @@ export interface FreightDeliveryEvidenceInput {
 }
 
 /**
- * Records the supplier's physical handover through the server-side state machine.
- * The database remains authoritative for identity, payment and load-state checks.
+ * @deprecated A supplier handover is no longer a timestamp-only action.
+ * Use SupplierHandoverEvidenceForm to upload the photo, quantity and signature,
+ * then let the assigned driver acknowledge the evidence.
  */
-export async function confirmSupplierHandover(freightLoadId: string) {
-  if (!freightLoadId) throw new Error('FREIGHT_LOAD_ID_REQUIRED')
-
-  const { data, error } = await (supabase as any).rpc('confirm_supplier_handover', {
-    p_freight_load_id: freightLoadId,
-  })
-
-  if (error) throw error
-  return data as string | null
+export async function confirmSupplierHandover(_freightLoadId: string): Promise<never> {
+  throw new Error('SUPPLIER_HANDOVER_EVIDENCE_REQUIRED')
 }
 
 /**

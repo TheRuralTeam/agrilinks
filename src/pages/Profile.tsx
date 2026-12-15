@@ -73,6 +73,9 @@ import {
 } from '../features/sourcing/sourcingCatalog';
 import ProfileReceiptButton from '../components/ProfileReceiptButton';
 import PayoutBankDetailsSection from '../features/payments/PayoutBankDetailsSection';
+import DriverVehiclesSection from '../components/DriverVehiclesSection';
+import MyMarketplacePayoutReceipts from '../components/finance/MyMarketplacePayoutReceipts';
+import MyPaymentReconciliationReceipts from '../components/finance/MyPaymentReconciliationReceipts';
 
 /* ─── Shared AgriLink design tokens ───────────────────────────────────────── */
 import { FONT, R, T } from '../lib/brand';
@@ -2795,6 +2798,19 @@ const Profile = () => {
                 userId={user.id}
                 accountHolder={profileDisplayName}
               />
+            </div>
+          )}
+
+          {user && !isGuest && user.id === userProfile?.id && userProfile?.user_type === 'motorista' && (
+            <div className="mb-5">
+              <DriverVehiclesSection />
+            </div>
+          )}
+
+          {user && !isGuest && user.id === userProfile?.id && (
+            <div className="mb-5 grid gap-4">
+              <MyPaymentReconciliationReceipts />
+              <MyMarketplacePayoutReceipts userId={user.id} />
             </div>
           )}
 

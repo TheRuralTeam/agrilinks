@@ -3,7 +3,6 @@ import agrilinkLogo from '../assets/agrilink-logo.png';
 
 export interface FreightPdfLoad {
   id: string;
-  qr_token: string;
   client_name?: string | null;
   product_name: string;
   weight_kg: number;
@@ -64,7 +63,7 @@ export const downloadFreightLoadPdf = async (load: FreightPdfLoad) => {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
-  const scanUrl = `${window.location.origin}/cargas/scan/${encodeURIComponent(load.qr_token)}`;
+  const scanUrl = `${window.location.origin}/cargas/scan-id/${encodeURIComponent(load.id)}`;
   const safeClient = load.client_name?.trim() || 'Cliente não identificado';
 
   // Brand header
@@ -93,7 +92,7 @@ export const downloadFreightLoadPdf = async (load: FreightPdfLoad) => {
   doc.setFont('helvetica', 'normal');
   doc.text(doc.splitTextToSize(safeClient, 100), 20, 49);
 
-  // QR is a capability token, never the load payload.
+  // QR contains only the load ID; participant authorization is enforced server-side.
   try {
     const qrDataUrl = await toDataUrl(
       `https://api.qrserver.com/v1/create-qr-code/?size=300x300&ecc=H&margin=12&data=${encodeURIComponent(scanUrl)}`,

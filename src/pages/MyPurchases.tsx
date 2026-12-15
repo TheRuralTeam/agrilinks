@@ -11,6 +11,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../integrations/supabase/client'
 import { toast } from '../hooks/use-toast'
 import { FONT, T } from '../lib/brand'
+import BuyerFreightTracking from '../components/BuyerFreightTracking'
 import { fetchMyFreightProposals, selectFreightProposal, type FreightProposal } from '../features/freight/freightProposalService'
 import {
   getMarketplaceCheckoutSummary,
@@ -51,6 +52,13 @@ type FreightReceiptState = {
   status: string
   driver_delivery_confirmed_at: string | null
   buyer_receipt_confirmed_at: string | null
+  driver_id: string | null
+  origin_label: string | null
+  destination_label: string | null
+  origin_lat: number | null
+  origin_lng: number | null
+  destination_lat: number | null
+  destination_lng: number | null
   evidence_submitted: boolean
   evidence: null | {
     recipient_name: string
@@ -166,7 +174,7 @@ export default function MyPurchases() {
       if (purchaseIds.length) {
         const { data: freightLoads, error: freightError } = await supabase
           .from('freight_loads')
-          .select('id,pre_order_id,status,driver_delivery_confirmed_at,buyer_receipt_confirmed_at')
+          .select('id,pre_order_id,status,driver_delivery_confirmed_at,buyer_receipt_confirmed_at,driver_id,origin_label,destination_label,origin_lat,origin_lng,destination_lat,destination_lng')
           .in('pre_order_id', purchaseIds)
           .order('created_at', { ascending: false })
         if (freightError) throw freightError
@@ -209,6 +217,13 @@ export default function MyPurchases() {
             status: load.status,
             driver_delivery_confirmed_at: load.driver_delivery_confirmed_at,
             buyer_receipt_confirmed_at: load.buyer_receipt_confirmed_at,
+            driver_id: load.driver_id,
+            origin_label: load.origin_label,
+            destination_label: load.destination_label,
+            origin_lat: load.origin_lat == null ? null : Number(load.origin_lat),
+            origin_lng: load.origin_lng == null ? null : Number(load.origin_lng),
+            destination_lat: load.destination_lat == null ? null : Number(load.destination_lat),
+            destination_lng: load.destination_lng == null ? null : Number(load.destination_lng),
             evidence_submitted: evidenceByLoad.has(load.id),
             evidence: evidenceByLoad.get(load.id) ?? null,
           },
@@ -541,6 +556,9 @@ export default function MyPurchases() {
                         </p>
                       )}
                     </div>
+                  )}
+                  {purchase.payment_status === 'paid' && receipt && receipt.driver_id && (
+                    <BuyerFreightTracking load={receipt} />
                   )}
                   {purchase.payment_status === 'paid' && receipt && (
                     receipt.buyer_receipt_confirmed_at ? (

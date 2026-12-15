@@ -30,22 +30,22 @@ begin
 
   select pg_get_functiondef('public.get_payment_reconciliation_receipt(uuid)'::regprocedure)
     into v_definition;
-  if position('PAYMENT_RECEIPT_FORBIDDEN' in v_definition)=0
+  if position('FINANCIAL_RECEIPT_FORBIDDEN' in v_definition)=0
      or position('bank_credit_reference' in v_definition)=0 then
     raise exception 'PAYMENT_RECONCILIATION_RECEIPT_CONTRACT_INVALID';
   end if;
 
   select pg_get_functiondef('public.get_my_payment_reconciliation_receipts()'::regprocedure)
     into v_definition;
-  if position('buyer_id=auth.uid()' in v_definition)=0
-     or position('reviewer_id=auth.uid()' in v_definition)=0 then
+  if position('can_access_financial_receipt' in v_definition)=0
+     or position('auth.uid()' in v_definition)=0 then
     raise exception 'RECONCILIATION_HISTORY_ACCESS_CONTRACT_INVALID';
   end if;
 
   select pg_get_functiondef('public.get_marketplace_payout_receipt(uuid)'::regprocedure)
     into v_definition;
-  if position('PAYOUT_RECEIPT_FORBIDDEN' in v_definition)=0
-     or position('PAYOUT_NOT_PAID' in v_definition)=0
+  if position('FINANCIAL_RECEIPT_FORBIDDEN' in v_definition)=0
+     or position('MARKETPLACE_PAYOUT_NOT_PAID' in v_definition)=0
      or position('payout_reference' in v_definition)=0
      or position('masked_account_label' in v_definition)=0 then
     raise exception 'PAYOUT_RECEIPT_CONTRACT_INVALID';
@@ -56,20 +56,20 @@ begin
     raise exception 'FINANCIAL_RECEIPTS_BUCKET_MUST_BE_PRIVATE';
   end if;
 
-  if position('p_uid is distinct from auth.uid()' in lower(pg_get_functiondef('public.can_view_financial_receipt(text,uuid,uuid)'::regprocedure)))=0 then
+  if position('p_user_id is distinct from auth.uid()' in lower(pg_get_functiondef('public.can_access_financial_receipt(text,uuid,uuid)'::regprocedure)))=0 then
     raise exception 'RECEIPT_ACCESS_HELPER_MUST_BIND_UID_TO_AUTH_UID';
   end if;
 
   if not exists (
     select 1 from pg_policies
     where schemaname='public' and tablename='financial_receipt_archives'
-      and policyname='financial receipt archives participant read'
+      and policyname='Users read related financial receipt archives'
   ) then raise exception 'RECEIPT_ARCHIVE_RLS_POLICY_MISSING'; end if;
 
   if not exists (
     select 1 from pg_policies
     where schemaname='storage' and tablename='objects'
-      and policyname='financial receipts participant read'
+      and policyname='Related users read archived financial receipts'
   ) then raise exception 'RECEIPT_STORAGE_READ_POLICY_MISSING'; end if;
 
   if has_function_privilege('anon','public.get_my_p2p_operations_page(integer,timestamp with time zone,uuid)','EXECUTE') then

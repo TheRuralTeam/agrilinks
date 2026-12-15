@@ -19,6 +19,7 @@ import {
 import 'leaflet/dist/leaflet.css';
 import { FreightRouteMap, FreightPointSelection } from '../components/FreightRouteMap';
 import { FreightDeliveryEvidenceDialog } from '../components/freight/FreightDeliveryEvidenceDialog';
+import SupplierHandoverEvidenceViewer from '../components/SupplierHandoverEvidenceViewer';
 import { supabase } from '../integrations/supabase/client';
 import { useAuth } from '../contexts/AuthContext';
 import { useCanAct } from '../hooks/useCanAct';
@@ -32,9 +33,8 @@ import {
 } from '../lib/freightGeo';
 import { toast } from 'sonner';
 import {
-  createQueuedFreightLocation,
-  flushFreightLocationOutbox,
-  freightLocationOutbox,
+  enqueueFreightLocationSample,
+  flushFreightLocationQueue,
 } from '../lib/freightLocationOutbox';
 import { downloadFreightLoadPdf } from '../lib/freightPdf';
 import Loader from '../components/ui/Loader';
@@ -42,7 +42,6 @@ import Loader from '../components/ui/Loader';
 interface FreightLoad {
   id: string;
   vehicle_id?: string | null;
-  qr_token: string;
   pre_order_id: string | null;
   created_by: string;
   product_name: string;
@@ -365,7 +364,7 @@ const ProximasCargas = () => {
       const pageSize = 500;
 
       for (let offset = 0; ; offset += pageSize) {
-        let request = supabase.from('freight_loads').select('*');
+        let request = supabase.from('freight_loads').select('id,vehicle_id,pre_order_id,created_by,product_name,weight_kg,origin_label,destination_label,pickup_date,offered_price,currency,status,driver_id,driver_quote_status,driver_offered_price,buyer_quote_approved,supplier_quote_approved,notes,origin_lat,origin_lng,destination_lat,destination_lng,in_transit_at,supplier_handover_confirmed_at');
 
         // Filter before pagination so unrelated historical loads cannot hide
         // dispatchable requests from the driver's first page.
@@ -716,24 +715,8 @@ const ProximasCargas = () => {
 
       locationFlushInFlightRef.current.add(load.id);
       try {
-        await flushFreightLocationOutbox(load.id, freightLocationOutbox, async (sample) => {
-          const { error } = await supabase.rpc('record_freight_load_location_sample', {
-            p_freight_load_id: sample.freight_load_id,
-            p_sample_id: sample.sample_id,
-            p_latitude: sample.latitude,
-            p_longitude: sample.longitude,
-            p_accuracy_m: sample.accuracy_m,
-            p_speed_mps: sample.speed_mps,
-            p_heading_deg: sample.heading_deg,
-            p_sampled_at: sample.recorded_at,
-          });
-
-          if (error) {
-            const syncError = new Error(error.message) as Error & { code?: string };
-            syncError.code = error.code;
-            throw syncError;
-          }
-        });
+        const result = await flushFreightLocationQueue(load.id);
+        if (result.error) throw result.error;
 
         locationRetryAttemptRef.current = 0;
         locationRetryAtRef.current = 0;
@@ -774,9 +757,8 @@ const ProximasCargas = () => {
 
     const persistLocation = async (location: FreightLoadLocation) => {
       try {
-        const queuedSample = createQueuedFreightLocation(location);
-        // Persist before any network request so a refresh or tab close cannot lose it.
-        await freightLocationOutbox.enqueue(queuedSample);
+        // Encrypt and persist before any network request so a refresh or tab close cannot lose it.
+        await enqueueFreightLocationSample(load.id, location);
         setDriverLocations((previous) => ({ ...previous, [load.id]: location }));
         if (navigator.onLine) await flushPending();
       } catch (error) {
@@ -1225,10 +1207,17 @@ const ProximasCargas = () => {
     if (load.status !== 'accepted' && load.status !== 'at_pickup') return;
     const nextStatus = load.status === 'accepted' ? 'at_pickup' : 'in_transit';
     setBusyId(load.id);
-    const { error } = await supabase.rpc('advance_freight_load_status', { p_freight_load_id: load.id, p_status: nextStatus });
+    const result = load.status === 'at_pickup'
+      ? await (supabase as any).rpc('confirm_supplier_handover_receipt', { p_freight_load_id: load.id })
+      : await supabase.rpc('advance_freight_load_status', { p_freight_load_id: load.id, p_status: nextStatus });
     setBusyId(null);
-    if (error) {
-      toast.error(error?.message || 'Não foi possível actualizar.');
+    if (result.error) {
+      const message = result.error.message || '';
+      toast.error(message.includes('VEHICLE_NOT_APPROVED')
+        ? 'O veículo ainda aguarda aprovação documental. O transporte não pode iniciar.'
+        : message.includes('must be paid') || message.includes('must be paid')
+          ? 'O pagamento do pedido ainda não foi confirmado de forma independente.'
+          : message || 'Não foi possível actualizar.');
       return;
     }
     if (nextStatus === 'in_transit') startLocationSharing({ ...load, status: 'in_transit' });
@@ -2154,18 +2143,11 @@ const ProximasCargas = () => {
                   </div>
                 ) : isAssignedDriver && load.status === 'at_pickup' ? (
                   load.supplier_handover_confirmed_at ? (
-                    <button
-                      disabled={busyId === load.id}
-                      onClick={() => void advance(load)}
-                      style={{
-                        marginTop: 14, width: '100%', padding: '12px 16px',
-                        borderRadius: 12, border: 'none', background: T.green,
-                        color: T.white, fontFamily: FONT, fontSize: 14,
-                        fontWeight: 800, cursor: 'pointer',
-                      }}
-                    >
-                      {busyId === load.id ? 'A confirmar…' : 'Confirmar que recebi a carga · iniciar GPS'}
-                    </button>
+                    <SupplierHandoverEvidenceViewer
+                      freightLoadId={load.id}
+                      onConfirm={() => void advance(load)}
+                      confirming={busyId === load.id}
+                    />
                   ) : (
                     <p role="status" style={{ margin: '14px 0 0', padding: 12, borderRadius: 10, background: T.goldBg, color: T.ink, fontSize: 12, lineHeight: 1.5 }}>
                       Chegaste ao ponto de recolha. Aguarda a confirmação do fornecedor antes de iniciar a viagem.

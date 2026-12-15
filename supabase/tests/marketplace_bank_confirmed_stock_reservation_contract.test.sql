@@ -9,6 +9,7 @@ DECLARE
   v_release text;
   v_guard text;
   v_admin_accept text;
+  v_admin_freight_accept text;
   v_supplier_accept text;
 BEGIN
   v_pre_order_trigger := pg_get_functiondef(
@@ -61,6 +62,16 @@ BEGIN
      OR position('stock_reserved=CASE' IN v_admin_accept) > 0
      OR position('stock_reserved = CASE' IN v_admin_accept) > 0 THEN
     RAISE EXCEPTION 'ADMIN_COMMERCIAL_ACCEPTANCE_MUST_NOT_RESERVE_STOCK';
+  END IF;
+
+  v_admin_freight_accept := pg_get_functiondef(
+    'public.admin_accept_pre_order_with_freight(uuid,numeric)'::regprocedure
+  );
+  IF position('reserved_quantity' IN v_admin_freight_accept) > 0
+     OR position('stock_reserved = true' IN lower(v_admin_freight_accept)) > 0
+     OR position('interval ''5 minutes''' IN lower(v_admin_freight_accept)) > 0
+     OR position('reservation_expires_at = null' IN lower(v_admin_freight_accept)) = 0 THEN
+    RAISE EXCEPTION 'ADMIN_FREIGHT_ACCEPTANCE_MUST_NOT_RESERVE_OR_EXPIRE_STOCK';
   END IF;
 
   v_supplier_accept := pg_get_functiondef(

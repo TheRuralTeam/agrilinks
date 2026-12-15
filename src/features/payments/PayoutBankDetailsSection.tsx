@@ -12,6 +12,8 @@ type Status = {
   status: "pending" | "verified" | "rejected" | "disabled";
   rejection_reason: string | null;
   verified_at: string | null;
+  bank_name: string | null;
+  account_identifier_type: "nib" | "iban" | "account_number" | null;
 };
 
 type FormState = {
@@ -67,11 +69,18 @@ export default function PayoutBankDetailsSection({
     setLoading(true);
     setLoadError(false);
     try {
-      const { data, error } = await supabase.rpc("get_my_marketplace_payout_beneficiary_status");
+      const { data, error } = await (supabase as any).rpc("get_my_marketplace_payout_beneficiary_status_v2");
       if (error) throw error;
       const row = data?.[0] ?? null;
       setRecord(row as Status | null);
-      if (row?.account_holder) setForm((current) => ({ ...current, holder: row.account_holder }));
+      if (row?.account_holder || row?.bank_name || row?.account_identifier_type) {
+        setForm((current) => ({
+          ...current,
+          holder: row.account_holder ?? current.holder,
+          bank: row.bank_name ?? current.bank,
+          type: row.account_identifier_type ?? current.type,
+        }));
+      }
     } catch (error) {
       console.error("Payout beneficiary status:", error);
       setLoadError(true);
@@ -180,7 +189,7 @@ export default function PayoutBankDetailsSection({
             )}
             {labels[record.status]}
           </p>
-          <p>{record.masked_account_label} · Titular: {record.account_holder}</p>
+          <p>{record.bank_name ? `${record.bank_name} · ` : ""}{record.account_identifier_type?.toUpperCase() ?? "Conta bancária"} · {record.masked_account_label} · Titular: {record.account_holder}</p>
           {record.rejection_reason && (
             <p className="mt-1 text-amber-700">Motivo: {record.rejection_reason}</p>
           )}

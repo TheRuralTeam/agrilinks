@@ -5,6 +5,7 @@ import { Input } from "../components/ui/input";
 import { Textarea } from "../components/ui/textarea";
 import { supabase } from "../integrations/supabase/client";
 import { toast } from "sonner";
+import { downloadPaymentReconciliationReceipt } from "../features/finance/financialTransactionReceipts";
 
 type PendingPayment = {
   payment_intent_id: string;
@@ -111,6 +112,13 @@ export default function AdminManualPaymentReconciliation() {
         return;
       }
       toast.success("Crédito bancário reconciliado, stock reservado e pré-compra marcada como paga.");
+      try {
+        await downloadPaymentReconciliationReceipt(payment.payment_intent_id);
+        toast.success("Comprovativo de reconciliação gerado e arquivado.");
+      } catch (receiptError) {
+        console.error("Falha ao arquivar comprovativo de reconciliação:", receiptError);
+        toast.error("O crédito foi reconciliado, mas o PDF não foi arquivado. Gere o comprovativo novamente a partir do histórico.");
+      }
       setExpandedId(null);
       await load();
     } catch (error: any) {
