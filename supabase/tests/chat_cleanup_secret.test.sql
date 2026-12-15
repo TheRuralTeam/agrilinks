@@ -9,7 +9,6 @@ begin
 end
 $acl$;
 
-select set_config('request.jwt.claim.role','service_role',false);
 set role service_role;
 do $secret$
 begin
