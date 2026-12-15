@@ -20,6 +20,7 @@ import {
   fetchMyP2PBeneficiary,
   fetchMyP2PMatches,
   fetchMyP2POrders,
+  fetchMyP2POrdersPage,
   fetchP2PManualBankEnabled,
   openP2PDispute,
   submitP2PPaymentTrace,
@@ -35,6 +36,7 @@ import {
 import { supabase } from '../integrations/supabase/client'
 import { downloadP2PTransactionReceipt, fetchP2PTransactionHistory, type P2PHistoryEvent } from '../features/p2p/p2pReceipts'
 import { downloadMarketplaceTransactionReceipt } from '../features/orders/transactionReceipts'
+import FinancialReceiptArchiveHistory from '../components/finance/FinancialReceiptArchiveHistory'
 import { FONT, T } from '../lib/brand'
 
 const channels: { id: P2PPaymentChannel; label: string }[] = [
@@ -91,6 +93,8 @@ export default function P2PBeneficiaryPage() {
   const [selectedChannels, setSelectedChannels] = useState<P2PPaymentChannel[]>(['unitel_money'])
   const [paymentAccount, setPaymentAccount] = useState<P2PAccount | null>(null)
   const [buyerP2POrders, setBuyerP2POrders] = useState<P2POrder[]>([])
+  const [buyerHistoryHasMore, setBuyerHistoryHasMore] = useState(false)
+  const [buyerHistoryLoading, setBuyerHistoryLoading] = useState(false)
   const [buyerProofOrderId, setBuyerProofOrderId] = useState<string | null>(null)
   const [buyerProofReference, setBuyerProofReference] = useState('')
   const [buyerSourceBankName, setBuyerSourceBankName] = useState('')
@@ -112,7 +116,9 @@ export default function P2PBeneficiaryPage() {
       const [app, ben] = await Promise.all([fetchMyP2PApplication(), fetchMyP2PBeneficiary()])
       setApplication(app)
       setBeneficiary(ben)
-      setBuyerP2POrders(await fetchMyP2POrders())
+      const firstHistoryPage = await fetchMyP2POrdersPage({ limit: 50 })
+      setBuyerP2POrders(firstHistoryPage)
+      setBuyerHistoryHasMore(firstHistoryPage.length === 50)
       if (ben) {
         const [acc, m, o] = await Promise.all([
           fetchMyP2PAccounts(ben.id),
@@ -145,6 +151,21 @@ export default function P2PBeneficiaryPage() {
       setLoading(false)
     }
   }, [user?.id, canReview, p2pEnabled])
+
+  const loadMoreBuyerHistory = async () => {
+    const last = buyerP2POrders[buyerP2POrders.length - 1]
+    if (!last || buyerHistoryLoading || !buyerHistoryHasMore) return
+    setBuyerHistoryLoading(true)
+    try {
+      const next = await fetchMyP2POrdersPage({ limit: 50, beforeCreatedAt: last.created_at, beforeId: last.id })
+      setBuyerP2POrders((current) => [...current, ...next])
+      setBuyerHistoryHasMore(next.length === 50)
+    } catch (error: any) {
+      toast({ title: 'Histórico P2P', description: error?.message ?? 'Não foi possível carregar mais operações.', variant: 'destructive' })
+    } finally {
+      setBuyerHistoryLoading(false)
+    }
+  }
 
   useEffect(() => {
     let active = true
@@ -576,6 +597,7 @@ export default function P2PBeneficiaryPage() {
                   </div>
                 </div>
               )}
+              <FinancialReceiptArchiveHistory receiptType="p2p" entityId={order.id} />
               </div>
             ))}
           </CardContent>
@@ -639,6 +661,7 @@ export default function P2PBeneficiaryPage() {
                       </div>
                     </div>
                   )}
+                <FinancialReceiptArchiveHistory receiptType="p2p" entityId={order.id} />
                 </div>
               ))}
             </CardContent>
