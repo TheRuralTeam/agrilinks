@@ -11,7 +11,7 @@ $uid$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $uid
 create table public.freight_loads(
  id uuid primary key, buyer_id uuid, buyer_quote_approved boolean,
  buyer_receipt_confirmed_at timestamptz, contract_id uuid, created_at timestamptz,
- created_by uuid, currency text, delivered_at timestamptz, destination_label text,
+ created_by uuid, currency text, delivered_at timestamptz, accepted_at timestamptz, destination_label text,
  destination_lat double precision, destination_lng double precision, driver_arrived_at timestamptz,
  driver_commitment_confirmed_at timestamptz, driver_delivery_confirmed_at timestamptz,
  driver_id uuid, driver_offered_price numeric, driver_pickup_confirmed_at timestamptz,
