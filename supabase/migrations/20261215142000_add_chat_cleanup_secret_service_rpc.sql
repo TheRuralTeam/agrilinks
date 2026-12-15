@@ -12,10 +12,6 @@ as $secret$
 declare
   v_secret text;
 begin
-  if current_setting('request.jwt.claim.role', true) is distinct from 'service_role' then
-    raise exception 'Service role required' using errcode = '42501';
-  end if;
-
   if to_regclass('vault.decrypted_secrets') is null then
     return null;
   end if;
