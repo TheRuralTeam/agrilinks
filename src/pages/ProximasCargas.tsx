@@ -1212,7 +1212,12 @@ const ProximasCargas = () => {
       : await supabase.rpc('advance_freight_load_status', { p_freight_load_id: load.id, p_status: nextStatus });
     setBusyId(null);
     if (result.error) {
-      toast.error(result.error?.message || 'Não foi possível actualizar.');
+      const message = result.error.message || '';
+      toast.error(message.includes('VEHICLE_NOT_APPROVED')
+        ? 'O veículo ainda aguarda aprovação documental. O transporte não pode iniciar.'
+        : message.includes('must be paid') || message.includes('must be paid')
+          ? 'O pagamento do pedido ainda não foi confirmado de forma independente.'
+          : message || 'Não foi possível actualizar.');
       return;
     }
     if (nextStatus === 'in_transit') startLocationSharing({ ...load, status: 'in_transit' });
