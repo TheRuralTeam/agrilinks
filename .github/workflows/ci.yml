@@ -183,6 +183,16 @@ jobs:
           $test$;
           SQL
 
+      - name: Verificar segredo Vault do worker de limpeza agendada
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb -h localhost -U postgres chat_cleanup_secret_test
+          psql -h localhost -U postgres -d chat_cleanup_secret_test -v ON_ERROR_STOP=1 -f supabase/tests/chat_cleanup_secret_fixture.sql
+          psql -h localhost -U postgres -d chat_cleanup_secret_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261215142000_add_chat_cleanup_secret_service_rpc.sql
+          psql -h localhost -U postgres -d chat_cleanup_secret_test -v ON_ERROR_STOP=1 -f supabase/tests/chat_cleanup_secret.test.sql
+
       - name: Verificar ACLs das funções trigger de retenção histórica
         env:
           PGPASSWORD: postgres
