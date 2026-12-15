@@ -251,6 +251,7 @@ declare
   v_email_verified boolean;
   v_load public.freight_loads%rowtype;
   v_order public.pre_orders%rowtype;
+  v_vehicle public.driver_vehicles%rowtype;
   v_evidence_id uuid;
   v_acknowledged_at timestamptz;
 begin
@@ -280,6 +281,13 @@ begin
   end if;
   if v_load.vehicle_id is null then
     raise exception 'An assigned vehicle is required before handover acknowledgement' using errcode = '42501';
+  end if;
+  select dv.* into v_vehicle
+  from public.driver_vehicles dv
+  where dv.id=v_load.vehicle_id and dv.driver_id=v_actor
+  for update;
+  if not found or v_vehicle.verification_status is distinct from 'approved' or v_vehicle.is_active is distinct from true then
+    raise exception 'VEHICLE_NOT_APPROVED' using errcode = '42501';
   end if;
   if v_load.pre_order_id is not null then
     select po.* into v_order
