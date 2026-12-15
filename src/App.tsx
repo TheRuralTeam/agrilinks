@@ -501,7 +501,7 @@ const AppRoutes = () => {
         <Route
           path="/admindashboard"
           element={
-            <PermissionRoute permissions={['view_analytics']}>
+            <PermissionRoute permissions={['view_analytics', 'manage_admins', 'manage_payments']} allowRootAdmins>
               <AdminDashboard />
             </PermissionRoute>
           }
