@@ -499,14 +499,23 @@ grant execute on function public.record_freight_load_location_batch(uuid, uuid, 
 
 revoke all on function public.confirm_supplier_handover(uuid) from public, anon, authenticated;
 
--- Retire the timestamp-only legacy RPC. The Web flow now requires supplier
--- evidence plus an explicit driver acknowledgement before the load can depart.
-do $legacy$
+-- Keep the legacy signature for older clients, but make it fail closed:
+-- timestamp-only confirmation can no longer represent physical custody.
+create or replace function public.confirm_freight_handover(p_freight_load_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $legacy$
 begin
-  if to_regprocedure('public.confirm_freight_handover(uuid)') is not null then
-    execute 'revoke all on function public.confirm_freight_handover(uuid) from public, anon, authenticated';
-  end if;
+  raise exception 'SUPPLIER_HANDOVER_EVIDENCE_REQUIRED'
+    using errcode = '42501';
 end;
 $legacy$;
+
+revoke all on function public.confirm_freight_handover(uuid) from public, anon, authenticated;
+grant execute on function public.confirm_freight_handover(uuid) to authenticated;
+comment on function public.confirm_freight_handover(uuid) is
+  'Deprecated fail-closed compatibility endpoint. Supplier handover requires submit_supplier_handover_evidence and driver acknowledgement.';
 
 commit;
