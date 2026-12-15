@@ -2,6 +2,16 @@
 
 Esta pasta reúne documentação de arquitectura, operação, segurança, QA e publicação. O [README principal](../README.md) continua a ser o painel executivo de tarefas; os documentos abaixo guardam procedimentos e critérios detalhados.
 
+## Encerramento de produção — 15-12-2026
+
+Documentação criada para fechar o ciclo de backup, restauro, reconciliação e validação real do Marketplace:
+
+- [Plano de encerramento técnico e entrada segura em produção](operations/PRODUCTION_CLOSEOUT_RUNBOOK_2026-12-15.md)
+- [Backup, restauro e reconciliação estrutural do Supabase](operations/BACKUP_RESTORE_AND_SCHEMA_RECONCILIATION_2026-12-15.md)
+- [Matriz de aceitação financeira e E2E do Marketplace](qa/MARKETPLACE_FINANCIAL_E2E_ACCEPTANCE_2026-12-15.md)
+
+Os documentos registam o estado observado em 15-12-2026 e distinguem explicitamente CI, clean replay, aplicação remota, Preview, Production e validação E2E. A documentação não autoriza nem executa alterações no Supabase ou deployments.
+
 ## Índice
 
 | Documento | Finalidade |
