@@ -2,6 +2,7 @@
 DO $contract$
 DECLARE
   v_pre_order_trigger text;
+  v_pre_order_trigger_count integer;
   v_payment_confirmation text;
   v_consume text;
   v_release text;
@@ -16,14 +17,14 @@ BEGIN
     RAISE EXCEPTION 'PRE_ORDER_CREATION_MUST_NOT_RESERVE_STOCK';
   END IF;
 
-  IF NOT EXISTS (
-    SELECT 1
-    FROM pg_trigger
-    WHERE tgrelid = 'public.pre_orders'::regclass
-      AND tgfoid = 'public.validate_pre_order_delivery_coordinates()'::regprocedure
-      AND NOT tgisinternal
-  ) THEN
-    RAISE EXCEPTION 'PRE_ORDER_VALIDATION_TRIGGER_MISSING';
+  SELECT count(*) INTO v_pre_order_trigger_count
+  FROM pg_trigger
+  WHERE tgrelid = 'public.pre_orders'::regclass
+    AND tgfoid = 'public.validate_pre_order_delivery_coordinates()'::regprocedure
+    AND NOT tgisinternal;
+
+  IF v_pre_order_trigger_count <> 1 THEN
+    RAISE EXCEPTION 'PRE_ORDER_VALIDATION_TRIGGER_COUNT_MUST_BE_ONE: %', v_pre_order_trigger_count;
   END IF;
 
   v_payment_confirmation := pg_get_functiondef(
