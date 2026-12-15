@@ -483,6 +483,20 @@ export default function P2PBeneficiaryPage() {
         </div>
       </header>
 
+      {!livePaymentsEnabled && (
+        <Card className="border-amber-300 bg-amber-50/70">
+          <CardContent className="flex items-start gap-3 p-4">
+            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-amber-800" />
+            <div>
+              <p className="font-medium text-amber-950">Onboarding disponível · pagamentos reais desactivados</p>
+              <p className="mt-1 text-sm text-amber-900">
+                Pode concluir a candidatura e a verificação de beneficiário. A criação de ordens, correspondência de pagamentos e transferências P2P continuam bloqueadas até à aprovação separada dos controlos financeiros.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {!beneficiary && (
         <Card>
           <CardHeader><CardTitle className="text-base">Tornar-se beneficiário oficial</CardTitle></CardHeader>
