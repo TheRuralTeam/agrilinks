@@ -18,6 +18,7 @@ begin
   raise exception 'QR token remains directly readable';
  end if;
  if not has_column_privilege('authenticated','public.freight_loads','id','SELECT')
+   or not has_column_privilege('authenticated','public.freight_loads','accepted_at','SELECT')
    or not has_column_privilege('authenticated','public.freight_loads','buyer_quote_approved','SELECT') then
   raise exception 'Safe freight columns are not readable';
  end if;
