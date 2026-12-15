@@ -28,7 +28,7 @@ import {
 } from "../lib/chatEncryption";
 import type { ChatAttachmentMetadata } from "../lib/chatEncryption";
 import ChatAttachment from "../components/ChatAttachment";
-import { formatChatLastSeen } from "../lib/chatPresence";
+import { formatChatLastSeen, isChatHeartbeatFresh } from "../lib/chatPresence";
 
 // --- Branding Tokens ---
 import { FONT, R, T } from '../lib/brand';
@@ -376,7 +376,13 @@ const Messages = () => {
       const { data, error } = await supabase.rpc("get_chat_last_seen", {
         p_user_id: otherParticipantId,
       });
-      if (!error && active) setLastSeenAt(data);
+      if (!error && active) {
+        setLastSeenAt(data);
+        // Heartbeats are written every 20 seconds. Use a short freshness window
+        // as a fallback while the private Realtime Presence snapshot catches up.
+        if (isChatHeartbeatFresh(data)) setIsOnline(true);
+        else setIsOnline(false);
+      }
     };
     const presenceChannel = supabase.channel(`user-presence:${otherParticipantId}`, {
       config: { presence: { key: otherParticipantId }, private: true },
@@ -384,9 +390,18 @@ const Messages = () => {
 
     const refreshPresence = () => {
       const state = presenceChannel.presenceState();
-      const peerIsPresent = Object.prototype.hasOwnProperty.call(state, otherParticipantId);
-      if (active) setIsOnline(peerIsPresent);
-      if (!peerIsPresent) void refreshLastSeen();
+      const peerIsPresent =
+        Object.prototype.hasOwnProperty.call(state, otherParticipantId) ||
+        Object.values(state).some((presences) =>
+          presences.some((presence) => presence.user_id === otherParticipantId),
+        );
+      if (peerIsPresent) {
+        if (active) setIsOnline(true);
+        return;
+      }
+      // An empty initial snapshot is not sufficient to mark a recently active
+      // account offline; confirm against its authenticated heartbeat first.
+      void refreshLastSeen();
     };
 
     presenceChannel
