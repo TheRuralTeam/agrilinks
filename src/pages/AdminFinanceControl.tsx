@@ -96,7 +96,6 @@ export default function AdminFinanceControl() {
     const applicationId = item.application_id
     if (!applicationId) return
     const draft = reviewDraft(applicationId)
-    if (decision === 'approved' && !draft.evidenceReference.trim()) return
     if (decision === 'rejected' && draft.reason.trim().length < 4) return
     setBusyId(applicationId)
     try {
@@ -147,7 +146,7 @@ export default function AdminFinanceControl() {
     setBusyId(item.beneficiary_id)
     try {
       await setP2PBeneficiaryControl({ beneficiaryId: item.beneficiary_id, action, reason })
-      toast.success(action === 'ban' ? 'Beneficiário banido' : action === 'suspend' ? 'Beneficiário suspenso' : 'Beneficiário reintegrado')
+      toast.success(action === 'ban' ? 'Beneficiário banido' : action === 'suspend' ? 'Beneficiário suspenso' : 'Operador P2P activado após validações')
       await refresh(true)
       setHistoryByBeneficiary((current) => {
         const next = { ...current }
