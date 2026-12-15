@@ -1,4 +1,20 @@
 /**
+ * A recent authenticated heartbeat is evidence that the account is active,
+ * even if a Realtime Presence snapshot has not propagated yet.
+ */
+export function isChatHeartbeatFresh(
+  lastSeenAt: string | null,
+  now = new Date(),
+  maxAgeMs = 45_000,
+): boolean {
+  if (!lastSeenAt) return false;
+  const timestamp = new Date(lastSeenAt).getTime();
+  if (!Number.isFinite(timestamp)) return false;
+  const ageMs = now.getTime() - timestamp;
+  return ageMs >= -5_000 && ageMs <= maxAgeMs;
+}
+
+/**
  * Human-readable offline state for the direct chat.
  * The timestamp is the last persisted heartbeat, not a claim of millisecond
  * precision about when a device disconnected.
