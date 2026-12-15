@@ -189,11 +189,11 @@ jobs:
         run: |
           set -euo pipefail
           psql -h localhost -U postgres -d email_outbox_test -v ON_ERROR_STOP=1 <<'SQL'
-          CREATE OR REPLACE FUNCTION public.prevent_freight_load_delete_with_history() RETURNS trigger LANGUAGE plpgsql AS $ BEGIN RETURN OLD; END; $;
-          CREATE OR REPLACE FUNCTION public.prevent_order_delete_with_history() RETURNS trigger LANGUAGE plpgsql AS $ BEGIN RETURN OLD; END; $;
-          CREATE OR REPLACE FUNCTION public.prevent_pre_order_delete_with_history() RETURNS trigger LANGUAGE plpgsql AS $ BEGIN RETURN OLD; END; $;
-          CREATE OR REPLACE FUNCTION public.prevent_product_delete_with_marketplace_history() RETURNS trigger LANGUAGE plpgsql AS $ BEGIN RETURN OLD; END; $;
-          CREATE OR REPLACE FUNCTION public.prevent_user_delete_with_retained_history() RETURNS trigger LANGUAGE plpgsql AS $ BEGIN RETURN OLD; END; $;
+          CREATE OR REPLACE FUNCTION public.prevent_freight_load_delete_with_history() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN OLD; END;';
+          CREATE OR REPLACE FUNCTION public.prevent_order_delete_with_history() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN OLD; END;';
+          CREATE OR REPLACE FUNCTION public.prevent_pre_order_delete_with_history() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN OLD; END;';
+          CREATE OR REPLACE FUNCTION public.prevent_product_delete_with_marketplace_history() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN OLD; END;';
+          CREATE OR REPLACE FUNCTION public.prevent_user_delete_with_retained_history() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN OLD; END;';
           SQL
           psql -h localhost -U postgres -d email_outbox_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261215133000_revoke_public_execute_on_history_guard_triggers.sql
           psql -h localhost -U postgres -d email_outbox_test -v ON_ERROR_STOP=1 <<'SQL'
