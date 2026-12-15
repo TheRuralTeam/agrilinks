@@ -48,7 +48,7 @@ BEGIN
       SELECT 1
       FROM public.driver_licenses AS dl
       WHERE dl.driver_id = u.id
-        AND dl.verification_status <> 'rejected'
+        AND dl.verification_status = 'approved'
         AND dl.issued_at <= current_date
         AND dl.expires_at >= current_date
     )
@@ -57,7 +57,7 @@ BEGIN
       FROM public.driver_vehicles AS dv
       WHERE dv.driver_id = u.id
         AND dv.is_active IS TRUE
-        AND dv.verification_status <> 'rejected'
+        AND dv.verification_status = 'approved'
         AND dv.capacity_kg >= NEW.weight_kg
         AND dv.brakes_ok IS TRUE
         AND dv.tires_ok IS TRUE

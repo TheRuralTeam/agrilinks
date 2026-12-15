@@ -6,6 +6,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../integrations/supabase/client';
 import { respondToPreOrder } from '../features/orders/adminPreOrderService';
 import { R, T } from '../lib/brand';
+import { fetchMyFreightProposals, respondToFreightProposal, type FreightProposal } from '../features/freight/freightProposalService';
 
 interface SupplierOrder {
   id: string;
@@ -18,6 +19,7 @@ interface SupplierOrder {
   total_price: number | null;
   created_at: string;
   product_name: string;
+  product_unit_snapshot: string | null;
   buyer_name: string;
   buyer_phone: string;
 }
@@ -38,10 +40,13 @@ export default function SupplierOrders() {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [tab, setTab] = useState<'pending' | 'closed'>('pending');
+  const [freightProposals, setFreightProposals] = useState<FreightProposal[]>([]);
+  const [freightProposalError, setFreightProposalError] = useState<string | null>(null);
 
   const loadOrders = useCallback(async () => {
     if (!user?.id) {
       setOrders([]);
+      setFreightProposals([]);
       setLoading(false);
       return;
     }
@@ -57,13 +62,14 @@ export default function SupplierOrders() {
       const productIds = (products || []).map((product) => product.id);
       if (productIds.length === 0) {
         setOrders([]);
+        setFreightProposals([]);
         return;
       }
 
       const { data, error } = await supabase
         .from('pre_orders')
         .select(
-          'id,product_id,user_id,quantity,location,status,payment_status,total_price,created_at'
+          'id,product_id,user_id,quantity,location,status,payment_status,total_price,created_at,product_unit_snapshot'
         )
         .in('product_id', productIds)
         .is('deleted_at', null)
@@ -71,8 +77,11 @@ export default function SupplierOrders() {
       if (error) throw error;
 
       const buyerIds = [...new Set((data || []).map((order) => order.user_id).filter(Boolean))];
-      const productNames = new Map(
-        (products || []).map((product) => [product.id, product.product_type])
+      const productDetails = new Map(
+        (products || []).map((product) => [
+          product.id,
+          { name: product.product_type },
+        ])
       );
       let buyerNames = new Map<string, { full_name: string; phone: string }>();
 
@@ -95,12 +104,21 @@ export default function SupplierOrders() {
           const buyer = buyerNames.get(order.user_id);
           return {
             ...order,
-            product_name: productNames.get(order.product_id) || 'Produto',
+            product_name: productDetails.get(order.product_id)?.name || 'Produto',
+            product_unit_snapshot: order.product_unit_snapshot || null,
             buyer_name: buyer?.full_name || 'Comprador',
             buyer_phone: buyer?.phone || '',
           } as SupplierOrder;
         })
       );
+      try {
+        const proposals = await fetchMyFreightProposals();
+        setFreightProposals(proposals.filter((proposal) => proposal.supplier_id === user.id));
+        setFreightProposalError(null);
+      } catch (proposalError) {
+        setFreightProposals([]);
+        setFreightProposalError(proposalError instanceof Error ? proposalError.message : 'Não foi possível consultar propostas de transporte.');
+      }
     } catch (error) {
       console.error('Erro ao carregar pedidos do fornecedor:', error);
       toast.error(error instanceof Error ? error.message : 'Não foi possível carregar os pedidos.');
@@ -118,6 +136,9 @@ export default function SupplierOrders() {
 
     const channel = supabase
       .channel(`supplier-preorders-${user.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_load_proposals', filter: `supplier_id=eq.${user.id}` }, () => {
+        void loadOrders();
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'pre_orders' }, () => {
         void loadOrders();
       })
@@ -127,6 +148,22 @@ export default function SupplierOrders() {
       void supabase.removeChannel(channel);
     };
   }, [user?.id, loadOrders]);
+
+  const decideFreightProposal = async (orderId: string, proposalId: string, approved: boolean) => {
+    if (busyId) return;
+    setBusyId(orderId);
+    try {
+      await respondToFreightProposal(proposalId, approved);
+      toast.success(approved
+        ? 'Proposta de transporte aprovada. O motorista e o veículo foram atribuídos.'
+        : 'Proposta recusada. O comprador já pode seleccionar outra oferta.');
+      await loadOrders();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'A resposta à proposta não foi confirmada.');
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const respond = async (order: SupplierOrder, status: 'accepted' | 'rejected') => {
     if (busyId) return;
@@ -184,19 +221,20 @@ export default function SupplierOrders() {
   const orderCard = (order: SupplierOrder) => {
     const t = tone(order.status);
     const busy = busyId === order.id;
+    const selectedFreightProposals = freightProposals.filter((proposal) => proposal.pre_order_id === order.id && proposal.status === 'selected');
     return (
       <article
         key={order.id}
         style={{
           background: T.white,
           borderRadius: R.md,
-          padding: 16,
+          padding: 'clamp(12px, 2.5vw, 16px)',
           display: 'flex',
           flexDirection: 'column',
           gap: 14,
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
           <div
             aria-hidden="true"
             style={{
@@ -253,17 +291,21 @@ export default function SupplierOrders() {
               color: t.fg,
               fontSize: 12.5,
               fontWeight: 700,
+              maxWidth: '100%',
+              whiteSpace: 'normal',
+              overflowWrap: 'anywhere',
+              textAlign: 'center',
             }}
           >
             {statusLabel[order.status] || order.status}
           </span>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 8 }}>
           <div style={{ background: T.g50, borderRadius: R.md, padding: '10px 12px' }}>
             <p style={{ margin: 0, fontSize: 12.5, color: T.mid, fontWeight: 600 }}>Quantidade</p>
             <p style={{ margin: '3px 0 0', fontSize: 16, fontWeight: 800, color: T.ink }}>
-              {Number(order.quantity).toLocaleString('pt-AO')} kg
+              {Number(order.quantity).toLocaleString('pt-AO')} {order.product_unit_snapshot || 'Unidade não registada'}
             </p>
           </div>
           <div style={{ background: T.g50, borderRadius: R.md, padding: '10px 12px' }}>
@@ -324,14 +366,40 @@ export default function SupplierOrders() {
           )}
         </div>
 
+        {selectedFreightProposals.length > 0 && (
+          <section aria-label="Propostas de transporte seleccionadas" style={{ display: 'grid', gap: 10, padding: 12, border: `1px solid ${T.rule}`, borderRadius: R.md }}>
+            <div>
+              <strong style={{ color: T.ink, fontSize: 14 }}>Proposta de transporte à tua aprovação</strong>
+              <p style={{ margin: '4px 0 0', color: T.mid, fontSize: 12.5, lineHeight: 1.5 }}>O comprador escolheu esta oferta. Aprova apenas se concordares com o preço e as condições. A atribuição do motorista só acontece depois desta decisão.</p>
+            </div>
+            {selectedFreightProposals.map((proposal) => (
+              <div key={proposal.id} style={{ display: 'grid', gap: 8, padding: 10, background: T.g50, borderRadius: R.md }}>
+                <div>
+                  <p style={{ margin: 0, color: T.ink, fontWeight: 800 }}>{proposal.driver_display_name} · {proposal.vehicle_display_name}</p>
+                  <p style={{ margin: '3px 0 0', color: T.mid, fontSize: 12 }}>{proposal.origin_label} → {proposal.destination_label}</p>
+                  <p style={{ margin: '3px 0 0', color: T.mid, fontSize: 12 }}>{Number(proposal.weight_kg).toLocaleString('pt-AO')} kg · {Number(proposal.route_distance_km).toLocaleString('pt-AO')} km · {Number(proposal.route_duration_minutes).toLocaleString('pt-AO')} min</p>
+                  <p style={{ margin: '5px 0 0', color: T.g900, fontWeight: 900 }}>{Number(proposal.price).toLocaleString('pt-AO')} {proposal.currency}</p>
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button type="button" disabled={busy} onClick={() => void decideFreightProposal(order.id, proposal.id, false)} style={{ flex: '1 1 160px', minWidth: 0, minHeight: 44, border: 0, borderRadius: R.md, background: T.dangerBg, color: T.danger, fontWeight: 800, cursor: busy ? 'wait' : 'pointer' }}>Recusar proposta</button>
+                  <button type="button" disabled={busy} onClick={() => void decideFreightProposal(order.id, proposal.id, true)} style={{ flex: '1 1 190px', minWidth: 0, minHeight: 44, border: 0, borderRadius: R.md, background: T.g600, color: T.white, fontWeight: 800, cursor: busy ? 'wait' : 'pointer' }}>{busy ? 'A confirmar…' : 'Aprovar transporte'}</button>
+                </div>
+              </div>
+            ))}
+          </section>
+        )}
+        {freightProposalError && order.status === 'accepted' && (
+          <p role="status" style={{ margin: 0, padding: 10, border: `1px solid ${T.gold}`, borderRadius: R.md, color: T.mid, fontSize: 12.5 }}>A consulta de propostas de transporte está indisponível. Não confirmes um motorista por fora da plataforma; actualiza para tentar novamente.</p>
+        )}
         {isPending(order) && (
-          <div style={{ display: 'flex', gap: 10 }}>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <button
               type="button"
               disabled={busy}
               onClick={() => void respond(order, 'rejected')}
               style={{
-                flex: 1,
+                flex: '1 1 140px',
+                minWidth: 0,
                 minHeight: 48,
                 border: 0,
                 borderRadius: R.md,
@@ -355,7 +423,8 @@ export default function SupplierOrders() {
               disabled={busy}
               onClick={() => void respond(order, 'accepted')}
               style={{
-                flex: 1.4,
+                flex: '1 1 180px',
+                minWidth: 0,
                 minHeight: 48,
                 border: 0,
                 borderRadius: R.md,

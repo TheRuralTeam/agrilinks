@@ -4,8 +4,10 @@ on:
   pull_request:
     branches: [main]
   push:
+    # Full replay runs on PRs and main; avoid duplicate Docker image pulls
+    # for every feature-branch push while the same PR replay is queued.
     branches:
-      - 'audit/**'
+      - main
   workflow_dispatch:
 
 permissions:
@@ -37,11 +39,78 @@ jobs:
           docker version
           docker compose version
 
+      # Inbucket/Mailpit is not needed by SQL migration replay or its
+      # integration tests. Excluding it avoids binding the runner's 54324
+      # SMTP/web ports, which collided with another service on hosted runners.
       - name: Start isolated local Supabase stack
-        run: supabase start -x studio,imgproxy,logflare,vector,supavisor
+        run: supabase start -x studio,imgproxy,logflare,vector,supavisor,inbucket
 
       - name: Replay every migration against an empty database
         run: supabase db reset
+
+      - name: Verify P2P beneficiary controls and confirmed receipt guards
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/finance_beneficiary_controls_and_confirmed_receipt.test.sql
+
+      - name: Verify marketplace history deletion guards
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/marketplace_history_delete_guards.test.sql
+
+      - name: Verify marketplace transaction event ledger retention
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/marketplace_transaction_event_ledger.test.sql
+
+      - name: Verify competing freight proposal security and assignment contract
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/competing_freight_proposals_contract.test.sql
+
+      - name: Exercise competing freight proposal lifecycle with isolated fixtures
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/competing_freight_proposals_runtime.test.sql
+
+      - name: Verify commercial unit snapshot for new pre-orders
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/pre_order_unit_snapshot_contract.test.sql
+
+      - name: Verify bank-confirmed stock reservation contract
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/marketplace_bank_confirmed_stock_reservation_contract.test.sql
+
+      - name: Verify user financial history deletion guards
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/user_history_delete_guards.test.sql
+
+      - name: Verify GPS history contract after clean replay
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/freight_location_history_contract.test.sql
+
+      - name: Exercise GPS RPC retries and authorization in an isolated database
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -c "CREATE DATABASE freight_gps_runtime"
+          GPS_DB_URL="${DB_URL%/*}/freight_gps_runtime"
+          psql "$GPS_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/freight_location_history_runtime_fixture.sql
+          psql "$GPS_DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213180000_restore_idempotent_freight_location_history.sql
+          psql "$GPS_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/freight_location_history_runtime.test.sql
 
       - name: Verify migration ledger after replay
         run: |

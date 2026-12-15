@@ -16,6 +16,29 @@ BEGIN
     RAISE EXCEPTION 'Finance beneficiary control and audit tables must exist';
   END IF;
 
+  IF NOT (
+    SELECT relrowsecurity
+    FROM pg_class
+    WHERE oid = 'public.p2p_beneficiary_controls'::regclass
+  ) OR has_table_privilege('anon', 'public.p2p_beneficiary_controls', 'SELECT')
+    OR has_table_privilege('authenticated', 'public.p2p_beneficiary_controls', 'SELECT') THEN
+    RAISE EXCEPTION 'Beneficiary control state must remain private behind admin RPCs';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgrelid = 'public.p2p_beneficiary_control_events'::regclass
+      AND tgname = 'trg_prevent_p2p_beneficiary_control_event_mutation'
+      AND NOT tgisinternal
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgrelid = 'public.p2p_beneficiary_control_events'::regclass
+      AND tgname = 'trg_prevent_p2p_beneficiary_control_event_truncate'
+      AND NOT tgisinternal
+  ) THEN
+    RAISE EXCEPTION 'Beneficiary control history must reject UPDATE, DELETE and TRUNCATE';
+  END IF;
+
   SELECT position(
     'P2P_BENEFICIARY_CONTROL_HISTORY_IS_APPEND_ONLY'
     IN pg_get_functiondef('public.prevent_p2p_beneficiary_control_event_mutation()'::regprocedure)
@@ -40,6 +63,21 @@ BEGIN
   INTO v_admin_rpc;
   IF NOT v_admin_rpc THEN
     RAISE EXCEPTION 'Beneficiary actions must require payment-admin authorization and a reason';
+  END IF;
+
+  IF position(
+    'P_ACTION IS NULL'
+    IN upper(pg_get_functiondef('public.admin_set_p2p_beneficiary_control(uuid,text,text)'::regprocedure))
+  ) = 0 OR has_function_privilege(
+    'anon',
+    'public.admin_set_p2p_beneficiary_control(uuid,text,text)',
+    'EXECUTE'
+  ) OR NOT has_function_privilege(
+    'authenticated',
+    'public.admin_set_p2p_beneficiary_control(uuid,text,text)',
+    'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'Beneficiary action validation and RPC grants must fail closed';
   END IF;
 
   SELECT position(

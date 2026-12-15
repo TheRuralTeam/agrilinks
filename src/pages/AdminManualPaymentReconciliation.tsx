@@ -94,7 +94,7 @@ export default function AdminManualPaymentReconciliation() {
     }
     setSavingId(payment.payment_intent_id);
     try {
-      const { error } = await (supabase as any).rpc("admin_confirm_authorized_recipient_payment", {
+      const { data, error } = await (supabase as any).rpc("admin_confirm_authorized_recipient_payment", {
         p_intent_id: payment.payment_intent_id,
         p_bank_credit_reference: form.bankCreditReference.trim(),
         p_credited_amount: Number(form.creditedAmount),
@@ -105,7 +105,12 @@ export default function AdminManualPaymentReconciliation() {
         p_reviewer_note: form.reviewerNote.trim() || null,
       });
       if (error) throw error;
-      toast.success("Crédito bancário reconciliado. A pré-compra foi marcada como paga.");
+      if (data !== true) {
+        toast.error("O crédito bancário ficou registado, mas o pagamento não foi concluído: a reserva de stock está bloqueada por indisponibilidade ou divergência. Não altere a referência bancária. Resolva o stock e volte a submeter exactamente os mesmos dados para retomar a reconciliação.");
+        await load();
+        return;
+      }
+      toast.success("Crédito bancário reconciliado, stock reservado e pré-compra marcada como paga.");
       setExpandedId(null);
       await load();
     } catch (error: any) {
