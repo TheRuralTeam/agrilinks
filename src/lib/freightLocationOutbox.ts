@@ -169,8 +169,9 @@ async function getOrCreateMeta<T extends string | number | CryptoKey>(
 ): Promise<T> {
   const database = await openDatabase();
   const readTransaction = database.transaction(META_STORE_NAME, 'readonly');
+  const readCompleted = transactionDone(readTransaction);
   const existing = await requestResult(readTransaction.objectStore(META_STORE_NAME).get(key)) as MetaRecord | undefined;
-  await transactionDone(readTransaction);
+  await readCompleted;
   if (existing) return existing.value as T;
 
   const value = await create();
@@ -181,8 +182,9 @@ async function getOrCreateMeta<T extends string | number | CryptoKey>(
     return value;
   } catch {
     const retry = database.transaction(META_STORE_NAME, 'readonly');
+    const retryCompleted = transactionDone(retry);
     const winner = await requestResult(retry.objectStore(META_STORE_NAME).get(key)) as MetaRecord | undefined;
-    await transactionDone(retry);
+    await retryCompleted;
     if (winner) return winner.value as T;
     throw new Error('Não foi possível inicializar a identidade segura do dispositivo.');
   }
