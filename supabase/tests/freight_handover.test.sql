@@ -95,9 +95,9 @@ reset role;
 
 do $legacy_rpc_assert$
 begin
- if has_function_privilege('authenticated','public.confirm_freight_handover(uuid)','EXECUTE')
+ if not has_function_privilege('authenticated','public.confirm_freight_handover(uuid)','EXECUTE')
    or has_function_privilege('anon','public.confirm_freight_handover(uuid)','EXECUTE') then
-  raise exception 'Timestamp-only legacy handover RPC remains executable';
+  raise exception 'Legacy handover endpoint must remain authenticated-only and fail closed';
  end if;
 end
 $legacy_rpc_assert$;
