@@ -176,6 +176,9 @@ export default function SupplierOrders() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'pre_orders' }, () => {
         void loadOrders();
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_loads', filter: `supplier_id=eq.${user.id}` }, () => {
+        void loadOrders();
+      })
       .subscribe();
 
     return () => {
