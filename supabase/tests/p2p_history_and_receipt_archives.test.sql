@@ -37,8 +37,8 @@ begin
 
   select pg_get_functiondef('public.get_my_payment_reconciliation_receipts()'::regprocedure)
     into v_definition;
-  if position('buyer_id=auth.uid()' in v_definition)=0
-     or position('reviewer_id=auth.uid()' in v_definition)=0 then
+  if position('can_access_financial_receipt' in v_definition)=0
+     or position('auth.uid()' in v_definition)=0 then
     raise exception 'RECONCILIATION_HISTORY_ACCESS_CONTRACT_INVALID';
   end if;
 
