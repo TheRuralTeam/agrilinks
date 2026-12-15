@@ -215,3 +215,39 @@ Faltam:
 - aprovação explícita da sequência exacta.
 
 O PR #130 permanece Draft. Não fazer merge, deploy, aplicação remota ou certificação E2E nesta fase. A autorização de aplicação deve ocorrer apenas depois de todos os gates acima estarem documentados e aprovados.
+
+
+## 7. Actualização de auditoria — 2026-12-15 (PR #132)
+
+**Estado: ainda NÃO aprovado para aplicação remota.** Esta secção substitui qualquer leitura desactualizada do estado anterior do PR; não altera os gates P0 acima.
+
+### Git e testes
+
+- PR #132: branch `fix/bank-confirmed-stock-reservation-20261214`, HEAD `4bad646dab4ce009af07e4cdbafd750b5649c45a`, aberto, Draft e não merged.
+- No SHA anterior `04f798c1665ab658516755582adaedd72b09f84a`, CI, Supabase clean migration replay e Driver freight notification SQL passaram (runs `49423524078`, `49423524262` e `49423524126`).
+- Depois desses resultados foi detectado e corrigido um risco de trigger duplicado: a produção já possui `require_pre_order_delivery_coordinates`, ligado a `validate_pre_order_delivery_coordinates()`. A migration agora remove esse nome legado antes de criar o trigger canónico `trg_validate_pre_order_delivery_coordinates`.
+- O teste de contrato passou a exigir exactamente um trigger não interno ligado à função de validação e a verificar o trigger que cria as três allocations bloqueadas (`seller`, `driver`, `platform_fee`) após sucesso do pagamento.
+- Os workflows ainda não foram observados no novo HEAD `4bad646...`; os resultados verdes do SHA anterior não certificam estas alterações adicionais. Manter Draft até nova execução verde.
+
+### Estado remoto confirmado por consultas read-only
+
+- Projecto `oqcrfqtlfqwrxxmsjpaf`: `ACTIVE_HEALTHY`, PostgreSQL 17.6.1.
+- Última versão no ledger remoto: `20261214012419`. A migration `20261214190000_reserve_marketplace_stock_after_bank_credit.sql` não foi aplicada.
+- O trigger de validação legado está presente em produção uma única vez; não existe ainda o trigger canónico novo.
+- Existem 33 pré-compras e todas permanecem unpaid.
+- Produto `5404da1c-b944-4aca-ba7f-3c606d65d08b`: `quantity=933`, `reserved_quantity=2032`, soma das pré-compras com `stock_reserved=true` = 2002; divergência +30. Duas pré-compras aceites e unpaid, quantidades 30 e 35, não têm reserva; duas pendentes com reservas de 1002 e 1000 explicam os 2002.
+- Produto `79edbb8b-39c1-4d85-8f2e-fce191be2438`: produto `removed`, `quantity=0`, `reserved_quantity=200`, soma das reservas declaradas = 0. Há pré-compras históricas aceites/rejeitadas sem `stock_reserved=true`; não há base suficiente para atribuir os 200 ao pedido certo.
+- **Não corrigir automaticamente** qualquer dos dois saldos nem reactivar o produto removido. A reconciliação exige evidência comercial/financeira por registo e plano de compensação aprovado.
+
+### Advisors e segurança
+
+- Consulta actual de severidade `critical`: zero findings; checks de security, performance e health completos.
+- Permanecem warnings, incluindo funções `SECURITY DEFINER` executáveis por `authenticated` e políticas permissivas múltiplas. O aviso, isoladamente, não prova ausência de autorização no corpo da função. Rever cada RPC, grants e guardas; não revogar em lote nem quebrar operações administrativas.
+
+### Recuperação
+
+- O backup lógico e as cópias externas descritas nas secções anteriores continuam sem ensaio de restauro isolado demonstrado nesta execução.
+- Para executar o ensaio, os ficheiros reais `roles.sql`, `schema.sql`, `data.sql`, `MANIFEST.txt` e `SHA256SUMS` têm de estar disponíveis no ambiente de recuperação. Registos de terminal ou caminhos locais do Windows não substituem os bytes do backup.
+- Storage binário, Auth/provider settings, secrets e configuração externa continuam a exigir exportação/verificação separada.
+
+**Decisão:** não fazer merge, não aplicar migrations em produção, não corrigir stock histórico e não publicar até: (1) workflows verdes no HEAD actual; (2) restauro isolado aprovado; (3) Storage/configuração externa recuperáveis; (4) reconciliação semântica e financeira dos saldos históricos; (5) plano de rollback e pós-verificação aprovado.
