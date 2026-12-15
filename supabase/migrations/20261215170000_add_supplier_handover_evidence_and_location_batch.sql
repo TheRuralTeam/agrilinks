@@ -499,4 +499,14 @@ grant execute on function public.record_freight_load_location_batch(uuid, uuid, 
 
 revoke all on function public.confirm_supplier_handover(uuid) from public, anon, authenticated;
 
+-- Retire the timestamp-only legacy RPC. The Web flow now requires supplier
+-- evidence plus an explicit driver acknowledgement before the load can depart.
+do $legacy$
+begin
+  if to_regprocedure('public.confirm_freight_handover(uuid)') is not null then
+    execute 'revoke all on function public.confirm_freight_handover(uuid) from public, anon, authenticated';
+  end if;
+end;
+$legacy$;
+
 commit;
