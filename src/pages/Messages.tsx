@@ -400,6 +400,7 @@ const Messages = () => {
       }
       // A first empty sync can race with the peer's channel subscription. A fresh
       // heartbeat is a fallback until Realtime explicitly reports that peer left.
+      if (peerExplicitlyLeft && active) setIsOnline(false);
       void refreshLastSeen(!peerExplicitlyLeft);
     };
 
