@@ -32,9 +32,8 @@ import {
 } from '../lib/freightGeo';
 import { toast } from 'sonner';
 import {
-  createQueuedFreightLocation,
-  flushFreightLocationOutbox,
-  freightLocationOutbox,
+  enqueueFreightLocationSample,
+  flushFreightLocationQueue,
 } from '../lib/freightLocationOutbox';
 import { downloadFreightLoadPdf } from '../lib/freightPdf';
 import Loader from '../components/ui/Loader';
@@ -715,24 +714,8 @@ const ProximasCargas = () => {
 
       locationFlushInFlightRef.current.add(load.id);
       try {
-        await flushFreightLocationOutbox(load.id, freightLocationOutbox, async (sample) => {
-          const { error } = await supabase.rpc('record_freight_load_location_sample', {
-            p_freight_load_id: sample.freight_load_id,
-            p_sample_id: sample.sample_id,
-            p_latitude: sample.latitude,
-            p_longitude: sample.longitude,
-            p_accuracy_m: sample.accuracy_m,
-            p_speed_mps: sample.speed_mps,
-            p_heading_deg: sample.heading_deg,
-            p_sampled_at: sample.recorded_at,
-          });
-
-          if (error) {
-            const syncError = new Error(error.message) as Error & { code?: string };
-            syncError.code = error.code;
-            throw syncError;
-          }
-        });
+        const result = await flushFreightLocationQueue(load.id);
+        if (result.error) throw result.error;
 
         locationRetryAttemptRef.current = 0;
         locationRetryAtRef.current = 0;
@@ -773,9 +756,8 @@ const ProximasCargas = () => {
 
     const persistLocation = async (location: FreightLoadLocation) => {
       try {
-        const queuedSample = createQueuedFreightLocation(location);
-        // Persist before any network request so a refresh or tab close cannot lose it.
-        await freightLocationOutbox.enqueue(queuedSample);
+        // Encrypt and persist before any network request so a refresh or tab close cannot lose it.
+        await enqueueFreightLocationSample(load.id, location);
         setDriverLocations((previous) => ({ ...previous, [load.id]: location }));
         if (navigator.onLine) await flushPending();
       } catch (error) {
