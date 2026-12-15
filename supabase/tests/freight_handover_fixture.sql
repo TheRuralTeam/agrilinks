@@ -69,3 +69,5 @@ grant insert,select on storage.objects to authenticated;
 create or replace function public.is_agrilink_admin() returns boolean language sql stable as $admin$ select false $admin$;
 create or replace function public.confirm_supplier_handover(p_freight_load_id uuid) returns uuid language sql as $legacy$ select p_freight_load_id $legacy$;
 grant execute on function public.confirm_supplier_handover(uuid) to authenticated;
+create or replace function public.confirm_freight_handover(p_freight_load_id uuid) returns void language plpgsql security definer as $legacy$ begin update public.freight_loads set supplier_handover_confirmed_at=now() where id=p_freight_load_id; end; $legacy$;
+grant execute on function public.confirm_freight_handover(uuid) to authenticated;
