@@ -134,3 +134,37 @@ Ordem proposta, sujeita ao diff final e à aprovação dos gates:
 - [ ] Uma única janela de aplicação e publicação autorizada.
 
 **Estado desta branch:** consolida a base actual de chat (#135/#136), mantém o contrato de pré-compra já presente e documenta a estratégia de recuperação selectiva. Ainda não é a entrega completa de todas as PRs abertas nem está autorizada para aplicação remota.
+
+
+## Adenda de reconciliação — 15-12-2026, após validação adicional
+
+### Evidência GitHub
+
+- O HEAD anterior da consolidação concluiu com sucesso CI, Supabase clean migration replay e Driver freight notification SQL.
+- A recuperação do PR #130 foi feita por comparação, não por merge integral. Os principais ficheiros Web de frete, propostas, tracking offline, AdminBankAccounts, MyPurchases, Profile, ProximasCargas e SupplierOrders já têm o mesmo conteúdo/blob na branch de release e na branch de auditoria #130; não devem ser reaplicados.
+- A migration de snapshot comercial da pré-compra e o teste de contrato na branch de release já incluem a regra sem expiração temporizada e o teste do trigger `trg_pre_order_no_expiration` (correcção proposta no PR #131). Não duplicar esses ficheiros.
+- A documentação operacional e a matriz financeira/E2E do PR #133 foram incorporadas nesta branch e indexadas em `docs/README.md`. As datas/estados internos desses documentos são snapshots históricos; esta adenda e a secção de estado remoto prevalecem.
+- PR #130 não deve ser merged integralmente: contém histórico divergente e alterações que já foram integradas por outras linhas de trabalho.
+
+### Verificação read-only do Supabase
+
+Consultas efectuadas ao projecto `oqcrfqtlfqwrxxmsjpaf`; nenhuma escrita foi executada:
+
+- A assinatura legada de 5 argumentos de `submit_freight_quote` não existe.
+- A assinatura actualmente instalada de `submit_freight_quote` é a variante de 15 argumentos, com coordenadas resolvidas, veículo, coordenadas snapped e confirmação explícita do motorista.
+- `public.freight_load_proposals` existe e contém 8 registos no instante da consulta.
+- `pre_orders.product_unit_snapshot` e o trigger `trg_pre_order_no_expiration` existem.
+- `payment_allocations` e `payment_intents` existem; ambas tinham 0 registos no instante da consulta.
+- A projecção de custódia dos destinatários apresentava 2 `approved` e 2 `pending_review`; isso não prova que a conta institucional central esteja pronta para cobrança.
+- Não foram encontradas tabelas de fila de eliminação de anexos de chat; a RPC de pedido de eliminação e o cron agendado também não existem.
+- A lista de Edge Functions não continha os workers de limpeza de anexos de chat.
+
+Estas contagens são um snapshot e não constituem certificação E2E. Não foram criados pagamentos, allocations, destinatários, referências bancárias ou dados sintéticos em produção.
+
+### Estado dos workflows após a actualização documental
+
+O commit mais recente da branch iniciou novos workflows de CI, clean replay e Driver freight notification SQL. O estado desses workflows deve ser confirmado no SHA mais recente antes de retirar o Draft.
+
+### Decisão actual
+
+A recuperação selectiva de #130 e #131 e a incorporação documental de #133 estão representadas na branch. A integração do chat #135/#136 continua apenas no Git; as migrations/Edge Functions de chat e worker não foram aplicadas. Não autorizar merge final, aplicação remota ou publicação enquanto não forem concluídos os testes E2E por dois utilizadores/dispositivos, a validação criptográfica do escopo suportado, o ensaio real do worker Storage e a aprovação do destino financeiro institucional.
