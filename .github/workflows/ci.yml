@@ -61,6 +61,9 @@ jobs:
       - name: Verificar tipos da Edge Function de notificações push
         run: deno check --node-modules-dir=none supabase/functions/dispatch-push-notification/index.ts
 
+      - name: Verificar tipos da Edge Function de limpeza E2EE do chat
+        run: deno check --node-modules-dir=none supabase/functions/process-chat-attachment-deletions/index.ts
+
       - name: Testar classificação de falhas de notificações push
         run: deno test --node-modules-dir=none supabase/functions/_shared/push-error.test.ts
 
@@ -242,6 +245,8 @@ jobs:
           createdb -h 127.0.0.1 -U postgres marketplace_finance
           createdb -h 127.0.0.1 -U postgres direct_chat
           createdb -h 127.0.0.1 -U postgres chat_presence
+          createdb -h 127.0.0.1 -U postgres chat_replies
+          createdb -h 127.0.0.1 -U postgres chat_delete_everyone
 
       - name: Test direct chat conversation unification
         run: |
@@ -258,6 +263,23 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/chat_presence_and_attachment_limits_fixture.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261212214852_chat_presence_and_attachment_limits.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/chat_presence_and_attachment_limits.test.sql
+
+      - name: Test E2EE chat replies and delete-for-me authorization
+        run: |
+          set -euo pipefail
+          DB_URL="postgresql://postgres:postgres@127.0.0.1:5432/chat_replies"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/chat_replies_and_hide_fixture.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213000000_add_e2ee_chat_replies.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213000100_add_chat_delete_for_me.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/chat_replies_and_hide.test.sql
+
+      - name: Test E2EE delete-for-everyone and Storage access revocation
+        run: |
+          set -euo pipefail
+          DB_URL="postgresql://postgres:postgres@127.0.0.1:5432/chat_delete_everyone"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/chat_delete_everyone_fixture.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213000200_add_chat_delete_for_everyone.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/chat_delete_everyone.test.sql
 
       - name: Test supplier handover, delivery evidence and buyer receipt
         run: |
