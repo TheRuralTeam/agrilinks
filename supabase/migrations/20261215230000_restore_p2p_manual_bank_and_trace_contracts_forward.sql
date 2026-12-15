@@ -6,6 +6,10 @@
 -- The history functions below are the proof-aware versions and require p2p_fund_traces.
 BEGIN;
 
+-- The final destination-match RPC adds a legal-name output column. Drop the
+-- already-installed later signature before replaying the earlier base definition.
+DROP FUNCTION IF EXISTS public.get_p2p_order_payment_instructions(uuid);
+
 -- Source: supabase/migrations/20261201120000_p2p_manual_bank_transfer_controls.sql
 ALTER TABLE public.p2p_orders
   ADD COLUMN IF NOT EXISTS bank_credit_reference text,
