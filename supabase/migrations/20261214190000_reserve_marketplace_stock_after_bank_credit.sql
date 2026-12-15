@@ -69,6 +69,9 @@ $function$;
 -- The function alone does not enforce the pre-order contract: attach it to the
 -- INSERT path explicitly. Keep this INSERT-only because administrative and
 -- payment lifecycle updates are performed under a different actor identity.
+-- Production already has the legacy trigger name; remove it to avoid running
+-- the same validator twice after this forward migration is applied.
+DROP TRIGGER IF EXISTS require_pre_order_delivery_coordinates ON public.pre_orders;
 DROP TRIGGER IF EXISTS trg_validate_pre_order_delivery_coordinates ON public.pre_orders;
 CREATE TRIGGER trg_validate_pre_order_delivery_coordinates
 BEFORE INSERT ON public.pre_orders
