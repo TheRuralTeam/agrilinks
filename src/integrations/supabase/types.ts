@@ -5816,6 +5816,7 @@ export type Database = {
       is_agrilink_admin: { Args: never; Returns: boolean }
       is_root_admin: { Args: { _user_id: string }; Returns: boolean }
       is_p2p_manual_bank_enabled: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_p2p_beneficiary_onboarding_enabled: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_super_root: { Args: { _user_id: string }; Returns: boolean }
       is_support_agent: { Args: { _user_id: string }; Returns: boolean }
       is_valid_email_outbox_worker_secret: {

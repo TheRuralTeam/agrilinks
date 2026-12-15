@@ -21,6 +21,7 @@ import {
   fetchMyP2PMatches,
   fetchMyP2POrders,
   fetchMyP2POrdersPage,
+  fetchP2PBeneficiaryOnboardingEnabled,
   fetchP2PManualBankEnabled,
   openP2PDispute,
   submitP2PPaymentTrace,
@@ -86,10 +87,12 @@ export default function P2PBeneficiaryPage() {
   const [loading, setLoading] = useState(true)
   const [gateLoading, setGateLoading] = useState(true)
   const [p2pEnabled, setP2pEnabled] = useState(false)
+  const [livePaymentsEnabled, setLivePaymentsEnabled] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [legalName, setLegalName] = useState('')
   const [phone, setPhone] = useState('')
   const [notes, setNotes] = useState('')
+  const [consentConfirmed, setConsentConfirmed] = useState(false)
   const [selectedChannels, setSelectedChannels] = useState<P2PPaymentChannel[]>(['unitel_money'])
   const [paymentAccount, setPaymentAccount] = useState<P2PAccount | null>(null)
   const [buyerP2POrders, setBuyerP2POrders] = useState<P2POrder[]>([])
@@ -115,19 +118,35 @@ export default function P2PBeneficiaryPage() {
     try {
       const [app, ben] = await Promise.all([fetchMyP2PApplication(), fetchMyP2PBeneficiary()])
       setApplication(app)
+      if (app?.invited_by && !app.user_consent_at && app.user_id === currentUserId) {
+        setLegalName(app.legal_name ?? '')
+        setPhone(app.phone ?? '')
+        setSelectedChannels((app.requested_channels ?? ['bank_transfer']) as P2PPaymentChannel[])
+        setNotes(app.notes ?? '')
+      }
       setBeneficiary(ben)
-      const firstHistoryPage = await fetchMyP2POrdersPage({ limit: 50 })
-      setBuyerP2POrders(firstHistoryPage)
-      setBuyerHistoryHasMore(firstHistoryPage.length === 50)
+      if (livePaymentsEnabled) {
+        const firstHistoryPage = await fetchMyP2POrdersPage({ limit: 50 })
+        setBuyerP2POrders(firstHistoryPage)
+        setBuyerHistoryHasMore(firstHistoryPage.length === 50)
+      } else {
+        setBuyerP2POrders([])
+        setBuyerHistoryHasMore(false)
+      }
       if (ben) {
-        const [acc, m, o] = await Promise.all([
-          fetchMyP2PAccounts(ben.id),
-          fetchMyP2PMatches(ben.id),
-          fetchMyP2POrders(ben.id),
-        ])
+        const acc = await fetchMyP2PAccounts(ben.id)
         setAccounts(acc)
-        setMatches(m)
-        setOrders(o)
+        if (livePaymentsEnabled) {
+          const [m, o] = await Promise.all([
+            fetchMyP2PMatches(ben.id),
+            fetchMyP2POrders(ben.id),
+          ])
+          setMatches(m)
+          setOrders(o)
+        } else {
+          setMatches([])
+          setOrders([])
+        }
       } else {
         setAccounts([])
         setMatches([])
@@ -141,16 +160,20 @@ export default function P2PBeneficiaryPage() {
           .order('created_at', { ascending: true })
         if (error) throw error
         setAdminApplications((data ?? []) as P2PApplication[])
-        const { data: reviewOrders, error: reviewError } = await supabase.from('p2p_orders').select('*').in('status', ['payment_detected','under_review','disputed']).order('created_at', { ascending: true })
-        if (reviewError) throw reviewError
-        setAdminReviewOrders((reviewOrders ?? []) as P2POrder[])
+        if (livePaymentsEnabled) {
+          const { data: reviewOrders, error: reviewError } = await supabase.from('p2p_orders').select('*').in('status', ['payment_detected','under_review','disputed']).order('created_at', { ascending: true })
+          if (reviewError) throw reviewError
+          setAdminReviewOrders((reviewOrders ?? []) as P2POrder[])
+        } else {
+          setAdminReviewOrders([])
+        }
       }
     } catch (error: any) {
       toast({ title: 'P2P', description: error?.message ?? 'Não foi possível carregar o módulo.', variant: 'destructive' })
     } finally {
       setLoading(false)
     }
-  }, [user?.id, canReview, p2pEnabled])
+  }, [user?.id, canReview, p2pEnabled, livePaymentsEnabled])
 
   const loadMoreBuyerHistory = async () => {
     const last = buyerP2POrders[buyerP2POrders.length - 1]
@@ -169,9 +192,15 @@ export default function P2PBeneficiaryPage() {
 
   useEffect(() => {
     let active = true
-    void fetchP2PManualBankEnabled()
-      .then((enabled) => { if (active) setP2pEnabled(enabled) })
-      .catch(() => { if (active) setP2pEnabled(false) })
+    void Promise.all([
+      fetchP2PBeneficiaryOnboardingEnabled().catch(() => false),
+      fetchP2PManualBankEnabled().catch(() => false),
+    ])
+      .then(([onboardingEnabled, paymentsEnabled]) => {
+        if (!active) return
+        setP2pEnabled(onboardingEnabled)
+        setLivePaymentsEnabled(paymentsEnabled)
+      })
       .finally(() => { if (active) setGateLoading(false) })
     return () => { active = false }
   }, [])
@@ -193,7 +222,8 @@ export default function P2PBeneficiaryPage() {
   }
 
   const submitApplication = async () => {
-    if (!legalName.trim() || selectedChannels.length === 0) return
+    const confirmingInvitation = Boolean(application?.invited_by && !application.user_consent_at && application.user_id === user?.id)
+    if (!legalName.trim() || selectedChannels.length === 0 || (confirmingInvitation && !consentConfirmed)) return
     setBusy('application')
     try {
       await submitP2PBeneficiaryApplication({ legalName, phone, channels: selectedChannels, notes })
@@ -453,21 +483,66 @@ export default function P2PBeneficiaryPage() {
         </div>
       </header>
 
+      {!livePaymentsEnabled && (
+        <Card className="border-amber-300 bg-amber-50/70">
+          <CardContent className="flex items-start gap-3 p-4">
+            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-amber-800" />
+            <div>
+              <p className="font-medium text-amber-950">Onboarding disponível · pagamentos reais desactivados</p>
+              <p className="mt-1 text-sm text-amber-900">
+                Pode concluir a candidatura e a verificação de beneficiário. A criação de ordens, correspondência de pagamentos e transferências P2P continuam bloqueadas até à aprovação separada dos controlos financeiros.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {!beneficiary && (
         <Card>
           <CardHeader><CardTitle className="text-base">Tornar-se beneficiário oficial</CardTitle></CardHeader>
           <CardContent className="space-y-5">
             {application ? (
-              <div className="flex items-start gap-3 rounded-md border p-4">
-                {application.status === 'rejected' ? <AlertTriangle className="mt-0.5 h-5 w-5" /> : <Clock3 className="mt-0.5 h-5 w-5" />}
-                <div>
-                  <p className="font-medium">{statusLabel[application.status] ?? application.status}</p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {application.status === 'rejected'
-                      ? application.rejection_reason ?? 'A candidatura não foi aprovada.'
-                      : 'A candidatura está sujeita a verificação e aprovação administrativa. Nenhum pagamento pode ser recebido enquanto não houver aprovação.'}
-                  </p>
+              <div className="space-y-4">
+                <div className="flex items-start gap-3 rounded-md border p-4">
+                  {application.status === 'rejected' ? <AlertTriangle className="mt-0.5 h-5 w-5" /> : <Clock3 className="mt-0.5 h-5 w-5" />}
+                  <div>
+                    <p className="font-medium">{statusLabel[application.status] ?? application.status}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {application.status === 'rejected'
+                        ? application.rejection_reason ?? 'A candidatura não foi aprovada.'
+                        : application.invited_by && !application.user_consent_at
+                          ? 'Recebeu um convite. Reveja os seus dados e confirme voluntariamente a candidatura para a equipa poder iniciar a verificação.'
+                          : 'A candidatura está sujeita a verificação e aprovação administrativa. Nenhum pagamento pode ser recebido enquanto não houver aprovação.'}
+                    </p>
+                  </div>
                 </div>
+                {application.invited_by && !application.user_consent_at && application.user_id === user?.id && (
+                  <div className="space-y-4 rounded-md border p-4">
+                    <div className="grid gap-4 md:grid-cols-2">
+                      <div><Label>Nome completo / denominação</Label><Input value={legalName} onChange={(e) => setLegalName(e.target.value)} /></div>
+                      <div><Label>Telefone</Label><Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+244 ..." /></div>
+                    </div>
+                    <div>
+                      <Label>Canais de pagamento aceites</Label>
+                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                        {channels.map((channel) => (
+                          <label key={channel.id} className="flex items-center gap-2 rounded-md border p-3 text-sm">
+                            <Checkbox checked={selectedChannels.includes(channel.id)} onCheckedChange={() => toggleChannel(channel.id)} />
+                            {channel.label}
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                    <div><Label>Observações</Label><Textarea value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
+                    <label className="flex items-start gap-3 rounded-md bg-muted/50 p-3 text-sm">
+                      <Checkbox checked={consentConfirmed} onCheckedChange={(checked) => setConsentConfirmed(checked === true)} />
+                      <span>Confirmo que fui informado sobre a candidatura P2P, que os dados acima são correctos e que autorizo a AgriLink a iniciar a análise. Compreendo que esta confirmação não aprova a candidatura nem activa pagamentos.</span>
+                    </label>
+                    <Button onClick={submitApplication} disabled={busy === 'application' || !legalName.trim() || !phone.trim() || selectedChannels.length === 0 || !consentConfirmed}>
+                      {busy === 'application' ? 'A confirmar…' : 'Confirmar candidatura e consentimento'} <ArrowRight className="ml-2 h-4 w-4" />
+                    </Button>
+                  </div>
+                )}
               </div>
             ) : (
               <>

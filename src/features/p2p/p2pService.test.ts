@@ -4,6 +4,7 @@ import {
   confirmP2PDestinationMatch,
   confirmP2PPaymentReceived,
   fetchP2PManualBankEnabled,
+  fetchP2PBeneficiaryOnboardingEnabled,
   fetchP2PFundTrace,
   fetchP2POrderPaymentInstructions,
   fetchPendingP2PBankAccounts,
@@ -63,6 +64,16 @@ describe('manual P2P bank transfer service', () => {
 
     rpc.mockResolvedValueOnce({ data: null, error: new Error('RPC unavailable') } as never)
     await expect(fetchP2PManualBankEnabled()).rejects.toThrow('RPC unavailable')
+  })
+
+  it('uses the separate onboarding gate without changing the live payment gate', async () => {
+    rpc.mockResolvedValueOnce({ data: true, error: null } as never)
+    await expect(fetchP2PBeneficiaryOnboardingEnabled()).resolves.toBe(true)
+    expect(rpc).toHaveBeenCalledWith('is_p2p_beneficiary_onboarding_enabled')
+
+    rpc.mockResolvedValueOnce({ data: false, error: null } as never)
+    await expect(fetchP2PManualBankEnabled()).resolves.toBe(false)
+    expect(rpc).toHaveBeenLastCalledWith('is_p2p_manual_bank_enabled')
   })
 
   it('submits bank details for review without activating the account in the client', async () => {

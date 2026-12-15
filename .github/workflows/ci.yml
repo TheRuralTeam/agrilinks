@@ -223,6 +223,7 @@ jobs:
           createdb -h localhost -U postgres freight_qr_security_test
           psql -h localhost -U postgres -d freight_qr_security_test -v ON_ERROR_STOP=1 -f supabase/tests/freight_qr_security_fixture.sql
           psql -h localhost -U postgres -d freight_qr_security_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261215160000_hide_freight_qr_token_from_table_reads.sql
+          psql -h localhost -U postgres -d freight_qr_security_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261215190000_grant_freight_accepted_at_for_admin_queries.sql
           psql -h localhost -U postgres -d freight_qr_security_test -v ON_ERROR_STOP=1 -f supabase/tests/freight_qr_security.test.sql
 
       - name: Testar prova de custódia do fornecedor e GPS offline
@@ -340,6 +341,7 @@ jobs:
           createdb -h 127.0.0.1 -U postgres financial_receipts
           createdb -h 127.0.0.1 -U postgres beneficiary_kyc
           createdb -h 127.0.0.1 -U postgres custody_review
+          createdb -h 127.0.0.1 -U postgres p2p_onboarding
 
       - name: Test driver eligibility and removal of legacy freight quote RPC
         run: |
@@ -379,6 +381,14 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/beneficiary_kyc_revocation.test.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213130000_enforce_custody_review_actor_separation.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/custody_review_actor_separation.test.sql
+
+      - name: Test P2P beneficiary onboarding independently from live payments
+        run: |
+          set -euo pipefail
+          DB_URL="postgresql://postgres:postgres@127.0.0.1:5432/p2p_onboarding"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/p2p_onboarding_live_gate_fixture.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261215210000_split_p2p_onboarding_and_live_payment_gates.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/p2p_onboarding_live_gate.test.sql
 
       - name: Test evidence-based admin custody review
         run: |

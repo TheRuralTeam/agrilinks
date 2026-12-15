@@ -65,6 +65,12 @@ export async function fetchP2PManualBankEnabled() {
   return data === true
 }
 
+export async function fetchP2PBeneficiaryOnboardingEnabled() {
+  const { data, error } = await supabase.rpc('is_p2p_beneficiary_onboarding_enabled')
+  if (error) throw error
+  return data === true
+}
+
 export async function reviewP2PBeneficiaryApplication(input: {
   applicationId: string
   decision: 'approved' | 'rejected'
