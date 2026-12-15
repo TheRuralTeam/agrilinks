@@ -2809,7 +2809,7 @@ const Profile = () => {
 
           {user && !isGuest && user.id === userProfile?.id && (
             <div className="mb-5 grid gap-4">
-              <MyPaymentReconciliationReceipts userId={user.id} />
+              <MyPaymentReconciliationReceipts />
               <MyMarketplacePayoutReceipts userId={user.id} />
             </div>
           )}
