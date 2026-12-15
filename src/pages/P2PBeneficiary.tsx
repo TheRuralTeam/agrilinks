@@ -597,7 +597,7 @@ export default function P2PBeneficiaryPage() {
                   </div>
                 </div>
               )}
-              <FinancialReceiptArchiveHistory receiptType="p2p" entityId={order.id} />
+              {historyOrderId === order.id && <FinancialReceiptArchiveHistory receiptType="p2p" entityId={order.id} />}
               </div>
             ))}
           </CardContent>
