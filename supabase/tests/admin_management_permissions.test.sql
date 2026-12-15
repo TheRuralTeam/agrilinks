@@ -49,5 +49,12 @@ BEGIN
     OR position('perm.permission' IN pg_get_functiondef('public.admin_update_subadmin_permissions(uuid,public.admin_permission[])'::regprocedure)) = 0 THEN
     RAISE EXCEPTION 'Admin permission array expansion is malformed';
   END IF;
+
+  IF position('FROM public.user_roles' IN pg_get_functiondef('public.admin_promote_root_admin(uuid)'::regprocedure)) = 0
+    OR position('FROM public.user_roles' IN pg_get_functiondef('public.admin_promote_super_root(uuid)'::regprocedure)) = 0
+    OR position('FROM public.user_roles' IN pg_get_functiondef('public.admin_update_subadmin_permissions(uuid,public.admin_permission[])'::regprocedure)) = 0
+    OR position('FROM public.user_roles' IN pg_get_functiondef('public.admin_revoke_subadmin(uuid)'::regprocedure)) = 0 THEN
+    RAISE EXCEPTION 'Admin RPCs must verify target roles from the roles table, not the caller-scoped has_role helper';
+  END IF;
 END;
 $$;
