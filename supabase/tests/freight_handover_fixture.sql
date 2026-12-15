@@ -63,3 +63,5 @@ alter table storage.objects enable row level security;
 grant select on public.freight_loads to authenticated;
 grant insert,select on storage.objects to authenticated;
 create or replace function public.is_agrilink_admin() returns boolean language sql stable as $admin$ select false $admin$;
+create or replace function public.confirm_supplier_handover(p_freight_load_id uuid) returns uuid language sql as $legacy$ select p_freight_load_id $legacy$;
+grant execute on function public.confirm_supplier_handover(uuid) to authenticated;
