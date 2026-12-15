@@ -6,6 +6,13 @@ Esta pasta reúne documentação de arquitectura, operação, segurança, QA e p
 
 - [Consolidação de release e plano de aplicação única](release/PRODUCTION_CONSOLIDATION_SINGLE_RELEASE_2026-12-15.md)
 
+## Encerramento de produção — 15-12-2026
+
+- [Plano de encerramento técnico e entrada segura em produção](operations/PRODUCTION_CLOSEOUT_RUNBOOK_2026-12-15.md)
+- [Backup, restauro e reconciliação estrutural do Supabase](operations/BACKUP_RESTORE_AND_SCHEMA_RECONCILIATION_2026-12-15.md)
+- [Matriz de aceitação financeira e E2E do Marketplace](qa/MARKETPLACE_FINANCIAL_E2E_ACCEPTANCE_2026-12-15.md)
+
+
 ## Índice
 
 | Documento | Finalidade |
