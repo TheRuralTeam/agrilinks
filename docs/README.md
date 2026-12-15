@@ -2,6 +2,10 @@
 
 Esta pasta reúne documentação de arquitectura, operação, segurança, QA e publicação. O [README principal](../README.md) continua a ser o painel executivo de tarefas; os documentos abaixo guardam procedimentos e critérios detalhados.
 
+## Release único — 15-12-2026
+
+- [Consolidação de release e plano de aplicação única](release/PRODUCTION_CONSOLIDATION_SINGLE_RELEASE_2026-12-15.md)
+
 ## Índice
 
 | Documento | Finalidade |
