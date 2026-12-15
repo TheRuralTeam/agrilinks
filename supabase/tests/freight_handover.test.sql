@@ -93,6 +93,15 @@ select public.record_freight_load_location_batch(
 select public.advance_freight_load_status('40000000-0000-4000-8000-000000000076','delivered');
 reset role;
 
+do $legacy_rpc_assert$
+begin
+ if has_function_privilege('authenticated','public.confirm_freight_handover(uuid)','EXECUTE')
+   or has_function_privilege('anon','public.confirm_freight_handover(uuid)','EXECUTE') then
+  raise exception 'Timestamp-only legacy handover RPC remains executable';
+ end if;
+end
+$legacy_rpc_assert$;
+
 do $driver_assert$
 begin
  if (select status from public.freight_loads where id='40000000-0000-4000-8000-000000000076') <> 'delivered'
