@@ -2,6 +2,12 @@
 -- the QR capability token from direct PostgREST/table reads.
 begin;
 
+-- This column is consumed by the restricted column grant below and by the
+-- supplier handover lifecycle migration. Keep the replay self-contained even
+-- when an older baseline did not create it yet.
+alter table public.freight_loads
+  add column if not exists driver_pickup_confirmed_at timestamptz;
+
 revoke all on table public.freight_loads from anon, public;
 revoke select on table public.freight_loads from authenticated;
 revoke select (qr_token) on table public.freight_loads from authenticated;
