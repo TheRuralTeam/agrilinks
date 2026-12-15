@@ -22,6 +22,10 @@ BEGIN
     OR position('is_p2p_manual_bank_enabled' IN pg_get_functiondef('public.enforce_p2p_beneficiary_compliance_gate()'::regprocedure)) > 0 THEN
     RAISE EXCEPTION 'Beneficiary trigger was not moved to the onboarding gate';
   END IF;
+  IF position('is_p2p_beneficiary_onboarding_enabled' IN pg_get_functiondef('public.admin_set_p2p_verification_level(uuid,smallint,text)'::regprocedure)) = 0
+    OR position('is_p2p_manual_bank_enabled' IN pg_get_functiondef('public.admin_set_p2p_verification_level(uuid,smallint,text)'::regprocedure)) > 0 THEN
+    RAISE EXCEPTION 'Beneficiary verification-level RPC was not moved to the onboarding gate';
+  END IF;
   IF has_function_privilege('authenticated','public.create_p2p_order(uuid,text)','EXECUTE')
     OR has_function_privilege('anon','public.create_p2p_order(uuid,text)','EXECUTE') THEN
     RAISE EXCEPTION 'P2P checkout must remain inaccessible';
