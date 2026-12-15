@@ -225,6 +225,16 @@ jobs:
           psql -h localhost -U postgres -d freight_qr_security_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261215160000_hide_freight_qr_token_from_table_reads.sql
           psql -h localhost -U postgres -d freight_qr_security_test -v ON_ERROR_STOP=1 -f supabase/tests/freight_qr_security.test.sql
 
+      - name: Testar prova de custódia do fornecedor e GPS offline
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb -h localhost -U postgres freight_handover_test
+          psql -h localhost -U postgres -d freight_handover_test -v ON_ERROR_STOP=1 -f supabase/tests/freight_handover_fixture.sql
+          psql -h localhost -U postgres -d freight_handover_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261215170000_add_supplier_handover_evidence_and_location_batch.sql
+          psql -h localhost -U postgres -d freight_handover_test -v ON_ERROR_STOP=1 -f supabase/tests/freight_handover.test.sql
+
       - name: Verificar ACLs das funções trigger de retenção histórica
         env:
           PGPASSWORD: postgres
