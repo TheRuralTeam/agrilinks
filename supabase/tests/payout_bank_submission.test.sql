@@ -7,6 +7,7 @@ set role authenticated;
 select public.submit_my_marketplace_payout_bank_details(
  'BFA','Titular Teste','nib','123456789012345678901',null,null
 );
+reset role;
 do $insert_assert$
 declare v_id uuid;
 begin
@@ -27,9 +28,11 @@ begin
 end
 $insert_assert$;
 
+set role authenticated;
 select public.submit_my_marketplace_payout_bank_details(
  'BAI','Titular Teste','nib','987654321098765432109',null,'Luanda'
 );
+reset role;
 do $update_assert$
 begin
  if (select count(*) from public.marketplace_payout_beneficiaries where user_id='20000000-0000-4000-8000-000000000021' and channel='bank_transfer') <> 1 then
