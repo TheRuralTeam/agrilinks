@@ -8,6 +8,7 @@ $roles$;
 create schema if not exists auth;
 create or replace function auth.uid() returns uuid language sql stable as
 $uid$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $uid$;
+grant usage on schema auth to authenticated, anon;
 create schema if not exists storage;
 create or replace function storage.foldername(p_name text) returns text[]
 language sql immutable as $folders$
