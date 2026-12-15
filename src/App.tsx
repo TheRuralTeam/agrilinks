@@ -557,11 +557,21 @@ const AppRoutes = () => {
         <Route
           path="/cargas/scan/:token"
           element={
-            <RoleRoute allowedRole="motorista">
+            <ProtectedRoute>
               <AppLayout>
                 <FreightLoadScan />
               </AppLayout>
-            </RoleRoute>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/cargas/scan-id/:loadId"
+          element={
+            <ProtectedRoute>
+              <AppLayout>
+                <FreightLoadScan />
+              </AppLayout>
+            </ProtectedRoute>
           }
         />
         <Route
