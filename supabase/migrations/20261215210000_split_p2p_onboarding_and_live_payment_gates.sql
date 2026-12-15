@@ -39,6 +39,7 @@ DECLARE
     'public.enforce_p2p_application_compliance_gate()'::regprocedure,
     'public.submit_p2p_beneficiary_application(text,text,text[],text)'::regprocedure,
     'public.admin_review_p2p_beneficiary_application_with_level(uuid,text,smallint,text,text)'::regprocedure,
+    'public.admin_set_p2p_verification_level(uuid,smallint,text)'::regprocedure,
     'public.submit_p2p_beneficiary_bank_account(text,text,text,numeric)'::regprocedure,
     'public.admin_verify_p2p_bank_account(uuid,text,text)'::regprocedure
   ];
