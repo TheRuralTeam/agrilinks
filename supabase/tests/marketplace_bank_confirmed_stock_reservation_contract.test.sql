@@ -7,6 +7,9 @@ DECLARE
   v_allocation_function text;
   v_consume text;
   v_release text;
+  v_guard text;
+  v_admin_accept text;
+  v_supplier_accept text;
 BEGIN
   v_pre_order_trigger := pg_get_functiondef(
     'public.validate_pre_order_delivery_coordinates()'::regprocedure
@@ -41,6 +44,34 @@ BEGIN
     RAISE EXCEPTION 'BANK_CONFIRMATION_MUST_RECONCILE_AND_RESERVE_ATOMICALLY';
   END IF;
 
+  v_guard := pg_get_functiondef(
+    'public.guard_pre_order_cancellation_during_delivery()'::regprocedure
+  );
+  IF position('public.assert_payment_admin()' IN v_guard) = 0
+     OR position('authorized_payment_reconciliations' IN v_guard) = 0
+     OR position('BANK_RECONCILIATION_REQUIRED_FOR_STOCK_RESERVATION' IN v_guard) = 0
+     OR position('NEW.stock_reserved := false' IN v_guard) > 0 THEN
+    RAISE EXCEPTION 'STOCK_TRANSITION_MUST_REQUIRE_BANK_RECONCILIATION_AND_MUST_NOT_SUPPRESS_RELEASE_TRIGGER';
+  END IF;
+
+  v_admin_accept := pg_get_functiondef(
+    'public.admin_update_pre_order_status(uuid,text)'::regprocedure
+  );
+  IF position('reserved_quantity' IN v_admin_accept) > 0
+     OR position('stock_reserved=CASE' IN v_admin_accept) > 0
+     OR position('stock_reserved = CASE' IN v_admin_accept) > 0 THEN
+    RAISE EXCEPTION 'ADMIN_COMMERCIAL_ACCEPTANCE_MUST_NOT_RESERVE_STOCK';
+  END IF;
+
+  v_supplier_accept := pg_get_functiondef(
+    'public.respond_to_pre_order(uuid,text)'::regprocedure
+  );
+  IF position('reserved_quantity' IN v_supplier_accept) > 0
+     OR position('stock_reserved=CASE' IN v_supplier_accept) > 0
+     OR position('stock_reserved = CASE' IN v_supplier_accept) > 0 THEN
+    RAISE EXCEPTION 'SUPPLIER_COMMERCIAL_ACCEPTANCE_MUST_NOT_RESERVE_STOCK';
+  END IF;
+
   SELECT pg_get_functiondef('public.create_marketplace_payment_allocations()'::regprocedure)
   INTO v_allocation_function;
   IF NOT EXISTS (
@@ -69,6 +100,6 @@ BEGIN
     RAISE EXCEPTION 'RESERVATION_RELEASE_MUST_BE_IDEMPOTENT_AND_MUST_NOT_REACTIVATE_REMOVED_PRODUCTS';
   END IF;
 
-  RAISE NOTICE 'PASS: stock is not reserved at pre-order creation; independent bank confirmation reserves atomically; completion consumes and cancellation releases only a real reservation';
+  RAISE NOTICE 'PASS: commercial acceptance does not reserve stock; independent bank confirmation reserves atomically; completion consumes and cancellation releases only a real reservation';
 END;
 $contract$;
