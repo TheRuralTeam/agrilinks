@@ -14,13 +14,9 @@ const rpc = vi.mocked(supabase.rpc)
 describe('freight delivery service contract', () => {
   beforeEach(() => rpc.mockReset())
 
-  it('confirms supplier handover through the protected RPC', async () => {
-    rpc.mockResolvedValueOnce({ data: '2026-12-04T10:00:00Z', error: null } as never)
-
-    await expect(confirmSupplierHandover('load-1')).resolves.toBe('2026-12-04T10:00:00Z')
-    expect(rpc).toHaveBeenCalledWith('confirm_supplier_handover', {
-      p_freight_load_id: 'load-1',
-    })
+  it('rejects the legacy timestamp-only supplier handover action', async () => {
+    await expect(confirmSupplierHandover('load-1')).rejects.toThrow('SUPPLIER_HANDOVER_EVIDENCE_REQUIRED')
+    expect(rpc).not.toHaveBeenCalled()
   })
 
   it('submits recipient, evidence paths and GPS through one atomic RPC', async () => {
