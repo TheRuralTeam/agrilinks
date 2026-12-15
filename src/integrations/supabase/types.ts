@@ -1857,30 +1857,39 @@ export type Database = {
           content: string
           conversation_id: string | null
           created_at: string | null
+          deleted_by: string | null
+          deleted_for_everyone_at: string | null
           files: Json | null
           id: string
           read: boolean | null
           receiver_id: string
+          reply_to_message_id: string | null
           sender_id: string | null
         }
         Insert: {
           content: string
           conversation_id?: string | null
           created_at?: string | null
+          deleted_by?: string | null
+          deleted_for_everyone_at?: string | null
           files?: Json | null
           id?: string
           read?: boolean | null
           receiver_id: string
+          reply_to_message_id?: string | null
           sender_id?: string | null
         }
         Update: {
           content?: string
           conversation_id?: string | null
           created_at?: string | null
+          deleted_by?: string | null
+          deleted_for_everyone_at?: string | null
           files?: Json | null
           id?: string
           read?: boolean | null
           receiver_id?: string
+          reply_to_message_id?: string | null
           sender_id?: string | null
         }
         Relationships: [
@@ -1941,6 +1950,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "messages_reply_to_message_id_fkey"
+            columns: ["reply_to_message_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "messages_sender_id_fkey"
             columns: ["sender_id"]
             isOneToOne: false
@@ -1952,6 +1968,102 @@ export type Database = {
             columns: ["sender_id"]
             isOneToOne: false
             referencedRelation: "users_public"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      chat_message_hidden: {
+        Row: {
+          hidden_at: string
+          message_id: string
+          user_id: string
+        }
+        Insert: {
+          hidden_at?: string
+          message_id: string
+          user_id: string
+        }
+        Update: {
+          hidden_at?: string
+          message_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_message_hidden_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_message_hidden_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      chat_attachment_deletion_queue: {
+        Row: {
+          attempts: number
+          bucket_id: string
+          completed_at: string | null
+          conversation_id: string
+          created_at: string
+          id: string
+          last_error: string | null
+          locked_at: string | null
+          message_id: string
+          object_paths: string[]
+          requested_by: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          attempts?: number
+          bucket_id?: string
+          completed_at?: string | null
+          conversation_id: string
+          created_at?: string
+          id?: string
+          last_error?: string | null
+          locked_at?: string | null
+          message_id: string
+          object_paths?: string[]
+          requested_by: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          attempts?: number
+          bucket_id?: string
+          completed_at?: string | null
+          conversation_id?: string
+          created_at?: string
+          id?: string
+          last_error?: string | null
+          locked_at?: string | null
+          message_id?: string
+          object_paths?: string[]
+          requested_by?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_attachment_deletion_queue_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_attachment_deletion_queue_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: true
+            referencedRelation: "messages"
             referencedColumns: ["id"]
           },
         ]
@@ -4729,6 +4841,26 @@ export type Database = {
       get_chat_last_seen: {
         Args: { p_user_id: string }
         Returns: string | null
+      }
+      hide_chat_message_for_me: {
+        Args: { p_message_id: string }
+        Returns: boolean
+      }
+      delete_chat_message_for_everyone: {
+        Args: { p_message_id: string }
+        Returns: string
+      }
+      claim_chat_attachment_deletions_for_participant: {
+        Args: Record<PropertyKey, never>
+        Returns: { bucket_id: string; object_paths: string[]; queue_id: string }[]
+      }
+      complete_chat_attachment_deletion_for_participant: {
+        Args: { p_queue_id: string }
+        Returns: boolean
+      }
+      fail_chat_attachment_deletion_for_participant: {
+        Args: { p_error: string; p_queue_id: string }
+        Returns: boolean
       }
       confirm_freight_receipt: {
         Args: { p_freight_load_id: string }
