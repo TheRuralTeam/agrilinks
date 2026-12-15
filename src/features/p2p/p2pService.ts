@@ -59,6 +59,12 @@ export interface PendingP2PBankAccount {
   submitted_at: string
 }
 
+export async function fetchP2PManualBankEnabled() {
+  const { data, error } = await supabase.rpc('is_p2p_manual_bank_enabled')
+  if (error) throw error
+  return data === true
+}
+
 export async function fetchP2PBeneficiaryOnboardingEnabled() {
   const { data, error } = await supabase.rpc('is_p2p_beneficiary_onboarding_enabled')
   if (error) throw error
