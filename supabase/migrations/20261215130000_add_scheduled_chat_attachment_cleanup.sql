@@ -9,10 +9,6 @@ security definer
 set search_path = ''
 as $$
 begin
-  if current_setting('request.jwt.claim.role', true) is distinct from 'service_role' then
-    raise exception 'Service role required' using errcode = '42501';
-  end if;
-
   return query
   with candidates as (
     select q.id
@@ -45,10 +41,6 @@ security definer
 set search_path = ''
 as $$
 begin
-  if current_setting('request.jwt.claim.role', true) is distinct from 'service_role' then
-    raise exception 'Service role required' using errcode = '42501';
-  end if;
-
   update public.chat_attachment_deletion_queue
   set status = 'completed',
       completed_at = clock_timestamp(),
@@ -67,10 +59,6 @@ security definer
 set search_path = ''
 as $$
 begin
-  if current_setting('request.jwt.claim.role', true) is distinct from 'service_role' then
-    raise exception 'Service role required' using errcode = '42501';
-  end if;
-
   update public.chat_attachment_deletion_queue
   set status = case when attempts >= 12 then 'failed' else 'pending' end,
       locked_at = null,
