@@ -98,18 +98,18 @@ begin
     raise exception 'Invalid freight load status transition' using errcode='22023';
   end if;
 
-  update public.freight_loads
+  update public.freight_loads as fl
   set status=p_status,
-      driver_arrived_at=case when p_status='at_pickup' then coalesce(driver_arrived_at,now()) else driver_arrived_at end,
-      driver_pickup_confirmed_at=case when p_status='in_transit' then coalesce(driver_pickup_confirmed_at,now()) else driver_pickup_confirmed_at end,
-      in_transit_at=case when p_status='in_transit' then coalesce(in_transit_at,now()) else in_transit_at end,
-      delivered_at=case when p_status='delivered' then coalesce(delivered_at,now()) else delivered_at end,
-      driver_delivery_confirmed_at=case when p_status='delivered' then coalesce(driver_delivery_confirmed_at,now()) else driver_delivery_confirmed_at end,
+      driver_arrived_at=case when p_status='at_pickup' then coalesce(fl.driver_arrived_at,now()) else fl.driver_arrived_at end,
+      driver_pickup_confirmed_at=case when p_status='in_transit' then coalesce(fl.driver_pickup_confirmed_at,now()) else fl.driver_pickup_confirmed_at end,
+      in_transit_at=case when p_status='in_transit' then coalesce(fl.in_transit_at,now()) else fl.in_transit_at end,
+      delivered_at=case when p_status='delivered' then coalesce(fl.delivered_at,now()) else fl.delivered_at end,
+      driver_delivery_confirmed_at=case when p_status='delivered' then coalesce(fl.driver_delivery_confirmed_at,now()) else fl.driver_delivery_confirmed_at end,
       updated_at=now()
-  where id=p_freight_load_id
-    and driver_id=v_load.driver_id
-    and status=v_load.status
-  returning * into v_load;
+  where fl.id=p_freight_load_id
+    and fl.driver_id=v_load.driver_id
+    and fl.status=v_load.status
+  returning fl.* into v_load;
 
   if not found then
     raise exception 'Freight load status changed concurrently' using errcode='40001';
