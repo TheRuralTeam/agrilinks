@@ -168,3 +168,30 @@ O commit mais recente da branch iniciou novos workflows de CI, clean replay e Dr
 ### Decisão actual
 
 A recuperação selectiva de #130 e #131 e a incorporação documental de #133 estão representadas na branch. A integração do chat #135/#136 continua apenas no Git; as migrations/Edge Functions de chat e worker não foram aplicadas. Não autorizar merge final, aplicação remota ou publicação enquanto não forem concluídos os testes E2E por dois utilizadores/dispositivos, a validação criptográfica do escopo suportado, o ensaio real do worker Storage e a aprovação do destino financeiro institucional.
+
+
+### Disposição selectiva das restantes PRs abertas
+
+- **#129:** não integrar a branch antiga. A implementação recente #135/#136 substitui a linha antiga; MLS/grupos continuam desactivados e sem certificação.
+- **#133:** documentação operacional integrada nesta branch.
+- **#131:** contrato de pré-compra sem expiração já está no conteúdo da branch de release e passou a constar dos testes de replay; não duplicar.
+- **#118:** correcção pontual de tipo Lucide; verificar se o tipo actual já a absorveu antes de qualquer cherry-pick. Sem evidência de regressão activa.
+- **#115 / #107 / #111 / #61:** branches antigas de reconstrução de schema, ledger e baseline. Não importar migrations históricas nem alterar o ledger; a linha actual tem clean replay verde e migrations forward já registadas no remoto.
+- **#98:** a produção ainda não tem colunas de documentos/fotografias/revisão de veículos em `driver_vehicles`. A branch propõe onboarding ecrã/Storage, mas a implementação é antiga e exige revisão de RLS, bucket privado, fluxo de aprovação e compatibilidade com o modelo actual antes de integrar.
+- **#96:** o UI de arquivo de recibos P2P/payout/reconciliação não está completo na linha actual; as tabelas de arquivo consultadas não existem no remoto. Não integrar componentes que chamam backend ausente. Requer modelo de arquivo, migração, Storage privado, ACL e testes antes.
+- **#90:** alteração remanescente é documental; não há código funcional único a recuperar.
+- **#86:** contém uma aplicação Android e componentes Web de tracking/entrega. O Android fica fora do release Web-first. O backend actual já tem `freight_delivery_evidence` e `freight_load_location_history`; os componentes Web antigos precisam de revisão contra os RPCs e estados actuais antes de qualquer integração.
+- **#80:** a confirmação de entrega do motorista já está presente na definição actual de `advance_freight_load_status`; não importar migration antiga sem diff semântico.
+- **#78:** restrição de leitura de produtos para suporte está no ledger remoto; não duplicar.
+- **#77:** interface antiga de métodos de pagamento e Edge Function de gate não deve ser importada por cima do fluxo actual de AdminBankAccounts/custódia; rever apenas funcionalidades únicas após confirmar contratos actuais.
+- **#76 / #75:** evidência de entrega, payouts e migrations antigas estão ultrapassadas pelo modelo e pelas migrations forward actuais; reutilizar apenas requisitos/testes, nunca importar migrations antigas.
+- **#74:** refactor antigo remove páginas e altera rotas de forma incompatível com a main actual; rejeitado para integração.
+- **#102 / #36:** branches muito divergentes com alterações amplas de reconstrução/UX/offline; não fazer merge. Extrair apenas requisitos ainda válidos em trabalho separado.
+- PRs antigas não listadas nesta síntese permanecem sujeitas a comparação por ficheiro; estado aberto não significa código pendente.
+
+### Novas lacunas confirmadas por catálogo
+
+- `driver_vehicles` não contém colunas de caminhos de documentos, fotos ou revisão; onboarding documental avançado de veículos não está aplicado.
+- Não existem tabelas de arquivo de recibos financeiros/payouts consultadas pela PR #96.
+- A tabela de evidência de entrega e o histórico GPS existem; a presença das tabelas não substitui a prova de fluxo UI/E2E.
+- A RPC de transição de frete inclui a confirmação de entrega do motorista.
