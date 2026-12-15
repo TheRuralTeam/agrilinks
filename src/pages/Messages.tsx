@@ -372,16 +372,14 @@ const Messages = () => {
     }
 
     let active = true;
-    const refreshLastSeen = async () => {
+    let peerExplicitlyLeft = false;
+    const refreshLastSeen = async (allowHeartbeatFallback = false) => {
       const { data, error } = await supabase.rpc("get_chat_last_seen", {
         p_user_id: otherParticipantId,
       });
       if (!error && active) {
         setLastSeenAt(data);
-        // Heartbeats are written every 20 seconds. Use a short freshness window
-        // as a fallback while the private Realtime Presence snapshot catches up.
-        if (isChatHeartbeatFresh(data)) setIsOnline(true);
-        else setIsOnline(false);
+        if (allowHeartbeatFallback) setIsOnline(isChatHeartbeatFresh(data));
       }
     };
     const presenceChannel = supabase.channel(`user-presence:${otherParticipantId}`, {
@@ -396,30 +394,36 @@ const Messages = () => {
           presences.some((presence) => presence.user_id === otherParticipantId),
         );
       if (peerIsPresent) {
+        peerExplicitlyLeft = false;
         if (active) setIsOnline(true);
         return;
       }
-      // An empty initial snapshot is not sufficient to mark a recently active
-      // account offline; confirm against its authenticated heartbeat first.
-      void refreshLastSeen();
+      // A first empty sync can race with the peer's channel subscription. A fresh
+      // heartbeat is a fallback until Realtime explicitly reports that peer left.
+      void refreshLastSeen(!peerExplicitlyLeft);
     };
 
     presenceChannel
       .on("presence", { event: "sync" }, refreshPresence)
-      .on("presence", { event: "join" }, refreshPresence)
-      .on("presence", { event: "leave" }, refreshPresence)
+      .on("presence", { event: "join" }, () => {
+        peerExplicitlyLeft = false;
+        refreshPresence();
+      })
+      .on("presence", { event: "leave" }, ({ key }) => {
+        if (key === otherParticipantId) peerExplicitlyLeft = true;
+        refreshPresence();
+      })
       .subscribe((status) => {
         if (!active) return;
         if (status === "SUBSCRIBED") {
           refreshPresence();
-          void refreshLastSeen();
         } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
           setIsOnline(null);
         }
       });
 
     const refreshTimer = window.setInterval(() => {
-      void refreshLastSeen();
+      refreshPresence();
     }, 30_000);
     void refreshLastSeen();
 
