@@ -69,7 +69,7 @@ export default function PayoutBankDetailsSection({
     setLoading(true);
     setLoadError(false);
     try {
-      const { data, error } = await supabase.rpc("get_my_marketplace_payout_beneficiary_status_v2");
+      const { data, error } = await (supabase as any).rpc("get_my_marketplace_payout_beneficiary_status_v2");
       if (error) throw error;
       const row = data?.[0] ?? null;
       setRecord(row as Status | null);
