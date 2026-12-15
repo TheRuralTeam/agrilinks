@@ -21,7 +21,7 @@ import {
   fetchMyP2PMatches,
   fetchMyP2POrders,
   fetchMyP2POrdersPage,
-  fetchP2PManualBankEnabled,
+  fetchP2PBeneficiaryOnboardingEnabled,
   openP2PDispute,
   submitP2PPaymentTrace,
   submitP2PBeneficiaryApplication,
@@ -169,7 +169,7 @@ export default function P2PBeneficiaryPage() {
 
   useEffect(() => {
     let active = true
-    void fetchP2PManualBankEnabled()
+    void fetchP2PBeneficiaryOnboardingEnabled()
       .then((enabled) => { if (active) setP2pEnabled(enabled) })
       .catch(() => { if (active) setP2pEnabled(false) })
       .finally(() => { if (active) setGateLoading(false) })
