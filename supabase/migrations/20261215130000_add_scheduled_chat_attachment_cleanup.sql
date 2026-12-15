@@ -90,36 +90,42 @@ grant execute on function public.fail_chat_attachment_deletion_service(uuid, tex
 
 -- Supabase-managed pg_cron + pg_net + Vault are already installed in this project.
 -- No request is sent unless the operator has provisioned chat_cleanup_cron_secret in Vault.
-do $$
+do $
 declare
   v_job_id bigint;
 begin
-  for v_job_id in select jobid from cron.job where jobname = 'agrilink-chat-attachment-cleanup'
-  loop
-    perform cron.unschedule(v_job_id);
-  end loop;
+  -- Keep local/CI migration replay portable when optional Supabase extensions
+  -- are not installed. Production already has all three extensions enabled.
+  if to_regclass('cron.job') is not null
+    and to_regclass('vault.decrypted_secrets') is not null
+    and to_regprocedure('net.http_post(text,jsonb,jsonb,jsonb,integer)') is not null then
+    for v_job_id in select jobid from cron.job where jobname = 'agrilink-chat-attachment-cleanup'
+    loop
+      perform cron.unschedule(v_job_id);
+    end loop;
 
-  perform cron.schedule(
-    'agrilink-chat-attachment-cleanup',
-    '* * * * *',
-    $job$
-      select net.http_post(
-        url := 'https://oqcrfqtlfqwrxxmsjpaf.supabase.co/functions/v1/process-chat-attachment-deletions-cron',
-        headers := jsonb_build_object(
-          'Content-Type', 'application/json',
-          'x-chat-cleanup-secret',
-          coalesce((select decrypted_secret from vault.decrypted_secrets where name = 'chat_cleanup_cron_secret' limit 1), '')
-        ),
-        body := '{}'::jsonb,
-        timeout_milliseconds := 10000
-      )
-      where exists (
-        select 1 from vault.decrypted_secrets
-        where name = 'chat_cleanup_cron_secret' and decrypted_secret <> ''
-      );
-    $job$
-  );
+    perform cron.schedule(
+      'agrilink-chat-attachment-cleanup',
+      '* * * * *',
+      $job$
+        select net.http_post(
+          url := 'https://oqcrfqtlfqwrxxmsjpaf.supabase.co/functions/v1/process-chat-attachment-deletions-cron',
+          headers := jsonb_build_object(
+            'Content-Type', 'application/json',
+            'x-chat-cleanup-secret',
+            coalesce((select decrypted_secret from vault.decrypted_secrets where name = 'chat_cleanup_cron_secret' limit 1), '')
+          ),
+          body := '{}'::jsonb,
+          timeout_milliseconds := 10000
+        )
+        where exists (
+          select 1 from vault.decrypted_secrets
+          where name = 'chat_cleanup_cron_secret' and decrypted_secret <> ''
+        );
+      $job$
+    );
+  end if;
 end;
-$$;
+$;
 
 commit;
