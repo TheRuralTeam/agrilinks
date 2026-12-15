@@ -1224,10 +1224,12 @@ const ProximasCargas = () => {
     if (load.status !== 'accepted' && load.status !== 'at_pickup') return;
     const nextStatus = load.status === 'accepted' ? 'at_pickup' : 'in_transit';
     setBusyId(load.id);
-    const { error } = await supabase.rpc('advance_freight_load_status', { p_freight_load_id: load.id, p_status: nextStatus });
+    const result = load.status === 'at_pickup'
+      ? await (supabase as any).rpc('confirm_supplier_handover_receipt', { p_freight_load_id: load.id })
+      : await supabase.rpc('advance_freight_load_status', { p_freight_load_id: load.id, p_status: nextStatus });
     setBusyId(null);
-    if (error) {
-      toast.error(error?.message || 'Não foi possível actualizar.');
+    if (result.error) {
+      toast.error(result.error?.message || 'Não foi possível actualizar.');
       return;
     }
     if (nextStatus === 'in_transit') startLocationSharing({ ...load, status: 'in_transit' });
@@ -2153,18 +2155,11 @@ const ProximasCargas = () => {
                   </div>
                 ) : isAssignedDriver && load.status === 'at_pickup' ? (
                   load.supplier_handover_confirmed_at ? (
-                    <button
-                      disabled={busyId === load.id}
-                      onClick={() => void advance(load)}
-                      style={{
-                        marginTop: 14, width: '100%', padding: '12px 16px',
-                        borderRadius: 12, border: 'none', background: T.green,
-                        color: T.white, fontFamily: FONT, fontSize: 14,
-                        fontWeight: 800, cursor: 'pointer',
-                      }}
-                    >
-                      {busyId === load.id ? 'A confirmar…' : 'Confirmar que recebi a carga · iniciar GPS'}
-                    </button>
+                    <SupplierHandoverEvidenceViewer
+                      freightLoadId={load.id}
+                      onConfirm={() => void advance(load)}
+                      confirming={busyId === load.id}
+                    />
                   ) : (
                     <p role="status" style={{ margin: '14px 0 0', padding: 12, borderRadius: 10, background: T.goldBg, color: T.ink, fontSize: 12, lineHeight: 1.5 }}>
                       Chegaste ao ponto de recolha. Aguarda a confirmação do fornecedor antes de iniciar a viagem.
