@@ -42,7 +42,6 @@ import Loader from '../components/ui/Loader';
 interface FreightLoad {
   id: string;
   vehicle_id?: string | null;
-  qr_token: string;
   pre_order_id: string | null;
   created_by: string;
   product_name: string;
@@ -365,7 +364,7 @@ const ProximasCargas = () => {
       const pageSize = 500;
 
       for (let offset = 0; ; offset += pageSize) {
-        let request = supabase.from('freight_loads').select('*');
+        let request = supabase.from('freight_loads').select('id,vehicle_id,pre_order_id,created_by,product_name,weight_kg,origin_label,destination_label,pickup_date,offered_price,currency,status,driver_id,driver_quote_status,driver_offered_price,buyer_quote_approved,supplier_quote_approved,notes,origin_lat,origin_lng,destination_lat,destination_lng,in_transit_at,supplier_handover_confirmed_at');
 
         // Filter before pagination so unrelated historical loads cannot hide
         // dispatchable requests from the driver's first page.
