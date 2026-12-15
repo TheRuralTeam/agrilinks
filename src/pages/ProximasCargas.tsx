@@ -19,6 +19,7 @@ import {
 import 'leaflet/dist/leaflet.css';
 import { FreightRouteMap, FreightPointSelection } from '../components/FreightRouteMap';
 import { FreightDeliveryEvidenceDialog } from '../components/freight/FreightDeliveryEvidenceDialog';
+import SupplierHandoverEvidenceViewer from '../components/SupplierHandoverEvidenceViewer';
 import { supabase } from '../integrations/supabase/client';
 import { useAuth } from '../contexts/AuthContext';
 import { useCanAct } from '../hooks/useCanAct';
