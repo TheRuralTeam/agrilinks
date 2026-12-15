@@ -23,14 +23,14 @@ export default function MyMarketplacePayoutReceipts({ userId }: { userId: string
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const { data, error } = await supabase
+      const { data, error } = await (supabase as any)
         .from('marketplace_payouts')
         .select('id,payout_type,amount,currency,paid_at,payout_reference')
         .eq('recipient_user_id', userId)
         .eq('status', 'paid')
         .order('paid_at', { ascending: false })
       if (error) throw error
-      setRows((data ?? []) as PayoutRow[])
+      setRows((data ?? []) as unknown as PayoutRow[])
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Não foi possível carregar os comprovativos de repasse.')
     } finally {
