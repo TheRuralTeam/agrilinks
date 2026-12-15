@@ -27,7 +27,7 @@ create table public.freight_loads(
  supplier_handover_confirmed_at timestamptz,driver_pickup_confirmed_at timestamptz,
  in_transit_at timestamptz,driver_delivery_confirmed_at timestamptz,buyer_receipt_confirmed_at timestamptz,
  driver_commitment_confirmed_at timestamptz,driver_arrived_at timestamptz,
- accepted_at timestamptz,created_at timestamptz default now(),updated_at timestamptz default now(),
+ accepted_at timestamptz,delivered_at timestamptz,created_at timestamptz default now(),updated_at timestamptz default now(),
  weight_kg numeric,origin_label text,destination_label text,origin_lat double precision,origin_lng double precision,
  destination_lat double precision,destination_lng double precision,pickup_date date,offered_price numeric,
  currency text,notes text,product_name text,product_id uuid,order_id uuid,contract_id uuid,
