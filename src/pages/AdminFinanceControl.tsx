@@ -110,7 +110,7 @@ export default function AdminFinanceControl() {
             }
           : { reason: draft.reason }),
       })
-      toast.success(decision === 'approved' ? 'Beneficiário aprovado' : 'Candidatura rejeitada')
+      toast.success(decision === 'approved' ? 'Candidatura aprovada; operador pendente de KYC e conta bancária verificada' : 'Candidatura rejeitada')
       await refresh(true)
     } catch (error) {
       toast.error('A revisão não foi concluída', {
@@ -230,7 +230,7 @@ export default function AdminFinanceControl() {
       {manualBankEnabled && (
       <>
       <Card>
-        <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Clock3 className="h-4 w-4" />Candidaturas de beneficiários</CardTitle></CardHeader>
+        <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Clock3 className="h-4 w-4" />Candidaturas de beneficiários</CardTitle><p className="text-xs text-muted-foreground">A aprovação valida a candidatura, mas não activa o operador. A activação exige KYC mais recente aprovado e conta bancária verificada independentemente.</p></CardHeader>
         <CardContent className="space-y-4">
           {pendingApplications.length === 0 ? <p className="text-sm text-muted-foreground">Não existem candidaturas pendentes ou em análise.</p> : pendingApplications.map((item) => {
             const draft = reviewDraft(item.application_id)
@@ -259,7 +259,7 @@ export default function AdminFinanceControl() {
                   <Input
                     value={draft.evidenceReference}
                     onChange={(event) => setReviews((current) => ({ ...current, [item.application_id]: { ...draft, evidenceReference: event.target.value } }))}
-                    placeholder="Referência da verificação KYC independente"
+                    placeholder="Referência da análise administrativa (opcional; não substitui KYC)"
                     maxLength={255}
                   />
                 </div>
@@ -270,7 +270,7 @@ export default function AdminFinanceControl() {
                   maxLength={500}
                 />
                 <div className="flex flex-wrap gap-2">
-                  <Button onClick={() => void approveOrReject(item, 'approved')} disabled={!manualBankEnabled || awaitingConsent || !draft.evidenceReference.trim() || busyId === item.application_id}>
+                  <Button onClick={() => void approveOrReject(item, 'approved')} disabled={!manualBankEnabled || awaitingConsent || busyId === item.application_id}>
                     Aprovar após verificação
                   </Button>
                   <Button variant="outline" onClick={() => void approveOrReject(item, 'rejected')} disabled={draft.reason.trim().length < 4 || busyId === item.application_id}>
@@ -327,7 +327,7 @@ export default function AdminFinanceControl() {
                 <div className="flex flex-wrap gap-2">
                   {status === 'active' && <Button variant="outline" onClick={() => void updateControl(item, 'suspend')} disabled={draft.reason.trim().length < 4 || busyId === beneficiaryId}>Suspender</Button>}
                   {status !== 'banned' && <Button variant="destructive" onClick={() => void updateControl(item, 'ban')} disabled={draft.reason.trim().length < 4 || busyId === beneficiaryId}>Banir</Button>}
-                  {status !== 'active' && <Button onClick={() => void updateControl(item, 'reinstate')} disabled={draft.reason.trim().length < 4 || busyId === beneficiaryId}>Reintegrar</Button>}
+                  {status !== 'active' && <Button onClick={() => void updateControl(item, 'reinstate')} disabled={draft.reason.trim().length < 4 || busyId === beneficiaryId}>{status === 'pending' ? 'Activar após KYC e conta verificada' : 'Reactivar após verificações'}</Button>}
                   <Button variant="ghost" onClick={() => void toggleHistory(beneficiaryId)}>{historyOpen === beneficiaryId ? 'Ocultar histórico' : 'Ver histórico'}</Button>
                 </div>
                 {historyOpen === beneficiaryId && (
