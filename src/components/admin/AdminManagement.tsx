@@ -841,7 +841,7 @@ const AdminManagement: React.FC<AdminManagementProps> = ({
           </DialogHeader>
 
           <div className="space-y-2">
-            {PERMISSIONS.filter((p) => p.key !== "manage_admins").map((perm) => {
+            {assignablePermissions.map((perm) => {
               const Icon = perm.icon;
               const isSelected = editPermissions.includes(perm.key);
               
