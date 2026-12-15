@@ -6,6 +6,10 @@ BEGIN;
 ALTER TABLE public.p2p_manual_bank_configuration
   ADD COLUMN IF NOT EXISTS onboarding_enabled boolean NOT NULL DEFAULT true;
 
+UPDATE public.p2p_manual_bank_configuration
+SET onboarding_enabled = true
+WHERE singleton IS TRUE;
+
 CREATE OR REPLACE FUNCTION public.is_p2p_beneficiary_onboarding_enabled()
 RETURNS boolean
 LANGUAGE sql
