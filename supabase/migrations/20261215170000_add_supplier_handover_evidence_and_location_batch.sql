@@ -460,4 +460,6 @@ revoke all on function public.record_freight_load_location_batch(uuid, uuid, jso
 grant execute on function public.record_freight_load_location_batch(uuid, uuid, jsonb) to authenticated;
 
 
+revoke all on function public.confirm_supplier_handover(uuid) from public, anon, authenticated;
+
 commit;
