@@ -13,7 +13,9 @@ create or replace function storage.foldername(p_name text) returns text[]
 language sql immutable as $folders$
  select (string_to_array(p_name,'/'))[1:greatest(array_length(string_to_array(p_name,'/'),1)-1,0)]
 $folders$;
-create table public.users(id uuid primary key);
+create type public.app_role as enum ('admin','support_agent','motorista','agricultor','comprador');
+create table public.users(id uuid primary key,user_type text not null default 'motorista',email_verified boolean not null default true);
+create or replace function public.has_role(p_user_id uuid,p_role public.app_role) returns boolean language sql stable as $has_role$ select false $has_role$;
 create table public.driver_vehicles(
  id uuid primary key,driver_id uuid not null,verification_status text not null,is_active boolean not null default true
 );
