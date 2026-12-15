@@ -153,8 +153,11 @@ begin
   if v_actor is null or not public.is_agrilink_admin() then
     raise exception 'Only an authorized administrator can review vehicles' using errcode = '42501';
   end if;
-  if p_status not in ('pending_review','approved','rejected') then
+  if p_status is null or p_status not in ('pending_review','approved','rejected') then
     raise exception 'Invalid vehicle review status' using errcode = '22023';
+  end if;
+  if p_notes is not null and length(btrim(p_notes)) > 1000 then
+    raise exception 'Review notes exceed the maximum length' using errcode = '22023';
   end if;
   if p_status = 'rejected' and length(btrim(coalesce(p_notes,''))) < 5 then
     raise exception 'A rejection reason is required' using errcode = '22023';
