@@ -44,8 +44,8 @@ begin
 
   select pg_get_functiondef('public.get_marketplace_payout_receipt(uuid)'::regprocedure)
     into v_definition;
-  if position('PAYOUT_RECEIPT_FORBIDDEN' in v_definition)=0
-     or position('PAYOUT_NOT_PAID' in v_definition)=0
+  if position('FINANCIAL_RECEIPT_FORBIDDEN' in v_definition)=0
+     or position('MARKETPLACE_PAYOUT_NOT_PAID' in v_definition)=0
      or position('payout_reference' in v_definition)=0
      or position('masked_account_label' in v_definition)=0 then
     raise exception 'PAYOUT_RECEIPT_CONTRACT_INVALID';
