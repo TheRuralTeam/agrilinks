@@ -83,7 +83,7 @@ export async function reviewP2PBeneficiaryApplication(input: {
     p_decision: input.decision,
     ...(input.verificationLevel !== undefined ? { p_verification_level: input.verificationLevel } : {}),
     ...(input.evidenceReference !== undefined ? { p_evidence_reference: input.evidenceReference.trim() } : {}),
-    ...(input.reason !== undefined ? { p_reason: input.reason.trim() || null } : {}),
+    ...(input.reason !== undefined ? { p_reason: input.reason.trim() || undefined } : {}),
   })
   if (error) throw error
   return data as string
@@ -259,7 +259,7 @@ export async function submitP2PBankAccount(input: {
   const { data, error } = await supabase.rpc('submit_p2p_beneficiary_bank_account', {
     p_account_identifier: input.accountIdentifier.trim(),
     p_account_holder: input.accountHolder.trim(),
-    ...(input.instructions !== undefined ? { p_instructions: input.instructions.trim() || null } : {}),
+    ...(input.instructions !== undefined ? { p_instructions: input.instructions.trim() || undefined } : {}),
     p_max_amount: input.maxAmount ?? 0,
   })
   if (error) throw error
@@ -280,7 +280,7 @@ export async function verifyP2PBankAccount(
   const { data, error } = await supabase.rpc('admin_verify_p2p_bank_account', {
     p_account_id: accountId,
     p_evidence_reference: evidenceReference.trim(),
-    ...(reviewerNote !== undefined ? { p_reviewer_note: reviewerNote.trim() || null } : {}),
+    ...(reviewerNote !== undefined ? { p_reviewer_note: reviewerNote.trim() || undefined } : {}),
   })
   if (error) throw error
   if (data !== true) throw new Error('P2P_BANK_ACCOUNT_VERIFICATION_FAILED')
@@ -370,7 +370,7 @@ export async function submitP2PPaymentTrace(input: {
     p_source_holder_declared: input.sourceHolderDeclared.trim(),
     p_source_transfer_at: sourceTransferAt.toISOString(),
     p_proof_path: proofPath,
-    ...(input.note !== undefined ? { p_note: input.note.trim() || null } : {}),
+    ...(input.note !== undefined ? { p_note: input.note.trim() || undefined } : {}),
   })
   if (error) {
     const { error: cleanupError } = await storage.remove([proofPath])
@@ -431,7 +431,7 @@ export async function reconcileAndCompleteP2POrder(input: {
     p_credited_amount: input.creditedAmount,
     p_credited_at: input.creditedAt,
     p_evidence_reference: input.evidenceReference.trim(),
-    ...(input.reviewerNote !== undefined ? { p_reviewer_note: input.reviewerNote.trim() || null } : {}),
+    ...(input.reviewerNote !== undefined ? { p_reviewer_note: input.reviewerNote.trim() || undefined } : {}),
   })
   if (error) throw error
   return data as string
