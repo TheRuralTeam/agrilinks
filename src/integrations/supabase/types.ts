@@ -423,15 +423,21 @@ export type Database = {
       }
       agrilink_ads: {
         Row: {
+          ad_category: string
           advertiser_name: string | null
+          audience_roles: string[]
           created_at: string
           created_by: string
           description: string
+          display_mode: string
+          display_side: string
+          ends_at: string | null
           id: string
           image_urls: string[]
           rating_average: number
           rating_count: number
           rating_sum: number
+          starts_at: string | null
           status: string
           target_url: string
           title: string
@@ -439,30 +445,42 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          ad_category?: string
           advertiser_name?: string | null
+          audience_roles?: string[]
           created_at?: string
           created_by: string
           description: string
+          display_mode?: string
+          display_side?: string
+          ends_at?: string | null
           id?: string
           image_urls: string[]
           rating_average?: number
           rating_count?: number
           rating_sum?: number
+          starts_at?: string | null
           status?: string
           target_url: string
           title: string
           updated_at?: string
         }
         Update: {
+          ad_category?: string
           advertiser_name?: string | null
+          audience_roles?: string[]
           created_at?: string
           created_by?: string
           description?: string
+          display_mode?: string
+          display_side?: string
+          ends_at?: string | null
           id?: string
           image_urls?: string[]
           rating_average?: number
           rating_count?: number
           rating_sum?: number
+          starts_at?: string | null
           status?: string
           target_url?: string
           title?: string
