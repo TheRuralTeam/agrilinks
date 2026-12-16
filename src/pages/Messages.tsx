@@ -639,7 +639,7 @@ const Messages = () => {
     if (file.size === 0 || file.size > MAX_FILE_SIZE) {
       toast({
         title: "Ficheiro fora do limite",
-        description: "Cada ficheiro, incluindo áudio, pode ter no máximo 2 MB.",
+        description: "Cada ficheiro, incluindo áudio, pode ter no máximo 10 MB.",
         variant: "destructive",
       });
       return;
@@ -758,7 +758,7 @@ const Messages = () => {
             return;
           }
           if (audioBlob.size > MAX_FILE_SIZE) {
-            toast({ title: "Áudio acima do limite", description: "A gravação excedeu 2 MB. Tente reduzir o ruído ou gravar uma mensagem mais curta.", variant: "destructive" });
+            toast({ title: "Áudio acima do limite", description: "A gravação excedeu 10 MB. Grave uma mensagem mais curta e tente novamente.", variant: "destructive" });
             return;
           }
           if (previewAudioUrl) URL.revokeObjectURL(previewAudioUrl);
