@@ -46,6 +46,9 @@ import {
   Sparkles,
   LogIn,
   Plus,
+  FileText,
+  ExternalLink,
+  Upload,
 } from 'lucide-react';
 import { FileSignature } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -921,8 +924,13 @@ const Profile = () => {
     expires_at: '',
     issuing_authority: '',
     verification_status: 'pending_review',
+    review_notes: '',
   });
   const [driverLicenseLoading, setDriverLicenseLoading] = useState(false);
+  const [driverLicenseSaving, setDriverLicenseSaving] = useState(false);
+  const [driverLicenseDocuments, setDriverLicenseDocuments] = useState<{ frontPath: string | null; backPath: string | null }>({ frontPath: null, backPath: null });
+  const [driverLicenseFiles, setDriverLicenseFiles] = useState<{ front: File | null; back: File | null }>({ front: null, back: null });
+  const [driverLicenseSignedUrls, setDriverLicenseSignedUrls] = useState<{ front: string | null; back: string | null }>({ front: null, back: null });
 
   const publicProfile = isNeutralPublicView(user)
     ? sanitizePublicProfile(userProfile || profileData)
@@ -1755,14 +1763,18 @@ const Profile = () => {
           expires_at: '',
           issuing_authority: '',
           verification_status: 'pending_review',
+          review_notes: '',
         });
+        setDriverLicenseDocuments({ frontPath: null, backPath: null });
+        setDriverLicenseFiles({ front: null, back: null });
+        setDriverLicenseSignedUrls({ front: null, back: null });
         return;
       }
       setDriverLicenseLoading(true);
       const { data, error } = await supabase
         .from('driver_licenses')
         .select(
-          'license_number, license_categories, issued_at, expires_at, issuing_authority, verification_status'
+          'license_number, license_categories, issued_at, expires_at, issuing_authority, verification_status, front_document_path, back_document_path, review_notes'
         )
         .eq('driver_id', user.id)
         .maybeSingle();
@@ -1781,7 +1793,16 @@ const Profile = () => {
           expires_at: data.expires_at || '',
           issuing_authority: data.issuing_authority || '',
           verification_status: data.verification_status || 'pending_review',
+          review_notes: data.review_notes || '',
         });
+        setDriverLicenseDocuments({ frontPath: data.front_document_path, backPath: data.back_document_path });
+        setDriverLicenseFiles({ front: null, back: null });
+        const storage = supabase.storage.from('driver-vehicle-documents');
+        const [frontUrlResult, backUrlResult] = await Promise.all([
+          data.front_document_path ? storage.createSignedUrl(data.front_document_path, 600) : Promise.resolve({ data: null, error: null }),
+          data.back_document_path ? storage.createSignedUrl(data.back_document_path, 600) : Promise.resolve({ data: null, error: null }),
+        ]);
+        setDriverLicenseSignedUrls({ front: frontUrlResult.data?.signedUrl ?? null, back: backUrlResult.data?.signedUrl ?? null });
       } else {
         setDriverLicenseData({
           license_number: '',
@@ -1790,7 +1811,11 @@ const Profile = () => {
           expires_at: '',
           issuing_authority: '',
           verification_status: 'pending_review',
+          review_notes: '',
         });
+        setDriverLicenseDocuments({ frontPath: null, backPath: null });
+        setDriverLicenseFiles({ front: null, back: null });
+        setDriverLicenseSignedUrls({ front: null, back: null });
       }
       setDriverLicenseLoading(false);
     };
@@ -1831,6 +1856,18 @@ const Profile = () => {
         });
         return;
       }
+      if (
+        userProfile?.user_type === 'motorista' &&
+        ((!driverLicenseDocuments.frontPath && !driverLicenseFiles.front) ||
+          (!driverLicenseDocuments.backPath && !driverLicenseFiles.back))
+      ) {
+        toast({
+          title: 'Carregue a frente e o verso da carta de condução.',
+          description: 'Os dois documentos são obrigatórios para enviar a carta para verificação.',
+          variant: 'destructive',
+        });
+        return;
+      }
       const { error } = await supabase
         .from('users')
         .update({
@@ -1844,18 +1881,70 @@ const Profile = () => {
       if (error) throw error;
 
       if (userProfile?.user_type === 'motorista') {
-        const { error: licenseError } = await supabase.from('driver_licenses').upsert(
-          {
-            driver_id: user.id,
-            license_number: driverLicenseData.license_number.trim(),
-            license_categories: [...new Set(categories)],
-            issued_at: driverLicenseData.issued_at,
-            expires_at: driverLicenseData.expires_at,
-            issuing_authority: driverLicenseData.issuing_authority.trim(),
-          },
-          { onConflict: 'driver_id' }
-        );
-        if (licenseError) throw licenseError;
+        setDriverLicenseSaving(true);
+        const storage = supabase.storage.from('driver-vehicle-documents');
+        const uploadedPaths: string[] = [];
+        const extensionByMime: Record<string, string> = {
+          'application/pdf': 'pdf',
+          'image/jpeg': 'jpg',
+          'image/png': 'png',
+          'image/webp': 'webp',
+        };
+        const uploadSide = async (side: 'front' | 'back', file: File | null, existingPath: string | null) => {
+          if (!file) return existingPath;
+          const extension = extensionByMime[file.type];
+          if (!extension || file.size <= 0 || file.size > 10 * 1024 * 1024) {
+            throw new Error('DRIVER_LICENSE_DOCUMENT_TYPE_OR_SIZE_INVALID');
+          }
+          const path = `${user.id}/license/${side}-${crypto.randomUUID()}.${extension}`;
+          const { error: uploadError } = await storage.upload(path, file, {
+            contentType: file.type,
+            upsert: false,
+          });
+          if (uploadError) throw uploadError;
+          uploadedPaths.push(path);
+          return path;
+        };
+        try {
+          const frontPath = await uploadSide('front', driverLicenseFiles.front, driverLicenseDocuments.frontPath);
+          const backPath = await uploadSide('back', driverLicenseFiles.back, driverLicenseDocuments.backPath);
+          const { error: licenseError } = await supabase.from('driver_licenses').upsert(
+            {
+              driver_id: user.id,
+              license_number: driverLicenseData.license_number.trim(),
+              license_categories: [...new Set(categories)],
+              issued_at: driverLicenseData.issued_at,
+              expires_at: driverLicenseData.expires_at,
+              issuing_authority: driverLicenseData.issuing_authority.trim(),
+              front_document_path: frontPath,
+              back_document_path: backPath,
+            },
+            { onConflict: 'driver_id' }
+          );
+          if (licenseError) throw licenseError;
+          const replacedPaths = [
+            driverLicenseFiles.front ? driverLicenseDocuments.frontPath : null,
+            driverLicenseFiles.back ? driverLicenseDocuments.backPath : null,
+          ].filter((path): path is string => Boolean(path));
+          if (replacedPaths.length) {
+            const { error: cleanupError } = await storage.remove(replacedPaths);
+            if (cleanupError) {
+              toast({ title: 'Carta guardada; um documento antigo não pôde ser limpo.', description: cleanupError.message, variant: 'destructive' });
+            }
+          }
+          const [frontUrlResult, backUrlResult] = await Promise.all([
+            frontPath ? storage.createSignedUrl(frontPath, 600) : Promise.resolve({ data: null, error: null }),
+            backPath ? storage.createSignedUrl(backPath, 600) : Promise.resolve({ data: null, error: null }),
+          ]);
+          setDriverLicenseDocuments({ frontPath, backPath });
+          setDriverLicenseSignedUrls({ front: frontUrlResult.data?.signedUrl ?? null, back: backUrlResult.data?.signedUrl ?? null });
+          setDriverLicenseFiles({ front: null, back: null });
+        } catch (licenseError) {
+          if (uploadedPaths.length) await storage.remove(uploadedPaths);
+          throw licenseError;
+        } finally {
+          setDriverLicenseSaving(false);
+        }
       }
       toast({ title: 'Perfil actualizado com sucesso.' });
       setEditMode(false);
