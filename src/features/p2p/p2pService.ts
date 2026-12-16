@@ -488,7 +488,7 @@ export async function submitP2PDisputeEvidence(input: {
   })
   if (uploadError) throw uploadError
 
-  const { data, error } = await supabase.rpc('submit_p2p_dispute_evidence', {
+  const { data, error } = await (supabase as any).rpc('submit_p2p_dispute_evidence', {
     p_dispute_id: input.disputeId,
     p_evidence_type: input.evidenceType,
     p_object_path: objectPath,
@@ -511,7 +511,7 @@ export async function assignP2PDisputeSupport(input: {
   agentId: string | null
   note: string
 }) {
-  const { data, error } = await supabase.rpc('assign_p2p_dispute_support', {
+  const { data, error } = await (supabase as any).rpc('assign_p2p_dispute_support', {
     p_dispute_id: input.disputeId,
     p_agent_id: input.agentId,
     p_assignment_note: input.note.trim(),
@@ -545,13 +545,13 @@ export interface P2PSupportCase {
 }
 
 export async function fetchP2PSupportCaseQueue() {
-  const { data, error } = await supabase.rpc('get_p2p_support_case_queue_v2')
+  const { data, error } = await (supabase as any).rpc('get_p2p_support_case_queue_v2')
   if (error) throw error
   return (data ?? []) as P2PSupportCase[]
 }
 
 export async function fetchP2PSupportAgents() {
-  const { data, error } = await supabase.rpc('admin_list_p2p_support_agents')
+  const { data, error } = await (supabase as any).rpc('admin_list_p2p_support_agents')
   if (error) throw error
   return (data ?? []) as { agent_id: string; full_name: string }[]
 }
@@ -564,7 +564,7 @@ export async function reconcileDisputedP2POrder(input: {
   evidenceReference: string
   reviewerNote?: string
 }) {
-  const { data, error } = await supabase.rpc('admin_reconcile_disputed_p2p_order', {
+  const { data, error } = await (supabase as any).rpc('admin_reconcile_disputed_p2p_order', {
     p_p2p_order_id: input.orderId,
     p_bank_credit_reference: input.bankCreditReference.trim(),
     p_credited_amount: input.creditedAmount,
@@ -582,7 +582,7 @@ export async function resolveP2PDispute(input: {
   resolutionNote: string
   refundReference?: string
 }) {
-  const { data, error } = await supabase.rpc('resolve_p2p_dispute', {
+  const { data, error } = await (supabase as any).rpc('resolve_p2p_dispute', {
     p_dispute_id: input.disputeId,
     p_resolution: input.resolution,
     p_resolution_note: input.resolutionNote.trim(),
