@@ -335,6 +335,59 @@ export type Database = {
         }
         Relationships: []
       }
+      agrilink_ad_events: {
+        Row: {
+          actor_id: string | null
+          ad_id: string
+          created_at: string
+          event_day: string
+          event_type: string
+          id: string
+          visitor_token: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          ad_id: string
+          created_at?: string
+          event_day?: string
+          event_type: string
+          id?: string
+          visitor_token?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          ad_id?: string
+          created_at?: string
+          event_day?: string
+          event_type?: string
+          id?: string
+          visitor_token?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agrilink_ad_events_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agrilink_ad_events_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "users_public"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agrilink_ad_events_ad_id_fkey"
+            columns: ["ad_id"]
+            isOneToOne: false
+            referencedRelation: "agrilink_ads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       agrilink_ad_ratings: {
         Row: {
           ad_id: string
@@ -3290,6 +3343,96 @@ export type Database = {
           },
         ]
       }
+      marketplace_purchase_reviews: {
+        Row: {
+          comment: string | null
+          created_at: string
+          driver_id: string | null
+          driver_rating: number | null
+          id: string
+          pre_order_id: string
+          reviewer_id: string
+          supplier_id: string
+          supplier_rating: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          comment?: string | null
+          created_at?: string
+          driver_id?: string | null
+          driver_rating?: number | null
+          id?: string
+          pre_order_id: string
+          reviewer_id: string
+          supplier_id: string
+          supplier_rating: number
+          updated_at?: string
+        }
+        Update: {
+          comment?: string | null
+          created_at?: string
+          driver_id?: string | null
+          driver_rating?: number | null
+          id?: string
+          pre_order_id?: string
+          reviewer_id?: string
+          supplier_id?: string
+          supplier_rating?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "marketplace_purchase_reviews_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "marketplace_purchase_reviews_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: false
+            referencedRelation: "users_public"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "marketplace_purchase_reviews_pre_order_id_fkey"
+            columns: ["pre_order_id"]
+            isOneToOne: false
+            referencedRelation: "pre_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "marketplace_purchase_reviews_reviewer_id_fkey"
+            columns: ["reviewer_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "marketplace_purchase_reviews_reviewer_id_fkey"
+            columns: ["reviewer_id"]
+            isOneToOne: false
+            referencedRelation: "users_public"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "marketplace_purchase_reviews_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "marketplace_purchase_reviews_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "users_public"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       messages: {
         Row: {
           content: string
@@ -5794,6 +5937,76 @@ export type Database = {
           },
         ]
       }
+      product_share_events: {
+        Row: {
+          actor_id: string | null
+          created_at: string
+          event_day: string
+          event_type: string
+          id: string
+          pre_order_id: string | null
+          product_id: string
+          visitor_token: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          created_at?: string
+          event_day?: string
+          event_type: string
+          id?: string
+          pre_order_id?: string | null
+          product_id: string
+          visitor_token?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          created_at?: string
+          event_day?: string
+          event_type?: string
+          id?: string
+          pre_order_id?: string | null
+          product_id?: string
+          visitor_token?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "product_share_events_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_share_events_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "users_public"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_share_events_pre_order_id_fkey"
+            columns: ["pre_order_id"]
+            isOneToOne: false
+            referencedRelation: "pre_orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_share_events_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_share_events_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products_public"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       product_verifications: {
         Row: {
           ai_analysis: Json | null
@@ -8195,6 +8408,15 @@ export type Database = {
           total_referrals: number
         }[]
       }
+      get_agrilink_ad_analytics: {
+        Args: { p_ad_id: string }
+        Returns: {
+          click_through_rate: number
+          clicks: number
+          impressions: number
+          unique_visitors: number
+        }[]
+      }
       get_chat_cleanup_cron_secret_service: {
         Args: Record<PropertyKey, never>
         Returns: string
@@ -8310,6 +8532,15 @@ export type Database = {
       get_marketplace_payout_receipt: {
         Args: { p_payout_id: string }
         Returns: Json
+      }
+      get_marketplace_reputation: {
+        Args: { p_user_id: string }
+        Returns: {
+          driver_average: number
+          driver_review_count: number
+          supplier_average: number
+          supplier_review_count: number
+        }[]
       }
       get_marketplace_transaction_history: {
         Args: { p_pre_order_id: string }
@@ -8609,6 +8840,15 @@ export type Database = {
           farmer_name: string
         }[]
       }
+      get_product_share_analytics: {
+        Args: { p_product_id: string }
+        Returns: {
+          clicks: number
+          conversions: number
+          unique_visitors: number
+          visits: number
+        }[]
+      }
       get_public_user_profile: {
         Args: { p_user_id: string }
         Returns: {
@@ -8751,6 +8991,14 @@ export type Database = {
           rating_count: number
         }[]
       }
+      record_agrilink_ad_event: {
+        Args: {
+          p_ad_id: string
+          p_event_type: string
+          p_visitor_token?: string
+        }
+        Returns: boolean
+      }
       record_freight_load_location: {
         Args: {
           p_accuracy_m: number
@@ -8813,6 +9061,15 @@ export type Database = {
           p_to_status?: string
         }
         Returns: string
+      }
+      record_product_share_event: {
+        Args: {
+          p_event_type: string
+          p_pre_order_id?: string
+          p_product_id: string
+          p_visitor_token?: string
+        }
+        Returns: boolean
       }
       register_push_subscription: {
         Args: { p_auth_key: string; p_endpoint: string; p_p256dh_key: string }
@@ -9069,6 +9326,15 @@ export type Database = {
           revision: number
           status: string
         }[]
+      }
+      submit_marketplace_purchase_review: {
+        Args: {
+          p_comment?: string
+          p_driver_rating?: number
+          p_pre_order_id: string
+          p_supplier_rating: number
+        }
+        Returns: string
       }
       submit_my_marketplace_payout_bank_details: {
         Args: {
