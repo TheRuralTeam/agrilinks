@@ -1926,12 +1926,15 @@ const Profile = () => {
             .select('verification_status, review_notes')
             .eq('driver_id', user.id)
             .single();
-          if (savedLicenseError) throw savedLicenseError;
-          setDriverLicenseData((current) => ({
-            ...current,
-            verification_status: savedLicense.verification_status,
-            review_notes: savedLicense.review_notes ?? '',
-          }));
+          if (savedLicenseError) {
+            toast({ title: 'Carta guardada; não foi possível actualizar o estado apresentado.', description: savedLicenseError.message, variant: 'destructive' });
+          } else {
+            setDriverLicenseData((current) => ({
+              ...current,
+              verification_status: savedLicense.verification_status,
+              review_notes: savedLicense.review_notes ?? '',
+            }));
+          }
           const replacedPaths = [
             driverLicenseFiles.front ? driverLicenseDocuments.frontPath : null,
             driverLicenseFiles.back ? driverLicenseDocuments.backPath : null,
