@@ -70,8 +70,8 @@ BEGIN
     RAISE EXCEPTION 'Private driving licence Storage policies are incomplete';
   END IF;
 
-  SELECT NOT public_bucket INTO v_bucket_private
-  FROM storage.buckets WHERE id='driver-vehicle-documents';
+  SELECT (b.public = false) INTO v_bucket_private
+  FROM storage.buckets b WHERE b.id='driver-vehicle-documents';
   IF v_bucket_private IS DISTINCT FROM true THEN
     RAISE EXCEPTION 'Driver vehicle and licence documents bucket must remain private';
   END IF;
