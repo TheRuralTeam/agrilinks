@@ -24,6 +24,8 @@ import {
   fetchP2PBeneficiaryOnboardingEnabled,
   fetchP2PManualBankEnabled,
   openP2PDispute,
+  fetchP2PDisputesForOrders,
+  type P2PDispute,
   submitP2PPaymentTrace,
   submitP2PBeneficiaryApplication,
   reviewP2PBeneficiaryApplication,
@@ -39,6 +41,7 @@ import { downloadP2PTransactionReceipt, fetchP2PTransactionHistory, type P2PHist
 import { downloadMarketplaceTransactionReceipt } from '../features/orders/transactionReceipts'
 import FinancialReceiptArchiveHistory from '../components/finance/FinancialReceiptArchiveHistory'
 import { FONT, T } from '../lib/brand'
+import P2PDisputeEvidencePanel from '../features/p2p/P2PDisputeEvidencePanel'
 
 const channels: { id: P2PPaymentChannel; label: string }[] = [
   { id: 'unitel_money', label: 'UNITEL Money' },
@@ -110,6 +113,7 @@ export default function P2PBeneficiaryPage() {
   const [historyOrderId, setHistoryOrderId] = useState<string | null>(null)
   const [historyEvents, setHistoryEvents] = useState<P2PHistoryEvent[]>([])
   const [historyLoading, setHistoryLoading] = useState(false)
+  const [disputesByOrder, setDisputesByOrder] = useState<Record<string, P2PDispute>>({})
 
   const refresh = useCallback(async () => {
     const currentUserId = user?.id
@@ -174,6 +178,28 @@ export default function P2PBeneficiaryPage() {
       setLoading(false)
     }
   }, [user?.id, canReview, p2pEnabled, livePaymentsEnabled])
+
+  useEffect(() => {
+    const disputedOrderIds = [...new Set(
+      [...buyerP2POrders, ...orders]
+        .filter((order) => order.status === 'disputed')
+        .map((order) => order.id),
+    )]
+    if (disputedOrderIds.length === 0) {
+      setDisputesByOrder({})
+      return
+    }
+    let active = true
+    void fetchP2PDisputesForOrders(disputedOrderIds)
+      .then((disputes) => {
+        if (!active) return
+        setDisputesByOrder(Object.fromEntries(disputes.map((dispute) => [dispute.p2p_order_id, dispute])))
+      })
+      .catch((error: any) => {
+        if (active) toast({ title: 'Disputas P2P', description: error?.message ?? 'Não foi possível carregar os processos de disputa.', variant: 'destructive' })
+      })
+    return () => { active = false }
+  }, [buyerP2POrders, orders])
 
   const loadMoreBuyerHistory = async () => {
     const last = buyerP2POrders[buyerP2POrders.length - 1]
@@ -592,6 +618,7 @@ export default function P2PBeneficiaryPage() {
                     <Button variant="outline" size="sm" onClick={() => void showHistory(order.id)} disabled={historyLoading && historyOrderId !== order.id}>
                       {historyOrderId === order.id ? 'Ocultar histórico' : 'Histórico'}
                     </Button>
+                    {!['disputed','completed','cancelled','expired','refunded'].includes(order.status) && ['payment_pending','payment_submitted','payment_detected','under_review'].includes(order.status) && <Button variant="outline" size="sm" onClick={() => setDisputeOrderId(order.id)}>Reportar problema</Button>}
                     <Button variant="outline" size="sm" onClick={() => void downloadReceipt(order.id)} disabled={busy === `pdf:${order.id}`}>
                       {busy === `pdf:${order.id}` ? 'A gerar…' : 'Comprovante P2P'}
                     </Button>
@@ -672,6 +699,21 @@ export default function P2PBeneficiaryPage() {
                   </div>
                 </div>
               )}
+              {order.status === 'disputed' && disputesByOrder[order.id] && (
+                <div className="mt-4 space-y-3 border-t pt-4">
+                  <div className="rounded-lg border border-amber-300 bg-amber-50/60 p-3 text-sm">
+                    <p className="font-semibold text-amber-950">Disputa em análise pela AgriLink</p>
+                    <p className="mt-1 text-amber-900">O envio de uma nova evidência não confirma o crédito bancário nem liberta valores. A decisão depende da reconciliação independente.</p>
+                    <p className="mt-1 text-xs text-amber-900">{disputesByOrder[order.id].assigned_to ? 'Caso atribuído a um agente de suporte.' : 'Caso a aguardar atribuição de suporte.'}</p>
+                  </div>
+                  <P2PDisputeEvidencePanel
+                    disputeId={disputesByOrder[order.id].id}
+                    evidenceType="buyer_reaffirmation"
+                    title="Reafirmar a transferência"
+                    description="Se o beneficiário não reconhecer o recebimento, envie novamente o comprovativo e, se possível, o extracto da conta de origem. O documento será anexado ao mesmo processo."
+                  />
+                </div>
+              )}
               {historyOrderId === order.id && <FinancialReceiptArchiveHistory receiptType="p2p" entityId={order.id} />}
               </div>
             ))}
@@ -727,7 +769,21 @@ export default function P2PBeneficiaryPage() {
                     <Button variant="outline" onClick={() => void downloadCompleteReceipt(order.pre_order_id)} disabled={busy === `order-pdf:${order.pre_order_id}`}>{busy === `order-pdf:${order.pre_order_id}` ? 'A gerar…' : 'Comprovante completo'}</Button>
                   </div>
                   {order.status === 'payment_submitted' && <Button className="mt-3" onClick={() => confirmReceived(order.id)} disabled={busy === order.id}><CheckCircle2 className="mr-2 h-4 w-4" /> Confirmar recebimento</Button>}
-                  {['payment_submitted','payment_detected'].includes(order.status) && <Button variant="outline" className="ml-2 mt-3" onClick={() => setDisputeOrderId(order.id)}>Abrir disputa</Button>}
+                  {['payment_submitted','payment_detected','under_review','completed'].includes(order.status) && <Button variant="outline" className="ml-2 mt-3" onClick={() => setDisputeOrderId(order.id)}>Abrir disputa</Button>}
+                  {order.status === 'disputed' && disputesByOrder[order.id] && (
+                    <div className="mt-4 space-y-3 border-t pt-4">
+                      <div className="rounded-lg border border-amber-300 bg-amber-50/60 p-3 text-sm">
+                        <p className="font-semibold text-amber-950">Disputa em análise</p>
+                        <p className="mt-1 text-amber-900">Anexe o extracto ou histórico da conta receptora que demonstre os movimentos relevantes. Não envie palavras-passe, PINs, códigos OTP ou dados de acesso bancário.</p>
+                      </div>
+                      <P2PDisputeEvidencePanel
+                        disputeId={disputesByOrder[order.id].id}
+                        evidenceType="beneficiary_statement"
+                        title="Extracto da conta receptora"
+                        description="Anexe PDF ou imagem do extracto/histórico bancário com a transferência identificável. O ficheiro ficará privado e acessível apenas aos intervenientes autorizados e ao suporte atribuído."
+                      />
+                    </div>
+                  )}
                   {historyOrderId === order.id && (
                     <div className="mt-3 border-t pt-3">
                       <p className="mb-2 text-sm font-medium text-muted-foreground">Histórico da operação</p>
