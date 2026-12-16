@@ -8,6 +8,7 @@ on:
     # for every feature-branch push while the same PR replay is queued.
     branches:
       - main
+      - 'feat/unified-commerce-experience-20261216'
   workflow_dispatch:
 
 permissions:
