@@ -42,6 +42,7 @@ import { downloadMarketplaceTransactionReceipt } from '../features/orders/transa
 import FinancialReceiptArchiveHistory from '../components/finance/FinancialReceiptArchiveHistory'
 import { FONT, T } from '../lib/brand'
 import P2PDisputeEvidencePanel from '../features/p2p/P2PDisputeEvidencePanel'
+import P2PDisputeSupportQueue from '../features/p2p/P2PDisputeSupportQueue'
 
 const channels: { id: P2PPaymentChannel; label: string }[] = [
   { id: 'unitel_money', label: 'UNITEL Money' },
@@ -508,6 +509,8 @@ export default function P2PBeneficiaryPage() {
           <Badge variant="outline" className="shrink-0 gap-1"><ShieldCheck className="h-3.5 w-3.5" /> Controlo AgriLink</Badge>
         </div>
       </header>
+
+      <P2PDisputeSupportQueue />
 
       {!livePaymentsEnabled && (
         <Card className="border-amber-300 bg-amber-50/70">
