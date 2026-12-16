@@ -23,6 +23,14 @@ const acceptedTypes: Record<string, string> = {
   'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
 };
 const MAX_BYTES = 10 * 1024 * 1024;
+async function hasValidSignature(file: File): Promise<boolean> {
+  const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  if (file.type === 'application/pdf') return new TextDecoder().decode(bytes.slice(0, 5)) === '%PDF-';
+  if (file.type === 'image/jpeg') return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  if (file.type === 'image/png') return bytes.slice(0, 8).join(',') === '137,80,78,71,13,10,26,10';
+  if (file.type === 'image/webp') return new TextDecoder().decode(bytes.slice(0, 4)) === 'RIFF' && new TextDecoder().decode(bytes.slice(8, 12)) === 'WEBP';
+  return false;
+}
 
 export default function DriverLicenseSettingsSection() {
   const { user, userProfile } = useAuth();
@@ -146,10 +154,11 @@ export default function DriverLicenseSettingsSection() {
             <label key={side} className="space-y-2 rounded-xl border p-3 text-sm">
               <span className="flex items-center gap-2 font-semibold"><UploadCloud size={16}/>{side === 'front' ? 'Frente da carta' : 'Verso da carta'}</span>
               <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" disabled={saving} onChange={e => {
-                const file = e.currentTarget.files?.[0] ?? null;
+                const input = e.currentTarget;
+                const file = input.files?.[0] ?? null;
                 if (!file) return;
-                if (!acceptedTypes[file.type] || file.size <= 0 || file.size > MAX_BYTES) {
-                  toast({ title: 'Ficheiro inválido', description: 'Use PDF, JPG, PNG ou WEBP até 10 MB.', variant: 'destructive' }); e.currentTarget.value = ''; return;
+                if (!acceptedTypes[file.type] || file.size <= 0 || file.size > MAX_BYTES || !(await hasValidSignature(file))) {
+                  toast({ title: 'Ficheiro inválido', description: 'O conteúdo deve corresponder a PDF, JPG, PNG ou WEBP até 10 MB.', variant: 'destructive' }); input.value = ''; return;
                 }
                 setFiles(current => ({ ...current, [side]: file }));
               }}/>
