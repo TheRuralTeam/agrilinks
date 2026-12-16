@@ -4119,8 +4119,67 @@ export type Database = {
           },
         ]
       }
+      p2p_dispute_evidence: {
+        Row: {
+          created_at: string
+          dispute_id: string
+          evidence_type: string
+          file_size_bytes: number
+          id: string
+          mime_type: string
+          note: string | null
+          object_path: string
+          p2p_order_id: string
+          uploaded_by: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          dispute_id: string
+          evidence_type: string
+          file_size_bytes: number
+          id?: string
+          mime_type: string
+          note?: string | null
+          object_path: string
+          p2p_order_id: string
+          uploaded_by: string
+        }
+        Update: {
+          created_at?: string
+          dispute_id?: string
+          evidence_type?: string
+          file_size_bytes?: number
+          id?: string
+          mime_type?: string
+          note?: string | null
+          object_path?: string
+          p2p_order_id?: string
+          uploaded_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "p2p_dispute_evidence_dispute_id_fkey"
+            columns: ["dispute_id"]
+            isOneToOne: false
+            referencedRelation: "p2p_disputes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "p2p_dispute_evidence_p2p_order_id_fkey"
+            columns: ["p2p_order_id"]
+            isOneToOne: false
+            referencedRelation: "p2p_orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       p2p_disputes: {
         Row: {
+          assigned_at: string | null
+          assigned_by: string | null
+          assigned_to: string | null
+          assignment_note: string | null
           created_at: string
           id: string
           opened_by: string
@@ -4134,6 +4193,10 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          assigned_at?: string | null
+          assigned_by?: string | null
+          assigned_to?: string | null
+          assignment_note?: string | null
           created_at?: string
           id?: string
           opened_by: string
@@ -4146,6 +4209,10 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          assigned_at?: string | null
+          assigned_by?: string | null
+          assigned_to?: string | null
+          assignment_note?: string | null
           created_at?: string
           id?: string
           opened_by?: string
@@ -7206,6 +7273,13 @@ export type Database = {
           transfer_reference: string
         }[]
       }
+      admin_list_p2p_support_agents: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          agent_id: string
+          full_name: string
+        }[]
+      }
       admin_list_payment_institutions: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -7333,6 +7407,17 @@ export type Database = {
         Returns: boolean
       }
       admin_reconcile_complete_p2p_order: {
+        Args: {
+          p_bank_credit_reference: string
+          p_credited_amount: number
+          p_credited_at: string
+          p_evidence_reference: string
+          p_p2p_order_id: string
+          p_reviewer_note?: string
+        }
+        Returns: string
+      }
+      admin_reconcile_disputed_p2p_order: {
         Args: {
           p_bank_credit_reference: string
           p_credited_amount: number
@@ -7530,7 +7615,7 @@ export type Database = {
           p_logistics_access: string
           p_min_order_quantity: number
           p_municipality_id: string
-          p_package_weight_kg: number | null
+          p_package_weight_kg: number
           p_packaging_type: string
           p_price: number
           p_product_condition: string
@@ -7607,6 +7692,14 @@ export type Database = {
       assert_payment_admin: {
         Args: Record<PropertyKey, never>
         Returns: undefined
+      }
+      assign_p2p_dispute_support: {
+        Args: {
+          p_agent_id: string
+          p_assignment_note: string
+          p_dispute_id: string
+        }
+        Returns: string
       }
       begin_notification_push_delivery: {
         Args: { p_dispatch_token: string; p_id: string }
@@ -8437,6 +8530,53 @@ export type Database = {
           instructions: string
         }[]
       }
+      get_p2p_support_case_queue: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          amount: number
+          assigned_at: string
+          assigned_to: string
+          assignment_note: string
+          beneficiary_id: string
+          buyer_id: string
+          created_at: string
+          currency: string
+          dispute_id: string
+          dispute_status: string
+          opened_by: string
+          order_status: string
+          p2p_order_id: string
+          payment_channel: string
+          reason: string
+          updated_at: string
+        }[]
+      }
+      get_p2p_support_case_queue_v2: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          amount: number
+          assigned_at: string
+          assigned_to: string
+          assignment_note: string
+          bank_credit_reference: string
+          bank_credited_amount: number
+          bank_credited_at: string
+          bank_evidence_reference: string
+          bank_reconciled_at: string
+          beneficiary_id: string
+          buyer_id: string
+          created_at: string
+          currency: string
+          dispute_id: string
+          dispute_status: string
+          opened_by: string
+          order_status: string
+          p2p_order_id: string
+          payment_channel: string
+          reason: string
+          updated_at: string
+        }[]
+      }
       get_p2p_transaction_history: {
         Args: { p_p2p_order_id: string }
         Returns: {
@@ -8613,9 +8753,9 @@ export type Database = {
       }
       record_freight_load_location: {
         Args: {
-          p_accuracy_m: number | null
+          p_accuracy_m: number
           p_freight_load_id: string
-          p_heading_deg: number | null
+          p_heading_deg: number
           p_latitude: number
           p_longitude: number
           p_record_history: boolean
@@ -8633,14 +8773,14 @@ export type Database = {
       }
       record_freight_load_location_sample: {
         Args: {
-          p_accuracy_m: number | null
+          p_accuracy_m: number
           p_freight_load_id: string
-          p_heading_deg: number | null
+          p_heading_deg: number
           p_latitude: number
           p_longitude: number
           p_sample_id: string
           p_sampled_at: string
-          p_speed_mps: number | null
+          p_speed_mps: number
         }
         Returns: string
       }
@@ -8956,6 +9096,17 @@ export type Database = {
           p_account_identifier: string
           p_instructions?: string
           p_max_amount?: number
+        }
+        Returns: string
+      }
+      submit_p2p_dispute_evidence: {
+        Args: {
+          p_dispute_id: string
+          p_evidence_type: string
+          p_file_size_bytes: number
+          p_mime_type: string
+          p_note?: string
+          p_object_path: string
         }
         Returns: string
       }
