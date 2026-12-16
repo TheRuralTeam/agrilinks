@@ -86,7 +86,7 @@ interface UserProduct {
   id: string;
   product_type: string;
   quantity: number;
-  harvest_date: string;
+  harvest_date: string | null;
   price: number;
   province_id: string;
   municipality_id: string;
