@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertCircle, ExternalLink, FileText, RefreshCw, ShieldCheck, UserCheck } from 'lucide-react'
+import { ExternalLink, FileText, RefreshCw, ShieldCheck, UserCheck, Landmark } from 'lucide-react'
 import { Badge } from '../../components/ui/badge'
 import { Button } from '../../components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card'
 import { Label } from '../../components/ui/label'
+import { Input } from '../../components/ui/input'
+import { Textarea } from '../../components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select'
 import { toast } from '../../hooks/use-toast'
 import { useAuth } from '../../contexts/AuthContext'
@@ -12,53 +14,38 @@ import {
   createP2PDisputeEvidenceLink,
   fetchP2PDisputeEvidence,
   type P2PDisputeEvidence,
+  type P2PSupportCase,
+  fetchP2PSupportCaseQueue,
+  fetchP2PSupportAgents,
+  reconcileDisputedP2POrder,
+  resolveP2PDispute,
 } from './p2pService'
-import { supabase } from '../../integrations/supabase/client'
-
-interface CaseRow {
-  dispute_id: string
-  p2p_order_id: string
-  dispute_status: string
-  reason: string
-  opened_by: string
-  assigned_to: string | null
-  assigned_at: string | null
-  assignment_note: string | null
-  created_at: string
-  updated_at: string
-  amount: number
-  currency: string
-  payment_channel: string
-  order_status: string
-  buyer_id: string
-  beneficiary_id: string | null
-}
 
 interface AgentRow { agent_id: string; full_name: string }
 
 export default function P2PDisputeSupportQueue() {
-  const { user, isSupportAgent, isRootAdmin, hasPermission } = useAuth()
+  const { user, isAdmin, isSupportAgent, isRootAdmin, hasPermission } = useAuth()
   const canManage = isRootAdmin || hasPermission('manage_support')
-  const [cases, setCases] = useState<CaseRow[]>([])
+  const canReconcile = isRootAdmin || hasPermission('manage_payments')
+  const canResolve = isRootAdmin || isAdmin
+  const [cases, setCases] = useState<P2PSupportCase[]>([])
   const [agents, setAgents] = useState<AgentRow[]>([])
   const [selectedAgents, setSelectedAgents] = useState<Record<string, string>>({})
   const [evidence, setEvidence] = useState<Record<string, P2PDisputeEvidence[]>>({})
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState<string | null>(null)
   const [opening, setOpening] = useState<string | null>(null)
+  const [financeForms, setFinanceForms] = useState<Record<string, { reference: string; amount: string; creditedAt: string; evidence: string; note: string }>>({})
+  const [resolutionForms, setResolutionForms] = useState<Record<string, { note: string; refundReference: string }>>({})
 
   const load = useCallback(async () => {
     if (!isSupportAgent && !canManage) { setLoading(false); return }
     setLoading(true)
     try {
-      const [queueResult, agentResult] = await Promise.all([
-        supabase.rpc('get_p2p_support_case_queue'),
-        canManage ? supabase.rpc('admin_list_p2p_support_agents') : Promise.resolve({ data: [], error: null } as any),
+      const [nextCases, nextAgents] = await Promise.all([
+        fetchP2PSupportCaseQueue(),
+        canManage ? fetchP2PSupportAgents() : Promise.resolve([] as AgentRow[]),
       ])
-      if (queueResult.error) throw queueResult.error
-      if (agentResult.error) throw agentResult.error
-      const nextCases = (queueResult.data ?? []) as CaseRow[]
-      const nextAgents = (agentResult.data ?? []) as AgentRow[]
       setCases(nextCases)
       setAgents(nextAgents)
       setSelectedAgents((current) => {
@@ -85,7 +72,7 @@ export default function P2PDisputeSupportQueue() {
   const money = useMemo(() => (amount: number, currency: string) =>
     new Intl.NumberFormat('pt-AO', { style: 'currency', currency, maximumFractionDigits: 2 }).format(amount), [])
 
-  const assign = async (item: CaseRow, target: string | null) => {
+  const assign = async (item: P2PSupportCase, target: string | null) => {
     if (!target && !canManage) return
     if (target === '' || (canManage && !target && !item.assigned_to)) return
     setBusy(item.dispute_id)
@@ -99,6 +86,60 @@ export default function P2PDisputeSupportQueue() {
       await load()
     } catch (error: any) {
       toast({ title: 'Não foi possível atribuir o caso', description: error?.message ?? 'Verifique a autorização e tente novamente.', variant: 'destructive' })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const reconcile = async (item: P2PSupportCase) => {
+    const form = financeForms[item.dispute_id]
+    const amount = Number(form?.amount)
+    const creditedAt = form?.creditedAt ? new Date(form.creditedAt) : null
+    if (!form?.reference.trim() || !form.evidence.trim() || !Number.isFinite(amount) || amount <= 0 || !creditedAt || !Number.isFinite(creditedAt.getTime())) {
+      toast({ title: 'Dados de reconciliação incompletos', description: 'Indique a referência bancária, o montante exacto, a data/hora do crédito e a referência da evidência.', variant: 'destructive' })
+      return
+    }
+    setBusy(item.dispute_id)
+    try {
+      await reconcileDisputedP2POrder({
+        orderId: item.p2p_order_id,
+        bankCreditReference: form.reference,
+        creditedAmount: amount,
+        creditedAt: creditedAt.toISOString(),
+        evidenceReference: form.evidence,
+        reviewerNote: form.note,
+      })
+      toast({ title: 'Crédito bancário reconciliado', description: 'A operação continua em disputa até à decisão administrativa final. Nenhum valor foi libertado para o fornecedor ou motorista.' })
+      await load()
+    } catch (error: any) {
+      toast({ title: 'Reconciliação recusada', description: error?.message ?? 'Não foi possível confirmar o crédito bancário.', variant: 'destructive' })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const resolveCase = async (item: P2PSupportCase, resolution: 'buyer' | 'beneficiary') => {
+    const form = resolutionForms[item.dispute_id]
+    if (!form?.note.trim() || (resolution === 'buyer' && !form.refundReference.trim())) {
+      toast({ title: 'Decisão incompleta', description: 'Indique a fundamentação e, no caso de reembolso, a referência do reembolso.', variant: 'destructive' })
+      return
+    }
+    if (resolution === 'beneficiary' && !item.bank_reconciled_at) {
+      toast({ title: 'Reconciliação obrigatória', description: 'A decisão a favor do beneficiário exige crédito bancário confirmado independentemente.', variant: 'destructive' })
+      return
+    }
+    setBusy(item.dispute_id)
+    try {
+      await resolveP2PDispute({
+        disputeId: item.dispute_id,
+        resolution,
+        resolutionNote: form.note,
+        ...(resolution === 'buyer' ? { refundReference: form.refundReference } : {}),
+      })
+      toast({ title: 'Disputa resolvida', description: resolution === 'buyer' ? 'A operação foi resolvida a favor do comprador.' : 'A operação foi resolvida após reconciliação bancária independente.' })
+      await load()
+    } catch (error: any) {
+      toast({ title: 'Não foi possível resolver a disputa', description: error?.message ?? 'A decisão não foi aceite pelo backend.', variant: 'destructive' })
     } finally {
       setBusy(null)
     }
@@ -193,6 +234,37 @@ export default function P2PDisputeSupportQueue() {
                     <UserCheck className="mr-2 h-4 w-4" /> Assumir este caso
                   </Button>
                 )}
+              {item.bank_reconciled_at ? (
+                <div className="rounded-lg border border-emerald-300 bg-emerald-50/60 p-3 text-sm">
+                  <p className="flex items-center gap-2 font-semibold text-emerald-900"><Landmark className="h-4 w-4" /> Crédito bancário reconciliado</p>
+                  <p className="mt-1 text-xs text-emerald-900">Referência: {item.bank_credit_reference} · Montante: {money(Number(item.bank_credited_amount), item.currency)} · {item.bank_credited_at ? new Date(item.bank_credited_at).toLocaleString('pt-AO') : 'Data não registada'}</p>
+                  <p className="mt-1 text-xs text-emerald-900">A decisão da disputa continua separada da reconciliação e da liquidação logística.</p>
+                </div>
+              ) : canReconcile && item.order_status === 'disputed' ? (
+                <div className="space-y-3 rounded-lg border border-amber-300 bg-amber-50/50 p-3">
+                  <div><p className="flex items-center gap-2 text-sm font-semibold text-amber-950"><Landmark className="h-4 w-4" /> Reconciliação bancária independente</p><p className="mt-1 text-xs text-amber-900">Confirme o crédito directamente no canal bancário institucional. Não utilize o comprovativo do comprador ou a declaração do beneficiário como confirmação de crédito.</p></div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-1"><Label>Referência do crédito bancário</Label><Input value={financeForms[item.dispute_id]?.reference ?? ''} onChange={(e) => setFinanceForms((current) => ({ ...current, [item.dispute_id]: { reference: e.target.value, amount: current[item.dispute_id]?.amount ?? String(item.amount), creditedAt: current[item.dispute_id]?.creditedAt ?? '', evidence: current[item.dispute_id]?.evidence ?? '', note: current[item.dispute_id]?.note ?? '' } }))} maxLength={160} /></div>
+                    <div className="space-y-1"><Label>Montante creditado (AOA)</Label><Input type="number" min="0.01" step="0.01" value={financeForms[item.dispute_id]?.amount ?? String(item.amount)} onChange={(e) => setFinanceForms((current) => ({ ...current, [item.dispute_id]: { reference: current[item.dispute_id]?.reference ?? '', amount: e.target.value, creditedAt: current[item.dispute_id]?.creditedAt ?? '', evidence: current[item.dispute_id]?.evidence ?? '', note: current[item.dispute_id]?.note ?? '' } }))} /></div>
+                    <div className="space-y-1"><Label>Data/hora do crédito</Label><Input type="datetime-local" value={financeForms[item.dispute_id]?.creditedAt ?? ''} onChange={(e) => setFinanceForms((current) => ({ ...current, [item.dispute_id]: { reference: current[item.dispute_id]?.reference ?? '', amount: current[item.dispute_id]?.amount ?? String(item.amount), creditedAt: e.target.value, evidence: current[item.dispute_id]?.evidence ?? '', note: current[item.dispute_id]?.note ?? '' } }))} /></div>
+                    <div className="space-y-1"><Label>Referência da evidência bancária</Label><Input value={financeForms[item.dispute_id]?.evidence ?? ''} onChange={(e) => setFinanceForms((current) => ({ ...current, [item.dispute_id]: { reference: current[item.dispute_id]?.reference ?? '', amount: current[item.dispute_id]?.amount ?? String(item.amount), creditedAt: current[item.dispute_id]?.creditedAt ?? '', evidence: e.target.value, note: current[item.dispute_id]?.note ?? '' } }))} maxLength={255} /></div>
+                  </div>
+                  <div className="space-y-1"><Label>Nota do revisor (opcional)</Label><Textarea rows={2} value={financeForms[item.dispute_id]?.note ?? ''} onChange={(e) => setFinanceForms((current) => ({ ...current, [item.dispute_id]: { reference: current[item.dispute_id]?.reference ?? '', amount: current[item.dispute_id]?.amount ?? String(item.amount), creditedAt: current[item.dispute_id]?.creditedAt ?? '', evidence: current[item.dispute_id]?.evidence ?? '', note: e.target.value.slice(0, 500) } }))} maxLength={500} /></div>
+                  <Button type="button" onClick={() => void reconcile(item)} disabled={busy === item.dispute_id}>Confirmar reconciliação bancária</Button>
+                </div>
+              ) : null}
+              {canResolve && item.order_status === 'disputed' && (
+                <div className="space-y-3 rounded-lg border p-3">
+                  <p className="text-sm font-semibold">Decisão administrativa da disputa</p>
+                  <div className="space-y-1"><Label>Fundamentação da decisão</Label><Textarea rows={2} maxLength={2000} value={resolutionForms[item.dispute_id]?.note ?? ''} onChange={(e) => setResolutionForms((current) => ({ ...current, [item.dispute_id]: { note: e.target.value.slice(0, 2000), refundReference: current[item.dispute_id]?.refundReference ?? '' } }))} /></div>
+                  <div className="space-y-1"><Label>Referência do reembolso (obrigatória se resolver a favor do comprador)</Label><Input value={resolutionForms[item.dispute_id]?.refundReference ?? ''} onChange={(e) => setResolutionForms((current) => ({ ...current, [item.dispute_id]: { note: current[item.dispute_id]?.note ?? '', refundReference: e.target.value.slice(0, 255) } }))} maxLength={255} /></div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" onClick={() => void resolveCase(item, 'beneficiary')} disabled={busy === item.dispute_id || !item.bank_reconciled_at || !resolutionForms[item.dispute_id]?.note.trim()}>Resolver a favor do beneficiário</Button>
+                    <Button type="button" variant="outline" onClick={() => void resolveCase(item, 'buyer')} disabled={busy === item.dispute_id || !resolutionForms[item.dispute_id]?.note.trim() || !resolutionForms[item.dispute_id]?.refundReference.trim()}>Resolver a favor do comprador</Button>
+                  </div>
+                  {!item.bank_reconciled_at && <p className="text-xs text-amber-700">A resolução a favor do beneficiário permanece bloqueada até à reconciliação independente.</p>}
+                </div>
+              )}
               </div>
             </article>
           ))}
