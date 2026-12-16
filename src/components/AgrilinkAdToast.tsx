@@ -70,12 +70,14 @@ export default function AgrilinkAdToast() {
   const visibleAds = useMemo(() => ads.filter((ad) => !dismissed.includes(ad.id)), [ads, dismissed]);
   const ad = visibleAds.length ? visibleAds[index % visibleAds.length] : null;
 
+  const adId = ad?.id;
+
   useEffect(() => {
-    if (!ad) return;
+    if (!adId) return;
     void (supabase as any).rpc('record_agrilink_ad_event', {
-      p_ad_id: ad.id, p_event_type: 'impression', p_visitor_token: visitorToken(),
+      p_ad_id: adId, p_event_type: 'impression', p_visitor_token: visitorToken(),
     });
-  }, [ad?.id]);
+  }, [adId]);
 
   useEffect(() => {
     if (visibleAds.length < 2) return;
