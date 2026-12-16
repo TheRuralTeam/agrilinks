@@ -25,6 +25,7 @@ import {
   AlertTriangle,
   Sparkles,
   Headphones,
+  Landmark,
 } from "lucide-react";
 import { Input } from "../ui/input";
 import {
@@ -85,6 +86,13 @@ const PERMISSIONS = [
     description: "Acesso a dados de mercado e estatísticas",
     icon: BarChart3,
     color: "text-pink-500"
+  },
+  {
+    key: "manage_payments",
+    label: "Gestão Financeira",
+    description: "Gerir métodos P2P, contas beneficiárias, verificações e reconciliação financeira",
+    icon: Landmark,
+    color: "text-emerald-600"
   },
   { 
     key: "manage_admins", 
@@ -238,25 +246,11 @@ const AdminManagement: React.FC<AdminManagementProps> = ({
     }
 
     try {
-      // Add admin role
-      const { error: roleError } = await supabase
-        .from("user_roles")
-        .insert({ user_id: selectedUser.id, role: "admin" });
-
-      if (roleError && !roleError.message.includes("duplicate")) throw roleError;
-
-      // Add permissions
-      const permissionInserts = selectedPermissions.map((permission) => ({
-        user_id: selectedUser.id,
-        permission,
-        granted_by: currentUserId,
-      }));
-
-      const { error: permError } = await supabase
-        .from("admin_permissions")
-        .insert(permissionInserts);
-
-      if (permError) throw permError;
+      const { error } = await supabase.rpc(
+        "admin_promote_subadmin" as never,
+        { p_user_id: selectedUser.id, p_permissions: selectedPermissions } as never
+      );
+      if (error) throw error;
 
       toast.success(`${selectedUser.full_name} promovido a sub-admin!`);
       setPromoteDialogOpen(false);
@@ -274,28 +268,11 @@ const AdminManagement: React.FC<AdminManagementProps> = ({
     if (!editingAdmin) return;
 
     try {
-      // Delete existing permissions
-      const { error: deleteError } = await supabase
-        .from("admin_permissions")
-        .delete()
-        .eq("user_id", editingAdmin.id);
-
-      if (deleteError) throw deleteError;
-
-      // Insert new permissions
-      if (editPermissions.length > 0) {
-        const permissionInserts = editPermissions.map((permission) => ({
-          user_id: editingAdmin.id,
-          permission,
-          granted_by: currentUserId,
-        }));
-
-        const { error: insertError } = await supabase
-          .from("admin_permissions")
-          .insert(permissionInserts);
-
-        if (insertError) throw insertError;
-      }
+      const { error } = await supabase.rpc(
+        "admin_update_subadmin_permissions" as never,
+        { p_user_id: editingAdmin.id, p_permissions: editPermissions } as never
+      );
+      if (error) throw error;
 
       toast.success("Permissões atualizadas!");
       setEditingAdmin(null);
@@ -311,22 +288,11 @@ const AdminManagement: React.FC<AdminManagementProps> = ({
     if (!adminToRevoke) return;
 
     try {
-      // Remove admin role
-      const { error: roleError } = await supabase
-        .from("user_roles")
-        .delete()
-        .eq("user_id", adminToRevoke.id)
-        .eq("role", "admin");
-
-      if (roleError) throw roleError;
-
-      // Remove all permissions
-      const { error: permError } = await supabase
-        .from("admin_permissions")
-        .delete()
-        .eq("user_id", adminToRevoke.id);
-
-      if (permError) throw permError;
+      const { error } = await supabase.rpc(
+        "admin_revoke_subadmin" as never,
+        { p_user_id: adminToRevoke.id } as never
+      );
+      if (error) throw error;
 
       toast.success(`Privilégios de admin removidos de ${adminToRevoke.full_name}`);
       setRevokeDialogOpen(false);
@@ -343,11 +309,10 @@ const AdminManagement: React.FC<AdminManagementProps> = ({
     if (!userToPromoteRoot) return;
 
     try {
-      // Update user to be root admin
-      const { error: updateError } = await supabase
-        .from("users")
-        .update({ is_root_admin: true })
-        .eq("id", userToPromoteRoot.id);
+      const { error: updateError } = await supabase.rpc(
+        "admin_promote_root_admin" as never,
+        { p_user_id: userToPromoteRoot.id } as never
+      );
 
       if (updateError) throw updateError;
 
@@ -364,10 +329,10 @@ const AdminManagement: React.FC<AdminManagementProps> = ({
 
   const promoteToSuperRoot = async (admin: AdminUser) => {
     try {
-      const { error } = await supabase
-        .from("users")
-        .update({ is_super_root: true })
-        .eq("id", admin.id);
+      const { error } = await supabase.rpc(
+        "admin_promote_super_root" as never,
+        { p_user_id: admin.id } as never
+      );
 
       if (error) throw error;
 
@@ -382,10 +347,10 @@ const AdminManagement: React.FC<AdminManagementProps> = ({
 
   const demoteFromRoot = async (admin: AdminUser) => {
     try {
-      const { error } = await supabase
-        .from("users")
-        .update({ is_root_admin: false, is_super_root: false })
-        .eq("id", admin.id);
+      const { error } = await supabase.rpc(
+        "admin_demote_root_admin" as never,
+        { p_user_id: admin.id } as never
+      );
 
       if (error) throw error;
 
@@ -461,6 +426,11 @@ const AdminManagement: React.FC<AdminManagementProps> = ({
 
   // Allow access for root admins or users with manage_admins permission
   const canManageAdmins = isRootAdmin || hasManageAdminsPermission;
+  const assignablePermissions = PERMISSIONS.filter(
+    (permission) =>
+      permission.key !== "manage_admins" &&
+      (isRootAdmin || permission.key !== "manage_payments")
+  );
 
   if (!canManageAdmins) {
     return (
@@ -602,14 +572,15 @@ const AdminManagement: React.FC<AdminManagementProps> = ({
                       </div>
 
                       {/* Actions */}
-                      {!admin.is_root_admin && admin.id !== currentUserId && (
+                      {!admin.is_root_admin && admin.id !== currentUserId &&
+                        (isRootAdmin || (!admin.permissions.includes("manage_payments") && !admin.permissions.includes("manage_admins"))) && (
                         <div className="flex gap-2 pt-2 border-t">
                           <Button
                             variant="outline"
                             size="sm"
                             onClick={() => {
                               setEditingAdmin(admin);
-                              setEditPermissions([...admin.permissions]);
+                              setEditPermissions(admin.permissions.filter((permission) => permission !== "manage_admins" && (isRootAdmin || permission !== "manage_payments")));
                             }}
                           >
                             <UserCog className="h-4 w-4 mr-1" /> Editar Permissões
@@ -813,7 +784,7 @@ const AdminManagement: React.FC<AdminManagementProps> = ({
             <div>
               <label className="text-sm font-medium text-gray-700 mb-2 block">Permissões</label>
               <div className="space-y-2">
-                {PERMISSIONS.filter((p) => p.key !== "manage_admins").map((perm) => {
+                {assignablePermissions.map((perm) => {
                   const Icon = perm.icon;
                   const isSelected = selectedPermissions.includes(perm.key);
                   
@@ -870,7 +841,7 @@ const AdminManagement: React.FC<AdminManagementProps> = ({
           </DialogHeader>
 
           <div className="space-y-2">
-            {PERMISSIONS.filter((p) => p.key !== "manage_admins").map((perm) => {
+            {assignablePermissions.map((perm) => {
               const Icon = perm.icon;
               const isSelected = editPermissions.includes(perm.key);
               

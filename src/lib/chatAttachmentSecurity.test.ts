@@ -25,6 +25,7 @@ describe("chat attachment security", () => {
     expect(hasExpectedChatAttachmentSignature(new TextEncoder().encode("<svg "), "image")).toBe(false);
     expect(hasExpectedChatAttachmentSignature(new Uint8Array([0x52,0x49,0x46,0x46,0x04,0,0,0,0x57,0x41,0x56,0x45]), "audio")).toBe(true);
     expect(hasExpectedChatAttachmentSignature(new Uint8Array([0,0,0,0,0x66,0x74,0x79,0x70,0x69,0x73,0x6f,0x6d]), "audio")).toBe(true);
+    expect(hasExpectedChatAttachmentSignature(new Uint8Array([0x1a,0x45,0xdf,0xa3,0x93,0x42,0x82,0x88]), "audio")).toBe(true);
     expect(hasExpectedChatAttachmentSignature(new Uint8Array([0x52,0x49,0x46,0x46,0x04,0,0,0,0x57,0x45,0x42,0x50]), "audio")).toBe(false);
     expect(hasExpectedChatAttachmentSignature(new TextEncoder().encode("MZ\x90\x00"), "download")).toBe(false);
   });
@@ -39,7 +40,7 @@ describe("chat attachment security", () => {
     expect(isValidChatAttachmentPath(`${sender}/${conversation.toUpperCase()}/${objectId}`, sender, conversation)).toBe(false);
   });
 
-  it("keeps the existing encrypted-object size ceiling", () => {
-    expect(MAX_CHAT_ATTACHMENT_BYTES).toBe(2 * 1024 * 1024);
+  it("allows 10 MiB plaintext attachments while keeping a bounded encrypted object size", () => {
+    expect(MAX_CHAT_ATTACHMENT_BYTES).toBe(10 * 1024 * 1024);
   });
 });

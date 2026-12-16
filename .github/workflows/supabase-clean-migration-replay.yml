@@ -8,6 +8,7 @@ on:
     # for every feature-branch push while the same PR replay is queued.
     branches:
       - main
+      - 'feat/unified-commerce-experience-20261216'
   workflow_dispatch:
 
 permissions:
@@ -59,6 +60,18 @@ jobs:
           set -euo pipefail
           eval "$(supabase status -o env)"
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/p2p_live_gate_lock.test.sql
+
+      - name: Verify P2P application approval is separate from operator activation
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/p2p_application_activation_separation.test.sql
+
+      - name: Verify private driving licence review and document controls
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/driver_license_review_contract.test.sql
 
       - name: Verify P2P destination matching and dispute reporting
         run: |

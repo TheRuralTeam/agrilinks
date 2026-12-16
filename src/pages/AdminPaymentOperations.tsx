@@ -232,7 +232,7 @@ export default function AdminPaymentOperations() {
         p_recipient_id: draft.recipientId,
         p_credited_at: new Date(draft.creditedAt).toISOString(),
         p_evidence_reference: draft.evidenceReference.trim(),
-        p_reviewer_note: draft.note.trim() || null,
+        p_reviewer_note: draft.note.trim() || undefined,
       });
       if (error) throw error;
       if (data !== true) {

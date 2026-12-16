@@ -4,7 +4,7 @@ DECLARE
   v_confirmation_rpc boolean;
   v_confirmation_guard boolean;
   v_beneficiary_name_exposed boolean;
-  v_pending_dispute_allowed boolean;
+  v_submitted_payment_required boolean;
   v_direct_update_revoked boolean;
 BEGIN
   SELECT
@@ -55,12 +55,22 @@ BEGIN
     RAISE EXCEPTION 'Buyer must be shown the verified beneficiary name for comparison';
   END IF;
 
-  SELECT position(
-    '''payment_pending'''
-    IN pg_get_functiondef('public.open_p2p_dispute(uuid,text)'::regprocedure)
-  ) > 0 INTO v_pending_dispute_allowed;
-  IF NOT v_pending_dispute_allowed THEN
-    RAISE EXCEPTION 'Destination mismatches must be reportable before payment is submitted';
+  SELECT
+    position(
+      '''payment_submitted'''
+      IN pg_get_functiondef('public.open_p2p_dispute(uuid,text)'::regprocedure)
+    ) > 0
+    AND position(
+      'P2P_PAYMENT_MUST_BE_SUBMITTED_BEFORE_DISPUTE'
+      IN pg_get_functiondef('public.open_p2p_dispute(uuid,text)'::regprocedure)
+    ) > 0
+    AND position(
+      '''payment_pending'''
+      IN pg_get_functiondef('public.open_p2p_dispute(uuid,text)'::regprocedure)
+    ) = 0
+  INTO v_submitted_payment_required;
+  IF NOT v_submitted_payment_required THEN
+    RAISE EXCEPTION 'P2P disputes must require a submitted payment and trace';
   END IF;
 END;
 $test$;

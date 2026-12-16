@@ -841,7 +841,7 @@ const AdminDashboard = () => {
       const { error } = await supabase.rpc("admin_update_sourcing_request_status", {
         p_request_id: id,
         p_status: newStatus,
-        p_admin_notes: notes === undefined ? null : notes.trim(),
+        p_admin_notes: notes === undefined ? undefined : notes.trim() || undefined,
       });
       if (error) throw error;
 
@@ -1120,6 +1120,16 @@ const AdminDashboard = () => {
             <SidebarItem active={activeTab === "users"} onClick={() => { setActiveTab("users"); setMenuOpen(false); }} icon={<Users className="h-4 w-4" />}>
               Usuários
             </SidebarItem>
+          )}
+          {(isRootAdmin || hasPermission("manage_users")) && (
+            <>
+              <SidebarItem active={location.pathname === "/admindashboard/motoristas/veiculos"} onClick={() => { navigate("/admindashboard/motoristas/veiculos"); setMenuOpen(false); }} icon={<Truck className="h-4 w-4" />}>
+                Veículos dos motoristas
+              </SidebarItem>
+              <SidebarItem active={location.pathname === "/admindashboard/motoristas/cartas"} onClick={() => { navigate("/admindashboard/motoristas/cartas"); setMenuOpen(false); }} icon={<ShieldCheck className="h-4 w-4" />}>
+                Cartas de condução
+              </SidebarItem>
+            </>
           )}
           {hasPermission("manage_users") && (
             <SidebarItem active={false} onClick={() => navigate("/admin-password-resets")} icon={<KeyRound className="h-4 w-4" />}>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { ArrowLeft, ShoppingBag, CreditCard, Clock3, CheckCircle2, AlertCircle, MapPin, RefreshCw, FileText } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Button } from '../components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../components/ui/dialog'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { Input } from '../components/ui/input'
 import { Label } from '../components/ui/label'
@@ -9,9 +10,13 @@ import { Textarea } from '../components/ui/textarea'
 import { Badge } from '../components/ui/badge'
 import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../integrations/supabase/client'
+import { trackProductShareEvent } from '../lib/productShareAnalytics'
 import { toast } from '../hooks/use-toast'
 import { FONT, T } from '../lib/brand'
 import BuyerFreightTracking from '../components/BuyerFreightTracking'
+import PurchaseP2PDisputePanel from '../features/p2p/PurchaseP2PDisputePanel'
+import PurchaseConversationLinks from '../features/p2p/PurchaseConversationLinks'
+import PurchaseReviewPanel from '../features/marketplace/PurchaseReviewPanel'
 import { fetchMyFreightProposals, selectFreightProposal, type FreightProposal } from '../features/freight/freightProposalService'
 import {
   getMarketplaceCheckoutSummary,
@@ -50,6 +55,8 @@ type CheckoutState = {
 type FreightReceiptState = {
   id: string
   status: string
+  supplier_handover_confirmed_at: string | null
+  driver_pickup_confirmed_at: string | null
   driver_delivery_confirmed_at: string | null
   buyer_receipt_confirmed_at: string | null
   driver_id: string | null
@@ -87,6 +94,22 @@ const purchaseStatus = (status: string) => ({
   processing: 'Em preparação',
   shipped: 'Em transporte',
 }[status] || status)
+
+const purchaseGroup = (purchase: Pick<Purchase, 'status' | 'payment_status'>): 'realizadas' | 'pendentes' | 'a_aguardar' => {
+  const status = String(purchase.status || '').toLowerCase();
+  if (['completed', 'delivered', 'cancelled', 'canceled', 'rejected', 'expired'].includes(status)) return 'realizadas';
+  if (['pending', 'aguardando', 'awaiting', 'submitted'].includes(status)) return 'a_aguardar';
+  return 'pendentes';
+};
+
+const logisticsStatusLabel = (receipt: FreightReceiptState | undefined) => {
+  if (!receipt) return 'Transporte por definir';
+  if (receipt.buyer_receipt_confirmed_at) return 'Recepção confirmada';
+  if (receipt.driver_delivery_confirmed_at || receipt.status === 'delivered') return 'Entrega comunicada';
+  if (receipt.driver_id && ['in_transit', 'in_progress'].includes(receipt.status)) return 'Em transporte';
+  if (receipt.driver_id) return 'Motorista atribuído';
+  return 'A aguardar recolha';
+};
 
 const paymentStatus = (status: string | null) => ({
   unpaid: 'Pagamento por iniciar',
@@ -127,6 +150,8 @@ export default function MyPurchases() {
   const [confirmedPaymentReceiptIds, setConfirmedPaymentReceiptIds] = useState<string[]>([])
   const [paymentReceiptEligibilityError, setPaymentReceiptEligibilityError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [activeTab, setActiveTab] = useState<'realizadas' | 'pendentes' | 'a_aguardar'>('a_aguardar')
+  const [openPurchaseId, setOpenPurchaseId] = useState<string | null>(purchaseId ?? null)
 
   const loadPurchases = useCallback(async (quiet = false) => {
     if (!user?.id) {
@@ -174,7 +199,7 @@ export default function MyPurchases() {
       if (purchaseIds.length) {
         const { data: freightLoads, error: freightError } = await supabase
           .from('freight_loads')
-          .select('id,pre_order_id,status,driver_delivery_confirmed_at,buyer_receipt_confirmed_at,driver_id,origin_label,destination_label,origin_lat,origin_lng,destination_lat,destination_lng')
+          .select('id,pre_order_id,status,supplier_handover_confirmed_at,driver_pickup_confirmed_at,driver_delivery_confirmed_at,buyer_receipt_confirmed_at,driver_id,origin_label,destination_label,origin_lat,origin_lng,destination_lat,destination_lng')
           .in('pre_order_id', purchaseIds)
           .order('created_at', { ascending: false })
         if (freightError) throw freightError
@@ -215,6 +240,8 @@ export default function MyPurchases() {
           {
             id: load.id,
             status: load.status,
+            supplier_handover_confirmed_at: load.supplier_handover_confirmed_at,
+            driver_pickup_confirmed_at: load.driver_pickup_confirmed_at,
             driver_delivery_confirmed_at: load.driver_delivery_confirmed_at,
             buyer_receipt_confirmed_at: load.buyer_receipt_confirmed_at,
             driver_id: load.driver_id,
@@ -242,6 +269,12 @@ export default function MyPurchases() {
         productNames = Object.fromEntries((products ?? []).map((product) => [product.id, product.product_type || 'Produto']))
       }
       setPurchases(rows.map((row) => ({ ...row, product_name: productNames[row.product_id] || 'Produto' })) as Purchase[])
+      // Conversion tracking is best-effort; the RPC requires a matching recent share visit/click.
+      for (const row of rows) {
+        if (row.payment_status === 'paid' && row.status === 'accepted') {
+          void trackProductShareEvent(String(row.product_id), 'conversion', String(row.id))
+        }
+      }
     } catch (error: any) {
       const message = 'Não foi possível consultar o histórico de compras. Verifique a ligação e tente novamente.'
       setLoadError(message)
@@ -253,6 +286,14 @@ export default function MyPurchases() {
   }, [purchaseId, user?.id])
 
   useEffect(() => { void loadPurchases() }, [loadPurchases])
+
+  useEffect(() => {
+    setOpenPurchaseId(purchaseId ?? null);
+    if (purchaseId) {
+      const linkedPurchase = purchases.find((purchase) => purchase.id === purchaseId);
+      if (linkedPurchase) setActiveTab(purchaseGroup(linkedPurchase));
+    }
+  }, [purchaseId, purchases])
 
   useEffect(() => {
     if (!user?.id) return
@@ -438,20 +479,61 @@ export default function MyPurchases() {
         <Card><CardContent className="flex flex-col items-center py-12 text-center"><ShoppingBag className="mb-3 h-10 w-10 text-muted-foreground" /><h2 className="font-semibold">{purchaseId ? 'Compra não encontrada' : 'Ainda não tens compras'}</h2><p className="mt-2 max-w-md text-sm text-muted-foreground">{purchaseId ? 'Esta compra não existe, não pertence à tua conta ou já não está disponível.' : 'Quando enviares um pedido individual no marketplace, ele aparecerá aqui para acompanhares a resposta do fornecedor e o pagamento.'}</p><Button className="mt-4 min-h-11" onClick={() => navigate(purchaseId ? purchaseHistoryPath : '/app')}>{purchaseId ? (purchaseHistoryPath === '/minhas-compras' ? 'Voltar às minhas compras' : 'Voltar ao marketplace') : 'Explorar marketplace'}</Button></CardContent></Card>
       ) : (
         <div className="space-y-4">
-          {purchases.map((purchase) => {
+          <div className="grid grid-cols-3 gap-2 rounded-xl border bg-muted/30 p-1" role="tablist" aria-label="Filtrar compras">
+            {([
+              { id: 'realizadas', label: 'Realizadas' },
+              { id: 'pendentes', label: 'Pendentes' },
+              { id: 'a_aguardar', label: 'A aguardar' },
+            ] as const).map((tab) => {
+              const count = purchases.filter((purchase) => purchaseGroup(purchase) === tab.id).length;
+              const selected = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`min-h-11 min-w-0 rounded-lg px-2 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${selected ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:bg-background/70'}`}
+                >
+                  <span className="block truncate">{tab.label}</span>
+                  <span className="text-xs tabular-nums">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+          {purchases.filter((purchase) => purchaseGroup(purchase) === activeTab).length === 0 ? (
+            <Card><CardContent className="py-10 text-center">
+              <ShoppingBag className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
+              <p className="font-medium">Não existem compras nesta secção</p>
+              <p className="mt-1 text-sm text-muted-foreground">As compras serão organizadas aqui automaticamente quando o estado comercial for actualizado.</p>
+            </CardContent></Card>
+          ) : (
+          <div className="space-y-4">
+          {purchases.filter((purchase) => purchaseGroup(purchase) === activeTab).map((purchase) => {
             const state = checkout[purchase.id]
             const draft = paymentDrafts[purchase.id]
             const receipt = receiptStates[purchase.id]
             const canStartPayment = purchase.status === 'accepted' && ['unpaid', 'failed', null].includes(purchase.payment_status)
             return (
-              <Card key={purchase.id} className="min-w-0 overflow-hidden">
+              <Dialog key={purchase.id} open={openPurchaseId === purchase.id} onOpenChange={(open) => {
+                setOpenPurchaseId(open ? purchase.id : null);
+                if (!open && purchaseId) navigate(purchaseHistoryPath, { replace: true });
+              }}>
+              <Card className="min-w-0 overflow-hidden">
                 <CardHeader className="min-w-0 pb-3">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0 flex-1"><CardTitle className="break-words text-base">{purchase.product_name}</CardTitle><p className="mt-1 text-sm text-muted-foreground">Compra #{purchase.id.slice(0, 8)} · {new Date(purchase.created_at).toLocaleDateString('pt-AO')}</p>{purchase.cart_order_id && <p className="mt-1 text-sm font-medium text-primary">Encomenda agrupada #{purchase.cart_order_id.slice(0, 8)}</p>}{purchase.requested_delivery_date && <p className="mt-1 text-sm text-muted-foreground">Entrega solicitada: {new Date(`${purchase.requested_delivery_date}T12:00:00`).toLocaleDateString('pt-AO')}</p>}</div>
-                    <div className="flex min-w-0 flex-wrap items-center gap-2"> <Badge className="text-sm" variant={purchase.status === 'accepted' ? 'default' : 'outline'}>{purchaseStatus(purchase.status)}</Badge><Badge className="text-sm" variant={purchase.payment_status === 'paid' ? 'default' : 'secondary'}>{paymentStatus(purchase.payment_status)}</Badge>{!purchaseId && <Button variant="outline" size="sm" className="min-h-11" onClick={() => navigate(`/pagamento/${purchase.id}`)}>Abrir compra</Button>}</div>
+                    <div className="flex min-w-0 flex-wrap items-center gap-2"> <Badge className="text-sm" variant={purchase.status === 'accepted' ? 'default' : 'outline'}>{purchaseStatus(purchase.status)}</Badge><Badge className="text-sm" variant={purchase.payment_status === 'paid' ? 'default' : 'secondary'}>{paymentStatus(purchase.payment_status)}</Badge><Badge variant="outline">{logisticsStatusLabel(receipt)}</Badge><DialogTrigger asChild><Button variant="outline" size="sm" className="min-h-11">Ver detalhes</Button></DialogTrigger></div>
                   </div>
                 </CardHeader>
-                <CardContent className="min-w-0 space-y-4">
+              </Card>
+              <DialogContent className="max-h-[88vh] w-[calc(100vw-1.5rem)] max-w-4xl overflow-y-auto overscroll-contain p-4 sm:p-6">
+                <DialogHeader className="pr-8 text-left">
+                  <DialogTitle className="break-words">{purchase.product_name}</DialogTitle>
+                  <DialogDescription>Compra #{purchase.id.slice(0, 8)} · {new Date(purchase.created_at).toLocaleDateString('pt-AO')} · Acompanhamento comercial, financeiro e logístico.</DialogDescription>
+                </DialogHeader>
+                <div className="min-w-0 space-y-4">
                   <div className="grid gap-3 rounded-lg border p-3 sm:grid-cols-3">
                     <div><p className="text-sm text-muted-foreground">Quantidade</p><p className="font-semibold">{Number(purchase.quantity).toLocaleString('pt-AO')} {purchase.product_unit_snapshot || 'unidade não registada'}</p></div>
                     <div><p className="text-sm text-muted-foreground">Total registado</p><p className="font-semibold">{money(Number(purchase.total_price || 0))}</p></div>
@@ -604,10 +686,16 @@ export default function MyPurchases() {
                       </p>
                     )
                   )}
-                </CardContent>
-              </Card>
+                  {purchase.payment_status === 'paid' && receipt?.buyer_receipt_confirmed_at && receipt.driver_id && <PurchaseReviewPanel preOrderId={purchase.id} driverId={receipt.driver_id} />}
+                  {openPurchaseId === purchase.id && <PurchaseP2PDisputePanel preOrderId={purchase.id} />}
+                  {openPurchaseId === purchase.id && <PurchaseConversationLinks preOrderId={purchase.id} />}
+                </div>
+              </DialogContent>
+              </Dialog>
             )
           })}
+          </div>
+            )}
         </div>
       )}
       </div>

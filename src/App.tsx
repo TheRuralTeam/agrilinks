@@ -27,10 +27,12 @@ const MapView = lazy(() => import('./pages/MapView'));
 const Notifications = lazy(() => import('./pages/Notifications'));
 const Messages = lazy(() => import('./pages/Messages'));
 const Profile = lazy(() => import('./pages/Profile'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const ConversationsList = lazy(() => import('./pages/ConversationsList'));
 const Support = lazy(() => import('./pages/Support'));
 const PublishProduct = lazy(() => import('./pages/PublishProduct'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
+const AdminAdsManager = lazy(() => import('./pages/AdminAdsManager'));
 const AdminFinanceControl = lazy(() => import('./pages/AdminFinanceControl'));
 const AdminPaymentOperations = lazy(() => import('./pages/AdminPaymentOperations'));
 const AdminBankAccounts = lazy(() => import('./pages/AdminBankAccounts'));
@@ -47,6 +49,7 @@ const ResetPassword = lazy(() => import('./pages/ResetPassword'));
 const ChangePassword = lazy(() => import('./pages/ChangePassword'));
 const AdminPasswordResets = lazy(() => import('./pages/AdminPasswordResets'));
 const AdminDriverVehicles = lazy(() => import('./pages/AdminDriverVehicles'));
+const AdminDriverLicenses = lazy(() => import('./pages/AdminDriverLicenses'));
 const UserProfile = lazy(() => import('./pages/UserProfile'));
 const B2BProfile = lazy(() => import('./pages/B2BProfile'));
 const CompletarPerfil = lazy(() => import('./pages/CompletarPerfil'));
@@ -343,6 +346,16 @@ const AppRoutes = () => {
             </OpenRoute>
           }
         />
+        <Route
+          path="/configuracoes"
+          element={
+            <ProtectedRoute>
+              <AppLayout>
+                <SettingsPage />
+              </AppLayout>
+            </ProtectedRoute>
+          }
+        />
         <Route path="/carrinho" element={<Navigate to="/app" replace />} />
         <Route
           path="/pagamento/:purchaseId"
@@ -459,10 +472,26 @@ const AppRoutes = () => {
           }
         />
         <Route
+          path="/admindashboard/publicidade"
+          element={
+            <PermissionRoute permissions={['manage_admins']} allowRootAdmins>
+              <AdminAdsManager />
+            </PermissionRoute>
+          }
+        />
+        <Route
           path="/admindashboard/motoristas/veiculos"
           element={
             <PermissionRoute permissions={['manage_users']} allowRootAdmins>
               <AdminDriverVehicles />
+            </PermissionRoute>
+          }
+        />
+        <Route
+          path="/admindashboard/motoristas/cartas"
+          element={
+            <PermissionRoute permissions={['manage_users']} allowRootAdmins>
+              <AdminDriverLicenses />
             </PermissionRoute>
           }
         />
@@ -501,7 +530,7 @@ const AppRoutes = () => {
         <Route
           path="/admindashboard"
           element={
-            <PermissionRoute permissions={['view_analytics']}>
+            <PermissionRoute permissions={['view_analytics', 'manage_admins', 'manage_payments']} allowRootAdmins>
               <AdminDashboard />
             </PermissionRoute>
           }

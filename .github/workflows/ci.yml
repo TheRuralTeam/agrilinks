@@ -7,6 +7,7 @@ on:
     branches:
       - main
       - 'audit/**'
+      - 'feat/unified-commerce-experience-20261216'
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -387,7 +388,7 @@ jobs:
           set -euo pipefail
           DB_URL="postgresql://postgres:postgres@127.0.0.1:5432/p2p_onboarding"
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/p2p_onboarding_live_gate_fixture.sql
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261215210000_split_p2p_onboarding_and_live_payment_gates.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261215220235_split_p2p_onboarding_and_live_payment_gates.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/p2p_onboarding_live_gate.test.sql
 
       - name: Test evidence-based admin custody review

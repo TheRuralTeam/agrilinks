@@ -6,6 +6,10 @@ import { FreightRouteMap } from './FreightRouteMap';
 type Load = {
   id: string;
   status: string;
+  supplier_handover_confirmed_at?: string | null;
+  driver_pickup_confirmed_at?: string | null;
+  driver_delivery_confirmed_at?: string | null;
+  buyer_receipt_confirmed_at?: string | null;
   origin_label: string | null;
   destination_label: string | null;
   origin_lat: number | null;
@@ -40,8 +44,12 @@ export default function BuyerFreightTracking({ load }: { load: Load }) {
 
   useEffect(() => {
     let active = true;
-    const trackable = ['at_pickup', 'in_transit', 'delivered'].includes(load.status);
-    if (!trackable) {
+    const liveTrackingAllowed = load.status === 'in_transit'
+      && Boolean(load.supplier_handover_confirmed_at)
+      && Boolean(load.driver_pickup_confirmed_at)
+      && !load.driver_delivery_confirmed_at;
+    const readFinalPosition = load.status === 'delivered' || Boolean(load.driver_delivery_confirmed_at);
+    if (!liveTrackingAllowed && !readFinalPosition) {
       setPosition(null);
       setLoading(false);
       setReadError(false);
@@ -66,6 +74,9 @@ export default function BuyerFreightTracking({ load }: { load: Load }) {
 
     setLoading(true);
     void refresh();
+    if (!liveTrackingAllowed) {
+      return () => { active = false; };
+    }
     const channel = supabase.channel('buyer-freight-location-' + load.id)
       .on('postgres_changes', {
         event: '*', schema: 'public', table: 'freight_load_locations',
@@ -83,7 +94,7 @@ export default function BuyerFreightTracking({ load }: { load: Load }) {
       window.clearInterval(timer);
       void supabase.removeChannel(channel);
     };
-  }, [load.id, load.status]);
+  }, [load.id, load.status, load.supplier_handover_confirmed_at, load.driver_pickup_confirmed_at, load.driver_delivery_confirmed_at]);
 
   const capturedAt = position ? new Date(position.captured_at || position.recorded_at) : null;
   const receivedAt = position ? new Date(position.received_at || position.recorded_at) : null;
@@ -99,7 +110,7 @@ export default function BuyerFreightTracking({ load }: { load: Load }) {
         <div><p className="text-xs font-bold uppercase tracking-wide text-primary">Acompanhamento AgriLink</p><h3 className="mt-1 font-semibold">Localização do motorista</h3></div>
         <span className="rounded-full border px-2.5 py-1 text-xs font-semibold">{statusLabel[load.status] || load.status}</span>
       </div>
-      {load.status === 'in_transit' && (
+      {load.status === 'in_transit' && load.supplier_handover_confirmed_at && load.driver_pickup_confirmed_at && (
         <div className="flex items-start gap-2 rounded-lg bg-muted/60 p-3 text-sm">
           {stale ? <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" /> : <RadioTower className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />}
           <div>
@@ -126,7 +137,7 @@ export default function BuyerFreightTracking({ load }: { load: Load }) {
       {readError && <p role="status" className="text-xs text-amber-700">Não foi possível atualizar a posição agora. A última posição apresentada, se existir, não deve ser considerada atual.</p>}
       {loading && <p className="text-xs text-muted-foreground">A consultar posição do motorista…</p>}
       {lastCheck && <p className="flex items-center gap-1 text-[11px] text-muted-foreground"><Clock3 size={12} /> Consulta verificada: {new Date(lastCheck).toLocaleTimeString('pt-AO')}</p>}
-      {load.status === 'delivered' && <p className="text-xs text-muted-foreground">A entrega foi declarada pelo motorista. A confirmação de recepção pelo comprador continua a ser uma etapa independente.</p>}
+      {load.status === 'delivered' && <p className="text-xs text-muted-foreground">A localização deixou de ser actualizada após a confirmação de entrega pelo motorista. A posição apresentada é apenas o último registo recebido; a confirmação de recepção pelo comprador continua a ser uma etapa independente.</p>}
     </section>
   );
 }

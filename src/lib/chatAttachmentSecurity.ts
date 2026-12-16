@@ -1,4 +1,4 @@
-export const MAX_CHAT_ATTACHMENT_BYTES = 2 * 1024 * 1024;
+export const MAX_CHAT_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
 export type SafeChatPreviewKind = "image" | "pdf" | "audio" | "download";
 

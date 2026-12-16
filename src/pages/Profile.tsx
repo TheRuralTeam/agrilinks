@@ -46,6 +46,8 @@ import {
   Sparkles,
   LogIn,
   Plus,
+  FileText,
+  ExternalLink,
 } from 'lucide-react';
 import { FileSignature } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -72,10 +74,6 @@ import {
   SOURCING_UNITS,
 } from '../features/sourcing/sourcingCatalog';
 import ProfileReceiptButton from '../components/ProfileReceiptButton';
-import PayoutBankDetailsSection from '../features/payments/PayoutBankDetailsSection';
-import DriverVehiclesSection from '../components/DriverVehiclesSection';
-import MyMarketplacePayoutReceipts from '../components/finance/MyMarketplacePayoutReceipts';
-import MyPaymentReconciliationReceipts from '../components/finance/MyPaymentReconciliationReceipts';
 
 /* ─── Shared AgriLink design tokens ───────────────────────────────────────── */
 import { FONT, R, T } from '../lib/brand';
@@ -86,7 +84,7 @@ interface UserProduct {
   id: string;
   product_type: string;
   quantity: number;
-  harvest_date: string;
+  harvest_date: string | null;
   price: number;
   province_id: string;
   municipality_id: string;
@@ -921,8 +919,13 @@ const Profile = () => {
     expires_at: '',
     issuing_authority: '',
     verification_status: 'pending_review',
+    review_notes: '',
   });
   const [driverLicenseLoading, setDriverLicenseLoading] = useState(false);
+  const [driverLicenseSaving, setDriverLicenseSaving] = useState(false);
+  const [driverLicenseDocuments, setDriverLicenseDocuments] = useState<{ frontPath: string | null; backPath: string | null }>({ frontPath: null, backPath: null });
+  const [driverLicenseFiles, setDriverLicenseFiles] = useState<{ front: File | null; back: File | null }>({ front: null, back: null });
+  const [driverLicenseSignedUrls, setDriverLicenseSignedUrls] = useState<{ front: string | null; back: string | null }>({ front: null, back: null });
 
   const publicProfile = isNeutralPublicView(user)
     ? sanitizePublicProfile(userProfile || profileData)
@@ -1755,14 +1758,18 @@ const Profile = () => {
           expires_at: '',
           issuing_authority: '',
           verification_status: 'pending_review',
+          review_notes: '',
         });
+        setDriverLicenseDocuments({ frontPath: null, backPath: null });
+        setDriverLicenseFiles({ front: null, back: null });
+        setDriverLicenseSignedUrls({ front: null, back: null });
         return;
       }
       setDriverLicenseLoading(true);
       const { data, error } = await supabase
         .from('driver_licenses')
         .select(
-          'license_number, license_categories, issued_at, expires_at, issuing_authority, verification_status'
+          'license_number, license_categories, issued_at, expires_at, issuing_authority, verification_status, front_document_path, back_document_path, review_notes'
         )
         .eq('driver_id', user.id)
         .maybeSingle();
@@ -1781,7 +1788,16 @@ const Profile = () => {
           expires_at: data.expires_at || '',
           issuing_authority: data.issuing_authority || '',
           verification_status: data.verification_status || 'pending_review',
+          review_notes: data.review_notes || '',
         });
+        setDriverLicenseDocuments({ frontPath: data.front_document_path, backPath: data.back_document_path });
+        setDriverLicenseFiles({ front: null, back: null });
+        const storage = supabase.storage.from('driver-vehicle-documents');
+        const [frontUrlResult, backUrlResult] = await Promise.all([
+          data.front_document_path ? storage.createSignedUrl(data.front_document_path, 600) : Promise.resolve({ data: null, error: null }),
+          data.back_document_path ? storage.createSignedUrl(data.back_document_path, 600) : Promise.resolve({ data: null, error: null }),
+        ]);
+        setDriverLicenseSignedUrls({ front: frontUrlResult.data?.signedUrl ?? null, back: backUrlResult.data?.signedUrl ?? null });
       } else {
         setDriverLicenseData({
           license_number: '',
@@ -1790,7 +1806,11 @@ const Profile = () => {
           expires_at: '',
           issuing_authority: '',
           verification_status: 'pending_review',
+          review_notes: '',
         });
+        setDriverLicenseDocuments({ frontPath: null, backPath: null });
+        setDriverLicenseFiles({ front: null, back: null });
+        setDriverLicenseSignedUrls({ front: null, back: null });
       }
       setDriverLicenseLoading(false);
     };
@@ -1810,26 +1830,25 @@ const Profile = () => {
         .split(',')
         .map((category) => category.trim().toUpperCase())
         .filter(Boolean);
-      if (
-        userProfile?.user_type === 'motorista' &&
-        (!driverLicenseData.license_number.trim() ||
-          categories.length === 0 ||
-          !driverLicenseData.issued_at ||
-          !driverLicenseData.expires_at ||
-          !driverLicenseData.issuing_authority.trim())
-      ) {
-        toast({ title: 'Preencha todos os dados da carta de condução.', variant: 'destructive' });
-        return;
-      }
-      if (
-        userProfile?.user_type === 'motorista' &&
-        driverLicenseData.expires_at <= driverLicenseData.issued_at
-      ) {
-        toast({
-          title: 'A validade da carta deve ser posterior à data de emissão.',
-          variant: 'destructive',
-        });
-        return;
+      const hasLicenseDraft = Boolean(
+        driverLicenseData.license_number.trim() || categories.length ||
+        driverLicenseData.issued_at || driverLicenseData.expires_at ||
+        driverLicenseData.issuing_authority.trim() || driverLicenseFiles.front ||
+        driverLicenseFiles.back
+      );
+      if (userProfile?.user_type === 'motorista' && hasLicenseDraft) {
+        if (!driverLicenseData.license_number.trim() || categories.length === 0 ||
+            !driverLicenseData.issued_at || !driverLicenseData.expires_at ||
+            !driverLicenseData.issuing_authority.trim() ||
+            ((!driverLicenseDocuments.frontPath && !driverLicenseFiles.front) ||
+             (!driverLicenseDocuments.backPath && !driverLicenseFiles.back))) {
+          toast({ title: 'A carta de condução deve ser gerida em Configurações.', description: 'Preencha todos os dados e carregue frente e verso na área própria.', variant: 'destructive' });
+          return;
+        }
+        if (driverLicenseData.expires_at <= driverLicenseData.issued_at) {
+          toast({ title: 'A validade da carta deve ser posterior à data de emissão.', variant: 'destructive' });
+          return;
+        }
       }
       const { error } = await supabase
         .from('users')
@@ -1843,19 +1862,85 @@ const Profile = () => {
         .eq('id', user.id);
       if (error) throw error;
 
-      if (userProfile?.user_type === 'motorista') {
-        const { error: licenseError } = await supabase.from('driver_licenses').upsert(
-          {
-            driver_id: user.id,
-            license_number: driverLicenseData.license_number.trim(),
-            license_categories: [...new Set(categories)],
-            issued_at: driverLicenseData.issued_at,
-            expires_at: driverLicenseData.expires_at,
-            issuing_authority: driverLicenseData.issuing_authority.trim(),
-          },
-          { onConflict: 'driver_id' }
-        );
-        if (licenseError) throw licenseError;
+      if (userProfile?.user_type === 'motorista' && hasLicenseDraft) {
+        setDriverLicenseSaving(true);
+        const storage = supabase.storage.from('driver-vehicle-documents');
+        const uploadedPaths: string[] = [];
+        const extensionByMime: Record<string, string> = {
+          'application/pdf': 'pdf',
+          'image/jpeg': 'jpg',
+          'image/png': 'png',
+          'image/webp': 'webp',
+        };
+        const uploadSide = async (side: 'front' | 'back', file: File | null, existingPath: string | null) => {
+          if (!file) return existingPath;
+          const extension = extensionByMime[file.type];
+          if (!extension || file.size <= 0 || file.size > 10 * 1024 * 1024) {
+            throw new Error('DRIVER_LICENSE_DOCUMENT_TYPE_OR_SIZE_INVALID');
+          }
+          const path = `${user.id}/license/${side}-${crypto.randomUUID()}.${extension}`;
+          const { error: uploadError } = await storage.upload(path, file, {
+            contentType: file.type,
+            upsert: false,
+          });
+          if (uploadError) throw uploadError;
+          uploadedPaths.push(path);
+          return path;
+        };
+        try {
+          const frontPath = await uploadSide('front', driverLicenseFiles.front, driverLicenseDocuments.frontPath);
+          const backPath = await uploadSide('back', driverLicenseFiles.back, driverLicenseDocuments.backPath);
+          const { error: licenseError } = await supabase.from('driver_licenses').upsert(
+            {
+              driver_id: user.id,
+              license_number: driverLicenseData.license_number.trim(),
+              license_categories: [...new Set(categories)],
+              issued_at: driverLicenseData.issued_at,
+              expires_at: driverLicenseData.expires_at,
+              issuing_authority: driverLicenseData.issuing_authority.trim(),
+              front_document_path: frontPath,
+              back_document_path: backPath,
+            },
+            { onConflict: 'driver_id' }
+          );
+          if (licenseError) throw licenseError;
+          const { data: savedLicense, error: savedLicenseError } = await supabase
+            .from('driver_licenses')
+            .select('verification_status, review_notes')
+            .eq('driver_id', user.id)
+            .single();
+          if (savedLicenseError) {
+            toast({ title: 'Carta guardada; não foi possível actualizar o estado apresentado.', description: savedLicenseError.message, variant: 'destructive' });
+          } else {
+            setDriverLicenseData((current) => ({
+              ...current,
+              verification_status: savedLicense.verification_status,
+              review_notes: savedLicense.review_notes ?? '',
+            }));
+          }
+          const replacedPaths = [
+            driverLicenseFiles.front ? driverLicenseDocuments.frontPath : null,
+            driverLicenseFiles.back ? driverLicenseDocuments.backPath : null,
+          ].filter((path): path is string => Boolean(path));
+          if (replacedPaths.length) {
+            const { error: cleanupError } = await storage.remove(replacedPaths);
+            if (cleanupError) {
+              toast({ title: 'Carta guardada; um documento antigo não pôde ser limpo.', description: cleanupError.message, variant: 'destructive' });
+            }
+          }
+          const [frontUrlResult, backUrlResult] = await Promise.all([
+            frontPath ? storage.createSignedUrl(frontPath, 600) : Promise.resolve({ data: null, error: null }),
+            backPath ? storage.createSignedUrl(backPath, 600) : Promise.resolve({ data: null, error: null }),
+          ]);
+          setDriverLicenseDocuments({ frontPath, backPath });
+          setDriverLicenseSignedUrls({ front: frontUrlResult.data?.signedUrl ?? null, back: backUrlResult.data?.signedUrl ?? null });
+          setDriverLicenseFiles({ front: null, back: null });
+        } catch (licenseError) {
+          if (uploadedPaths.length) await storage.remove(uploadedPaths);
+          throw licenseError;
+        } finally {
+          setDriverLicenseSaving(false);
+        }
       }
       toast({ title: 'Perfil actualizado com sucesso.' });
       setEditMode(false);
@@ -2546,61 +2631,6 @@ const Profile = () => {
                     value={locationLabel}
                   />
                 </div>
-                {user?.id === userProfile?.id && userProfile?.user_type === 'motorista' && (
-                  <div
-                    style={{
-                      margin: '0 18px 16px',
-                      padding: '14px',
-                      border: `1px solid ${T.rule}`,
-                      borderRadius: R.md,
-                      background: T.subtle,
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 8,
-                        marginBottom: 10,
-                      }}
-                    >
-                      <strong style={{ fontSize: 13, color: T.ink }}>Carta de condução</strong>
-                      <StatusPill status={driverLicenseData.verification_status} />
-                    </div>
-                    {driverLicenseLoading ? (
-                      <p style={{ fontSize: 12, color: T.muted }}>A carregar os dados da carta…</p>
-                    ) : (
-                      <>
-                        <InfoRow
-                          icon={<FileSignature size={14} />}
-                          label="Número da carta"
-                          value={driverLicenseData.license_number}
-                        />
-                        <InfoRow
-                          icon={<BadgeCheck size={14} />}
-                          label="Categorias"
-                          value={driverLicenseData.license_categories}
-                        />
-                        <InfoRow
-                          icon={<Calendar size={14} />}
-                          label="Data de emissão"
-                          value={driverLicenseData.issued_at}
-                        />
-                        <InfoRow
-                          icon={<Calendar size={14} />}
-                          label="Validade"
-                          value={driverLicenseData.expires_at}
-                        />
-                        <InfoRow
-                          icon={<FileSignature size={14} />}
-                          label="Entidade emissora"
-                          value={driverLicenseData.issuing_authority}
-                        />
-                      </>
-                    )}
-                  </div>
-                )}
                 <div className="ag-profile-foot">
                   <Btn
                     variant="secondary"
@@ -2639,91 +2669,9 @@ const Profile = () => {
                   value={profileData.email}
                   onChange={(e: any) => setProfileData((p) => ({ ...p, email: e.target.value }))}
                 />
-                {userProfile?.user_type === 'motorista' && (
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 10,
-                      padding: 14,
-                      border: `1px solid ${T.rule}`,
-                      borderRadius: R.md,
-                      background: T.subtle,
-                    }}
-                  >
-                    <div>
-                      <strong style={{ display: 'block', fontSize: 13, color: T.ink }}>
-                        Carta de condução
-                      </strong>
-                      <span style={{ fontSize: 11, color: T.muted }}>
-                        Estes dados ficam guardados nas tuas informações pessoais e são privados.
-                      </span>
-                    </div>
-                    <Input
-                      label="Número da carta"
-                      value={driverLicenseData.license_number}
-                      onChange={(e: any) =>
-                        setDriverLicenseData((p) => ({ ...p, license_number: e.target.value }))
-                      }
-                      required
-                    />
-                    <Input
-                      label="Categorias (separadas por vírgula)"
-                      value={driverLicenseData.license_categories}
-                      onChange={(e: any) =>
-                        setDriverLicenseData((p) => ({ ...p, license_categories: e.target.value }))
-                      }
-                      placeholder="Ex.: A, B, C"
-                      required
-                    />
-                    <div
-                      style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-                        gap: 8,
-                      }}
-                    >
-                      <Input
-                        label="Data de emissão"
-                        type="date"
-                        value={driverLicenseData.issued_at}
-                        onChange={(e: any) =>
-                          setDriverLicenseData((p) => ({ ...p, issued_at: e.target.value }))
-                        }
-                        required
-                      />
-                      <Input
-                        label="Data de validade"
-                        type="date"
-                        value={driverLicenseData.expires_at}
-                        onChange={(e: any) =>
-                          setDriverLicenseData((p) => ({ ...p, expires_at: e.target.value }))
-                        }
-                        required
-                      />
-                    </div>
-                    <Input
-                      label="Entidade emissora"
-                      value={driverLicenseData.issuing_authority}
-                      onChange={(e: any) =>
-                        setDriverLicenseData((p) => ({ ...p, issuing_authority: e.target.value }))
-                      }
-                      placeholder="Ex.: Direcção de Trânsito e Segurança Rodoviária"
-                      required
-                    />
-                    <span style={{ fontSize: 11, color: T.muted }}>
-                      Estado:{' '}
-                      {driverLicenseData.verification_status === 'approved'
-                        ? 'Verificada'
-                        : driverLicenseData.verification_status === 'rejected'
-                          ? 'Requer correcção'
-                          : 'Pendente de verificação'}
-                    </span>
-                  </div>
-                )}
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <Btn variant="primary" onClick={updateProfile} style={{ flex: 1 }}>
-                    {t('common.save')}
+                  <Btn variant="primary" onClick={updateProfile} disabled={driverLicenseSaving} style={{ flex: 1 }}>
+                    {driverLicenseSaving ? 'A carregar documentos…' : t('common.save')}
                   </Btn>
                   <Btn variant="outline" onClick={() => setEditMode(false)} style={{ flex: 1 }}>
                     {t('common.cancel')}
@@ -2792,25 +2740,11 @@ const Profile = () => {
             </Btn>
           </div>
 
-          {user && !isGuest && user.id === userProfile?.id && (isAgricultor || userProfile?.user_type === 'motorista') && (
-            <div className="mb-5">
-              <PayoutBankDetailsSection
-                userId={user.id}
-                accountHolder={profileDisplayName}
-              />
-            </div>
-          )}
-
-          {user && !isGuest && user.id === userProfile?.id && userProfile?.user_type === 'motorista' && (
-            <div className="mb-5">
-              <DriverVehiclesSection />
-            </div>
-          )}
-
           {user && !isGuest && user.id === userProfile?.id && (
-            <div className="mb-5 grid gap-4">
-              <MyPaymentReconciliationReceipts />
-              <MyMarketplacePayoutReceipts userId={user.id} />
+            <div className="mb-5 flex justify-end">
+              <button type="button" onClick={() => navigate('/configuracoes')} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-border px-4 text-sm font-semibold hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <Settings size={16} /> Configurações da conta
+              </button>
             </div>
           )}
 
