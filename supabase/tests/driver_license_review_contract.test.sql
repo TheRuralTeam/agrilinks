@@ -70,10 +70,14 @@ BEGIN
     RAISE EXCEPTION 'Private driving licence Storage policies are incomplete';
   END IF;
 
-  SELECT (b.public = false) INTO v_bucket_private
+  SELECT (
+    b.public = false
+    AND b.file_size_limit = 10485760
+    AND b.allowed_mime_types @> ARRAY['application/pdf','image/jpeg','image/png','image/webp']::text[]
+  ) INTO v_bucket_private
   FROM storage.buckets b WHERE b.id='driver-vehicle-documents';
   IF v_bucket_private IS DISTINCT FROM true THEN
-    RAISE EXCEPTION 'Driver vehicle and licence documents bucket must remain private';
+    RAISE EXCEPTION 'Driver document bucket must be private, limited to 10 MB and restricted to approved MIME types';
   END IF;
 END;
 $test$;
