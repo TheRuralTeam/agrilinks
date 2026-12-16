@@ -154,12 +154,14 @@ const ProductDetail = () => {
             <Button className="mt-4" onClick={() => navigate('/app')}>Ir para o Feed</Button>
           </div>
         ) : (
-          <ProductCard
-            product={product}
-            onProductUpdate={setProduct}
-            openCommentsOnMount={searchParams.get('comments') === '1'}
-          />
-          {user?.id === product.user_id && <ProductShareAnalyticsCard productId={product.id} />}
+          <>
+            <ProductCard
+              product={product}
+              onProductUpdate={setProduct}
+              openCommentsOnMount={searchParams.get('comments') === '1'}
+            />
+            {user?.id === product.user_id && <ProductShareAnalyticsCard productId={product.id} />}
+          </>
         )}
       </div>
     </main>
