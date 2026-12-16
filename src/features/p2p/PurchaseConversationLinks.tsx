@@ -37,46 +37,27 @@ export default function PurchaseConversationLinks({ preOrderId }: { preOrderId: 
         setAccepted(isAccepted)
         if (!isAccepted) { setLinks([]); return }
 
-        const [productResult, freightResult, p2pResult] = await Promise.all([
-          supabase.from('products').select('user_id').eq('id', order.product_id).maybeSingle(),
-          supabase.from('freight_loads').select('driver_id').eq('pre_order_id', preOrderId).order('created_at', { ascending: false }).limit(1),
-          (supabase as any).from('p2p_orders').select('id,status').eq('pre_order_id', preOrderId).order('created_at', { ascending: false }).limit(1),
-        ])
-        if (productResult.error) throw productResult.error
-        if (freightResult.error) throw freightResult.error
-        if (p2pResult.error) throw p2pResult.error
-
-        const supplierId = productResult.data?.user_id
-        const driverId = freightResult.data?.[0]?.driver_id
-        const p2pOrder = p2pResult.data?.[0]
-        let supportAgentId: string | null = null
-        if (p2pOrder?.status === 'disputed') {
-          const { data: dispute, error } = await (supabase as any)
-            .from('p2p_disputes')
-            .select('assigned_to')
-            .eq('p2p_order_id', p2pOrder.id)
-            .maybeSingle()
-          if (error) throw error
-          supportAgentId = dispute?.assigned_to ?? null
+        const { data: product, error: productError } = await supabase
+          .from('products')
+          .select('user_id')
+          .eq('id', order.product_id)
+          .maybeSingle()
+        if (productError) throw productError
+        const supplierId = product?.user_id
+        if (!supplierId || supplierId === user.id) {
+          if (active) setLinks([])
+          return
         }
-
-        const candidates: { role: ConversationLink['role']; participantId: string | null }[] = [
-          { role: 'fornecedor', participantId: supplierId ?? null },
-          { role: 'motorista', participantId: driverId ?? null },
-          { role: 'suporte', participantId: supportAgentId },
-        ]
-        const unique = candidates.filter((item, index, all) =>
-          item.participantId && item.participantId !== user.id &&
-          all.findIndex((other) => other.participantId === item.participantId) === index,
-        )
-        const created = await Promise.all(unique.map(async (item) => {
-          const { data, error } = await supabase.rpc('get_or_create_conversation', {
-            p_user_id: user.id,
-            p_other_user_id: item.participantId!,
-          })
-          if (error) throw error
-          return { role: item.role, conversationId: data as string, participantId: item.participantId! }
-        }))
+        const { data: conversationId, error: conversationError } = await supabase.rpc('get_or_create_conversation', {
+          p_user_id: user.id,
+          p_other_user_id: supplierId,
+        })
+        if (conversationError) throw conversationError
+        const created: ConversationLink[] = [{
+          role: 'fornecedor',
+          conversationId: conversationId as string,
+          participantId: supplierId,
+        }]
         if (active) setLinks(created)
       } catch (error: any) {
         if (active) toast({ title: 'Conversas da compra', description: error?.message ?? 'Não foi possível carregar os canais de comunicação.', variant: 'destructive' })
@@ -90,8 +71,6 @@ export default function PurchaseConversationLinks({ preOrderId }: { preOrderId: 
 
   const labels = {
     fornecedor: { label: 'Fornecedor', description: 'Negociação e preparação', icon: Sprout },
-    motorista: { label: 'Motorista', description: 'Recolha, percurso e entrega', icon: Truck },
-    suporte: { label: 'Suporte AgriLink', description: 'Acompanhamento do caso escalado', icon: Headset },
   } as const
 
   return (
@@ -123,7 +102,7 @@ export default function PurchaseConversationLinks({ preOrderId }: { preOrderId: 
             )
           })}
         </div>}
-      <p className="text-xs text-muted-foreground">Cada canal é uma conversa directa cifrada. A conversa de grupo com todos os intervenientes será disponibilizada quando a integração MLS estiver concluída; não é simulada com chats directos.</p>
+      <p className="flex items-start gap-2 text-xs text-muted-foreground"><ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />A conversa directa com o fornecedor é criada após a aceitação. Motorista e suporte serão ligados quando a revogação de acesso a intervenientes reatribuídos estiver garantida; a conversa de grupo depende da integração MLS.</p>
     </section>
   )
 }
