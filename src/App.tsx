@@ -27,6 +27,7 @@ const MapView = lazy(() => import('./pages/MapView'));
 const Notifications = lazy(() => import('./pages/Notifications'));
 const Messages = lazy(() => import('./pages/Messages'));
 const Profile = lazy(() => import('./pages/Profile'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const ConversationsList = lazy(() => import('./pages/ConversationsList'));
 const Support = lazy(() => import('./pages/Support'));
 const PublishProduct = lazy(() => import('./pages/PublishProduct'));
@@ -342,6 +343,16 @@ const AppRoutes = () => {
                 <Profile />
               </AppLayout>
             </OpenRoute>
+          }
+        />
+        <Route
+          path="/configuracoes"
+          element={
+            <ProtectedRoute>
+              <AppLayout>
+                <SettingsPage />
+              </AppLayout>
+            </ProtectedRoute>
           }
         />
         <Route path="/carrinho" element={<Navigate to="/app" replace />} />
