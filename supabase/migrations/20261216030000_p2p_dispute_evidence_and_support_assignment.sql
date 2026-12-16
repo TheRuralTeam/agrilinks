@@ -134,7 +134,9 @@ declare
   v_expected_mime text;
 begin
   if v_user is null then raise exception 'AUTH_REQUIRED'; end if;
-  if p_evidence_type not in ('buyer_reaffirmation', 'beneficiary_statement')
+  if p_evidence_type is null
+    or p_mime_type is null
+    or p_evidence_type not in ('buyer_reaffirmation', 'beneficiary_statement')
     or p_mime_type not in ('application/pdf', 'image/jpeg', 'image/png', 'image/webp')
     or p_file_size_bytes is null or p_file_size_bytes < 1 or p_file_size_bytes > 10485760
     or nullif(btrim(p_object_path), '') is null
@@ -283,11 +285,13 @@ begin
   ) values (
     v_dispute.p2p_order_id,
     case when p_agent_id is null then 'p2p.dispute.support_unassigned' else 'p2p.dispute.support_assigned' end,
-    v_dispute.status,
-    case when v_dispute.status = 'open' then 'under_review' else v_dispute.status end,
+    'disputed',
+    'disputed',
     v_user,
     jsonb_build_object(
       'dispute_id', v_dispute.id,
+      'dispute_status_from', v_dispute.status,
+      'dispute_status_to', case when v_dispute.status = 'open' then 'under_review' else v_dispute.status end,
       'assigned_to', p_agent_id,
       'assignment_note', btrim(p_assignment_note)
     )
