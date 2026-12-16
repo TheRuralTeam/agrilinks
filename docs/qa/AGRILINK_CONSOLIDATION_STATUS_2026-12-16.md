@@ -57,3 +57,14 @@ Estas acções exigem contas de teste e documentos válidos; não foram simulada
 
 ## Regra de publicação
 A PR permanece aberta e não foi mergeada. O check Vercel continua bloqueado pelo limite de deployments. **Não foi iniciado qualquer deployment.** Não fazer merge/publicação que possa desencadear deployment automático sem autorização expressa posterior do utilizador.
+
+## Continuação da consolidação — 16/12/2026
+
+- Branch de trabalho `feat/unified-commerce-experience-20261216` actualizada com configurações, gestão de carta, avaliações, reputação, partilha, métricas, publicidade e gates GPS.
+- Aplicadas em produção as migrations 16/12 até `20261216111244`; o ledger e a branch foram comparados: 22 versões no branch e 22 no ledger, sem versões em falta ou excedentes.
+- SQL tests executados sem excepções: avaliações comerciais, ciclo GPS, autorização de analytics e controlos de anúncios.
+- O perfil público deixou de apresentar a carta de condução e dados bancários/recibos; estes últimos estão em `/configuracoes`.
+- A página pública do produto e o modal de compras estão ligados aos eventos de visita, clique, conversão e avaliação, com as limitações de atribuição documentadas.
+- A interface de gestão de publicidade está em `/admindashboard/publicidade`; campanhas novas ficam pausadas por defeito.
+- Não foram executados testes de frontend/build/E2E nesta sessão. Nenhuma alteração é declarada como validada por compilação.
+- Não foi aberta PR nem feito merge da branch de consolidação. Não foi iniciado deploy deliberado na Vercel.
