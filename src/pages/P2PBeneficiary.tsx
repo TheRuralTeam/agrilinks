@@ -28,6 +28,7 @@ import {
   type P2PDispute,
   submitP2PPaymentTrace,
   submitP2PBeneficiaryApplication,
+  submitP2PBankAccount,
   reviewP2PBeneficiaryApplication,
   type P2PPaymentChannel,
   type P2PApplication,
@@ -98,6 +99,10 @@ export default function P2PBeneficiaryPage() {
   const [notes, setNotes] = useState('')
   const [consentConfirmed, setConsentConfirmed] = useState(false)
   const [selectedChannels, setSelectedChannels] = useState<P2PPaymentChannel[]>(['unitel_money'])
+  const [bankAccountIdentifier, setBankAccountIdentifier] = useState('')
+  const [bankAccountHolder, setBankAccountHolder] = useState('')
+  const [bankAccountInstructions, setBankAccountInstructions] = useState('')
+  const [bankAccountMaxAmount, setBankAccountMaxAmount] = useState('0')
   const [paymentAccount, setPaymentAccount] = useState<P2PAccount | null>(null)
   const [buyerP2POrders, setBuyerP2POrders] = useState<P2POrder[]>([])
   const [buyerHistoryHasMore, setBuyerHistoryHasMore] = useState(false)
@@ -241,6 +246,12 @@ export default function P2PBeneficiaryPage() {
     () => orders.filter((order) => !['completed', 'cancelled', 'expired', 'rejected', 'refunded'].includes(order.status)),
     [orders],
   )
+  const pendingBankAccount = accounts.find(
+    (account) => account.channel === 'bank_transfer' && !account.active && !account.verified_at,
+  )
+  const verifiedBankAccount = accounts.find(
+    (account) => account.channel === 'bank_transfer' && account.active && Boolean(account.verified_at),
+  )
 
   const toggleChannel = (channel: P2PPaymentChannel) => {
     setSelectedChannels((current) =>
@@ -258,6 +269,70 @@ export default function P2PBeneficiaryPage() {
       await refresh()
     } catch (error: any) {
       toast({ title: 'Não foi possível enviar', description: error?.message ?? 'Verifique os dados e tente novamente.', variant: 'destructive' })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const submitBankAccount = async () => {
+    if (!beneficiary || !application || application.status !== 'approved') {
+      toast({
+        title: 'Candidatura ainda não aprovada',
+        description: 'A conta bancária só pode ser submetida depois da aprovação administrativa da candidatura.',
+        variant: 'destructive',
+      })
+      return
+    }
+
+    const accountIdentifier = bankAccountIdentifier.trim()
+    const accountHolder = (bankAccountHolder.trim() || application.legal_name.trim())
+    const instructions = bankAccountInstructions.trim()
+    const maxAmount = bankAccountMaxAmount.trim() === '' ? 0 : Number(bankAccountMaxAmount)
+
+    if (!accountIdentifier || accountIdentifier.length > 100 || !accountHolder || accountHolder.length > 160) {
+      toast({ title: 'Dados bancários incompletos', description: 'Indique a conta e o titular, respeitando os limites apresentados.', variant: 'destructive' })
+      return
+    }
+    if (accountHolder.toLowerCase() !== application.legal_name.trim().toLowerCase()) {
+      toast({
+        title: 'Titular diferente da candidatura',
+        description: 'O titular da conta deve corresponder ao nome legal aprovado na candidatura P2P.',
+        variant: 'destructive',
+      })
+      return
+    }
+    if (!Number.isFinite(maxAmount) || maxAmount < 0 || maxAmount > 1_000_000_000_000 || instructions.length > 500) {
+      toast({ title: 'Dados inválidos', description: 'Verifique o limite por operação e as instruções (máximo 500 caracteres).', variant: 'destructive' })
+      return
+    }
+    if (pendingBankAccount) {
+      toast({ title: 'Conta já em revisão', description: 'Aguarde a verificação independente da conta já submetida.' })
+      return
+    }
+
+    setBusy('bank-account')
+    try {
+      await submitP2PBankAccount({
+        accountIdentifier,
+        accountHolder,
+        ...(instructions ? { instructions } : {}),
+        maxAmount,
+      })
+      toast({
+        title: 'Conta bancária submetida',
+        description: 'A conta ficou pendente de verificação independente. A submissão não activa o operador nem permite receber pagamentos.',
+      })
+      setBankAccountIdentifier('')
+      setBankAccountHolder(application.legal_name)
+      setBankAccountInstructions('')
+      setBankAccountMaxAmount('0')
+      await refresh()
+    } catch (error: any) {
+      toast({
+        title: 'Não foi possível submeter a conta',
+        description: error?.message ?? 'Verifique os dados e tente novamente.',
+        variant: 'destructive',
+      })
     } finally {
       setBusy(null)
     }
@@ -734,6 +809,88 @@ export default function P2PBeneficiaryPage() {
           </section>
 
           <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Conta bancária para recebimentos</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {pendingBankAccount ? (
+                <div role="status" className="rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+                  <p className="font-medium">Conta submetida · aguarda verificação independente</p>
+                  <p className="mt-1">Conta terminada em {pendingBankAccount.account_identifier.slice(-4)}. Não é utilizada para receber pagamentos enquanto a revisão não for concluída.</p>
+                </div>
+              ) : verifiedBankAccount ? (
+                <div className="rounded-md border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950">
+                  <p className="font-medium">Conta bancária verificada</p>
+                  <p className="mt-1">{verifiedBankAccount.account_holder} · conta terminada em {verifiedBankAccount.account_identifier.slice(-4)}</p>
+                  <p className="mt-1 text-xs">A verificação da conta não substitui o KYC mais recente nem activa, por si só, o operador P2P.</p>
+                </div>
+              ) : application?.status !== 'approved' ? (
+                <p className="text-sm text-muted-foreground">
+                  A submissão dos dados bancários fica disponível depois da aprovação administrativa da candidatura. A aprovação não activa o operador.
+                </p>
+              ) : (
+                <>
+                  <p className="text-sm text-muted-foreground">
+                    Submeta uma conta bancária em AOA cujo titular corresponda exactamente ao nome legal aprovado na candidatura. A equipa financeira fará uma verificação independente. Esta etapa não activa o operador nem confirma elegibilidade para pagamentos.
+                  </p>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="space-y-1">
+                      <Label htmlFor="p2p-bank-account-identifier">IBAN / número da conta</Label>
+                      <Input
+                        id="p2p-bank-account-identifier"
+                        value={bankAccountIdentifier}
+                        onChange={(event) => setBankAccountIdentifier(event.target.value)}
+                        maxLength={100}
+                        autoComplete="off"
+                        placeholder="Indique os dados da conta"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="p2p-bank-account-holder">Titular da conta</Label>
+                      <Input
+                        id="p2p-bank-account-holder"
+                        value={bankAccountHolder || application.legal_name}
+                        onChange={(event) => setBankAccountHolder(event.target.value)}
+                        maxLength={160}
+                        autoComplete="name"
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="p2p-bank-account-instructions">Instruções adicionais (opcional)</Label>
+                    <Textarea
+                      id="p2p-bank-account-instructions"
+                      value={bankAccountInstructions}
+                      onChange={(event) => setBankAccountInstructions(event.target.value)}
+                      maxLength={500}
+                      placeholder="Informações úteis para identificar a transferência."
+                    />
+                  </div>
+                  <div className="max-w-sm space-y-1">
+                    <Label htmlFor="p2p-bank-account-limit">Limite máximo por operação (AOA)</Label>
+                    <Input
+                      id="p2p-bank-account-limit"
+                      type="number"
+                      min="0"
+                      max="1000000000000"
+                      step="1"
+                      value={bankAccountMaxAmount}
+                      onChange={(event) => setBankAccountMaxAmount(event.target.value)}
+                    />
+                    <p className="text-xs text-muted-foreground">Use 0 para aplicar os limites operacionais definidos pela AgriLink.</p>
+                  </div>
+                  <Button
+                    onClick={() => void submitBankAccount()}
+                    disabled={busy === 'bank-account' || !bankAccountIdentifier.trim()}
+                  >
+                    {busy === 'bank-account' ? 'A enviar para revisão…' : 'Submeter conta para verificação'}
+                  </Button>
+                </>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
             <CardHeader><CardTitle className="flex items-center gap-2 text-base"><WalletCards className="h-4 w-4" /> Ofertas disponíveis</CardTitle></CardHeader>
             <CardContent className="space-y-3">
               {matches.length === 0 ? <p className="text-sm text-muted-foreground">Não existem ofertas compatíveis neste momento.</p> : matches.map((match) => (
@@ -801,7 +958,19 @@ export default function P2PBeneficiaryPage() {
             </CardContent>
           </Card>
 
-          {accounts.length > 0 && <Card><CardHeader><CardTitle className="text-base">Meios de recebimento verificados</CardTitle></CardHeader><CardContent className="space-y-2">{accounts.map((account) => <div key={account.id} className="flex items-center justify-between rounded-md border p-3 text-sm"><span>{channels.find((item) => item.id === account.channel)?.label ?? account.channel}</span><span className="text-muted-foreground">{account.account_holder} · {account.account_identifier}</span></div>)}</CardContent></Card>}
+          {accounts.some((account) => account.active && Boolean(account.verified_at)) && (
+            <Card>
+              <CardHeader><CardTitle className="text-base">Meios de recebimento verificados</CardTitle></CardHeader>
+              <CardContent className="space-y-2">
+                {accounts.filter((account) => account.active && Boolean(account.verified_at)).map((account) => (
+                  <div key={account.id} className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm">
+                    <span>{channels.find((item) => item.id === account.channel)?.label ?? account.channel}</span>
+                    <span className="text-right text-muted-foreground">{account.account_holder} · conta terminada em {account.account_identifier.slice(-4)}</span>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
         </>
       )}
 
