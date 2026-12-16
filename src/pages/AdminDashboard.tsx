@@ -841,7 +841,7 @@ const AdminDashboard = () => {
       const { error } = await supabase.rpc("admin_update_sourcing_request_status", {
         p_request_id: id,
         p_status: newStatus,
-        p_admin_notes: notes === undefined ? null : notes.trim(),
+        p_admin_notes: notes === undefined ? undefined : notes.trim() || undefined,
       });
       if (error) throw error;
 
