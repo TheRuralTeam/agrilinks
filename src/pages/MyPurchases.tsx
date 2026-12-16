@@ -13,6 +13,7 @@ import { supabase } from '../integrations/supabase/client'
 import { toast } from '../hooks/use-toast'
 import { FONT, T } from '../lib/brand'
 import BuyerFreightTracking from '../components/BuyerFreightTracking'
+import PurchaseP2PDisputePanel from '../features/p2p/PurchaseP2PDisputePanel'
 import { fetchMyFreightProposals, selectFreightProposal, type FreightProposal } from '../features/freight/freightProposalService'
 import {
   getMarketplaceCheckoutSummary,
@@ -672,6 +673,7 @@ export default function MyPurchases() {
                       </p>
                     )
                   )}
+                  {openPurchaseId === purchase.id && <PurchaseP2PDisputePanel preOrderId={purchase.id} />}
                 </div>
               </DialogContent>
               </Dialog>
