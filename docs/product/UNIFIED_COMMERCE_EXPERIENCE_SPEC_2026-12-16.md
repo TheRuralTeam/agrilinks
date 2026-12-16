@@ -86,6 +86,7 @@
 - Cada compra apresenta estados comercial, financeiro e logístico separados; detalhe em modal responsivo e deep-link `/pagamento/:purchaseId` reutiliza o mesmo modal.
 - Criado `P2PDisputeEvidencePanel`: upload e pré-visualização privada de PDF/JPG/PNG/WebP, com limite 10 MiB e validação da assinatura do ficheiro no cliente.
 - O comprador pode reafirmar a transferência e anexar extracto dentro do modal da compra quando existe disputa P2P associada.
+- A abertura de disputa exige transferência já submetida, referência rastreável e payment intent compatível; não se abre uma disputa financeira sobre uma intenção de pagamento ainda não enviada.
 - Após aceitação do fornecedor, o backend cria a conversa directa comprador-fornecedor e o modal disponibiliza o acesso a esse canal.
 - Foi ensaiada a criação automática de conversas directas para motorista e suporte, mas os triggers foram removidos antes da conclusão porque o modelo actual não revoga acesso do interveniente anterior após reatribuição. Não deixar estes chats activos até existir controlo de membership/revogação e histórico de acesso.
 - O beneficiário pode anexar o extracto/histórico da conta receptora na área P2P.
@@ -103,11 +104,15 @@
 - `20261216015059_consolidate_p2p_dispute_read_policy` e `20261216015219_secure_p2p_dispute_evidence_actor_reads`: consolidação das políticas de leitura e correcção do caminho de autorização para evitar depender de SELECT indirecto a `p2p_orders` quando o actor é suporte atribuído.
 - `20261216015454_create_buyer_supplier_chat_on_acceptance`: criação da conversa directa comprador-fornecedor na aceitação comercial.
 - `20261216015632_auto_create_pairwise_chats_for_freight_and_support` foi seguida por `20261216015721_revoke_unrevocable_pairwise_commerce_chats`: os triggers de motorista/suporte foram retirados para impedir que um participante reatribuído continue a receber mensagens. A conversa comprador-fornecedor permanece activa; motorista/suporte aguardam membership revogável e MLS.
-- Testes SQL executados directamente em produção para os contratos acima devolveram sucesso (blocos `DO` concluídos sem excepções); ainda não substituem testes autenticados com contas reais.
+- `20261216015905_require_submitted_payment_before_p2p_dispute`: impede abertura de disputa antes de existir transferência submetida e rastreável.
+- Testes SQL executados directamente em produção para os contratos acima devolveram sucesso (blocos `DO` concluídos sem excepções): isolamento de evidências, bucket privado, grants, fila, reconciliação, bloqueio de resolução, criação de conversa comprador-fornecedor, ausência de triggers de chats sem revogação e abertura de disputa só após submissão.
+- As versões dos ficheiros de migration foram comparadas com o ledger do Supabase: todas as versões de 16/12/2026 aplicadas estão presentes no branch e não há migrations desse dia sem correspondência no ledger.
+- Os avisos críticos de segurança do Supabase e os avisos relacionados com as políticas P2P foram verificados sem resultados críticos/relacionados após consolidação; outros avisos gerais preexistentes do projecto não foram alterados neste bloco.
 
 ### Ainda por implementar/validar
 - Testes de compilação TypeScript, ESLint, Vitest e E2E autenticado da nova listagem/modal, upload, pré-visualização, fila, atribuição, reconciliação e resolução.
 - Validar uploads reais com sessão autenticada e confirmar permissões cruzadas de comprador, beneficiário, agente atribuído e administrador financeiro; os testes SQL de contrato não substituem esta matriz.
+- Executar CI completo (ESLint, TypeScript, Vitest, build, replay limpo) e E2E autenticado; não foi aberta PR porque isso pode disparar preview Vercel enquanto o limite de build permanece bloqueado.
 - Testes reais com contas distintas de comprador, beneficiário, agente de suporte, admin financeiro e admin de suporte; ainda não foram simulados uploads reais nem tentativas negativas de acesso cruzado.
 - A comunicação automática cria actualmente apenas o canal directo comprador-fornecedor após aceitação. Motorista e suporte aguardam mecanismo de membership/revogação por reatribuição; a conversa única de grupo E2EE depende de MLS, gestão de dispositivos/chaves e testes de remoção/rotação. Comunidades/fóruns agrícolas continuam pendentes.
 - Centralização das configurações de perfil.
