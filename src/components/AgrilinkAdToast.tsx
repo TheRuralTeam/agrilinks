@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ExternalLink, Megaphone, X } from 'lucide-react';
 import { supabase } from '../integrations/supabase/client';
 import { useAuth } from '../contexts/AuthContext';
+import agrilinkLogo from '../assets/agrilink-logo.png';
 
 type Ad = {
   id: string;
@@ -94,9 +95,10 @@ export default function AgrilinkAdToast() {
   };
 
   return (
-    <aside className={`fixed ${side} bottom-24 z-[70] w-[min(21rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-white/50 bg-background/90 shadow-xl backdrop-blur-xl transition-all duration-500 motion-reduce:transition-none`} aria-label="Publicidade AgriLink">
+    <aside className={`fixed ${side} bottom-24 z-[70] w-[min(21rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-white/50 bg-background/90 shadow-xl backdrop-blur-xl transition-all duration-500 motion-reduce:transition-none`} style={{ animation: ad.display_side === 'left' ? 'agrilink-ad-enter-left 420ms cubic-bezier(.16,1,.3,1) both' : 'agrilink-ad-enter-right 420ms cubic-bezier(.16,1,.3,1) both' }} aria-label="Publicidade AgriLink">
+      <style>{`@keyframes agrilink-ad-enter-left{from{transform:translateX(-28px);opacity:0}to{transform:translateX(0);opacity:1}}@keyframes agrilink-ad-enter-right{from{transform:translateX(28px);opacity:0}to{transform:translateX(0);opacity:1}}@media(prefers-reduced-motion:reduce){.agrilink-ad-no-motion{animation:none!important;transition:none!important}}`}</style>
       <div className="flex items-center justify-between gap-2 border-b px-3 py-2">
-        <span className="flex min-w-0 items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground"><Megaphone size={13}/> {categoryLabel[ad.ad_category]}</span>
+        <span className="flex min-w-0 items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground"><img src={agrilinkLogo} alt="AgriLink" className="h-4 w-4 object-contain"/> {categoryLabel[ad.ad_category]}</span>
         <button type="button" onClick={() => setDismissed((items) => [...items, ad.id])} aria-label="Fechar publicidade" className="rounded-full p-1.5 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><X size={14}/></button>
       </div>
       <a href={href ?? undefined} target="_blank" rel="noopener noreferrer" onClick={recordClick} className="block p-3 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
