@@ -10,6 +10,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { T } from '../lib/brand';
 import { trackProductShareEvent } from '../lib/productShareAnalytics';
 import { Share2 } from 'lucide-react';
+import ProductShareAnalyticsCard from '../features/products/ProductShareAnalyticsCard';
 
 const ProductDetail = () => {
   const { id } = useParams<{ id: string }>();
@@ -158,6 +159,7 @@ const ProductDetail = () => {
             onProductUpdate={setProduct}
             openCommentsOnMount={searchParams.get('comments') === '1'}
           />
+          {user?.id === product.user_id && <ProductShareAnalyticsCard productId={product.id} />}
         )}
       </div>
     </main>
