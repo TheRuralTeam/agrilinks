@@ -78,7 +78,7 @@ interface Conversation {
 
 // --- Constantes ---
 
-const MAX_FILE_SIZE = 2 * 1024 * 1024; // 2 MB por ficheiro
+const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MiB por ficheiro; Storage admite a tag AES-GCM
 const MAX_AUDIO_DURATION_SECONDS = 240;
 const MAX_MESSAGE_LENGTH = 5000;
 const CHAT_MESSAGE_DELETED_LABEL = "Esta mensagem foi apagada para todos.";
