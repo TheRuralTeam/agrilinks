@@ -22,6 +22,7 @@ type ReviewRow = {
 type Driver = { id: string; full_name: string | null; email: string | null; phone: string | null }
 const statusLabel: Record<string, string> = { pending_review: 'Pendente de revisão', approved: 'Aprovada', rejected: 'Rejeitada' }
 const dateLabel = (value: string | null | undefined) => value ? new Date(value).toLocaleDateString('pt-AO') : 'Não indicado'
+const isDateExpired = (value: string) => value < new Date().toISOString().slice(0, 10)
 
 export default function AdminDriverLicenses() {
   const [licenses, setLicenses] = useState<LicenseRow[]>([])
@@ -80,7 +81,7 @@ export default function AdminDriverLicenses() {
   const review = async (row: LicenseRow, status: 'approved' | 'rejected' | 'pending_review') => {
     const reason = (notes[row.driver_id] ?? row.review_notes ?? '').trim()
     if (status === 'rejected' && reason.length < 5) { toast.error('Indique um motivo de rejeição com pelo menos 5 caracteres.'); return }
-    if (status === 'approved' && (!row.front_document_path || !row.back_document_path || new Date(row.expires_at).getTime() < Date.now())) {
+    if (status === 'approved' && (!row.front_document_path || !row.back_document_path || isDateExpired(row.expires_at))) {
       toast.error('A aprovação exige frente, verso e carta dentro da validade.'); return
     }
     setBusyId(row.driver_id)
@@ -128,8 +129,10 @@ export default function AdminDriverLicenses() {
             </div>
             <div className="grid gap-3 sm:grid-cols-2">{([{ label: 'Frente da carta', path: row.front_document_path }, { label: 'Verso da carta', path: row.back_document_path }] as const).map((doc) =>
               <div key={doc.label} className="rounded-lg border p-3"><p className="mb-2 text-sm font-medium">{doc.label}</p>
-                {doc.path && signedUrls[doc.path] ? <a className="inline-flex items-center gap-2 text-sm text-primary underline" href={signedUrls[doc.path]} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4" />Abrir documento privado</a>
-                  : <p className="text-xs text-muted-foreground">Documento não submetido ou acesso temporário indisponível.</p>}</div>)}</div>
+                {doc.path && signedUrls[doc.path] ? <div className="space-y-2">
+                  {/\.(jpg|jpeg|png|webp)$/i.test(doc.path) ? <a href={signedUrls[doc.path]} target="_blank" rel="noreferrer"><img src={signedUrls[doc.path]} alt={doc.label} loading="lazy" className="max-h-64 w-full rounded-md border object-contain" /></a> : null}
+                  <a className="inline-flex items-center gap-2 text-sm text-primary underline" href={signedUrls[doc.path]} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4" />Abrir documento privado</a>
+                </div> : <p className="text-xs text-muted-foreground">Documento não submetido ou acesso temporário indisponível.</p>}</div>)}</div>
             {(history[row.driver_id] ?? []).length > 0 && <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Histórico de revisões ({history[row.driver_id].length})</summary>
               <div className="mt-3 space-y-3">{history[row.driver_id].map((entry) => <div key={entry.id} className="border-l-2 pl-3 text-xs">
                 <p className="font-medium">{dateLabel(entry.created_at)} · {statusLabel[entry.previous_status || ''] || entry.previous_status || 'Nova'} → {statusLabel[entry.new_status] || entry.new_status}</p>
