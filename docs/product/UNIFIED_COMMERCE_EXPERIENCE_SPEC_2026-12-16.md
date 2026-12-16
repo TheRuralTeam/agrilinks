@@ -167,3 +167,5 @@ Nenhum merge ou deployment foi autorizado por este documento. Só solicitar auto
 
 ### Gate
 Sem PR, merge ou deploy Vercel nesta branch. Não considerar a consolidação pronta para produção web até concluir testes locais, E2E e as limitações acima.
+
+- Métricas de partilha do produto também são apresentadas ao proprietário na própria página pública do produto; acesso aos dados é validado pela RPC do backend.
