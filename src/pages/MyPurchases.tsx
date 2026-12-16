@@ -695,7 +695,7 @@ export default function MyPurchases() {
             )
           })}
           </div>
-          )
+            )}
         </div>
       )}
       </div>
