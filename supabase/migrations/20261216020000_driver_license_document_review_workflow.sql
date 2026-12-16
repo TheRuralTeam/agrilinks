@@ -5,7 +5,7 @@ ALTER TABLE public.driver_licenses
   ADD COLUMN IF NOT EXISTS front_document_path text,
   ADD COLUMN IF NOT EXISTS back_document_path text,
   ADD COLUMN IF NOT EXISTS review_notes text,
-  ADD COLUMN IF NOT EXISTS submitted_at timestamptz;
+  ADD COLUMN IF NOT EXISTS submitted_at timestamptz DEFAULT now();
 
 CREATE OR REPLACE FUNCTION private.can_manage_driver_compliance()
 RETURNS boolean
