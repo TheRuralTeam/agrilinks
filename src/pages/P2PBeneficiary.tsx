@@ -283,6 +283,14 @@ export default function P2PBeneficiaryPage() {
       })
       return
     }
+    if (!application.user_consent_at) {
+      toast({
+        title: 'Consentimento pendente',
+        description: 'Confirme primeiro o consentimento informado da candidatura. A submissão bancária só é aceite depois desse registo.',
+        variant: 'destructive',
+      })
+      return
+    }
 
     const accountIdentifier = bankAccountIdentifier.trim()
     const accountHolder = (bankAccountHolder.trim() || application.legal_name.trim())
@@ -301,8 +309,8 @@ export default function P2PBeneficiaryPage() {
       })
       return
     }
-    if (!Number.isFinite(maxAmount) || maxAmount < 0 || maxAmount > 1_000_000_000_000 || instructions.length > 500) {
-      toast({ title: 'Dados inválidos', description: 'Verifique o limite por operação e as instruções (máximo 500 caracteres).', variant: 'destructive' })
+    if (!Number.isFinite(maxAmount) || !Number.isInteger(maxAmount) || maxAmount < 0 || maxAmount > 1_000_000_000_000 || instructions.length > 500) {
+      toast({ title: 'Dados inválidos', description: 'O limite por operação deve ser um número inteiro entre 0 e 1 bilião AOA; as instruções admitem até 500 caracteres.', variant: 'destructive' })
       return
     }
     if (pendingBankAccount) {
