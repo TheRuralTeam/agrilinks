@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { MessageSquare, Truck, Headset, Sprout, Loader2 } from 'lucide-react'
+import { MessageSquare, Sprout, Loader2, ShieldCheck } from 'lucide-react'
 import { Button } from '../../components/ui/button'
 import { toast } from '../../hooks/use-toast'
 import { useAuth } from '../../contexts/AuthContext'
@@ -7,9 +7,8 @@ import { supabase } from '../../integrations/supabase/client'
 import { useNavigate } from 'react-router-dom'
 
 interface ConversationLink {
-  role: 'fornecedor' | 'motorista' | 'suporte'
+  role: 'fornecedor'
   conversationId: string
-  participantId: string
 }
 
 export default function PurchaseConversationLinks({ preOrderId }: { preOrderId: string }) {
@@ -56,7 +55,6 @@ export default function PurchaseConversationLinks({ preOrderId }: { preOrderId: 
         const created: ConversationLink[] = [{
           role: 'fornecedor',
           conversationId: conversationId as string,
-          participantId: supplierId,
         }]
         if (active) setLinks(created)
       } catch (error: any) {
