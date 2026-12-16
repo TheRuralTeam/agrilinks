@@ -115,7 +115,7 @@ export default function P2PDisputeEvidencePanel({ disputeId, evidenceType, title
               <div className="flex min-w-0 items-center gap-2">
                 <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
                 <div className="min-w-0">
-                  <p className="truncate text-xs font-medium">{item.object_path.split('/').at(-1)}</p>
+                  <p className="truncate text-xs font-medium">{item.object_path.split('/').pop()}</p>
                   <p className="text-[11px] text-muted-foreground">{new Date(item.created_at).toLocaleString('pt-AO')} · {(Number(item.file_size_bytes) / 1024 / 1024).toFixed(2)} MB</p>
                   {item.note && <p className="break-words text-xs text-muted-foreground">{item.note}</p>}
                 </div>
