@@ -38,7 +38,7 @@ export default function AdminDriverLicenses() {
   const load = useCallback(async () => {
     setLoading(true); setLoadError(null)
     try {
-      const { data, error } = await (supabase as any).from('driver_licenses')
+      const { data, error } = await supabase.from('driver_licenses')
         .select('driver_id,license_number,license_categories,issued_at,expires_at,issuing_authority,verification_status,front_document_path,back_document_path,review_notes,submitted_at,reviewed_at,created_at')
         .order('submitted_at', { ascending: false, nullsFirst: false })
       if (error) throw error
@@ -47,8 +47,8 @@ export default function AdminDriverLicenses() {
       const ids = rows.map((row) => row.driver_id)
       if (ids.length) {
         const [peopleResult, historyResult] = await Promise.all([
-          (supabase as any).from('users').select('id,full_name,email,phone').in('id', ids),
-          (supabase as any).from('driver_license_reviews').select('*').in('driver_id', ids).order('created_at', { ascending: false }),
+          supabase.from('users').select('id,full_name,email,phone').in('id', ids),
+          supabase.from('driver_license_reviews').select('*').in('driver_id', ids).order('created_at', { ascending: false }),
         ])
         if (peopleResult.error) throw peopleResult.error
         if (historyResult.error) throw historyResult.error
@@ -86,7 +86,7 @@ export default function AdminDriverLicenses() {
     }
     setBusyId(row.driver_id)
     try {
-      const { error } = await (supabase as any).rpc('admin_review_driver_license', { p_driver_id: row.driver_id, p_status: status, p_notes: reason || null })
+      const { error } = await supabase.rpc('admin_review_driver_license', { p_driver_id: row.driver_id, p_status: status, p_notes: reason || null })
       if (error) throw error
       toast.success(status === 'approved' ? 'Carta de condução aprovada.' : status === 'rejected' ? 'Carta de condução rejeitada.' : 'Revisão reaberta.')
       await load()
