@@ -621,7 +621,7 @@ export default function P2PBeneficiaryPage() {
                     <Button variant="outline" size="sm" onClick={() => void showHistory(order.id)} disabled={historyLoading && historyOrderId !== order.id}>
                       {historyOrderId === order.id ? 'Ocultar histórico' : 'Histórico'}
                     </Button>
-                    {!['disputed','completed','cancelled','expired','refunded'].includes(order.status) && ['payment_pending','payment_submitted','payment_detected','under_review'].includes(order.status) && <Button variant="outline" size="sm" onClick={() => setDisputeOrderId(order.id)}>Reportar problema</Button>}
+                    {!['disputed','completed','cancelled','expired','refunded'].includes(order.status) && ['payment_submitted','payment_detected','under_review','completed'].includes(order.status) && <Button variant="outline" size="sm" onClick={() => setDisputeOrderId(order.id)}>Reportar problema</Button>}
                     <Button variant="outline" size="sm" onClick={() => void downloadReceipt(order.id)} disabled={busy === `pdf:${order.id}`}>
                       {busy === `pdf:${order.id}` ? 'A gerar…' : 'Comprovante P2P'}
                     </Button>
