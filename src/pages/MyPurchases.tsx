@@ -10,6 +10,7 @@ import { Textarea } from '../components/ui/textarea'
 import { Badge } from '../components/ui/badge'
 import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../integrations/supabase/client'
+import { trackProductShareEvent } from '../lib/productShareAnalytics'
 import { toast } from '../hooks/use-toast'
 import { FONT, T } from '../lib/brand'
 import BuyerFreightTracking from '../components/BuyerFreightTracking'
@@ -263,6 +264,12 @@ export default function MyPurchases() {
         productNames = Object.fromEntries((products ?? []).map((product) => [product.id, product.product_type || 'Produto']))
       }
       setPurchases(rows.map((row) => ({ ...row, product_name: productNames[row.product_id] || 'Produto' })) as Purchase[])
+      // Conversion tracking is best-effort; the RPC requires a matching recent share visit/click.
+      for (const row of rows) {
+        if (row.payment_status === 'paid' && row.status === 'accepted') {
+          void trackProductShareEvent(String(row.product_id), 'conversion', String(row.id))
+        }
+      }
     } catch (error: any) {
       const message = 'Não foi possível consultar o histórico de compras. Verifique a ligação e tente novamente.'
       setLoadError(message)
