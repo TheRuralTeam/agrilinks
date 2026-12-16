@@ -183,8 +183,8 @@ export default function AdminBankAccounts() {
         p_account_identifier: accountForm.account_identifier,
         p_account_holder: accountForm.account_holder,
         p_bank_name: selectedInstitution.code,
-        p_instructions: accountForm.instructions || null,
-        p_max_amount: accountForm.max_amount ? Number(accountForm.max_amount) : null,
+        p_instructions: accountForm.instructions || undefined,
+        p_max_amount: accountForm.max_amount ? Number(accountForm.max_amount) : undefined,
         p_sort_order: 100,
       };
       const result = accountForm.id
@@ -261,7 +261,7 @@ export default function AdminBankAccounts() {
         p_recipient_id: item.id,
         p_custody_model: draft.model,
         p_owner_legal_name: draft.owner.trim(),
-        p_partner_name: draft.model !== "agrilink_account" ? draft.partner.trim() : null,
+        p_partner_name: draft.model !== "agrilink_account" ? draft.partner.trim() : "",
         p_authorization_reference: draft.reference.trim(),
       });
       if (error) throw error;
@@ -309,7 +309,7 @@ export default function AdminBankAccounts() {
         p_decision: decision,
         p_evidence_reference: draft.reviewReference.trim(),
         p_decision_note: draft.reviewNote.trim(),
-        p_evidence_storage_path: uploadedEvidencePath,
+        p_evidence_storage_path: uploadedEvidencePath || undefined,
       });
       if (error) throw error;
       const result = Array.isArray(data) ? data[0] : data;
