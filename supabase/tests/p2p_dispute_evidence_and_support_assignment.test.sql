@@ -65,9 +65,12 @@ begin
   if not exists (
     select 1 from pg_policies
     where schemaname='public' and tablename='p2p_disputes'
-      and policyname='Assigned support agents can view P2P disputes'
+      and policyname='P2P disputes view authorized case actors'
       and cmd='SELECT'
-  ) then raise exception 'assigned support agent dispute read policy missing'; end if;
+  ) then raise exception 'authorized dispute case actor read policy missing'; end if;
+  if (select count(*) from pg_policies where schemaname='public' and tablename='p2p_disputes' and cmd='SELECT') <> 1 then
+    raise exception 'P2P disputes SELECT policies should be consolidated';
+  end if;
 end;
 $$;
 
