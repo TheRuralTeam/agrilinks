@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/ca
 import { Label } from '../../components/ui/label'
 import { Input } from '../../components/ui/input'
 import { Textarea } from '../../components/ui/textarea'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select'
 import { toast } from '../../hooks/use-toast'
 import { useAuth } from '../../contexts/AuthContext'
@@ -35,6 +36,7 @@ export default function P2PDisputeSupportQueue() {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState<string | null>(null)
   const [opening, setOpening] = useState<string | null>(null)
+  const [preview, setPreview] = useState<{ url: string; mimeType: string; name: string } | null>(null)
   const [financeForms, setFinanceForms] = useState<Record<string, { reference: string; amount: string; creditedAt: string; evidence: string; note: string }>>({})
   const [resolutionForms, setResolutionForms] = useState<Record<string, { note: string; refundReference: string }>>({})
 
@@ -149,7 +151,7 @@ export default function P2PDisputeSupportQueue() {
     setOpening(item.id)
     try {
       const url = await createP2PDisputeEvidenceLink(item.object_path)
-      window.open(url, '_blank', 'noopener,noreferrer')
+      setPreview({ url, mimeType: item.mime_type, name: item.object_path.split('/').pop() ?? 'Documento de evidência' })
     } catch (error: any) {
       toast({ title: 'Documento indisponível', description: error?.message ?? 'Não foi possível abrir a evidência.', variant: 'destructive' })
     } finally {
@@ -268,6 +270,21 @@ export default function P2PDisputeSupportQueue() {
               </div>
             </article>
           ))}
+        <Dialog open={Boolean(preview)} onOpenChange={(open) => { if (!open) setPreview(null) }}>
+          <DialogContent className="max-h-[90vh] w-[calc(100vw-1.5rem)] max-w-5xl overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="break-all">{preview?.name ?? 'Evidência da disputa'}</DialogTitle>
+              <DialogDescription>Pré-visualização privada para o agente autorizado. O acesso temporário expira automaticamente.</DialogDescription>
+            </DialogHeader>
+            {preview?.mimeType.startsWith('image/') ? (
+              <img src={preview.url} alt={preview.name} className="mx-auto max-h-[72vh] max-w-full rounded-lg object-contain" />
+            ) : preview?.mimeType === 'application/pdf' ? (
+              <iframe src={preview.url} title={preview.name} className="h-[72vh] w-full rounded-lg border" />
+            ) : (
+              <a href={preview?.url} target="_blank" rel="noreferrer" className="text-sm text-primary underline">Abrir documento</a>
+            )}
+          </DialogContent>
+        </Dialog>
       </CardContent>
     </Card>
   )
