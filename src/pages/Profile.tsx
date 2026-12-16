@@ -1830,38 +1830,25 @@ const Profile = () => {
         .split(',')
         .map((category) => category.trim().toUpperCase())
         .filter(Boolean);
-      if (
-        userProfile?.user_type === 'motorista' &&
-        (!driverLicenseData.license_number.trim() ||
-          categories.length === 0 ||
-          !driverLicenseData.issued_at ||
-          !driverLicenseData.expires_at ||
-          !driverLicenseData.issuing_authority.trim())
-      ) {
-        toast({ title: 'Preencha todos os dados da carta de condução.', variant: 'destructive' });
-        return;
-      }
-      if (
-        userProfile?.user_type === 'motorista' &&
-        driverLicenseData.expires_at <= driverLicenseData.issued_at
-      ) {
-        toast({
-          title: 'A validade da carta deve ser posterior à data de emissão.',
-          variant: 'destructive',
-        });
-        return;
-      }
-      if (
-        userProfile?.user_type === 'motorista' &&
-        ((!driverLicenseDocuments.frontPath && !driverLicenseFiles.front) ||
-          (!driverLicenseDocuments.backPath && !driverLicenseFiles.back))
-      ) {
-        toast({
-          title: 'Carregue a frente e o verso da carta de condução.',
-          description: 'Os dois documentos são obrigatórios para enviar a carta para verificação.',
-          variant: 'destructive',
-        });
-        return;
+      const hasLicenseDraft = Boolean(
+        driverLicenseData.license_number.trim() || categories.length ||
+        driverLicenseData.issued_at || driverLicenseData.expires_at ||
+        driverLicenseData.issuing_authority.trim() || driverLicenseFiles.front ||
+        driverLicenseFiles.back
+      );
+      if (userProfile?.user_type === 'motorista' && hasLicenseDraft) {
+        if (!driverLicenseData.license_number.trim() || categories.length === 0 ||
+            !driverLicenseData.issued_at || !driverLicenseData.expires_at ||
+            !driverLicenseData.issuing_authority.trim() ||
+            ((!driverLicenseDocuments.frontPath && !driverLicenseFiles.front) ||
+             (!driverLicenseDocuments.backPath && !driverLicenseFiles.back))) {
+          toast({ title: 'A carta de condução deve ser gerida em Configurações.', description: 'Preencha todos os dados e carregue frente e verso na área própria.', variant: 'destructive' });
+          return;
+        }
+        if (driverLicenseData.expires_at <= driverLicenseData.issued_at) {
+          toast({ title: 'A validade da carta deve ser posterior à data de emissão.', variant: 'destructive' });
+          return;
+        }
       }
       const { error } = await supabase
         .from('users')
@@ -1875,7 +1862,7 @@ const Profile = () => {
         .eq('id', user.id);
       if (error) throw error;
 
-      if (userProfile?.user_type === 'motorista') {
+      if (userProfile?.user_type === 'motorista' && hasLicenseDraft) {
         setDriverLicenseSaving(true);
         const storage = supabase.storage.from('driver-vehicle-documents');
         const uploadedPaths: string[] = [];
@@ -2644,72 +2631,6 @@ const Profile = () => {
                     value={locationLabel}
                   />
                 </div>
-                {user?.id === userProfile?.id && userProfile?.user_type === 'motorista' && (
-                  <div
-                    style={{
-                      margin: '0 18px 16px',
-                      padding: '14px',
-                      border: `1px solid ${T.rule}`,
-                      borderRadius: R.md,
-                      background: T.subtle,
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 8,
-                        marginBottom: 10,
-                      }}
-                    >
-                      <strong style={{ fontSize: 13, color: T.ink }}>Carta de condução</strong>
-                      <StatusPill status={driverLicenseData.verification_status} />
-                    </div>
-                    {driverLicenseLoading ? (
-                      <p style={{ fontSize: 12, color: T.muted }}>A carregar os dados da carta…</p>
-                    ) : (
-                      <>
-                        <InfoRow
-                          icon={<FileSignature size={14} />}
-                          label="Número da carta"
-                          value={driverLicenseData.license_number}
-                        />
-                        <InfoRow
-                          icon={<BadgeCheck size={14} />}
-                          label="Categorias"
-                          value={driverLicenseData.license_categories}
-                        />
-                        <InfoRow
-                          icon={<Calendar size={14} />}
-                          label="Data de emissão"
-                          value={driverLicenseData.issued_at}
-                        />
-                        <InfoRow
-                          icon={<Calendar size={14} />}
-                          label="Validade"
-                          value={driverLicenseData.expires_at}
-                        />
-                        <InfoRow
-                          icon={<FileSignature size={14} />}
-                          label="Entidade emissora"
-                          value={driverLicenseData.issuing_authority}
-                        />
-                        <InfoRow icon={<FileText size={14} />} label="Frente da carta" value={driverLicenseDocuments.frontPath ? 'Documento submetido' : 'Documento em falta'} />
-                        <InfoRow icon={<FileText size={14} />} label="Verso da carta" value={driverLicenseDocuments.backPath ? 'Documento submetido' : 'Documento em falta'} />
-                        {driverLicenseData.review_notes && (
-                          <p role="status" style={{ marginTop: 8, padding: 10, borderRadius: R.sm, background: T.subtle, color: T.ink, fontSize: 12 }}>
-                            Nota da revisão: {driverLicenseData.review_notes}
-                          </p>
-                        )}
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-                          {driverLicenseSignedUrls.front && <a href={driverLicenseSignedUrls.front} target="_blank" rel="noreferrer" style={{ color: T.g700, fontSize: 12, textDecoration: 'underline' }}>Abrir frente da carta</a>}
-                          {driverLicenseSignedUrls.back && <a href={driverLicenseSignedUrls.back} target="_blank" rel="noreferrer" style={{ color: T.g700, fontSize: 12, textDecoration: 'underline' }}>Abrir verso da carta</a>}
-                        </div>
-                      </>
-                    )}
-                  </div>
-                )}
                 <div className="ag-profile-foot">
                   <Btn
                     variant="secondary"
@@ -2748,131 +2669,6 @@ const Profile = () => {
                   value={profileData.email}
                   onChange={(e: any) => setProfileData((p) => ({ ...p, email: e.target.value }))}
                 />
-                {userProfile?.user_type === 'motorista' && (
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 10,
-                      padding: 14,
-                      border: `1px solid ${T.rule}`,
-                      borderRadius: R.md,
-                      background: T.subtle,
-                    }}
-                  >
-                    <div>
-                      <strong style={{ display: 'block', fontSize: 13, color: T.ink }}>
-                        Carta de condução
-                      </strong>
-                      <span style={{ fontSize: 11, color: T.muted }}>
-                        Estes dados ficam guardados nas tuas informações pessoais e são privados.
-                      </span>
-                    </div>
-                    <Input
-                      label="Número da carta"
-                      value={driverLicenseData.license_number}
-                      onChange={(e: any) =>
-                        setDriverLicenseData((p) => ({ ...p, license_number: e.target.value }))
-                      }
-                      required
-                    />
-                    <Input
-                      label="Categorias (separadas por vírgula)"
-                      value={driverLicenseData.license_categories}
-                      onChange={(e: any) =>
-                        setDriverLicenseData((p) => ({ ...p, license_categories: e.target.value }))
-                      }
-                      placeholder="Ex.: A, B, C"
-                      required
-                    />
-                    <div
-                      style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-                        gap: 8,
-                      }}
-                    >
-                      <Input
-                        label="Data de emissão"
-                        type="date"
-                        value={driverLicenseData.issued_at}
-                        onChange={(e: any) =>
-                          setDriverLicenseData((p) => ({ ...p, issued_at: e.target.value }))
-                        }
-                        required
-                      />
-                      <Input
-                        label="Data de validade"
-                        type="date"
-                        value={driverLicenseData.expires_at}
-                        onChange={(e: any) =>
-                          setDriverLicenseData((p) => ({ ...p, expires_at: e.target.value }))
-                        }
-                        required
-                      />
-                    </div>
-                    <Input
-                      label="Entidade emissora"
-                      value={driverLicenseData.issuing_authority}
-                      onChange={(e: any) =>
-                        setDriverLicenseData((p) => ({ ...p, issuing_authority: e.target.value }))
-                      }
-                      placeholder="Ex.: Direcção de Trânsito e Segurança Rodoviária"
-                      required
-                    />
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
-                      {([
-                        { side: 'front' as const, label: 'Frente da carta', path: driverLicenseDocuments.frontPath, url: driverLicenseSignedUrls.front, file: driverLicenseFiles.front },
-                        { side: 'back' as const, label: 'Verso da carta', path: driverLicenseDocuments.backPath, url: driverLicenseSignedUrls.back, file: driverLicenseFiles.back },
-                      ]).map((document) => (
-                        <div key={document.side} style={{ display: 'flex', flexDirection: 'column', gap: 7, padding: 10, border: `1px solid ${T.rule}`, borderRadius: R.sm }}>
-                          <strong style={{ fontSize: 12, color: T.ink }}>{document.label} <span style={{ color: T.danger }}>*</span></strong>
-                          <input
-                            type="file"
-                            accept="application/pdf,image/jpeg,image/png,image/webp"
-                            disabled={driverLicenseSaving}
-                            onChange={(event) => {
-                              const file = event.currentTarget.files?.[0] ?? null;
-                              if (!file) return;
-                              const allowed = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
-                              if (!allowed.includes(file.type) || file.size <= 0 || file.size > 10 * 1024 * 1024) {
-                                toast({ title: 'Documento inválido', description: 'Use PDF, JPG, PNG ou WEBP até 10 MB.', variant: 'destructive' });
-                                event.currentTarget.value = '';
-                                return;
-                              }
-                              setDriverLicenseFiles((current) => ({ ...current, [document.side]: file }));
-                            }}
-                            style={{ width: '100%', fontSize: 11, color: T.ink }}
-                          />
-                          <span style={{ fontSize: 11, color: T.muted }}>
-                            {document.file ? `Novo ficheiro: ${document.file.name}` : document.path ? 'Documento já submetido' : 'Obrigatório — ainda não carregado'}
-                          </span>
-                          {document.url && (
-                            <a href={document.url} target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: T.g700, fontSize: 11, textDecoration: 'underline' }}>
-                              <ExternalLink size={12} /> Abrir documento actual
-                            </a>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                    <p style={{ fontSize: 11, color: T.muted }}>
-                      Formatos aceites: PDF, JPG, PNG e WEBP. Máximo 10 MB por lado. Os documentos são privados e só ficam acessíveis ao motorista e à equipa administrativa autorizada.
-                    </p>
-                    {driverLicenseData.review_notes && (
-                      <p role="status" style={{ fontSize: 12, padding: 10, borderRadius: R.sm, background: T.subtle, color: T.ink }}>
-                        Nota da última revisão: {driverLicenseData.review_notes}
-                      </p>
-                    )}
-                    <span style={{ fontSize: 11, color: T.muted }}>
-                      Estado:{' '}
-                      {driverLicenseData.verification_status === 'approved'
-                        ? 'Verificada'
-                        : driverLicenseData.verification_status === 'rejected'
-                          ? 'Requer correcção'
-                          : 'Pendente de verificação'}
-                    </span>
-                  </div>
-                )}
                 <div style={{ display: 'flex', gap: 8 }}>
                   <Btn variant="primary" onClick={updateProfile} disabled={driverLicenseSaving} style={{ flex: 1 }}>
                     {driverLicenseSaving ? 'A carregar documentos…' : t('common.save')}
