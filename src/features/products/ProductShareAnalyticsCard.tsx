@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BarChart3 } from 'lucide-react';
-import { supabase } from '../integrations/supabase/client';
+import { supabase } from '../../integrations/supabase/client';
 
 type Analytics = { visits: number; clicks: number; conversions: number; unique_visitors: number };
 export default function ProductShareAnalyticsCard({ productId }: { productId: string }) {
