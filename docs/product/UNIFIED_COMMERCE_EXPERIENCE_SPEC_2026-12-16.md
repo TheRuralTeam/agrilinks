@@ -80,27 +80,36 @@
 
 ## Estado desta consolidação
 ### Implementado nesta branch
-- Aumentado o limite de anexos cifrados no cliente para 10 MiB.
-- Teste unitário actualizado para o novo limite.
-- Migration `20261216020000_increase_private_chat_attachment_limit.sql` criada para manter o bucket privado e permitir 10 MiB + tag AES-GCM.
-- `/minhas-compras` passou a ter os separadores Realizadas, Pendentes e A aguardar, com contagens derivadas dos estados comerciais reais.
-- Cada compra apresenta os estados comercial, financeiro e logístico em indicadores separados.
-- O detalhe da compra abre num modal responsivo com scroll interno; `/pagamento/:purchaseId` abre o mesmo modal por deep-link e selecciona automaticamente o separador correspondente ao estado da compra.
+- Aumentado o limite de anexos cifrados no cliente para 10 MiB; migration de Storage mantém `chat-files` privado e permite 10,485,776 bytes.
+- `/minhas-compras` tem separadores Realizadas, Pendentes e A aguardar, com contagens derivadas dos estados comerciais reais.
+- Cada compra apresenta estados comercial, financeiro e logístico separados; detalhe em modal responsivo e deep-link `/pagamento/:purchaseId` reutiliza o mesmo modal.
+- Criado `P2PDisputeEvidencePanel`: upload e pré-visualização privada de PDF/JPG/PNG/WebP, com limite 10 MiB e validação da assinatura do ficheiro no cliente.
+- O comprador pode reafirmar a transferência e anexar extracto dentro do modal da compra quando existe disputa P2P associada.
+- O beneficiário pode anexar o extracto/histórico da conta receptora na área P2P.
+- Criada fila de suporte P2P com casos atribuíveis, possibilidade de agentes elegíveis assumirem casos não atribuídos, visualização das evidências e decisões administrativas.
+- UI de reconciliação de crédito bancário e resolução da disputa: a decisão a favor do beneficiário fica bloqueada até à reconciliação independente.
+- Criados testes SQL de contrato para RLS, bucket privado, permissões de RPC, fila de suporte e bloqueio de resolução sem reconciliação.
 
 ### Aplicado em Supabase produção
-- `increase_private_chat_attachment_limit`: aplicada e verificada; bucket `chat-files` permanece privado e passou a aceitar 10,485,776 bytes.
+- `increase_private_chat_attachment_limit`: aplicada e verificada; bucket `chat-files` privado, limite 10,485,776 bytes.
+- `p2p_dispute_evidence_and_support_assignment`: tabela privada de evidências, bucket `p2p-dispute-evidence`, RLS, RPCs de submissão/atribuição e leitura por intervenientes autorizados.
+- `p2p_support_case_queue_and_agent_directory`: fila de casos e directório de agentes de suporte, ambos com autorização explícita.
+- `require_independent_bank_reconciliation_for_p2p_dispute_resolution`: RPC de reconciliação de crédito em disputas e bloqueio da resolução a favor do beneficiário sem referência, evidência, montante e data de crédito bancário confirmados.
+- `extend_p2p_support_queue_financial_review`: fila de suporte passou a devolver os dados mínimos de estado de reconciliação necessários à decisão administrativa.
+- Testes SQL executados directamente em produção para os contratos acima devolveram sucesso (blocos `DO` concluídos sem excepções); ainda não substituem testes autenticados com contas reais.
 
 ### Ainda por implementar/validar
-- Testes automatizados e E2E autenticado da nova listagem/modal, incluindo deep-link, fecho, navegação por teclado, mobile e estados sem dados.
+- Testes de compilação TypeScript, ESLint, Vitest e E2E autenticado da nova listagem/modal, upload, pré-visualização, fila, atribuição, reconciliação e resolução.
+- Testes reais com contas distintas de comprador, beneficiário, agente de suporte, admin financeiro e admin de suporte; ainda não foram simulados uploads reais nem tentativas negativas de acesso cruzado.
 - Chat automático de negociação; grupos MLS e comunidades.
-- Completar a divergência P2P: a produção já tem `p2p_disputes`, `open_p2p_dispute`, `p2p_transaction_events` e prova do comprador em `p2p-payment-proofs`; ainda faltam upload de extrato do beneficiário no contexto da disputa, reafirmação de evidência pelo comprador, atribuição de agente/equipa de suporte e auditoria de atribuição/resolução.
 - Centralização das configurações de perfil.
-- Endurecimento do início/paragem de GPS e confirmação de liquidação no modal.
-- Avaliações de fornecedor e motorista.
+- Integração completa do acompanhamento GPS, início/paragem por evento de recolha/entrega e confirmação da liquidação no modal.
+- Avaliações verificadas de fornecedor e motorista.
 - Partilha pública segura, atribuição e métricas.
-- Sistema de anúncios e gestão de frequência.
+- Sistema de anúncios, frequência e métricas server-side.
 - Revisão transversal de design system, responsividade, animações, acessibilidade e performance.
-- Testes automatizados, replay limpo e validação autenticada de cada fluxo acima.
+- Replay limpo de todas as migrations da branch e validação final de CI.
+- Não foi feito merge nem deployment; check Vercel permanece sujeito ao rate limit anterior.
 
 ## Gate de publicação
 Nenhum merge ou deployment foi autorizado por este documento. Só solicitar autorização de publicação depois de todos os itens acima estarem implementados, aplicados, testados e documentados.
