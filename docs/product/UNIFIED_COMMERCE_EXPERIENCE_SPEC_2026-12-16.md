@@ -80,7 +80,8 @@
 
 ## Estado desta consolidação
 ### Implementado nesta branch
-- Aumentado o limite de anexos cifrados no cliente para 10 MiB; migration de Storage mantém `chat-files` privado e permite 10,485,776 bytes.
+- Aumentado o limite de anexos cifrados no cliente para 10 MiB; migration `20261216012706_increase_private_chat_attachment_limit.sql` mantém `chat-files` privado e permite 10,485,776 bytes.
+- Gravação de áudio tornou-se mais resiliente: valida assinatura WebM/Opus, usa duração medida como fallback quando o browser não consegue ler metadados e limpa recursos de gravação; falta teste real em Chrome/Firefox/mobile.
 - `/minhas-compras` tem separadores Realizadas, Pendentes e A aguardar, com contagens derivadas dos estados comerciais reais.
 - Cada compra apresenta estados comercial, financeiro e logístico separados; detalhe em modal responsivo e deep-link `/pagamento/:purchaseId` reutiliza o mesmo modal.
 - Criado `P2PDisputeEvidencePanel`: upload e pré-visualização privada de PDF/JPG/PNG/WebP, com limite 10 MiB e validação da assinatura do ficheiro no cliente.
@@ -92,14 +93,17 @@
 
 ### Aplicado em Supabase produção
 - `increase_private_chat_attachment_limit`: aplicada e verificada; bucket `chat-files` privado, limite 10,485,776 bytes.
-- `p2p_dispute_evidence_and_support_assignment`: tabela privada de evidências, bucket `p2p-dispute-evidence`, RLS, RPCs de submissão/atribuição e leitura por intervenientes autorizados.
-- `p2p_support_case_queue_and_agent_directory`: fila de casos e directório de agentes de suporte, ambos com autorização explícita.
-- `require_independent_bank_reconciliation_for_p2p_dispute_resolution`: RPC de reconciliação de crédito em disputas e bloqueio da resolução a favor do beneficiário sem referência, evidência, montante e data de crédito bancário confirmados.
-- `extend_p2p_support_queue_financial_review`: fila de suporte passou a devolver os dados mínimos de estado de reconciliação necessários à decisão administrativa.
+- `20261216014326_p2p_dispute_evidence_and_support_assignment`: tabela privada de evidências, bucket `p2p-dispute-evidence`, RLS, RPCs de submissão/atribuição e leitura por intervenientes autorizados.
+- `20261216014449_p2p_support_case_queue_and_agent_directory`: fila de casos e directório de agentes de suporte, ambos com autorização explícita.
+- `20261216014611_require_independent_bank_reconciliation_for_p2p_dispute_resolution`: RPC de reconciliação de crédito em disputas e bloqueio da resolução a favor do beneficiário sem referência, evidência, montante e data de crédito bancário confirmados.
+- `20261216014639_extend_p2p_support_queue_financial_review`: fila de suporte passou a devolver os dados mínimos de estado de reconciliação necessários à decisão administrativa.
+- `20261216014907_allow_finance_reviewers_p2p_dispute_evidence` e `20261216014925_allow_finance_support_dispute_case_read`: permissões de leitura da evidência e do caso para revisores financeiros/suporte.
+- `20261216015059_consolidate_p2p_dispute_read_policy` e `20261216015219_secure_p2p_dispute_evidence_actor_reads`: consolidação das políticas de leitura e correcção do caminho de autorização para evitar depender de SELECT indirecto a `p2p_orders` quando o actor é suporte atribuído.
 - Testes SQL executados directamente em produção para os contratos acima devolveram sucesso (blocos `DO` concluídos sem excepções); ainda não substituem testes autenticados com contas reais.
 
 ### Ainda por implementar/validar
 - Testes de compilação TypeScript, ESLint, Vitest e E2E autenticado da nova listagem/modal, upload, pré-visualização, fila, atribuição, reconciliação e resolução.
+- Validar uploads reais com sessão autenticada e confirmar permissões cruzadas de comprador, beneficiário, agente atribuído e administrador financeiro; os testes SQL de contrato não substituem esta matriz.
 - Testes reais com contas distintas de comprador, beneficiário, agente de suporte, admin financeiro e admin de suporte; ainda não foram simulados uploads reais nem tentativas negativas de acesso cruzado.
 - Chat automático de negociação; grupos MLS e comunidades.
 - Centralização das configurações de perfil.
