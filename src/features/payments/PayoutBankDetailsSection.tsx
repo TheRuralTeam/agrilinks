@@ -132,8 +132,8 @@ export default function PayoutBankDetailsSection({
         p_account_holder: holder,
         p_account_identifier_type: form.type,
         p_account_identifier: identifier,
-        p_bic_swift: bic || null,
-        p_bank_branch: form.branch.trim() || null,
+        p_bic_swift: bic || undefined,
+        p_bank_branch: form.branch.trim() || undefined,
       });
       if (error) throw error;
 
