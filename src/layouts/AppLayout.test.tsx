@@ -13,6 +13,10 @@ vi.mock('../components/BottomNavigation', () => ({
   default: () => <nav aria-label="Navegação inferior de teste" />,
 }));
 
+vi.mock('../components/AgrilinkAdToast', () => ({
+  default: () => null,
+}));
+
 vi.mock('../contexts/GuestGateContext', () => ({
   useGuestGate: () => ({ isGuest: false, minutesLeft: 0 }),
 }));
