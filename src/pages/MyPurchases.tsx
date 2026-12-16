@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { ArrowLeft, ShoppingBag, CreditCard, Clock3, CheckCircle2, AlertCircle, MapPin, RefreshCw, FileText } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Button } from '../components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../components/ui/dialog'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { Input } from '../components/ui/input'
 import { Label } from '../components/ui/label'
@@ -144,6 +145,7 @@ export default function MyPurchases() {
   const [paymentReceiptEligibilityError, setPaymentReceiptEligibilityError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<'realizadas' | 'pendentes' | 'a_aguardar'>('a_aguardar')
+  const [openPurchaseId, setOpenPurchaseId] = useState<string | null>(purchaseId ?? null)
 
   const loadPurchases = useCallback(async (quiet = false) => {
     if (!user?.id) {
@@ -270,6 +272,8 @@ export default function MyPurchases() {
   }, [purchaseId, user?.id])
 
   useEffect(() => { void loadPurchases() }, [loadPurchases])
+
+  useEffect(() => { setOpenPurchaseId(purchaseId ?? null) }, [purchaseId])
 
   useEffect(() => {
     if (!user?.id) return
@@ -492,14 +496,24 @@ export default function MyPurchases() {
             const receipt = receiptStates[purchase.id]
             const canStartPayment = purchase.status === 'accepted' && ['unpaid', 'failed', null].includes(purchase.payment_status)
             return (
-              <Card key={purchase.id} className="min-w-0 overflow-hidden">
+              <Dialog key={purchase.id} open={openPurchaseId === purchase.id} onOpenChange={(open) => {
+                setOpenPurchaseId(open ? purchase.id : null);
+                if (!open && purchaseId) navigate(purchaseHistoryPath, { replace: true });
+              }}>
+              <Card className="min-w-0 overflow-hidden">
                 <CardHeader className="min-w-0 pb-3">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0 flex-1"><CardTitle className="break-words text-base">{purchase.product_name}</CardTitle><p className="mt-1 text-sm text-muted-foreground">Compra #{purchase.id.slice(0, 8)} · {new Date(purchase.created_at).toLocaleDateString('pt-AO')}</p>{purchase.cart_order_id && <p className="mt-1 text-sm font-medium text-primary">Encomenda agrupada #{purchase.cart_order_id.slice(0, 8)}</p>}{purchase.requested_delivery_date && <p className="mt-1 text-sm text-muted-foreground">Entrega solicitada: {new Date(`${purchase.requested_delivery_date}T12:00:00`).toLocaleDateString('pt-AO')}</p>}</div>
-                    <div className="flex min-w-0 flex-wrap items-center gap-2"> <Badge className="text-sm" variant={purchase.status === 'accepted' ? 'default' : 'outline'}>{purchaseStatus(purchase.status)}</Badge><Badge className="text-sm" variant={purchase.payment_status === 'paid' ? 'default' : 'secondary'}>{paymentStatus(purchase.payment_status)}</Badge><Badge variant="outline">{logisticsStatusLabel(receipt)}</Badge>{!purchaseId && <Button variant="outline" size="sm" className="min-h-11" onClick={() => navigate(`/pagamento/${purchase.id}`)}>Abrir compra</Button>}</div>
+                    <div className="flex min-w-0 flex-wrap items-center gap-2"> <Badge className="text-sm" variant={purchase.status === 'accepted' ? 'default' : 'outline'}>{purchaseStatus(purchase.status)}</Badge><Badge className="text-sm" variant={purchase.payment_status === 'paid' ? 'default' : 'secondary'}>{paymentStatus(purchase.payment_status)}</Badge><Badge variant="outline">{logisticsStatusLabel(receipt)}</Badge><DialogTrigger asChild><Button variant="outline" size="sm" className="min-h-11">Ver detalhes</Button></DialogTrigger></div>
                   </div>
                 </CardHeader>
-                <CardContent className="min-w-0 space-y-4">
+              </Card>
+              <DialogContent className="max-h-[88vh] w-[calc(100vw-1.5rem)] max-w-4xl overflow-y-auto overscroll-contain p-4 sm:p-6">
+                <DialogHeader className="pr-8 text-left">
+                  <DialogTitle className="break-words">{purchase.product_name}</DialogTitle>
+                  <DialogDescription>Compra #{purchase.id.slice(0, 8)} · {new Date(purchase.created_at).toLocaleDateString('pt-AO')} · Acompanhamento comercial, financeiro e logístico.</DialogDescription>
+                </DialogHeader>
+                <div className="min-w-0 space-y-4">
                   <div className="grid gap-3 rounded-lg border p-3 sm:grid-cols-3">
                     <div><p className="text-sm text-muted-foreground">Quantidade</p><p className="font-semibold">{Number(purchase.quantity).toLocaleString('pt-AO')} {purchase.product_unit_snapshot || 'unidade não registada'}</p></div>
                     <div><p className="text-sm text-muted-foreground">Total registado</p><p className="font-semibold">{money(Number(purchase.total_price || 0))}</p></div>
@@ -652,8 +666,9 @@ export default function MyPurchases() {
                       </p>
                     )
                   )}
-                </CardContent>
-              </Card>
+                </div>
+              </DialogContent>
+              </Dialog>
             )
           })}
           </div>
