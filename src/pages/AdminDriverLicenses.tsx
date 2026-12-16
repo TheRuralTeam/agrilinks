@@ -86,7 +86,7 @@ export default function AdminDriverLicenses() {
     }
     setBusyId(row.driver_id)
     try {
-      const { error } = await supabase.rpc('admin_review_driver_license', { p_driver_id: row.driver_id, p_status: status, p_notes: reason || null })
+      const { error } = await supabase.rpc('admin_review_driver_license', { p_driver_id: row.driver_id, p_status: status, p_notes: reason || undefined })
       if (error) throw error
       toast.success(status === 'approved' ? 'Carta de condução aprovada.' : status === 'rejected' ? 'Carta de condução rejeitada.' : 'Revisão reaberta.')
       await load()
