@@ -88,6 +88,22 @@ const purchaseStatus = (status: string) => ({
   shipped: 'Em transporte',
 }[status] || status)
 
+const purchaseGroup = (purchase: Pick<Purchase, 'status' | 'payment_status'>): 'realizadas' | 'pendentes' | 'a_aguardar' => {
+  const status = String(purchase.status || '').toLowerCase();
+  if (['completed', 'delivered', 'cancelled', 'canceled', 'rejected', 'expired'].includes(status)) return 'realizadas';
+  if (['pending', 'aguardando', 'awaiting', 'submitted'].includes(status)) return 'a_aguardar';
+  return 'pendentes';
+};
+
+const logisticsStatusLabel = (receipt: FreightReceiptState | undefined) => {
+  if (!receipt) return 'Transporte por definir';
+  if (receipt.buyer_receipt_confirmed_at) return 'Recepção confirmada';
+  if (receipt.driver_delivery_confirmed_at || receipt.status === 'delivered') return 'Entrega comunicada';
+  if (receipt.driver_id && ['in_transit', 'in_progress'].includes(receipt.status)) return 'Em transporte';
+  if (receipt.driver_id) return 'Motorista atribuído';
+  return 'A aguardar recolha';
+};
+
 const paymentStatus = (status: string | null) => ({
   unpaid: 'Pagamento por iniciar',
   pending: 'Pagamento em validação',
@@ -127,6 +143,7 @@ export default function MyPurchases() {
   const [confirmedPaymentReceiptIds, setConfirmedPaymentReceiptIds] = useState<string[]>([])
   const [paymentReceiptEligibilityError, setPaymentReceiptEligibilityError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [activeTab, setActiveTab] = useState<'realizadas' | 'pendentes' | 'a_aguardar'>('a_aguardar')
 
   const loadPurchases = useCallback(async (quiet = false) => {
     if (!user?.id) {
@@ -438,7 +455,38 @@ export default function MyPurchases() {
         <Card><CardContent className="flex flex-col items-center py-12 text-center"><ShoppingBag className="mb-3 h-10 w-10 text-muted-foreground" /><h2 className="font-semibold">{purchaseId ? 'Compra não encontrada' : 'Ainda não tens compras'}</h2><p className="mt-2 max-w-md text-sm text-muted-foreground">{purchaseId ? 'Esta compra não existe, não pertence à tua conta ou já não está disponível.' : 'Quando enviares um pedido individual no marketplace, ele aparecerá aqui para acompanhares a resposta do fornecedor e o pagamento.'}</p><Button className="mt-4 min-h-11" onClick={() => navigate(purchaseId ? purchaseHistoryPath : '/app')}>{purchaseId ? (purchaseHistoryPath === '/minhas-compras' ? 'Voltar às minhas compras' : 'Voltar ao marketplace') : 'Explorar marketplace'}</Button></CardContent></Card>
       ) : (
         <div className="space-y-4">
-          {purchases.map((purchase) => {
+          <div className="grid grid-cols-3 gap-2 rounded-xl border bg-muted/30 p-1" role="tablist" aria-label="Filtrar compras">
+            {([
+              { id: 'realizadas', label: 'Realizadas' },
+              { id: 'pendentes', label: 'Pendentes' },
+              { id: 'a_aguardar', label: 'A aguardar' },
+            ] as const).map((tab) => {
+              const count = purchases.filter((purchase) => purchaseGroup(purchase) === tab.id).length;
+              const selected = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`min-h-11 min-w-0 rounded-lg px-2 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${selected ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:bg-background/70'}`}
+                >
+                  <span className="block truncate">{tab.label}</span>
+                  <span className="text-xs tabular-nums">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+          {purchases.filter((purchase) => purchaseGroup(purchase) === activeTab).length === 0 ? (
+            <Card><CardContent className="py-10 text-center">
+              <ShoppingBag className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
+              <p className="font-medium">Não existem compras nesta secção</p>
+              <p className="mt-1 text-sm text-muted-foreground">As compras serão organizadas aqui automaticamente quando o estado comercial for actualizado.</p>
+            </CardContent></Card>
+          ) : (
+          <div className="space-y-4">
+          {purchases.filter((purchase) => purchaseGroup(purchase) === activeTab).map((purchase) => {
             const state = checkout[purchase.id]
             const draft = paymentDrafts[purchase.id]
             const receipt = receiptStates[purchase.id]
@@ -448,7 +496,7 @@ export default function MyPurchases() {
                 <CardHeader className="min-w-0 pb-3">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0 flex-1"><CardTitle className="break-words text-base">{purchase.product_name}</CardTitle><p className="mt-1 text-sm text-muted-foreground">Compra #{purchase.id.slice(0, 8)} · {new Date(purchase.created_at).toLocaleDateString('pt-AO')}</p>{purchase.cart_order_id && <p className="mt-1 text-sm font-medium text-primary">Encomenda agrupada #{purchase.cart_order_id.slice(0, 8)}</p>}{purchase.requested_delivery_date && <p className="mt-1 text-sm text-muted-foreground">Entrega solicitada: {new Date(`${purchase.requested_delivery_date}T12:00:00`).toLocaleDateString('pt-AO')}</p>}</div>
-                    <div className="flex min-w-0 flex-wrap items-center gap-2"> <Badge className="text-sm" variant={purchase.status === 'accepted' ? 'default' : 'outline'}>{purchaseStatus(purchase.status)}</Badge><Badge className="text-sm" variant={purchase.payment_status === 'paid' ? 'default' : 'secondary'}>{paymentStatus(purchase.payment_status)}</Badge>{!purchaseId && <Button variant="outline" size="sm" className="min-h-11" onClick={() => navigate(`/pagamento/${purchase.id}`)}>Abrir compra</Button>}</div>
+                    <div className="flex min-w-0 flex-wrap items-center gap-2"> <Badge className="text-sm" variant={purchase.status === 'accepted' ? 'default' : 'outline'}>{purchaseStatus(purchase.status)}</Badge><Badge className="text-sm" variant={purchase.payment_status === 'paid' ? 'default' : 'secondary'}>{paymentStatus(purchase.payment_status)}</Badge><Badge variant="outline">{logisticsStatusLabel(receipt)}</Badge>{!purchaseId && <Button variant="outline" size="sm" className="min-h-11" onClick={() => navigate(`/pagamento/${purchase.id}`)}>Abrir compra</Button>}</div>
                   </div>
                 </CardHeader>
                 <CardContent className="min-w-0 space-y-4">
@@ -608,6 +656,8 @@ export default function MyPurchases() {
               </Card>
             )
           })}
+          </div>
+          )
         </div>
       )}
       </div>
