@@ -55,6 +55,55 @@ const ProductDetail = () => {
     if (product?.id) void trackProductShareEvent(product.id, 'visit');
   }, [product?.id]);
 
+  useEffect(() => {
+    if (!product) return;
+    const previousTitle = document.title;
+    const title = `${product.product_type} | AgriLink`;
+    const description = [
+      product.description || `Produto agrícola disponível no AgriLink.`,
+      `Preço: ${Number(product.price).toLocaleString('pt-AO')} Kz.`,
+      product.harvest_date ? `Colheita: ${product.harvest_date}.` : '',
+    ].filter(Boolean).join(' ').slice(0, 300);
+    document.title = title;
+    const values: Record<string, string> = {
+      'og:title': title,
+      'og:description': description,
+      'og:url': window.location.href,
+      'og:type': 'product',
+      'twitter:card': 'summary_large_image',
+      'twitter:title': title,
+      'twitter:description': description,
+    };
+    const image = product.photos?.find((value) => /^https:\/\//i.test(value));
+    if (image) {
+      values['og:image'] = image;
+      values['twitter:image'] = image;
+    }
+    const previous = new Map<string, string | null>();
+    Object.entries(values).forEach(([key, value]) => {
+      const isTwitter = key.startsWith('twitter:');
+      const selector = isTwitter ? `meta[name="${key}"]` : `meta[property="${key}"]`;
+      let meta = document.head.querySelector<HTMLMetaElement>(selector);
+      if (!meta) {
+        meta = document.createElement('meta');
+        if (isTwitter) meta.name = key; else meta.setAttribute('property', key);
+        document.head.appendChild(meta);
+      }
+      previous.set(key, meta.content || null);
+      meta.content = value;
+    });
+    return () => {
+      document.title = previousTitle;
+      previous.forEach((value, key) => {
+        const isTwitter = key.startsWith('twitter:');
+        const selector = isTwitter ? `meta[name="${key}"]` : `meta[property="${key}"]`;
+        const meta = document.head.querySelector<HTMLMetaElement>(selector);
+        if (meta && value !== null) meta.content = value;
+        else meta?.remove();
+      });
+    };
+  }, [product]);
+
   const shareProduct = async () => {
     if (!product?.id) return;
     void trackProductShareEvent(product.id, 'click');
