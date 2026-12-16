@@ -11,7 +11,7 @@ import DriverLicenseSettingsSection from '../components/DriverLicenseSettingsSec
 const SettingsPage: React.FC = () => {
   const { user, userProfile } = useAuth();
   if (!user) return <main className="mx-auto max-w-3xl p-6">Inicie sessão para gerir as suas configurações.</main>;
-  const ownName = String(userProfile?.full_name ?? userProfile?.name ?? '').trim();
+  const ownName = String(userProfile?.full_name ?? '').trim();
   const isDriver = String(userProfile?.user_type ?? '').toLowerCase() === 'motorista';
   const canManagePayout = ['agricultor', 'motorista'].includes(String(userProfile?.user_type ?? '').toLowerCase());
 
