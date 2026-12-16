@@ -6,6 +6,7 @@ import PayoutBankDetailsSection from '../features/payments/PayoutBankDetailsSect
 import DriverVehiclesSection from '../components/DriverVehiclesSection';
 import MyMarketplacePayoutReceipts from '../components/finance/MyMarketplacePayoutReceipts';
 import MyPaymentReconciliationReceipts from '../components/finance/MyPaymentReconciliationReceipts';
+import DriverLicenseSettingsSection from '../components/DriverLicenseSettingsSection';
 
 const SettingsPage: React.FC = () => {
   const { user, userProfile } = useAuth();
@@ -28,7 +29,7 @@ const SettingsPage: React.FC = () => {
       <section className="space-y-3 rounded-2xl border bg-card p-4 sm:p-5">
         <div className="flex items-center gap-2"><ShieldCheck size={19}/><h2 className="font-semibold">Verificação e documentos</h2></div>
         <p className="text-sm text-muted-foreground">Os documentos pessoais e de conformidade são privados e só ficam disponíveis para a própria conta e equipas autorizadas.</p>
-        <Link to="/perfil" className="inline-flex min-h-10 items-center rounded-lg border px-3 text-sm font-medium hover:bg-muted">Abrir área de perfil e documentos</Link>
+        <DriverLicenseSettingsSection/>
       </section>
 
       {canManagePayout && <section className="space-y-3 rounded-2xl border bg-card p-4 sm:p-5">
