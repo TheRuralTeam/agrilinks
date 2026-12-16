@@ -40,7 +40,7 @@ const categoryLabel: Record<Ad['ad_category'], string> = {
 };
 
 export default function AgrilinkAdToast() {
-  const { user, userProfile } = useAuth();
+  const { userProfile } = useAuth();
   const [ads, setAds] = useState<Ad[]>([]);
   const [dismissed, setDismissed] = useState<string[]>([]);
   const [index, setIndex] = useState(0);
