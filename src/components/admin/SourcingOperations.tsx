@@ -144,12 +144,12 @@ export default function SourcingOperations({ requests, canManage }: { requests: 
     try {
       const { error } = await supabase.rpc("create_sourcing_supplier_lead", {
         p_company_name: supplierForm.company_name.trim(),
-        p_contact_name: supplierForm.contact_name.trim() || null,
+        p_contact_name: supplierForm.contact_name.trim(),
         p_phone: supplierForm.phone.trim(),
         p_product_name: supplierForm.product_name.trim(),
-        p_province_id: supplierForm.province_id || null,
-        p_municipality_id: supplierForm.municipality_id || null,
-        p_locality: supplierForm.locality.trim() || null,
+        p_province_id: supplierForm.province_id || undefined,
+        p_municipality_id: supplierForm.municipality_id || undefined,
+        p_locality: supplierForm.locality.trim() || undefined,
         p_source: supplierForm.source,
       });
       if (error) throw error;
@@ -213,10 +213,10 @@ export default function SourcingOperations({ requests, canManage }: { requests: 
         p_unit: quoteForm.unit,
         p_unit_price: price,
         p_currency: "AOA",
-        p_expected_delivery_date: quoteForm.expected_delivery_date || null,
-        p_quality_notes: quoteForm.quality_notes.trim() || null,
-        p_notes: quoteForm.notes.trim() || null,
-        p_valid_until: quoteForm.valid_until || null,
+        p_expected_delivery_date: quoteForm.expected_delivery_date || undefined,
+        p_quality_notes: quoteForm.quality_notes.trim() || undefined,
+        p_notes: quoteForm.notes.trim() || undefined,
+        p_valid_until: quoteForm.valid_until || undefined,
       });
       if (error) throw error;
       toast.success("Cotação registada como pendente. Só será apresentada como confirmada após validação.");
@@ -254,7 +254,7 @@ export default function SourcingOperations({ requests, canManage }: { requests: 
       const { error } = await supabase.rpc("update_sourcing_supplier_quote_review", {
         p_quote_id: quote.id,
         p_action: action === "confirm" ? "confirm_availability" : "reject",
-        p_confirmation_method: action === "confirm" ? quoteReviewMethod : null,
+        p_confirmation_method: action === "confirm" ? quoteReviewMethod : undefined,
         p_evidence: quoteReviewEvidence.trim(),
       });
       if (error) throw error;
@@ -284,7 +284,7 @@ export default function SourcingOperations({ requests, canManage }: { requests: 
       const { error } = await supabase.rpc("update_sourcing_supplier_quote_review", {
         p_quote_id: quote.id,
         p_action: "expire",
-        p_confirmation_method: null,
+        p_confirmation_method: undefined,
         p_evidence: evidence,
       });
       if (error) throw error;
