@@ -29,6 +29,7 @@ export default function P2PDisputeSupportQueue() {
   const canManage = isRootAdmin || hasPermission('manage_support')
   const canReconcile = isRootAdmin || hasPermission('manage_payments')
   const canResolve = isRootAdmin || isAdmin
+  const canAccessQueue = canManage || canReconcile || canResolve || isSupportAgent
   const [cases, setCases] = useState<P2PSupportCase[]>([])
   const [agents, setAgents] = useState<AgentRow[]>([])
   const [selectedAgents, setSelectedAgents] = useState<Record<string, string>>({})
@@ -41,7 +42,7 @@ export default function P2PDisputeSupportQueue() {
   const [resolutionForms, setResolutionForms] = useState<Record<string, { note: string; refundReference: string }>>({})
 
   const load = useCallback(async () => {
-    if (!isSupportAgent && !canManage) { setLoading(false); return }
+    if (!canAccessQueue) { setLoading(false); return }
     setLoading(true)
     try {
       const [nextCases, nextAgents] = await Promise.all([
@@ -67,7 +68,7 @@ export default function P2PDisputeSupportQueue() {
     } finally {
       setLoading(false)
     }
-  }, [isSupportAgent, canManage])
+  }, [canAccessQueue, canManage])
 
   useEffect(() => { void load() }, [load])
 
@@ -159,7 +160,7 @@ export default function P2PDisputeSupportQueue() {
     }
   }
 
-  if (!isSupportAgent && !canManage) return null
+  if (!canAccessQueue) return null
 
   return (
     <Card>
