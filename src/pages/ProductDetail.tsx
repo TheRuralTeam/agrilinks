@@ -8,6 +8,9 @@ import type { Product } from '../components/ProductCard';
 import { fetchProductById } from '../features/products/productsService';
 import { useAuth } from '../contexts/AuthContext';
 import { T } from '../lib/brand';
+import { supabase } from '../integrations/supabase/client';
+import { trackProductShareEvent } from '../lib/productShareAnalytics';
+import { Share2 } from 'lucide-react';
 
 const ProductDetail = () => {
   const { id } = useParams<{ id: string }>();
@@ -49,6 +52,30 @@ const ProductDetail = () => {
     return () => { requestSequence.current += 1; };
   }, [loadProduct]);
 
+  useEffect(() => {
+    if (product?.id) void trackProductShareEvent(product.id, 'visit');
+  }, [product?.id]);
+
+  const shareProduct = async () => {
+    if (!product?.id) return;
+    void trackProductShareEvent(product.id, 'click');
+    const shareUrl = window.location.href;
+    const title = String(product.product_type || 'Produto AgriLink');
+    try {
+      if (navigator.share) {
+        await navigator.share({ title, text: 'Veja este produto no AgriLink.', url: shareUrl });
+      } else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+      } else {
+        window.prompt('Copie o link do produto:', shareUrl);
+      }
+    } catch (error) {
+      if (error instanceof Error && error.name !== 'AbortError') {
+        console.warn('[AgriLink] Product share was not completed:', error);
+      }
+    }
+  };
+
   return (
     <main className="min-h-screen pb-20" style={{ background: T.canvas }}>
       <header className="sticky top-0 z-30 border-b" style={{ background: 'rgba(247,249,247,0.94)', borderColor: T.rule, backdropFilter: 'blur(16px)' }}>
@@ -57,6 +84,7 @@ const ProductDetail = () => {
             <ArrowLeft size={17} />
           </button>
           <h1 className="text-sm font-bold" style={{ color: T.ink }}>Produto</h1>
+          <div className="ml-auto"><Button size="sm" variant="outline" onClick={() => void shareProduct()} disabled={!product}><Share2 size={15} className="mr-2"/>Partilhar</Button></div>
         </div>
       </header>
 
