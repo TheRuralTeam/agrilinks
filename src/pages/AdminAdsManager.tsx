@@ -44,7 +44,10 @@ export default function AdminAdsManager() {
   useEffect(() => { void load(); }, [load]);
 
   const createAd = async () => {
-    if (!user?.id || !form.title.trim()) return;
+    if (!user?.id) return;
+    if (form.title.trim().length < 3 || form.title.trim().length > 120) { toast({ title: 'O título deve ter entre 3 e 120 caracteres.', variant: 'destructive' }); return; }
+    if (form.description.trim().length < 10 || form.description.trim().length > 3000) { toast({ title: 'A descrição deve ter entre 10 e 3000 caracteres.', variant: 'destructive' }); return; }
+    if (form.advertiser_name.trim() && form.advertiser_name.trim().length < 2) { toast({ title: 'O nome do anunciante deve ter pelo menos 2 caracteres.', variant: 'destructive' }); return; }
     let url: URL;
     try { url = new URL(form.target_url); } catch { toast({ title: 'Indique um endereço válido em HTTPS.', variant: 'destructive' }); return; }
     if (url.protocol !== 'https:') { toast({ title: 'A publicidade só pode encaminhar para endereços HTTPS.', variant: 'destructive' }); return; }
@@ -53,7 +56,7 @@ export default function AdminAdsManager() {
     if (form.starts_at && form.ends_at && new Date(form.ends_at) <= new Date(form.starts_at)) { toast({ title: 'A data final deve ser posterior à data inicial.', variant: 'destructive' }); return; }
     setSaving(true);
     const { error } = await (supabase as any).from('agrilink_ads').insert({
-      title: form.title.trim(), description: form.description.trim() || null,
+      title: form.title.trim(), description: form.description.trim(),
       target_url: url.toString(), image_urls: image ? [image] : [],
       advertiser_name: form.advertiser_name.trim() || null,
       ad_category: form.ad_category, display_side: form.display_side, display_mode: 'toast',
@@ -92,7 +95,7 @@ export default function AdminAdsManager() {
         <label className="space-y-1 text-sm">Início<input type="datetime-local" className="w-full rounded-lg border bg-background px-3 py-2" value={form.starts_at} onChange={e=>setForm(v=>({...v,starts_at:e.target.value}))}/></label>
         <label className="space-y-1 text-sm">Fim<input type="datetime-local" className="w-full rounded-lg border bg-background px-3 py-2" value={form.ends_at} onChange={e=>setForm(v=>({...v,ends_at:e.target.value}))}/></label>
       </div>
-      <div className="flex justify-end"><Button onClick={()=>void createAd()} disabled={saving || !form.title.trim() || !form.target_url.trim()}><Plus size={15} className="mr-2"/>{saving ? 'A criar…' : 'Criar em pausa'}</Button></div>
+      <div className="flex justify-end"><Button onClick={()=>void createAd()} disabled={saving || form.title.trim().length < 3 || form.description.trim().length < 10 || !form.target_url.trim()}><Plus size={15} className="mr-2"/>{saving ? 'A criar…' : 'Criar em pausa'}</Button></div>
     </section>
     <section className="space-y-3"><h2 className="font-semibold">Campanhas existentes</h2>{loading ? <p className="text-sm text-muted-foreground">A carregar…</p> : ads.length === 0 ? <p className="rounded-xl border border-dashed p-6 text-sm text-muted-foreground">Ainda não existem anúncios.</p> : ads.map(ad => {
       const metrics = stats[ad.id];
