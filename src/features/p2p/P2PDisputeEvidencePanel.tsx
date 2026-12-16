@@ -4,6 +4,7 @@ import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { Textarea } from '../../components/ui/textarea'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/ui/dialog'
 import { toast } from '../../hooks/use-toast'
 import {
   createP2PDisputeEvidenceLink,
@@ -27,6 +28,7 @@ export default function P2PDisputeEvidencePanel({ disputeId, evidenceType, title
   const [note, setNote] = useState('')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
+  const [preview, setPreview] = useState<{ url: string; mimeType: string; name: string } | null>(null)
   const refresh = useCallback(async () => {
     setLoading(true)
     try {
@@ -61,7 +63,9 @@ export default function P2PDisputeEvidencePanel({ disputeId, evidenceType, title
   const openEvidence = async (path: string) => {
     try {
       const url = await createP2PDisputeEvidenceLink(path)
-      window.open(url, '_blank', 'noopener,noreferrer')
+      const fileName = path.split('/').pop() ?? 'Documento de evidência'
+      const row = items.find((item) => item.object_path === path)
+      setPreview({ url, mimeType: row?.mime_type ?? 'application/octet-stream', name: fileName })
     } catch (error: any) {
       toast({ title: 'Ficheiro indisponível', description: error?.message ?? 'Não foi possível abrir o ficheiro.', variant: 'destructive' })
     }
@@ -126,6 +130,21 @@ export default function P2PDisputeEvidencePanel({ disputeId, evidenceType, title
             </div>
           ))}
       </div>
+      <Dialog open={Boolean(preview)} onOpenChange={(open) => { if (!open) setPreview(null) }}>
+        <DialogContent className="max-h-[90vh] w-[calc(100vw-1.5rem)] max-w-5xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="break-all">{preview?.name ?? 'Evidência da disputa'}</DialogTitle>
+            <DialogDescription>Pré-visualização privada. O acesso temporário expira automaticamente.</DialogDescription>
+          </DialogHeader>
+          {preview?.mimeType.startsWith('image/') ? (
+            <img src={preview.url} alt={preview.name} className="mx-auto max-h-[72vh] max-w-full rounded-lg object-contain" />
+          ) : preview?.mimeType === 'application/pdf' ? (
+            <iframe src={preview.url} title={preview.name} className="h-[72vh] w-full rounded-lg border" />
+          ) : (
+            <a href={preview?.url} target="_blank" rel="noreferrer" className="text-sm text-primary underline">Abrir documento</a>
+          )}
+        </DialogContent>
+      </Dialog>
     </section>
   )
 }
