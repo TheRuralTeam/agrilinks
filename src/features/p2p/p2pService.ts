@@ -430,6 +430,26 @@ export async function openP2PDispute(orderId: string, reason: string) {
   return data as string
 }
 
+export async function fetchP2PDisputeForPurchase(preOrderId: string) {
+  const { data: orders, error: orderError } = await (supabase as any)
+    .from('p2p_orders')
+    .select('id,status')
+    .eq('pre_order_id', preOrderId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+  if (orderError) throw orderError
+  const order = orders?.[0] as { id: string; status: string } | undefined
+  if (!order || order.status !== 'disputed') return null
+
+  const { data, error } = await (supabase as any)
+    .from('p2p_disputes')
+    .select('id,p2p_order_id,status,assigned_to,assigned_at,assigned_by,assignment_note')
+    .eq('p2p_order_id', order.id)
+    .maybeSingle()
+  if (error) throw error
+  return (data ?? null) as P2PDispute | null
+}
+
 export async function fetchP2PDisputesForOrders(orderIds: string[]) {
   if (orderIds.length === 0) return [] as P2PDispute[]
   const { data, error } = await (supabase as any)
