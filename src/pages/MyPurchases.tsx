@@ -16,6 +16,7 @@ import { FONT, T } from '../lib/brand'
 import BuyerFreightTracking from '../components/BuyerFreightTracking'
 import PurchaseP2PDisputePanel from '../features/p2p/PurchaseP2PDisputePanel'
 import PurchaseConversationLinks from '../features/p2p/PurchaseConversationLinks'
+import PurchaseReviewPanel from '../features/marketplace/PurchaseReviewPanel'
 import { fetchMyFreightProposals, selectFreightProposal, type FreightProposal } from '../features/freight/freightProposalService'
 import {
   getMarketplaceCheckoutSummary,
@@ -685,6 +686,7 @@ export default function MyPurchases() {
                       </p>
                     )
                   )}
+                  {purchase.payment_status === 'paid' && receipt?.buyer_receipt_confirmed_at && <PurchaseReviewPanel preOrderId={purchase.id} driverId={receipt.driver_id} />}
                   {openPurchaseId === purchase.id && <PurchaseP2PDisputePanel preOrderId={purchase.id} />}
                   {openPurchaseId === purchase.id && <PurchaseConversationLinks preOrderId={purchase.id} />}
                 </div>
