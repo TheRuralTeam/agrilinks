@@ -273,7 +273,13 @@ export default function MyPurchases() {
 
   useEffect(() => { void loadPurchases() }, [loadPurchases])
 
-  useEffect(() => { setOpenPurchaseId(purchaseId ?? null) }, [purchaseId])
+  useEffect(() => {
+    setOpenPurchaseId(purchaseId ?? null);
+    if (purchaseId) {
+      const linkedPurchase = purchases.find((purchase) => purchase.id === purchaseId);
+      if (linkedPurchase) setActiveTab(purchaseGroup(linkedPurchase));
+    }
+  }, [purchaseId, purchases])
 
   useEffect(() => {
     if (!user?.id) return
