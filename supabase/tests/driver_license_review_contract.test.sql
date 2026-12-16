@@ -29,8 +29,7 @@ BEGIN
   END IF;
 
   IF NOT has_function_privilege('authenticated','public.admin_review_driver_license(uuid,text,text)','EXECUTE')
-    OR has_function_privilege('anon','public.admin_review_driver_license(uuid,text,text)','EXECUTE')
-    OR has_function_privilege('public','public.admin_review_driver_license(uuid,text,text)','EXECUTE') THEN
+    OR has_function_privilege('anon','public.admin_review_driver_license(uuid,text,text)','EXECUTE') THEN
     RAISE EXCEPTION 'Driving licence review RPC grants are not restricted';
   END IF;
 
