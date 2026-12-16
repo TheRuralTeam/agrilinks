@@ -39,7 +39,7 @@ describe("chat attachment security", () => {
     expect(isValidChatAttachmentPath(`${sender}/${conversation.toUpperCase()}/${objectId}`, sender, conversation)).toBe(false);
   });
 
-  it("keeps the existing encrypted-object size ceiling", () => {
-    expect(MAX_CHAT_ATTACHMENT_BYTES).toBe(2 * 1024 * 1024);
+  it("allows 10 MiB plaintext attachments while keeping a bounded encrypted object size", () => {
+    expect(MAX_CHAT_ATTACHMENT_BYTES).toBe(10 * 1024 * 1024);
   });
 });
