@@ -83,12 +83,15 @@
 - Aumentado o limite de anexos cifrados no cliente para 10 MiB.
 - Teste unitário actualizado para o novo limite.
 - Migration `20261216020000_increase_private_chat_attachment_limit.sql` criada para manter o bucket privado e permitir 10 MiB + tag AES-GCM.
+- `/minhas-compras` passou a ter os separadores Realizadas, Pendentes e A aguardar, com contagens derivadas dos estados comerciais reais.
+- Cada compra apresenta os estados comercial, financeiro e logístico em indicadores separados.
+- O detalhe da compra abre num modal responsivo com scroll interno; `/pagamento/:purchaseId` abre o mesmo modal por deep-link e selecciona automaticamente o separador correspondente ao estado da compra.
 
 ### Aplicado em Supabase produção
 - `increase_private_chat_attachment_limit`: aplicada e verificada; bucket `chat-files` permanece privado e passou a aceitar 10,485,776 bytes.
 
 ### Ainda por implementar/validar
-- Modal único de compra e separadores de estado.
+- Testes automatizados e E2E autenticado da nova listagem/modal, incluindo deep-link, fecho, navegação por teclado, mobile e estados sem dados.
 - Chat automático de negociação; grupos MLS e comunidades.
 - Upload de extrato em divergência P2P, fila/atribuição de suporte e auditoria.
 - Centralização das configurações de perfil.
