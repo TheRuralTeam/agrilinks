@@ -8,7 +8,6 @@ import type { Product } from '../components/ProductCard';
 import { fetchProductById } from '../features/products/productsService';
 import { useAuth } from '../contexts/AuthContext';
 import { T } from '../lib/brand';
-import { supabase } from '../integrations/supabase/client';
 import { trackProductShareEvent } from '../lib/productShareAnalytics';
 import { Share2 } from 'lucide-react';
 
