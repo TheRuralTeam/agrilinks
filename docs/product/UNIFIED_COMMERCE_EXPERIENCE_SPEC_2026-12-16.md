@@ -126,3 +126,44 @@
 
 ## Gate de publicação
 Nenhum merge ou deployment foi autorizado por este documento. Só solicitar autorização de publicação depois de todos os itens acima estarem implementados, aplicados, testados e documentados.
+
+## Actualização de execução — continuação 16/12/2026
+
+### Aplicado em Supabase produção e alinhado no branch
+- Migration `20261216105905_add_verified_purchase_reviews_share_and_ad_analytics`: avaliações de compras, eventos de partilha, eventos de publicidade e RPCs de registo/consulta.
+- Migration `20261216110614_require_buyer_confirmed_delivery_before_purchase_review`: bloqueia avaliações até pagamento confirmado, entrega com handover, pickup, confirmação do motorista, confirmação do comprador e evidência de entrega.
+- Migration `20261216110700_attribute_share_conversions_to_verified_visits`: exige visita/clique do mesmo token pseudónimo nos últimos 30 dias e idempotência por compra para atribuir conversão.
+- Migration `20261216110825_enforce_gps_after_handover_until_delivery`: localização em tempo real apenas após handover e pickup confirmados e até à confirmação de entrega; sincronização offline só aceita amostras capturadas dentro da janela de transporte.
+- Migration `20261216110909_add_scheduled_agrilink_ad_display_controls`: categoria, posição, público, período e política RLS de anúncios activos programados.
+- Migration `20261216111244_align_analytics_admin_authorization`: consultas analíticas usam o predicado canónico `is_agrilink_admin()`.
+- Tipos TypeScript regenerados a partir do Supabase após as alterações de schema.
+
+### Frontend implementado no branch
+- Rota privada `/configuracoes` centraliza dados bancários, veículos, recibos financeiros e carta de condução; o perfil deixou de mostrar os blocos privados e o formulário de carta.
+- Modal de compras apresenta avaliação do fornecedor e motorista após confirmação de recebimento.
+- Perfil público apresenta reputação agregada baseada apenas em avaliações de compras verificadas.
+- Página pública do produto regista visitas, permite partilha nativa/cópia e define metadados Open Graph/Twitter no cliente.
+- Modal de compra apresenta localização apenas durante a janela válida de transporte e deixa de actualizar a posição após entrega.
+- Toast de anúncios minimalista com logo, categoria, imagem, nome, descrição, posição lateral, segmentação e métricas.
+- Gestão administrativa em `/admindashboard/publicidade`, com campanhas criadas em pausa, activação/pausa, calendário, categoria, público e métricas.
+- Documentos de carta validam MIME, tamanho e assinatura binária antes do upload privado.
+
+### Testes SQL executados em produção
+- `marketplace_purchase_reviews.test.sql`
+- `freight_gps_lifecycle_gates.test.sql`
+- `commerce_analytics_admin_access.test.sql`
+- `agrilink_ad_display_controls.test.sql`
+- Verificações adicionais de tabelas, RLS, privilégios e presença dos gates das RPCs concluíram sem excepções.
+
+### Limitações e validações ainda abertas
+- Não foi possível executar `npm ci`, ESLint, TypeScript, Vitest, build, replay limpo ou E2E autenticado nesta sessão; o acesso ao código é remoto via GitHub e não existe checkout local validado.
+- Open Graph é actualizado no browser; ainda falta endpoint/server rendering de metadados para crawlers sociais que não executam JavaScript.
+- A reputação é apresentada no perfil público; ainda falta incorporar os sinais na ordenação/ranking do motor de recomendações.
+- Métricas de visitante são aproximações pseudónimas por token aleatório, deduplicadas por dia; não são pessoas únicas verificadas e ainda necessitam de rate limiting/anti-bot server-side.
+- A gestão de anúncios está criada, mas falta E2E com administrador autorizado e campanha real; não foram criadas campanhas fictícias.
+- GPS foi endurecido no backend e no acompanhamento do comprador; falta E2E autenticado no dispositivo do motorista para permissão GPS, início de captura, perda de rede, sincronização offline e paragem real.
+- Sons configuráveis, revisão integral de animações/performance/acessibilidade e E2E cross-role continuam por validar.
+- MLS, gestão de dispositivos/rotação/revogação de chaves, chats de grupo seguros e comunidades/fóruns agrícolas continuam bloqueados até implementação criptográfica real.
+
+### Gate
+Sem PR, merge ou deploy Vercel nesta branch. Não considerar a consolidação pronta para produção web até concluir testes locais, E2E e as limitações acima.
