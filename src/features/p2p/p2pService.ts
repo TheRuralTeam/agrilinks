@@ -145,6 +145,29 @@ export interface P2PFundTrace {
   reconciled_at: string | null
 }
 
+export interface P2PDispute {
+  id: string
+  p2p_order_id: string
+  status: 'open' | 'under_review' | 'resolved_buyer' | 'resolved_beneficiary'
+  assigned_to: string | null
+  assigned_at: string | null
+  assigned_by?: string | null
+  assignment_note?: string | null
+}
+
+export interface P2PDisputeEvidence {
+  id: string
+  dispute_id: string
+  p2p_order_id: string
+  uploaded_by: string
+  evidence_type: 'buyer_reaffirmation' | 'beneficiary_statement'
+  object_path: string
+  mime_type: string
+  file_size_bytes: number
+  note: string | null
+  created_at: string
+}
+
 export interface P2PMatch {
   id: string
   p2p_order_id: string
@@ -402,6 +425,96 @@ export async function openP2PDispute(orderId: string, reason: string) {
   const { data, error } = await supabase.rpc('open_p2p_dispute', {
     p_p2p_order_id: orderId,
     p_reason: reason,
+  })
+  if (error) throw error
+  return data as string
+}
+
+export async function fetchP2PDisputesForOrders(orderIds: string[]) {
+  if (orderIds.length === 0) return [] as P2PDispute[]
+  const { data, error } = await (supabase as any)
+    .from('p2p_disputes')
+    .select('id,p2p_order_id,status,assigned_to,assigned_at,assigned_by,assignment_note')
+    .in('p2p_order_id', orderIds)
+  if (error) throw error
+  return (data ?? []) as P2PDispute[]
+}
+
+export async function fetchP2PDisputeEvidence(disputeId: string) {
+  const { data, error } = await (supabase as any)
+    .from('p2p_dispute_evidence')
+    .select('id,dispute_id,p2p_order_id,uploaded_by,evidence_type,object_path,mime_type,file_size_bytes,note,created_at')
+    .eq('dispute_id', disputeId)
+    .order('created_at', { ascending: true })
+  if (error) throw error
+  return (data ?? []) as P2PDisputeEvidence[]
+}
+
+export async function createP2PDisputeEvidenceLink(objectPath: string) {
+  const { data, error } = await supabase.storage
+    .from('p2p-dispute-evidence')
+    .createSignedUrl(objectPath, 90)
+  if (error) throw error
+  return data.signedUrl
+}
+
+export async function submitP2PDisputeEvidence(input: {
+  disputeId: string
+  evidenceType: P2PDisputeEvidence['evidence_type']
+  file: File
+  note?: string
+}) {
+  const extensions: Record<string, string> = {
+    'application/pdf': 'pdf',
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+  }
+  const extension = extensions[input.file.type]
+  if (!extension || input.file.size <= 0 || input.file.size > 10 * 1024 * 1024) {
+    throw new Error('Anexe um PDF, JPG, PNG ou WebP até 10 MB.')
+  }
+  if (input.note && input.note.length > 1000) throw new Error('A nota não pode exceder 1.000 caracteres.')
+
+  const { data: authData, error: authError } = await supabase.auth.getUser()
+  if (authError) throw authError
+  if (!authData.user) throw new Error('AUTH_REQUIRED')
+
+  const objectPath = `${input.disputeId}/${authData.user.id}/${crypto.randomUUID()}.${extension}`
+  const storage = supabase.storage.from('p2p-dispute-evidence')
+  const { error: uploadError } = await storage.upload(objectPath, input.file, {
+    contentType: input.file.type,
+    upsert: false,
+  })
+  if (uploadError) throw uploadError
+
+  const { data, error } = await supabase.rpc('submit_p2p_dispute_evidence', {
+    p_dispute_id: input.disputeId,
+    p_evidence_type: input.evidenceType,
+    p_object_path: objectPath,
+    p_mime_type: input.file.type,
+    p_file_size_bytes: input.file.size,
+    ...(input.note?.trim() ? { p_note: input.note.trim() } : {}),
+  })
+  if (error) {
+    const { error: cleanupError } = await storage.remove([objectPath])
+    if (cleanupError) {
+      throw new Error(`${error.message}; o ficheiro enviado não pôde ser removido: ${cleanupError.message}`)
+    }
+    throw error
+  }
+  return data as string
+}
+
+export async function assignP2PDisputeSupport(input: {
+  disputeId: string
+  agentId: string | null
+  note: string
+}) {
+  const { data, error } = await supabase.rpc('assign_p2p_dispute_support', {
+    p_dispute_id: input.disputeId,
+    p_agent_id: input.agentId,
+    p_assignment_note: input.note.trim(),
   })
   if (error) throw error
   return data as string
