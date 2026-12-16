@@ -32,6 +32,7 @@ const ConversationsList = lazy(() => import('./pages/ConversationsList'));
 const Support = lazy(() => import('./pages/Support'));
 const PublishProduct = lazy(() => import('./pages/PublishProduct'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
+const AdminAdsManager = lazy(() => import('./pages/AdminAdsManager'));
 const AdminFinanceControl = lazy(() => import('./pages/AdminFinanceControl'));
 const AdminPaymentOperations = lazy(() => import('./pages/AdminPaymentOperations'));
 const AdminBankAccounts = lazy(() => import('./pages/AdminBankAccounts'));
@@ -467,6 +468,14 @@ const AppRoutes = () => {
           element={
             <PermissionRoute permissions={['view_analytics']}>
               <Navigate to="/admindashboard" replace />
+            </PermissionRoute>
+          }
+        />
+        <Route
+          path="/admindashboard/publicidade"
+          element={
+            <PermissionRoute permissions={['manage_admins']} allowRootAdmins>
+              <AdminAdsManager />
             </PermissionRoute>
           }
         />
