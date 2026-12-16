@@ -520,6 +520,78 @@ export async function assignP2PDisputeSupport(input: {
   return data as string
 }
 
+export interface P2PSupportCase {
+  dispute_id: string
+  p2p_order_id: string
+  dispute_status: string
+  reason: string
+  opened_by: string
+  assigned_to: string | null
+  assigned_at: string | null
+  assignment_note: string | null
+  created_at: string
+  updated_at: string
+  amount: number
+  currency: string
+  payment_channel: string
+  order_status: string
+  buyer_id: string
+  beneficiary_id: string | null
+  bank_reconciled_at: string | null
+  bank_credit_reference: string | null
+  bank_evidence_reference: string | null
+  bank_credited_amount: number | null
+  bank_credited_at: string | null
+}
+
+export async function fetchP2PSupportCaseQueue() {
+  const { data, error } = await supabase.rpc('get_p2p_support_case_queue_v2')
+  if (error) throw error
+  return (data ?? []) as P2PSupportCase[]
+}
+
+export async function fetchP2PSupportAgents() {
+  const { data, error } = await supabase.rpc('admin_list_p2p_support_agents')
+  if (error) throw error
+  return (data ?? []) as { agent_id: string; full_name: string }[]
+}
+
+export async function reconcileDisputedP2POrder(input: {
+  orderId: string
+  bankCreditReference: string
+  creditedAmount: number
+  creditedAt: string
+  evidenceReference: string
+  reviewerNote?: string
+}) {
+  const { data, error } = await supabase.rpc('admin_reconcile_disputed_p2p_order', {
+    p_p2p_order_id: input.orderId,
+    p_bank_credit_reference: input.bankCreditReference.trim(),
+    p_credited_amount: input.creditedAmount,
+    p_credited_at: input.creditedAt,
+    p_evidence_reference: input.evidenceReference.trim(),
+    ...(input.reviewerNote?.trim() ? { p_reviewer_note: input.reviewerNote.trim() } : {}),
+  })
+  if (error) throw error
+  return data as string
+}
+
+export async function resolveP2PDispute(input: {
+  disputeId: string
+  resolution: 'buyer' | 'beneficiary'
+  resolutionNote: string
+  refundReference?: string
+}) {
+  const { data, error } = await supabase.rpc('resolve_p2p_dispute', {
+    p_dispute_id: input.disputeId,
+    p_resolution: input.resolution,
+    p_resolution_note: input.resolutionNote.trim(),
+    ...(input.refundReference?.trim() ? { p_refund_reference: input.refundReference.trim() } : {}),
+  })
+  if (error) throw error
+  return data as string
+}
+
 export async function createP2POrder(preOrderId: string, channel: P2PPaymentChannel) {
   const { data, error } = await supabase.rpc('create_p2p_order', {
     p_pre_order_id: preOrderId,
