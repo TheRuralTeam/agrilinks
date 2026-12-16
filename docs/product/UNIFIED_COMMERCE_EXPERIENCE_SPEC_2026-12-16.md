@@ -86,6 +86,7 @@
 - Cada compra apresenta estados comercial, financeiro e logístico separados; detalhe em modal responsivo e deep-link `/pagamento/:purchaseId` reutiliza o mesmo modal.
 - Criado `P2PDisputeEvidencePanel`: upload e pré-visualização privada de PDF/JPG/PNG/WebP, com limite 10 MiB e validação da assinatura do ficheiro no cliente.
 - O comprador pode reafirmar a transferência e anexar extracto dentro do modal da compra quando existe disputa P2P associada.
+- Após aceitação do fornecedor, o backend cria a conversa directa comprador-fornecedor. Quando o motorista é atribuído, triggers transaccionais criam conversas directas comprador-motorista e fornecedor-motorista. Quando o suporte é atribuído à disputa, são criadas conversas directas do agente com comprador e beneficiário.
 - O beneficiário pode anexar o extracto/histórico da conta receptora na área P2P.
 - Criada fila de suporte P2P com casos atribuíveis, possibilidade de agentes elegíveis assumirem casos não atribuídos, visualização das evidências e decisões administrativas.
 - UI de reconciliação de crédito bancário e resolução da disputa: a decisão a favor do beneficiário fica bloqueada até à reconciliação independente.
@@ -99,13 +100,15 @@
 - `20261216014639_extend_p2p_support_queue_financial_review`: fila de suporte passou a devolver os dados mínimos de estado de reconciliação necessários à decisão administrativa.
 - `20261216014907_allow_finance_reviewers_p2p_dispute_evidence` e `20261216014925_allow_finance_support_dispute_case_read`: permissões de leitura da evidência e do caso para revisores financeiros/suporte.
 - `20261216015059_consolidate_p2p_dispute_read_policy` e `20261216015219_secure_p2p_dispute_evidence_actor_reads`: consolidação das políticas de leitura e correcção do caminho de autorização para evitar depender de SELECT indirecto a `p2p_orders` quando o actor é suporte atribuído.
+- `20261216015454_create_buyer_supplier_chat_on_acceptance`: criação da conversa directa comprador-fornecedor na aceitação comercial.
+- `20261216015632_auto_create_pairwise_chats_for_freight_and_support`: criação de conversas directas entre comprador/motorista, fornecedor/motorista e suporte/comprador/beneficiário quando os intervenientes são atribuídos.
 - Testes SQL executados directamente em produção para os contratos acima devolveram sucesso (blocos `DO` concluídos sem excepções); ainda não substituem testes autenticados com contas reais.
 
 ### Ainda por implementar/validar
 - Testes de compilação TypeScript, ESLint, Vitest e E2E autenticado da nova listagem/modal, upload, pré-visualização, fila, atribuição, reconciliação e resolução.
 - Validar uploads reais com sessão autenticada e confirmar permissões cruzadas de comprador, beneficiário, agente atribuído e administrador financeiro; os testes SQL de contrato não substituem esta matriz.
 - Testes reais com contas distintas de comprador, beneficiário, agente de suporte, admin financeiro e admin de suporte; ainda não foram simulados uploads reais nem tentativas negativas de acesso cruzado.
-- Chat automático de negociação; grupos MLS e comunidades.
+- A comunicação automática já cria canais directos separados por par de intervenientes; a conversa única de grupo E2EE continua bloqueada até implementação MLS, gestão de dispositivos/chaves e testes de remoção/rotação. Comunidades/fóruns agrícolas continuam pendentes.
 - Centralização das configurações de perfil.
 - Integração completa do acompanhamento GPS, início/paragem por evento de recolha/entrega e confirmação da liquidação no modal.
 - Avaliações verificadas de fornecedor e motorista.
