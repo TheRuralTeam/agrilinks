@@ -9,6 +9,7 @@ import { ProductCard } from '../components/ProductCard';
 import type { Product } from '../components/ProductCard';
 import { getProfileDisplayName, getProfileRoleLabel, resolveAvatarUrl } from '../lib/profileDisplay';
 import { T } from '../lib/brand';
+import MarketplaceReputationCard from '../components/MarketplaceReputationCard';
 
 interface UserData {
   id: string;
@@ -239,6 +240,8 @@ const UserProfile = () => {
             </button>
           </div>
         </section>
+
+        {(userData.user_type === 'agricultor' || userData.user_type === 'agente' || userData.user_type === 'motorista') && <MarketplaceReputationCard userId={userData.id} userType={userData.user_type} />}
 
         {canShowProducts && (
           <section className="space-y-4">
