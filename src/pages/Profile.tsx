@@ -2686,6 +2686,17 @@ const Profile = () => {
                           label="Entidade emissora"
                           value={driverLicenseData.issuing_authority}
                         />
+                        <InfoRow icon={<FileText size={14} />} label="Frente da carta" value={driverLicenseDocuments.frontPath ? 'Documento submetido' : 'Documento em falta'} />
+                        <InfoRow icon={<FileText size={14} />} label="Verso da carta" value={driverLicenseDocuments.backPath ? 'Documento submetido' : 'Documento em falta'} />
+                        {driverLicenseData.review_notes && (
+                          <p role="status" style={{ marginTop: 8, padding: 10, borderRadius: R.sm, background: T.subtle, color: T.ink, fontSize: 12 }}>
+                            Nota da revisão: {driverLicenseData.review_notes}
+                          </p>
+                        )}
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                          {driverLicenseSignedUrls.front && <a href={driverLicenseSignedUrls.front} target="_blank" rel="noreferrer" style={{ color: T.g700, fontSize: 12, textDecoration: 'underline' }}>Abrir frente da carta</a>}
+                          {driverLicenseSignedUrls.back && <a href={driverLicenseSignedUrls.back} target="_blank" rel="noreferrer" style={{ color: T.g700, fontSize: 12, textDecoration: 'underline' }}>Abrir verso da carta</a>}
+                        </div>
                       </>
                     )}
                   </div>
@@ -2800,6 +2811,49 @@ const Profile = () => {
                       placeholder="Ex.: Direcção de Trânsito e Segurança Rodoviária"
                       required
                     />
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
+                      {([
+                        { side: 'front' as const, label: 'Frente da carta', path: driverLicenseDocuments.frontPath, url: driverLicenseSignedUrls.front, file: driverLicenseFiles.front },
+                        { side: 'back' as const, label: 'Verso da carta', path: driverLicenseDocuments.backPath, url: driverLicenseSignedUrls.back, file: driverLicenseFiles.back },
+                      ]).map((document) => (
+                        <div key={document.side} style={{ display: 'flex', flexDirection: 'column', gap: 7, padding: 10, border: `1px solid ${T.rule}`, borderRadius: R.sm }}>
+                          <strong style={{ fontSize: 12, color: T.ink }}>{document.label} <span style={{ color: T.danger }}>*</span></strong>
+                          <input
+                            type="file"
+                            accept="application/pdf,image/jpeg,image/png,image/webp"
+                            disabled={driverLicenseSaving}
+                            onChange={(event) => {
+                              const file = event.currentTarget.files?.[0] ?? null;
+                              if (!file) return;
+                              const allowed = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+                              if (!allowed.includes(file.type) || file.size <= 0 || file.size > 10 * 1024 * 1024) {
+                                toast({ title: 'Documento inválido', description: 'Use PDF, JPG, PNG ou WEBP até 10 MB.', variant: 'destructive' });
+                                event.currentTarget.value = '';
+                                return;
+                              }
+                              setDriverLicenseFiles((current) => ({ ...current, [document.side]: file }));
+                            }}
+                            style={{ width: '100%', fontSize: 11, color: T.ink }}
+                          />
+                          <span style={{ fontSize: 11, color: T.muted }}>
+                            {document.file ? `Novo ficheiro: ${document.file.name}` : document.path ? 'Documento já submetido' : 'Obrigatório — ainda não carregado'}
+                          </span>
+                          {document.url && (
+                            <a href={document.url} target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: T.g700, fontSize: 11, textDecoration: 'underline' }}>
+                              <ExternalLink size={12} /> Abrir documento actual
+                            </a>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                    <p style={{ fontSize: 11, color: T.muted }}>
+                      Formatos aceites: PDF, JPG, PNG e WEBP. Máximo 10 MB por lado. Os documentos são privados e só ficam acessíveis ao motorista e à equipa administrativa autorizada.
+                    </p>
+                    {driverLicenseData.review_notes && (
+                      <p role="status" style={{ fontSize: 12, padding: 10, borderRadius: R.sm, background: T.subtle, color: T.ink }}>
+                        Nota da última revisão: {driverLicenseData.review_notes}
+                      </p>
+                    )}
                     <span style={{ fontSize: 11, color: T.muted }}>
                       Estado:{' '}
                       {driverLicenseData.verification_status === 'approved'
@@ -2811,8 +2865,8 @@ const Profile = () => {
                   </div>
                 )}
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <Btn variant="primary" onClick={updateProfile} style={{ flex: 1 }}>
-                    {t('common.save')}
+                  <Btn variant="primary" onClick={updateProfile} disabled={driverLicenseSaving} style={{ flex: 1 }}>
+                    {driverLicenseSaving ? 'A carregar documentos…' : t('common.save')}
                   </Btn>
                   <Btn variant="outline" onClick={() => setEditMode(false)} style={{ flex: 1 }}>
                     {t('common.cancel')}
