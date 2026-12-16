@@ -2,7 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ShieldCheck, CreditCard, Truck, FileText, Settings as SettingsIcon } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { PayoutBankDetailsSection } from '../features/payments/PayoutBankDetailsSection';
+import PayoutBankDetailsSection from '../features/payments/PayoutBankDetailsSection';
 import DriverVehiclesSection from '../components/DriverVehiclesSection';
 import MyMarketplacePayoutReceipts from '../components/finance/MyMarketplacePayoutReceipts';
 import MyPaymentReconciliationReceipts from '../components/finance/MyPaymentReconciliationReceipts';
@@ -28,7 +28,7 @@ const SettingsPage: React.FC = () => {
       <section className="space-y-3 rounded-2xl border bg-card p-4 sm:p-5">
         <div className="flex items-center gap-2"><ShieldCheck size={19}/><h2 className="font-semibold">Verificação e documentos</h2></div>
         <p className="text-sm text-muted-foreground">Os documentos pessoais e de conformidade são privados e só ficam disponíveis para a própria conta e equipas autorizadas.</p>
-        <Link to="/perfil?tab=documentos" className="inline-flex min-h-10 items-center rounded-lg border px-3 text-sm font-medium hover:bg-muted">Gerir documentos e carta de condução</Link>
+        <Link to="/perfil" className="inline-flex min-h-10 items-center rounded-lg border px-3 text-sm font-medium hover:bg-muted">Abrir área de perfil e documentos</Link>
       </section>
 
       {canManagePayout && <section className="space-y-3 rounded-2xl border bg-card p-4 sm:p-5">
