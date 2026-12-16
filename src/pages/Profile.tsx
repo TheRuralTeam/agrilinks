@@ -74,10 +74,6 @@ import {
   SOURCING_UNITS,
 } from '../features/sourcing/sourcingCatalog';
 import ProfileReceiptButton from '../components/ProfileReceiptButton';
-import PayoutBankDetailsSection from '../features/payments/PayoutBankDetailsSection';
-import DriverVehiclesSection from '../components/DriverVehiclesSection';
-import MyMarketplacePayoutReceipts from '../components/finance/MyMarketplacePayoutReceipts';
-import MyPaymentReconciliationReceipts from '../components/finance/MyPaymentReconciliationReceipts';
 
 /* ─── Shared AgriLink design tokens ───────────────────────────────────────── */
 import { FONT, R, T } from '../lib/brand';
@@ -2948,25 +2944,11 @@ const Profile = () => {
             </Btn>
           </div>
 
-          {user && !isGuest && user.id === userProfile?.id && (isAgricultor || userProfile?.user_type === 'motorista') && (
-            <div className="mb-5">
-              <PayoutBankDetailsSection
-                userId={user.id}
-                accountHolder={profileDisplayName}
-              />
-            </div>
-          )}
-
-          {user && !isGuest && user.id === userProfile?.id && userProfile?.user_type === 'motorista' && (
-            <div className="mb-5">
-              <DriverVehiclesSection />
-            </div>
-          )}
-
           {user && !isGuest && user.id === userProfile?.id && (
-            <div className="mb-5 grid gap-4">
-              <MyPaymentReconciliationReceipts />
-              <MyMarketplacePayoutReceipts userId={user.id} />
+            <div className="mb-5 flex justify-end">
+              <button type="button" onClick={() => navigate('/configuracoes')} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-border px-4 text-sm font-semibold hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <Settings size={16} /> Configurações da conta
+              </button>
             </div>
           )}
 
