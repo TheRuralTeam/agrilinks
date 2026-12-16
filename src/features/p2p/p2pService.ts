@@ -478,6 +478,18 @@ export async function createP2PDisputeEvidenceLink(objectPath: string) {
   return data.signedUrl
 }
 
+async function assertDisputeEvidenceFileSignature(file: File) {
+  const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer())
+  const startsWith = (...signature: number[]) => signature.every((value, index) => bytes[index] === value)
+  let valid = false
+  if (file.type === 'application/pdf') valid = new TextDecoder().decode(bytes.slice(0, 5)) === '%PDF-'
+  else if (file.type === 'image/jpeg') valid = startsWith(0xff, 0xd8, 0xff)
+  else if (file.type === 'image/png') valid = startsWith(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
+  else if (file.type === 'image/webp') valid = new TextDecoder().decode(bytes.slice(0, 4)) === 'RIFF'
+    && new TextDecoder().decode(bytes.slice(8, 12)) === 'WEBP'
+  if (!valid) throw new Error('O conteúdo do ficheiro não corresponde ao formato declarado.')
+}
+
 export async function submitP2PDisputeEvidence(input: {
   disputeId: string
   evidenceType: P2PDisputeEvidence['evidence_type']
@@ -495,6 +507,7 @@ export async function submitP2PDisputeEvidence(input: {
     throw new Error('Anexe um PDF, JPG, PNG ou WebP até 10 MB.')
   }
   if (input.note && input.note.length > 1000) throw new Error('A nota não pode exceder 1.000 caracteres.')
+  await assertDisputeEvidenceFileSignature(input.file)
 
   const { data: authData, error: authError } = await supabase.auth.getUser()
   if (authError) throw authError
