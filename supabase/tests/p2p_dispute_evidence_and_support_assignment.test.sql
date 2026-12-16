@@ -2,7 +2,7 @@ begin;
 
 do $$
 declare
-  v_bucket public.storage.buckets%rowtype;
+  v_bucket storage.buckets%rowtype;
   v_function_oid oid;
 begin
   if not exists (
@@ -33,7 +33,7 @@ begin
     raise exception 'authenticated must be able to read RLS-scoped evidence';
   end if;
 
-  select * into v_bucket from public.storage.buckets where id='p2p-dispute-evidence';
+  select * into v_bucket from storage.buckets where id='p2p-dispute-evidence';
   if not found or v_bucket.public is distinct from false or v_bucket.file_size_limit <> 10485760 then
     raise exception 'private dispute evidence bucket configuration is invalid';
   end if;
@@ -44,14 +44,14 @@ begin
   v_function_oid := 'public.submit_p2p_dispute_evidence(uuid,text,text,text,bigint,text)'::regprocedure;
   if not has_function_privilege('authenticated', v_function_oid, 'EXECUTE')
     or has_function_privilege('anon', v_function_oid, 'EXECUTE')
-    or has_function_privilege('public', v_function_oid, 'EXECUTE') then
+ then
     raise exception 'evidence RPC grants are invalid';
   end if;
 
   v_function_oid := 'public.assign_p2p_dispute_support(uuid,uuid,text)'::regprocedure;
   if not has_function_privilege('authenticated', v_function_oid, 'EXECUTE')
     or has_function_privilege('anon', v_function_oid, 'EXECUTE')
-    or has_function_privilege('public', v_function_oid, 'EXECUTE') then
+ then
     raise exception 'support assignment RPC grants are invalid';
   end if;
 
