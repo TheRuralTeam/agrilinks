@@ -58,12 +58,13 @@ export default function P2PDisputeSupportQueue() {
       if (queueResult.error) throw queueResult.error
       if (agentResult.error) throw agentResult.error
       const nextCases = (queueResult.data ?? []) as CaseRow[]
+      const nextAgents = (agentResult.data ?? []) as AgentRow[]
       setCases(nextCases)
-      setAgents((agentResult.data ?? []) as AgentRow[])
+      setAgents(nextAgents)
       setSelectedAgents((current) => {
         const next = { ...current }
         for (const item of nextCases) {
-          if (!next[item.dispute_id]) next[item.dispute_id] = item.assigned_to ?? agents[0]?.agent_id ?? ''
+          if (!next[item.dispute_id]) next[item.dispute_id] = item.assigned_to ?? nextAgents[0]?.agent_id ?? ''
         }
         return next
       })
