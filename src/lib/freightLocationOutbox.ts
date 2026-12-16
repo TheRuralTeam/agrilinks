@@ -297,9 +297,9 @@ export async function flushFreightLocationQueue(
         p_sample_id: sample.sample_id,
         p_latitude: sample.latitude,
         p_longitude: sample.longitude,
-        p_accuracy_m: sample.accuracy_m,
-        p_speed_mps: sample.speed_mps,
-        p_heading_deg: sample.heading_deg,
+        p_accuracy_m: sample.accuracy_m ?? undefined,
+        p_speed_mps: sample.speed_mps ?? undefined,
+        p_heading_deg: sample.heading_deg ?? undefined,
         p_sampled_at: sample.recorded_at,
       });
       if (error) {
