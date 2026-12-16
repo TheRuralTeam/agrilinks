@@ -135,8 +135,8 @@ export default function AdminDriverLicenses() {
                 </div> : <p className="text-xs text-muted-foreground">Documento não submetido ou acesso temporário indisponível.</p>}</div>)}</div>
             {(history[row.driver_id] ?? []).length > 0 && <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Histórico de revisões ({history[row.driver_id].length})</summary>
               <div className="mt-3 space-y-3">{history[row.driver_id].map((entry) => <div key={entry.id} className="border-l-2 pl-3 text-xs">
-                <p className="font-medium">{dateLabel(entry.created_at)} · {statusLabel[entry.previous_status || ''] || entry.previous_status || 'Nova'} → {statusLabel[entry.new_status] || entry.new_status}</p>
-                <p className="text-muted-foreground">Número {entry.license_number_snapshot} · Categorias {entry.license_categories_snapshot?.join(', ')} · Validade {dateLabel(entry.expires_at_snapshot)}</p>
+                <p className="font-medium">{new Date(entry.created_at).toLocaleString('pt-AO')} · {statusLabel[entry.previous_status || ''] || entry.previous_status || 'Nova'} → {statusLabel[entry.new_status] || entry.new_status}</p>
+                <p className="text-muted-foreground">Responsável: {entry.actor_id.slice(0, 8)} · Número {entry.license_number_snapshot} · Categorias {entry.license_categories_snapshot?.join(', ')} · Validade {dateLabel(entry.expires_at_snapshot)}</p>
                 {entry.notes && <p className="mt-1">{entry.notes}</p>}</div>)}</div></details>}
             <div className="grid gap-2"><Textarea value={notes[row.driver_id] ?? row.review_notes ?? ''} onChange={(event) => setNotes((current) => ({ ...current, [row.driver_id]: event.target.value }))} placeholder="Notas de revisão; motivo obrigatório para rejeitar." maxLength={1000} />
               <div className="flex flex-wrap gap-2">
