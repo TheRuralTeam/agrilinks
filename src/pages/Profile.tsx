@@ -48,7 +48,6 @@ import {
   Plus,
   FileText,
   ExternalLink,
-  Upload,
 } from 'lucide-react';
 import { FileSignature } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -1922,6 +1921,17 @@ const Profile = () => {
             { onConflict: 'driver_id' }
           );
           if (licenseError) throw licenseError;
+          const { data: savedLicense, error: savedLicenseError } = await supabase
+            .from('driver_licenses')
+            .select('verification_status, review_notes')
+            .eq('driver_id', user.id)
+            .single();
+          if (savedLicenseError) throw savedLicenseError;
+          setDriverLicenseData((current) => ({
+            ...current,
+            verification_status: savedLicense.verification_status,
+            review_notes: savedLicense.review_notes ?? '',
+          }));
           const replacedPaths = [
             driverLicenseFiles.front ? driverLicenseDocuments.frontPath : null,
             driverLicenseFiles.back ? driverLicenseDocuments.backPath : null,
