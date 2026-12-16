@@ -2,10 +2,11 @@
 -- The client caps plaintext at 10 MiB; AES-GCM adds a 16-byte authentication tag.
 begin;
 
-update storage.buckets
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('chat-files', 'chat-files', false, 10485776)
+on conflict (id) do update
 set public = false,
-    file_size_limit = 10485776
-where id = 'chat-files';
+    file_size_limit = excluded.file_size_limit;
 
 do $$
 declare
