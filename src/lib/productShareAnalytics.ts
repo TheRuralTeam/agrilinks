@@ -28,8 +28,8 @@ export async function trackProductShareEvent(
   const { error } = await supabase.rpc('record_product_share_event', {
     p_product_id: productId,
     p_event_type: eventType,
-    p_visitor_token: visitorToken,
-    p_pre_order_id: eventType === 'conversion' ? preOrderId ?? null : null,
+    p_visitor_token: visitorToken ?? undefined,
+    p_pre_order_id: eventType === 'conversion' ? preOrderId : undefined,
   });
   if (error) {
     // Analytics must never block product discovery, sharing or checkout.
