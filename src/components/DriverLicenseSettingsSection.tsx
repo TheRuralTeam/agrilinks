@@ -153,7 +153,7 @@ export default function DriverLicenseSettingsSection() {
           {(['front','back'] as Side[]).map(side => (
             <label key={side} className="space-y-2 rounded-xl border p-3 text-sm">
               <span className="flex items-center gap-2 font-semibold"><UploadCloud size={16}/>{side === 'front' ? 'Frente da carta' : 'Verso da carta'}</span>
-              <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" disabled={saving} onChange={e => {
+              <input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" disabled={saving} onChange={async e => {
                 const input = e.currentTarget;
                 const file = input.files?.[0] ?? null;
                 if (!file) return;
