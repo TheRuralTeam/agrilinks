@@ -1643,7 +1643,7 @@ const AdminDashboard = () => {
                   const { error } = await supabase.rpc('admin_update_product', {
                     p_product_id: editingProduct.id, p_product_type: productEditForm.product_type.trim(), p_quantity: quantity,
                     p_price: price, p_sale_unit: productEditForm.sale_unit, p_min_order_quantity: minimum,
-                    p_package_weight_kg: productEditForm.package_weight_kg ? Number(productEditForm.package_weight_kg) : undefined,
+                    p_package_weight_kg: productEditForm.package_weight_kg ? Number(productEditForm.package_weight_kg) : null,
                     p_product_variety: productEditForm.product_variety, p_product_condition: productEditForm.product_condition,
                     p_packaging_type: productEditForm.packaging_type, p_description: productEditForm.description,
                     p_harvest_date: productEditForm.harvest_date, p_province_id: productEditForm.province_id.trim(),
