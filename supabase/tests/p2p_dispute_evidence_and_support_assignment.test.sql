@@ -71,6 +71,17 @@ begin
   if (select count(*) from pg_policies where schemaname='public' and tablename='p2p_disputes' and cmd='SELECT') <> 1 then
     raise exception 'P2P disputes SELECT policies should be consolidated';
   end if;
+  if not exists (
+    select 1 from pg_policies
+    where schemaname='public' and tablename='p2p_dispute_evidence'
+      and cmd='SELECT' and qual like '%p2p_actor_can_view_order%'
+  ) then raise exception 'evidence reads must use the definer actor-access contract'; end if;
+  if not exists (
+    select 1 from pg_policies
+    where schemaname='storage' and tablename='objects'
+      and policyname='P2P dispute evidence readable by authorized case actors'
+      and cmd='SELECT' and qual like '%p2p_actor_can_view_order%'
+  ) then raise exception 'storage evidence reads must use the definer actor-access contract'; end if;
 end;
 $$;
 
