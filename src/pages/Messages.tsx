@@ -29,6 +29,7 @@ import {
 import type { ChatAttachmentMetadata } from "../lib/chatEncryption";
 import ChatAttachment from "../components/ChatAttachment";
 import { formatChatLastSeen, isChatHeartbeatFresh } from "../lib/chatPresence";
+import { getChatAttachmentPreviewKind, hasExpectedChatAttachmentSignature } from "../lib/chatAttachmentSecurity";
 
 // --- Branding Tokens ---
 import { FONT, R, T } from '../lib/brand';
@@ -86,20 +87,30 @@ const CHAT_MESSAGE_DELETED_LABEL = "Esta mensagem foi apagada para todos.";
 const readAudioDuration = (blob: Blob): Promise<number> => new Promise((resolve, reject) => {
   const url = URL.createObjectURL(blob);
   const audio = new Audio();
+  let timeoutId: number | null = null;
   const cleanup = () => {
+    if (timeoutId !== null) window.clearTimeout(timeoutId);
     URL.revokeObjectURL(url);
+    audio.onloadedmetadata = null;
+    audio.onerror = null;
     audio.removeAttribute("src");
+    audio.load();
   };
   audio.preload = "metadata";
   audio.onloadedmetadata = () => {
     const duration = audio.duration;
     cleanup();
-    resolve(duration);
+    if (Number.isFinite(duration) && duration > 0) resolve(duration);
+    else reject(new Error("A duração do áudio não pôde ser lida."));
   };
   audio.onerror = () => {
     cleanup();
     reject(new Error("Não foi possível validar a duração do áudio gravado."));
   };
+  timeoutId = window.setTimeout(() => {
+    cleanup();
+    reject(new Error("O navegador demorou demasiado tempo a validar o áudio."));
+  }, 8000);
   audio.src = url;
 });
 
@@ -748,26 +759,39 @@ const Messages = () => {
         mediaStreamRef.current = null;
         mediaRecorderRef.current = null;
         setIsRecording(false);
+        const startedAt = recordingStartedAtRef.current;
+        const elapsedSeconds = startedAt ? Math.max(1, (Date.now() - startedAt) / 1000) : 0;
         recordingStartedAtRef.current = null;
         setRecordingSeconds(0);
         const audioBlob = new Blob(audioChunksRef.current, { type: recorder.mimeType || "audio/webm" });
         audioChunksRef.current = [];
-        void readAudioDuration(audioBlob).then((actualDuration) => {
-          if (!Number.isFinite(actualDuration) || actualDuration <= 0 || actualDuration > MAX_AUDIO_DURATION_SECONDS) {
-            toast({ title: "Áudio demasiado longo", description: "A gravação tem de ter no máximo 4 minutos.", variant: "destructive" });
-            return;
+        void (async () => {
+          if (audioBlob.size === 0) throw new Error("A gravação ficou vazia. Verifique o microfone e tente novamente.");
+          if (audioBlob.size > MAX_FILE_SIZE) throw new Error("A gravação excedeu 10 MB. Grave uma mensagem mais curta e tente novamente.");
+          const kind = getChatAttachmentPreviewKind(audioBlob.type);
+          if (kind !== "audio") throw new Error("O navegador produziu um formato de áudio não suportado.");
+          const signature = new Uint8Array(await audioBlob.slice(0, 16).arrayBuffer());
+          if (!hasExpectedChatAttachmentSignature(signature, kind)) throw new Error("O conteúdo gravado não corresponde ao formato de áudio declarado.");
+          let duration = elapsedSeconds;
+          try {
+            const metadataDuration = await readAudioDuration(audioBlob);
+            if (Number.isFinite(metadataDuration) && metadataDuration > 0) duration = metadataDuration;
+          } catch {
+            // A duração medida pelo relógio monotónico é a alternativa quando o
+            // descodificador de metadados do browser não consegue ler WebM/Opus.
           }
-          if (audioBlob.size > MAX_FILE_SIZE) {
-            toast({ title: "Áudio acima do limite", description: "A gravação excedeu 10 MB. Grave uma mensagem mais curta e tente novamente.", variant: "destructive" });
-            return;
+          if (!Number.isFinite(duration) || duration <= 0 || duration > MAX_AUDIO_DURATION_SECONDS) {
+            throw new Error("A gravação tem de ter no máximo 4 minutos.");
           }
-          if (previewAudioUrl) URL.revokeObjectURL(previewAudioUrl);
           setPreviewAudio(audioBlob);
-          setPreviewAudioUrl(URL.createObjectURL(audioBlob));
-          setPreviewAudioDuration(Math.ceil(actualDuration));
-        }).catch((error: unknown) => {
+          setPreviewAudioUrl((current) => {
+            if (current) URL.revokeObjectURL(current);
+            return URL.createObjectURL(audioBlob);
+          });
+          setPreviewAudioDuration(Math.ceil(duration));
+        })().catch((error: unknown) => {
           toast({
-            title: "Não foi possível validar o áudio",
+            title: "Não foi possível preparar o áudio",
             description: error instanceof Error ? error.message : "Tente gravar novamente.",
             variant: "destructive",
           });
