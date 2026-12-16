@@ -93,7 +93,7 @@
 ### Ainda por implementar/validar
 - Testes automatizados e E2E autenticado da nova listagem/modal, incluindo deep-link, fecho, navegação por teclado, mobile e estados sem dados.
 - Chat automático de negociação; grupos MLS e comunidades.
-- Upload de extrato em divergência P2P, fila/atribuição de suporte e auditoria.
+- Completar a divergência P2P: a produção já tem `p2p_disputes`, `open_p2p_dispute`, `p2p_transaction_events` e prova do comprador em `p2p-payment-proofs`; ainda faltam upload de extrato do beneficiário no contexto da disputa, reafirmação de evidência pelo comprador, atribuição de agente/equipa de suporte e auditoria de atribuição/resolução.
 - Centralização das configurações de perfil.
 - Endurecimento do início/paragem de GPS e confirmação de liquidação no modal.
 - Avaliações de fornecedor e motorista.
