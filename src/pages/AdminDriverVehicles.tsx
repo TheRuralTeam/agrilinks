@@ -63,14 +63,9 @@ export default function AdminDriverVehicles() {
       reviews.forEach((review) => { (grouped[review.vehicle_id] ??= []).push(review) })
       setHistory(grouped)
 
-      const paths = [...new Set(vehicles.flatMap((vehicle) => [
-        vehicle.registration_document_path, vehicle.insurance_document_path, vehicle.inspection_document_path, ...(vehicle.photo_paths ?? []),
-      ]).filter((path): path is string => Boolean(path)))]
-      const urlEntries = await Promise.all(paths.map(async (path) => {
-        const { data: signed, error: signedError } = await supabase.storage.from('driver-vehicle-documents').createSignedUrl(path, 600)
-        return [path, signedError ? '' : signed?.signedUrl ?? ''] as const
-      }))
-      setSignedUrls(Object.fromEntries(urlEntries))
+      // Generate private signed URLs only when an administrator opens an evidence file.
+      // Storage latency must never prevent the verification queue from loading.
+      setSignedUrls({})
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Não foi possível carregar os veículos.'
       setLoadError(message)
@@ -96,6 +91,23 @@ export default function AdminDriverVehicles() {
     all: rows.length,
   }), [rows])
   const shown = rows.filter((row) => filter === 'all' || row.verification_status === filter)
+
+  const [signingPaths, setSigningPaths] = useState<Record<string, boolean>>({})
+  const openEvidence = async (path: string) => {
+    if (signedUrls[path] || signingPaths[path]) return
+    setSigningPaths((current) => ({ ...current, [path]: true }))
+    try {
+      const { data, error } = await supabase.storage.from('driver-vehicle-documents').createSignedUrl(path, 600)
+      if (error) throw error
+      if (!data?.signedUrl) throw new Error('O Storage não devolveu um endereço temporário para este ficheiro.')
+      setSignedUrls((current) => ({ ...current, [path]: data.signedUrl }))
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Não foi possível abrir a evidência.'
+      toast.error('Falha ao carregar evidência', { description: message })
+    } finally {
+      setSigningPaths((current) => ({ ...current, [path]: false }))
+    }
+  }
 
   const review = async (row: VehicleRow, status: 'approved' | 'rejected' | 'pending_review') => {
     const reason = (notes[row.id] ?? row.review_notes ?? '').trim()
@@ -154,13 +166,12 @@ export default function AdminDriverVehicles() {
         ]
         const requiredDocuments = documents.filter((document) => !document.label.startsWith('Fotografia'))
         const missingDocs = requiredDocuments.filter((document) => !document.path).map((document) => document.label)
-        const unavailableDocs = documents.filter((document) => document.path && !signedUrls[document.path]).map((document) => document.label)
         const safetyValid = row.brakes_ok && row.tires_ok && row.lights_ok && row.body_condition !== 'needs_attention'
           && !isExpired(row.inspection_valid_until) && !isExpired(row.insurance_valid_until) && !isExpired(row.maintenance_valid_until)
         const photosWithinLimit = (row.photo_paths ?? []).length <= 6
-        const canApprove = missingDocs.length === 0 && unavailableDocs.length === 0
-          && requiredDocuments.every((document) => Boolean(document.path && signedUrls[document.path]))
-          && safetyValid && photosWithinLimit
+        // The review RPC validates the actual Storage objects, ownership and path format.
+        // A temporary URL is only for viewing and is not an approval prerequisite.
+        const canApprove = missingDocs.length === 0 && safetyValid && photosWithinLimit
         return <Card key={row.id}>
           <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
             <div className="space-y-1"><CardTitle className="text-base">{row.make} {row.model} · {row.plate_number}</CardTitle>
@@ -188,17 +199,16 @@ export default function AdminDriverVehicles() {
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {documents.map((document) => <div key={document.label} className="rounded-lg border p-3">
                 <p className="mb-2 text-xs font-medium">{document.label}</p>
-                {document.path && signedUrls[document.path] ? <div className="space-y-2">
+                {document.path ? signedUrls[document.path] ? <div className="space-y-2">
                   {/\.(jpg|jpeg|png|webp)$/i.test(document.path)
                     ? <a href={signedUrls[document.path]} target="_blank" rel="noreferrer"><img src={signedUrls[document.path]} alt={document.label} loading="lazy" className="max-h-40 w-full rounded-md border object-contain" /></a>
                     : <a className="inline-flex items-center gap-2 text-sm text-primary underline" href={signedUrls[document.path]} target="_blank" rel="noreferrer"><FileText className="h-4 w-4" />Abrir documento privado</a>}
-                </div> : <p className="text-xs text-muted-foreground">Não submetido</p>}
+                </div> : <Button type="button" size="sm" variant="outline" disabled={Boolean(signingPaths[document.path])} onClick={() => void openEvidence(document.path!)}>{signingPaths[document.path] ? 'A carregar evidência…' : 'Carregar evidência'}</Button> : <p className="text-xs text-muted-foreground">Não submetido</p>}
               </div>)}
             </div>
             {missingDocs.length > 0 && row.verification_status === 'pending_review' && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">A aprovação está bloqueada. Peça ao motorista para editar o veículo e submeter: {missingDocs.join(', ')}. Depois de guardar, actualize esta lista para rever os ficheiros.</p>}
             {row.verification_status === 'pending_review' && (row.photo_paths ?? []).length === 0 && <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">Fotografias do veículo: opcionais. O administrador pode concluir a aprovação sem fotografias, desde que os três documentos obrigatórios e os requisitos de segurança estejam válidos.</p>}
             {!photosWithinLimit && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">O veículo não pode ser aprovado com mais de seis fotografias anexadas.</p>}
-            {unavailableDocs.length > 0 && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Não foi possível abrir estes ficheiros privados: {unavailableDocs.join(', ')}. A aprovação permanece bloqueada até o acesso aos ficheiros ser recuperado.</p>}
             {!safetyValid && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">A aprovação também exige travões, pneus, luzes, carroçaria, inspecção, seguro e manutenção em condições válidas.</p>}
             {row.reviewed_at && <p className="text-xs text-muted-foreground">Última decisão: {dateTimeLabel(row.reviewed_at)} · {people[row.reviewed_by || '']?.full_name || 'Administrador'} · {row.review_notes || 'Sem observações'}</p>}
             {(history[row.id] ?? []).length > 0 && <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Histórico de verificações ({history[row.id].length})</summary>
