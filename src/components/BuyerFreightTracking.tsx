@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Clock3, MapPin, RadioTower } from 'lucide-react';
 import { supabase } from '../integrations/supabase/client';
 import { FreightRouteMap } from './FreightRouteMap';
@@ -49,6 +49,7 @@ export default function BuyerFreightTracking({ load }: { load: Load }) {
   const [roadRoute, setRoadRoute] = useState<FreightRoute | null>(null);
   const [routeError, setRouteError] = useState(false);
   const lastRouteRequest = useRef<{ loadId: string; origin: [number, number]; destination: [number, number] } | null>(null);
+  const liveDriverPoint = useMemo<[number, number] | null>(() => position ? [position.latitude, position.longitude] : null, [liveDriverPoint]);
 
   useEffect(() => {
     let active = true;
@@ -107,8 +108,8 @@ export default function BuyerFreightTracking({ load }: { load: Load }) {
   useEffect(() => {
     const plannedOrigin: [number, number] | null = load.origin_lat != null && load.origin_lng != null ? [load.origin_lat, load.origin_lng] : null;
     const destinationPoint: [number, number] | null = load.destination_lat != null && load.destination_lng != null ? [load.destination_lat, load.destination_lng] : null;
-    const liveOrigin: [number, number] | null = load.status === 'in_transit' && position
-      ? [position.latitude, position.longitude]
+    const liveOrigin: [number, number] | null = load.status === 'in_transit' && liveDriverPoint
+      ? liveDriverPoint
       : plannedOrigin;
     if (!liveOrigin || !destinationPoint) {
       setRoadRoute(null);
