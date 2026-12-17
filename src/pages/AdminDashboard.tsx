@@ -1134,7 +1134,7 @@ const AdminDashboard = () => {
           {(isRootAdmin || hasPermission("manage_users")) && (
             <>
               <SidebarItem active={location.pathname === "/admindashboard/motoristas/veiculos"} onClick={() => { navigate("/admindashboard/motoristas/veiculos"); setMenuOpen(false); }} icon={<Truck className="h-4 w-4" />}>
-                Veículos dos motoristas
+                Verificação de veículos
               </SidebarItem>
               <SidebarItem active={location.pathname === "/admindashboard/motoristas/cartas"} onClick={() => { navigate("/admindashboard/motoristas/cartas"); setMenuOpen(false); }} icon={<ShieldCheck className="h-4 w-4" />}>
                 Cartas de condução
