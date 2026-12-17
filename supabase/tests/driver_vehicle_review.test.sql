@@ -37,6 +37,16 @@ begin
  if (select count(*) from public.driver_vehicle_reviews where vehicle_id='10000000-0000-4000-8000-000000000001') <> 1 then
   raise exception 'vehicle review audit event was not persisted';
  end if;
+ if coalesce(current_setting('app.driver_vehicle_review_rpc',true),'') = 'on' then
+  raise exception 'audited review bypass leaked beyond the RPC update';
+ end if;
+ begin
+  update public.driver_vehicles set verification_status='rejected'
+  where id='10000000-0000-4000-8000-000000000001';
+  raise exception 'direct admin review state mutation unexpectedly succeeded';
+ exception when insufficient_privilege then
+  null;
+ end;
  if position('dv.verification_status = ''approved''' in pg_get_functiondef('public.accept_freight_load(uuid,uuid,boolean)'::regprocedure))=0 then
   raise exception 'freight acceptance does not require approved vehicle';
  end if;
