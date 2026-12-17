@@ -366,7 +366,7 @@ export default function SupplierOrders() {
           const handover = handoverLoads[order.id];
           if (!handover) return null;
           if (handover.status === 'at_pickup' && !handover.supplier_handover_confirmed_at && handover.driver_id && order.payment_status === 'paid') {
-            return <SupplierHandoverEvidenceForm freightLoadId={handover.id} supplierId={user!.id} expectedQuantityKg={Number(handover.weight_kg || order.quantity)} onSubmitted={() => void loadOrders()} />;
+            return <p role="status" style={{ margin: 0, padding: 12, borderRadius: R.md, background: T.g50, color: T.g900, fontSize: 13 }}>A entrega documentada está disponível no acompanhamento da operação.</p>;
           }
           if (handover.supplier_handover_confirmed_at && handover.status === 'at_pickup') {
             return <p role="status" style={{ margin: 0, padding: 12, borderRadius: R.md, background: T.g50, color: T.g900, fontSize: 13 }}>Nota de entrega enviada. Aguarda a confirmação de recepção do motorista.</p>;
@@ -787,7 +787,14 @@ export default function SupplierOrders() {
             buyerReceipt: Boolean(load?.buyer_receipt_confirmed_at),
           }}
         >
-          <p className="text-sm text-muted-foreground">As acções do fornecedor limitam-se à aceitação do pedido e à preparação/entrega documentada da carga. A confirmação de recolha pertence ao motorista e a recepção final pertence ao comprador.</p>
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">As acções do fornecedor limitam-se à aceitação do pedido e à preparação/entrega documentada da carga. A confirmação de recolha pertence ao motorista e a recepção final pertence ao comprador.</p>
+            {isPending(order) && <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={busyId === order.id} onClick={() => void respond(order, 'rejected')} className="rounded-lg border border-red-200 px-4 py-2 text-sm font-bold text-red-700 disabled:opacity-50">Recusar pedido</button>
+              <button type="button" disabled={busyId === order.id} onClick={() => void respond(order, 'accepted')} className="rounded-lg bg-[#087A3E] px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Aceitar pedido</button>
+            </div>}
+            {load && load.status === 'at_pickup' && !handedOver && load.driver_id && paid && user?.id && <SupplierHandoverEvidenceForm freightLoadId={load.id} supplierId={user.id} expectedQuantityKg={Number(load.weight_kg || order.quantity)} onSubmitted={() => void loadOrders()} />}
+          </div>
         </MarketplaceJourneyDialog>;
       })()}
     </main>
