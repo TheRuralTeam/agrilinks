@@ -60,7 +60,7 @@ export default function SupplierOrders() {
   const [handoverLoads, setHandoverLoads] = useState<Record<string, SupplierHandoverLoad>>({});
   const [journeyOrderId, setJourneyOrderId] = useState<string | null>(null);
 
-  const loadOrders = useCallback(async () => {
+  const loadOrders = useCallback(async (quiet = false) => {
     if (!user?.id) {
       setOrders([]);
       setFreightProposals([]);
@@ -69,7 +69,7 @@ export default function SupplierOrders() {
       return;
     }
 
-    setLoading(true);
+    if (!quiet) setLoading(true);
     try {
       const { data: products, error: productsError } = await supabase
         .from('products')
@@ -182,9 +182,11 @@ export default function SupplierOrders() {
       console.error('Erro ao carregar pedidos do fornecedor:', error);
       toast.error(error instanceof Error ? error.message : 'Não foi possível carregar os pedidos.');
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }, [user?.id]);
+
+  const refreshJourney = useCallback(() => loadOrders(true), [loadOrders]);
 
   useEffect(() => {
     void loadOrders();
@@ -801,7 +803,7 @@ export default function SupplierOrders() {
           onOpenChange={open => { if (!open) setJourneyOrderId(null); }}
           role="supplier"
           freightLoadId={load?.id ?? ''}
-          onRefresh={loadOrders}
+          onRefresh={refreshJourney}
           title={order.product_name}
           reference={`Pedido ${order.id.slice(0, 8)} · ${Number(order.quantity).toLocaleString('pt-AO')} ${order.product_unit_snapshot || 'unidades'}`}
           status={statusLabel[order.status] || order.status}
