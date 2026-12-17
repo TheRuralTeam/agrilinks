@@ -42,6 +42,8 @@ BEGIN
     OR has_function_privilege('anon','public.update_driver_freight_schedule(uuid,timestamptz,timestamptz)','EXECUTE')
     OR NOT has_function_privilege('authenticated','public.update_driver_freight_schedule(uuid,timestamptz,timestamptz)','EXECUTE')
     OR has_function_privilege('authenticated','public.process_freight_schedule_reminders()','EXECUTE')
+    OR has_function_privilege('anon','public.submit_freight_quote(uuid,text,numeric,numeric,integer,double precision,double precision,double precision,double precision,uuid,double precision,double precision,double precision,double precision,timestamptz,timestamptz,boolean)','EXECUTE')
+    OR NOT has_function_privilege('authenticated','public.submit_freight_quote(uuid,text,numeric,numeric,integer,double precision,double precision,double precision,double precision,uuid,double precision,double precision,double precision,double precision,timestamptz,timestamptz,boolean)','EXECUTE')
     OR has_function_privilege('anon','public.get_my_freight_proposals_with_schedule()','EXECUTE')
     OR NOT has_function_privilege('authenticated','public.get_my_freight_proposals_with_schedule()','EXECUTE')
     OR has_function_privilege('authenticated','private.assert_driver_freight_schedule_available(uuid,uuid,timestamptz,timestamptz,integer,integer,integer)','EXECUTE')
