@@ -1,12 +1,212 @@
-import React,{useCallback,useEffect,useState} from 'react';
-import {CheckCircle,RefreshCw,XCircle} from 'lucide-react';
-import {supabase} from '../integrations/supabase/client';
-import {toast} from '../hooks/use-toast';
-export default function AdminDriverVehicles(){
- const [rows,setRows]=useState<any[]>([]),[people,setPeople]=useState<Record<string,any>>({}),[urls,setUrls]=useState<Record<string,string>>({}),[notes,setNotes]=useState<Record<string,string>>({}),[history,setHistory]=useState<Record<string,any[]>>({}),[filter,setFilter]=useState('pending_review'),[loading,setLoading]=useState(true),[busy,setBusy]=useState('');
- const load=useCallback(async()=>{setLoading(true);const {data,error}=await (supabase as any).from('driver_vehicles').select('*').order('created_at',{ascending:false});if(error){toast({title:'Erro ao carregar veículos',description:error.message,variant:'destructive'});setLoading(false);return;}const list=data||[];setRows(list);const ids=[...new Set(list.map((v:any)=>v.driver_id))];if(ids.length){const {data:p}=await (supabase as any).from('users').select('id,full_name,email,phone').in('id',ids);setPeople(Object.fromEntries((p||[]).map((x:any)=>[x.id,x])));}if(list.length){const {data:h}=await (supabase as any).from('driver_vehicle_reviews').select('*').in('vehicle_id',list.map((v:any)=>v.id)).order('created_at',{ascending:false});const grouped:Record<string,any[]>={};(h||[]).forEach((x:any)=>(grouped[x.vehicle_id]??=[]).push(x));setHistory(grouped);}const paths=list.flatMap((v:any)=>[v.registration_document_path,v.insurance_document_path,v.inspection_document_path,...(v.photo_paths||[])]).filter(Boolean);const signed=await Promise.all(paths.map(async(p:string)=>{const {data}=await supabase.storage.from('driver-vehicle-documents').createSignedUrl(p,1800);return [p,data?.signedUrl||''] as const;}));setUrls(Object.fromEntries(signed));setLoading(false);},[]);
- useEffect(()=>{void load();},[load]);
- const review=async(v:any,status:string)=>{if(status==='rejected'&&!notes[v.id]?.trim()){toast({title:'Indique o motivo da reprovação',variant:'destructive'});return;}setBusy(v.id);const {error}=await (supabase as any).rpc('review_driver_vehicle',{p_vehicle_id:v.id,p_status:status,p_notes:notes[v.id]||null});if(error)toast({title:'Falha na revisão',description:error.message,variant:'destructive'});else{toast({title:'Estado actualizado'});await load();}setBusy('');};
- const shown=rows.filter(v=>filter==='all'||v.verification_status===filter);
- return <main style={{maxWidth:1180,margin:'0 auto',padding:24,display:'grid',gap:13}}><header style={{display:'flex',justifyContent:'space-between'}}><div><h1 style={{margin:0}}>Verificação de veículos</h1><p style={{fontSize:12,color:'#66756b'}}>Revisão administrativa de dados, documentos e fotografias.</p></div><button onClick={()=>void load()}><RefreshCw size={13}/> Actualizar</button></header><div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{[['pending_review','Pendentes'],['approved','Aprovados'],['rejected','Reprovados'],['all','Todos']].map(([k,l])=><button key={k} onClick={()=>setFilter(k)}>{l} ({k==='all'?rows.length:rows.filter(v=>v.verification_status===k).length})</button>)}</div>{loading?<p>A carregar…</p>:shown.map(v=><article key={v.id} style={{padding:14,border:'1px solid #dce5dd',borderRadius:12,display:'grid',gap:8}}><b>{v.make} {v.model} · {v.plate_number}</b><small>Motorista: {people[v.driver_id]?.full_name||'—'} · {people[v.driver_id]?.email||''} · {people[v.driver_id]?.phone||''}</small><p style={{fontSize:12,lineHeight:1.7}}>{v.vehicle_type} · {v.color} · {v.capacity_kg} kg · {v.manufacture_year||'—'}<br/>Travões {v.brakes_ok?'OK':'não confirmados'} · Pneus {v.tires_ok?'OK':'não confirmados'} · Luzes {v.lights_ok?'OK':'não confirmadas'} · Carroçaria {v.body_condition}<br/>Inspecção {v.inspection_valid_until||'—'} · Seguro {v.insurance_valid_until||'—'} · Manutenção {v.maintenance_valid_until||'—'}<br/>Documento {v.registration_document_number||'—'}<br/>{v.condition_notes}</p><div>{[v.registration_document_path,v.insurance_document_path,v.inspection_document_path,...(v.photo_paths||[])].filter(Boolean).map((p:string)=><a key={p} href={urls[p]} target="_blank" rel="noreferrer">Abrir evidência · </a>)}</div>{(history[v.id]||[]).length>0&&<details><summary style={{fontSize:11,cursor:'pointer'}}>Histórico de revisão ({history[v.id].length})</summary>{history[v.id].map((h:any)=><p key={h.id} style={{fontSize:10,color:'#66756b'}}>{new Date(h.created_at).toLocaleString('pt-AO')} · {h.previous_status||'novo'} → {h.new_status} · {h.notes||'Sem nota'}</p>)}</details>}<textarea rows={2} value={notes[v.id]??v.review_notes??''} onChange={e=>setNotes(n=>({...n,[v.id]:e.target.value}))} placeholder="Notas; motivo obrigatório ao reprovar"/><div style={{display:'flex',gap:8}}><button disabled={busy===v.id} onClick={()=>void review(v,'approved')}><CheckCircle size={13}/> Aprovar</button><button disabled={busy===v.id} onClick={()=>void review(v,'rejected')}><XCircle size={13}/> Reprovar</button><button disabled={busy===v.id} onClick={()=>void review(v,'pending_review')}>Reabrir revisão</button></div></article>)}</main>;
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ArrowLeft, CheckCircle2, ExternalLink, FileText, Image as ImageIcon, RefreshCw, ShieldAlert, Truck, XCircle } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { toast } from 'sonner'
+import { Badge } from '../components/ui/badge'
+import { Button } from '../components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
+import { Textarea } from '../components/ui/textarea'
+import { supabase } from '../integrations/supabase/client'
+
+type VehicleRow = {
+  id: string; driver_id: string; vehicle_type: string; make: string; model: string; plate_number: string
+  color: string; manufacture_year: number | null; capacity_kg: number; condition_notes: string
+  brakes_ok: boolean; tires_ok: boolean; lights_ok: boolean; body_condition: string
+  registration_document_number: string | null; registration_document_path: string | null
+  insurance_document_path: string | null; inspection_document_path: string | null; photo_paths: string[]
+  inspection_valid_until: string | null; insurance_valid_until: string | null; maintenance_valid_until: string | null
+  verification_status: string; is_active: boolean; created_at: string; reviewed_at: string | null
+  reviewed_by: string | null; review_notes: string | null
+}
+type Person = { id: string; full_name: string | null; email: string | null; phone: string | null }
+type Review = { id: string; vehicle_id: string; actor_id: string; previous_status: string | null; new_status: string; notes: string | null; created_at: string }
+
+const statusLabel: Record<string, string> = { pending_review: 'Pendente de verificação', approved: 'Aprovado', rejected: 'Rejeitado' }
+const dateLabel = (value: string | null) => value ? new Date(value).toLocaleDateString('pt-AO', { timeZone: 'Africa/Luanda' }) : 'Não indicado'
+const dateTimeLabel = (value: string) => new Date(value).toLocaleString('pt-AO', { timeZone: 'Africa/Luanda' })
+const isExpired = (value: string | null) => !value || value < new Date().toISOString().slice(0, 10)
+
+export default function AdminDriverVehicles() {
+  const [rows, setRows] = useState<VehicleRow[]>([])
+  const [people, setPeople] = useState<Record<string, Person>>({})
+  const [history, setHistory] = useState<Record<string, Review[]>>({})
+  const [signedUrls, setSignedUrls] = useState<Record<string, string>>({})
+  const [notes, setNotes] = useState<Record<string, string>>({})
+  const [filter, setFilter] = useState('pending_review')
+  const [loading, setLoading] = useState(true)
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true)
+    setLoadError(null)
+    try {
+      const { data, error } = await supabase.from('driver_vehicles').select('*').order('created_at', { ascending: false })
+      if (error) throw error
+      const vehicles = (data ?? []) as VehicleRow[]
+      setRows(vehicles)
+      const ids = [...new Set(vehicles.map((vehicle) => vehicle.driver_id))]
+      const reviewIds = vehicles.map((vehicle) => vehicle.id)
+      const [peopleResult, historyResult] = await Promise.all([
+        ids.length ? supabase.from('users').select('id,full_name,email,phone').in('id', ids) : Promise.resolve({ data: [], error: null }),
+        reviewIds.length ? supabase.from('driver_vehicle_reviews').select('*').in('vehicle_id', reviewIds).order('created_at', { ascending: false }) : Promise.resolve({ data: [], error: null }),
+      ])
+      if (peopleResult.error) throw peopleResult.error
+      if (historyResult.error) throw historyResult.error
+      const reviews = (historyResult.data ?? []) as Review[]
+      const actorIds = [...new Set(reviews.map((review) => review.actor_id).concat(vehicles.map((vehicle) => vehicle.reviewed_by).filter((id): id is string => Boolean(id))))]
+      const actorsResult = actorIds.length ? await supabase.from('users').select('id,full_name,email').in('id', actorIds) : { data: [], error: null }
+      if (actorsResult.error) throw actorsResult.error
+      const personMap = Object.fromEntries([...(peopleResult.data ?? []), ...(actorsResult.data ?? [])].map((person: any) => [person.id, person])) as Record<string, Person>
+      setPeople(personMap)
+      const grouped: Record<string, Review[]> = {}
+      reviews.forEach((review) => { (grouped[review.vehicle_id] ??= []).push(review) })
+      setHistory(grouped)
+
+      const paths = [...new Set(vehicles.flatMap((vehicle) => [
+        vehicle.registration_document_path, vehicle.insurance_document_path, vehicle.inspection_document_path, ...(vehicle.photo_paths ?? []),
+      ]).filter((path): path is string => Boolean(path)))]
+      const urlEntries = await Promise.all(paths.map(async (path) => {
+        const { data: signed, error: signedError } = await supabase.storage.from('driver-vehicle-documents').createSignedUrl(path, 600)
+        if (signedError) throw signedError
+        return [path, signed.signedUrl] as const
+      }))
+      setSignedUrls(Object.fromEntries(urlEntries))
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Não foi possível carregar os veículos.'
+      setLoadError(message)
+      if (!silent) toast.error('Falha ao carregar a verificação de veículos', { description: message })
+    } finally {
+      if (!silent) setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => { void load() }, [load])
+  useEffect(() => {
+    const channel = supabase.channel('admin-driver-vehicle-review')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'driver_vehicles' }, () => { void load(true) })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'driver_vehicle_reviews' }, () => { void load(true) })
+      .subscribe()
+    return () => { void supabase.removeChannel(channel) }
+  }, [load])
+
+  const counts = useMemo(() => ({
+    pending_review: rows.filter((row) => row.verification_status === 'pending_review').length,
+    approved: rows.filter((row) => row.verification_status === 'approved').length,
+    rejected: rows.filter((row) => row.verification_status === 'rejected').length,
+    all: rows.length,
+  }), [rows])
+  const shown = rows.filter((row) => filter === 'all' || row.verification_status === filter)
+
+  const review = async (row: VehicleRow, status: 'approved' | 'rejected' | 'pending_review') => {
+    const reason = (notes[row.id] ?? row.review_notes ?? '').trim()
+    if (status === 'rejected' && reason.length < 5) {
+      toast.error('Indique um motivo de rejeição com pelo menos 5 caracteres.')
+      return
+    }
+    setBusyId(row.id)
+    try {
+      const { error } = await supabase.rpc('review_driver_vehicle', {
+        p_vehicle_id: row.id, p_status: status, p_notes: reason || null,
+      })
+      if (error) throw error
+      toast.success(status === 'approved' ? 'Veículo aprovado.' : status === 'rejected' ? 'Veículo rejeitado.' : 'Verificação reaberta.')
+      await load()
+    } catch (error) {
+      toast.error('Não foi possível actualizar o veículo', { description: error instanceof Error ? error.message : 'A revisão não foi concluída.' })
+    } finally { setBusyId(null) }
+  }
+
+  return <main className="mx-auto grid w-full max-w-6xl gap-5 p-4 md:p-6">
+    <header className="flex flex-wrap items-start justify-between gap-3">
+      <div className="space-y-2">
+        <Button asChild variant="ghost" size="sm"><Link to="/admindashboard"><ArrowLeft className="mr-2 h-4 w-4" />Painel administrativo</Link></Button>
+        <div className="flex items-center gap-3"><div className="rounded-xl bg-primary/10 p-2.5 text-primary"><Truck className="h-5 w-5" /></div><div>
+          <h1 className="text-2xl font-semibold">Verificação de veículos dos motoristas</h1>
+          <p className="text-sm text-muted-foreground">Um administrador com permissão de gestão de utilizadores pode concluir a análise.</p>
+        </div></div>
+      </div>
+      <Button variant="outline" onClick={() => void load()} disabled={loading}><RefreshCw className={`mr-2 h-4 w-4 ${loading ? 'animate-spin' : ''}`} />Actualizar</Button>
+    </header>
+
+    <div className="grid gap-3 sm:grid-cols-3">
+      <Card><CardContent className="p-4"><p className="text-2xl font-semibold">{counts.pending_review}</p><p className="text-xs text-muted-foreground">Aguardam verificação</p></CardContent></Card>
+      <Card><CardContent className="p-4"><p className="text-2xl font-semibold">{counts.approved}</p><p className="text-xs text-muted-foreground">Aprovados</p></CardContent></Card>
+      <Card><CardContent className="p-4"><p className="text-2xl font-semibold">{counts.rejected}</p><p className="text-xs text-muted-foreground">Rejeitados</p></CardContent></Card>
+    </div>
+
+    <div className="flex flex-wrap gap-2">{(['pending_review','approved','rejected','all'] as const).map((key) =>
+      <Button key={key} size="sm" variant={filter === key ? 'default' : 'outline'} onClick={() => setFilter(key)}>
+        {key === 'all' ? 'Todos' : statusLabel[key]} ({counts[key]})
+      </Button>)}</div>
+
+    {loadError && <Card className="border-destructive"><CardContent className="flex items-center gap-2 p-4 text-sm text-destructive"><ShieldAlert className="h-4 w-4" />{loadError}</CardContent></Card>}
+    {loading ? <p className="py-10 text-center text-sm text-muted-foreground">A carregar veículos e documentos…</p>
+      : shown.length === 0 ? <Card><CardContent className="p-8 text-center text-sm text-muted-foreground">{filter === 'pending_review' ? 'Não existem veículos pendentes de verificação.' : 'Não existem veículos neste estado.'}</CardContent></Card>
+      : shown.map((row) => {
+        const driver = people[row.driver_id]
+        const documents = [
+          { label: 'Documento de registo', path: row.registration_document_path },
+          { label: 'Seguro', path: row.insurance_document_path },
+          { label: 'Inspecção', path: row.inspection_document_path },
+          ...(row.photo_paths ?? []).map((path, index) => ({ label: `Fotografia ${index + 1}`, path })),
+        ]
+        const missingDocs = documents.filter((document) => !document.path).map((document) => document.label)
+        const safetyValid = row.brakes_ok && row.tires_ok && row.lights_ok && row.body_condition !== 'needs_attention'
+          && !isExpired(row.inspection_valid_until) && !isExpired(row.insurance_valid_until) && !isExpired(row.maintenance_valid_until)
+        const canApprove = missingDocs.length === 0 && documents.length >= 4 && documents.every((document) => Boolean(document.path && signedUrls[document.path]))
+          && safetyValid && row.photo_paths.length >= 1 && row.photo_paths.length <= 6
+        return <Card key={row.id}>
+          <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
+            <div className="space-y-1"><CardTitle className="text-base">{row.make} {row.model} · {row.plate_number}</CardTitle>
+              <p className="text-xs text-muted-foreground">{driver?.full_name || 'Motorista sem nome'} · {driver?.email || '—'} · {driver?.phone || '—'}</p>
+              <p className="text-xs text-muted-foreground">Registado: {dateTimeLabel(row.created_at)}</p>
+            </div>
+            <Badge variant={row.verification_status === 'approved' ? 'default' : row.verification_status === 'rejected' ? 'destructive' : 'secondary'}>
+              {statusLabel[row.verification_status] || row.verification_status}
+            </Badge>
+          </CardHeader>
+          <CardContent className="grid gap-4">
+            <div className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
+              <p><span className="text-muted-foreground">Tipo:</span> {row.vehicle_type}</p>
+              <p><span className="text-muted-foreground">Cor:</span> {row.color}</p>
+              <p><span className="text-muted-foreground">Ano:</span> {row.manufacture_year || '—'}</p>
+              <p><span className="text-muted-foreground">Capacidade:</span> {Number(row.capacity_kg).toLocaleString('pt-AO')} kg</p>
+              <p><span className="text-muted-foreground">Documento de registo n.º:</span> {row.registration_document_number || '—'}</p>
+              <p><span className="text-muted-foreground">Travões / Pneus / Luzes:</span> {row.brakes_ok ? 'OK' : 'Verificar'} / {row.tires_ok ? 'OK' : 'Verificar'} / {row.lights_ok ? 'OK' : 'Verificar'}</p>
+              <p><span className="text-muted-foreground">Carroçaria:</span> {row.body_condition}</p>
+              <p><span className="text-muted-foreground">Inspecção:</span> {dateLabel(row.inspection_valid_until)}</p>
+              <p><span className="text-muted-foreground">Seguro:</span> {dateLabel(row.insurance_valid_until)}</p>
+              <p><span className="text-muted-foreground">Manutenção:</span> {dateLabel(row.maintenance_valid_until)}</p>
+            </div>
+            {row.condition_notes && <p className="rounded-lg bg-muted/40 p-3 text-sm">{row.condition_notes}</p>}
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {documents.map((document) => <div key={document.label} className="rounded-lg border p-3">
+                <p className="mb-2 text-xs font-medium">{document.label}</p>
+                {document.path && signedUrls[document.path] ? <div className="space-y-2">
+                  {/\.(jpg|jpeg|png|webp)$/i.test(document.path)
+                    ? <a href={signedUrls[document.path]} target="_blank" rel="noreferrer"><img src={signedUrls[document.path]} alt={document.label} loading="lazy" className="max-h-40 w-full rounded-md border object-contain" /></a>
+                    : <a className="inline-flex items-center gap-2 text-sm text-primary underline" href={signedUrls[document.path]} target="_blank" rel="noreferrer"><FileText className="h-4 w-4" />Abrir documento privado</a>}
+                </div> : <p className="text-xs text-muted-foreground">Não submetido</p>}
+              </div>)}
+            </div>
+            {missingDocs.length > 0 && row.verification_status === 'pending_review' && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">A verificação aguarda documentação do motorista: {missingDocs.join(', ')}. A aprovação fica bloqueada até os documentos e fotografias serem submetidos.</p>}
+            {row.reviewed_at && <p className="text-xs text-muted-foreground">Última decisão: {dateTimeLabel(row.reviewed_at)} · {people[row.reviewed_by || '']?.full_name || 'Administrador'} · {row.review_notes || 'Sem observações'}</p>}
+            {(history[row.id] ?? []).length > 0 && <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Histórico de verificações ({history[row.id].length})</summary>
+              <div className="mt-3 space-y-3">{history[row.id].map((entry) => <div key={entry.id} className="border-l-2 pl-3 text-xs">
+                <p className="font-medium">{dateTimeLabel(entry.created_at)} · {statusLabel[entry.previous_status || ''] || entry.previous_status || 'Novo'} → {statusLabel[entry.new_status] || entry.new_status}</p>
+                <p className="text-muted-foreground">Responsável: {people[entry.actor_id]?.full_name || 'Administrador'}</p>
+                {entry.notes && <p className="mt-1">{entry.notes}</p>}
+              </div>)}</div>
+            </details>}
+            <Textarea value={notes[row.id] ?? row.review_notes ?? ''} onChange={(event) => setNotes((current) => ({ ...current, [row.id]: event.target.value }))} placeholder="Notas da verificação; motivo obrigatório para rejeitar." maxLength={1000} />
+            <div className="flex flex-wrap gap-2">
+              <Button disabled={busyId === row.id || !canApprove} onClick={() => void review(row, 'approved')}><CheckCircle2 className="mr-2 h-4 w-4" />Aprovar veículo</Button>
+              <Button variant="destructive" disabled={busyId === row.id || (notes[row.id] ?? row.review_notes ?? '').trim().length < 5} onClick={() => void review(row, 'rejected')}><XCircle className="mr-2 h-4 w-4" />Rejeitar</Button>
+              <Button variant="outline" disabled={busyId === row.id || row.verification_status === 'pending_review'} onClick={() => void review(row, 'pending_review')}>Reabrir verificação</Button>
+            </div>
+          </CardContent>
+        </Card>
+      })}
+  </main>
 }
