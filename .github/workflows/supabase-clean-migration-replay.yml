@@ -49,6 +49,12 @@ jobs:
       - name: Replay every migration against an empty database
         run: supabase db reset
 
+      - name: Verify shared administrative approval event ledger
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/admin_approval_event_ledger.test.sql
+
       - name: Verify P2P beneficiary controls and confirmed receipt guards
         run: |
           set -euo pipefail
