@@ -12,11 +12,11 @@ create or replace function auth.uid() returns uuid language sql stable as
 $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
 create table public.users(id uuid primary key,user_type text not null);
 create or replace function public.is_agrilink_admin() returns boolean language sql stable as
-$ select coalesce(current_setting('test.is_admin',true),'false')='true' $;
+$fn$ select coalesce(current_setting('test.is_admin',true),'false')='true' $fn$;
 create type public.admin_permission as enum ('manage_users');
 create or replace function public.has_admin_permission(_user_id uuid, _permission public.admin_permission)
 returns boolean language sql stable as
-$ select _user_id = auth.uid() and coalesce(current_setting('test.is_admin',true),'false')='true' $;
+$fn$ select _user_id = auth.uid() and coalesce(current_setting('test.is_admin',true),'false')='true' $fn$;
 create schema if not exists storage;
 create table storage.buckets(id text primary key,name text not null,public boolean not null default false,file_size_limit bigint,allowed_mime_types text[]);
 create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text not null,name text not null);
