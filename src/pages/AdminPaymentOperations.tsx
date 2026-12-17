@@ -40,6 +40,20 @@ type RecipientSnapshot = {
   channel?: string;
 };
 
+type RecipientReceiptReview = {
+  decision: "not_received";
+  reviewer_note: string;
+  reviewer_id: string;
+  reviewed_at: string;
+};
+
+type AdminPaymentProof = {
+  proof_path: string | null;
+  submitted_at: string | null;
+  review_started_at: string | null;
+  signed_url: string | null;
+};
+
 type FinancialSnapshot = {
   recipient_id?: string;
   product_gross?: number;
@@ -50,6 +64,7 @@ type FinancialSnapshot = {
   driver_net_amount?: number;
   freight_commission_rate?: number;
   recipient_snapshot?: RecipientSnapshot;
+  recipient_receipt_review?: RecipientReceiptReview | null;
 };
 
 type ReconciliationDraft = {
@@ -116,6 +131,8 @@ export default function AdminPaymentOperations() {
   const [drafts, setDrafts] = useState<Record<string, ReconciliationDraft>>({});
   const [p2pDrafts, setP2PDrafts] = useState<Record<string, P2PReconciliationDraft>>({});
   const [p2pProofLinks, setP2PProofLinks] = useState<Record<string, string>>({});
+  const [paymentProofs, setPaymentProofs] = useState<Record<string, AdminPaymentProof>>({});
+  const [notReceivedNotes, setNotReceivedNotes] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [savingKey, setSavingKey] = useState("");
   const [freightLoadId, setFreightLoadId] = useState("");
@@ -134,6 +151,28 @@ export default function AdminPaymentOperations() {
       if (reconciliationResult.error) throw reconciliationResult.error;
 
       const nextReconciliations = (reconciliationResult.data ?? []) as ReconciliationCandidate[];
+      const proofResult = await (supabase as any).rpc("admin_get_marketplace_payment_proofs", {
+        p_intent_ids: nextReconciliations.map((item) => item.payment_intent_id),
+      });
+      if (proofResult.error) throw proofResult.error;
+      const proofRows = (proofResult.data ?? []) as Array<{
+        payment_intent_id: string;
+        proof_path: string | null;
+        submitted_at: string | null;
+        review_started_at: string | null;
+      }>;
+      const proofPaths = proofRows.flatMap((item) => item.proof_path ? [item.proof_path] : []);
+      const signedProofs = proofPaths.length
+        ? await supabase.storage.from("marketplace-payment-proofs").createSignedUrls(proofPaths, 60)
+        : { data: [], error: null };
+      if (signedProofs.error) throw signedProofs.error;
+      const signedUrls = new Map((signedProofs.data ?? [])
+        .filter((item) => item.path && item.signedUrl)
+        .map((item) => [item.path!, item.signedUrl!]));
+      setPaymentProofs(Object.fromEntries(proofRows.map((item) => [item.payment_intent_id, {
+        ...item,
+        signed_url: item.proof_path ? signedUrls.get(item.proof_path) ?? null : null,
+      }])));
       let nextP2PReconciliations: P2PReconciliationCandidate[] = [];
       if (p2pGateEnabled) {
         const p2pResult = await supabase.rpc("admin_list_p2p_orders_ready_for_reconciliation");
@@ -215,7 +254,45 @@ export default function AdminPaymentOperations() {
     }));
   };
 
+  const startRecipientReview = async (intentId: string) => {
+    const { data, error } = await (supabase as any).rpc("admin_start_marketplace_payment_proof_review", {
+      p_intent_id: intentId,
+    });
+    if (error) throw error;
+    if (data !== true) throw new Error("PAYMENT_PROOF_REVIEW_LOCK_FAILED");
+  };
+
+  const markExpressNotReceived = async (item: ReconciliationCandidate) => {
+    const note = (notReceivedNotes[item.payment_intent_id] ?? "").trim();
+    if (note.length < 5 || note.length > 500) {
+      toast.error("Registe uma nota com pelo menos 5 caracteres e no máximo 500.");
+      return;
+    }
+    setSavingKey(`not-received:${item.payment_intent_id}`);
+    try {
+      await startRecipientReview(item.payment_intent_id);
+      const { data, error } = await (supabase as any).rpc("admin_record_authorized_recipient_payment_not_received", {
+        p_intent_id: item.payment_intent_id,
+        p_reviewer_note: note,
+      });
+      if (error) throw error;
+      if (data !== true) throw new Error("RECIPIENT_RECEIPT_REVIEW_NOT_RECORDED");
+      toast.success("Registado: o crédito ainda não foi identificado. A compra continua pendente.");
+      await load();
+    } catch (error) {
+      console.error("Falha ao registar ausência de crédito Express:", error);
+      toast.error("Não foi possível registar a verificação. Confirme se o comprovativo e a transacção continuam pendentes.");
+    } finally {
+      setSavingKey("");
+    }
+  };
+
   const reconcile = async (item: ReconciliationCandidate) => {
+    const proof = paymentProofs[item.payment_intent_id];
+    if (!proof?.proof_path || !proof.submitted_at) {
+      toast.error("A confirmação do crédito está bloqueada até o comprador anexar o comprovativo.");
+      return;
+    }
     const draft = drafts[item.payment_intent_id];
     if (!draft || !draft.bankReference.trim() || !draft.evidenceReference.trim()
       || !draft.recipientId || !Number.isFinite(Date.parse(draft.creditedAt))) {
@@ -224,6 +301,7 @@ export default function AdminPaymentOperations() {
     }
     setSavingKey(item.payment_intent_id);
     try {
+      await startRecipientReview(item.payment_intent_id);
       const { data, error } = await supabase.rpc("admin_confirm_authorized_recipient_payment", {
         p_intent_id: item.payment_intent_id,
         p_bank_credit_reference: draft.bankReference.trim(),
@@ -474,10 +552,54 @@ export default function AdminPaymentOperations() {
                   <p><strong>Pré-compra:</strong> {item.pre_order_id}</p>
                   <p><strong>Total esperado:</strong> {formatMoney(item.amount, item.currency)}</p>
                   <p><strong>Referência indicada pelo comprador:</strong> {item.buyer_transfer_reference}</p>
+                  <p><strong>Meio de pagamento:</strong> {recipient?.channel === "multicaixa_express" ? "Multicaixa Express · Conta AgriLink" : recipient?.channel === "bank_transfer" ? "Transferência bancária · Conta AgriLink" : recipient?.channel ?? "Não identificado"}</p>
+                  <p><strong>Estado:</strong> Comprador comunicou o envio · aguarda confirmação do receptor AgriLink</p>
+                  <p><strong>Comunicação:</strong> {new Date(item.submitted_at).toLocaleString("pt-AO")}</p>
                   <p><strong>Beneficiário:</strong> {recipient?.display_name ?? "Snapshot indisponível"}</p>
                   <p><strong>Conta:</strong> {recipient?.account_identifier ?? "—"}</p>
                   <p><strong>Titular:</strong> {recipient?.account_holder ?? "—"}</p>
                 </div>
+                {paymentProofs[item.payment_intent_id]?.proof_path ? (
+                  <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#E1E9E1] bg-[#F6F8F5] p-3 text-sm">
+                    <FileCheck2 className="h-4 w-4 text-[#397348]" />
+                    <span className="font-medium">Comprovativo do comprador recebido</span>
+                    {paymentProofs[item.payment_intent_id]?.signed_url
+                      ? <a className="font-semibold text-[#176B3A] underline underline-offset-4" href={paymentProofs[item.payment_intent_id].signed_url!} target="_blank" rel="noopener noreferrer">Abrir comprovativo</a>
+                      : <span className="text-xs text-amber-700">Acesso temporário indisponível; actualize o painel.</span>}
+                  </div>
+                ) : (
+                  <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Aguardando comprovativo do comprador. Não é permitido confirmar o recebimento sem o ficheiro de prova.</p>
+                )}
+                {snapshot?.recipient_receipt_review?.decision === "not_received" && (
+                  <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+                    <p className="font-semibold">Última verificação: crédito ainda não identificado</p>
+                    <p className="mt-1">{snapshot.recipient_receipt_review.reviewer_note}</p>
+                    <p className="mt-1 text-xs">Registado em {new Date(snapshot.recipient_receipt_review.reviewed_at).toLocaleString("pt-AO")} · Administrador #{snapshot.recipient_receipt_review.reviewer_id.slice(0, 8)}</p>
+                    <p className="mt-1 text-xs">A transacção permanece pendente; esta decisão não marca o pagamento como falhado nem pago.</p>
+                  </div>
+                )}
+                {recipient?.channel === "multicaixa_express" && paymentProofs[item.payment_intent_id]?.proof_path && (
+                  <div className="space-y-2 rounded-lg border border-[#E1E9E1] p-3">
+                    <p className="text-sm font-semibold">Confirmação do receptor · Conta AgriLink Express</p>
+                    <label className="block space-y-1 text-xs font-medium">
+                      Nota da verificação (obrigatória se o valor ainda não entrou)
+                      <Input
+                        value={notReceivedNotes[item.payment_intent_id] ?? ""}
+                        onChange={(event) => setNotReceivedNotes((current) => ({ ...current, [item.payment_intent_id]: event.target.value }))}
+                        placeholder="Ex.: crédito ainda não aparece no histórico da conta"
+                        maxLength={500}
+                      />
+                    </label>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => void markExpressNotReceived(item)}
+                      disabled={(notReceivedNotes[item.payment_intent_id] ?? "").trim().length < 5 || savingKey === `not-received:${item.payment_intent_id}`}
+                    >
+                      {savingKey === `not-received:${item.payment_intent_id}` ? "A registar…" : "Registar que ainda não foi recebido"}
+                    </Button>
+                  </div>
+                )}
                 {!snapshot || !draft ? (
                   <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
                     Falta um snapshot financeiro válido. Não confirme este pagamento; requer revisão técnica.
