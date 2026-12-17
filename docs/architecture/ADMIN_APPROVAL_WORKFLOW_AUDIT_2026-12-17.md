@@ -82,3 +82,30 @@ As políticas podem definir entidades que não exigem dupla validação. A exig�
 - Não foi executado E2E autenticado no painel para as RPCs P2P.
 - O conector GitHub não forneceu evidência de Preview Vercel para esta branch.
 - Esta auditoria não aplicou alterações ao Supabase de produção.
+
+
+## Implementação incremental registada na branch — 2026-12-17
+
+Foi adicionada a migration `20261217030000_admin_approval_event_ledger.sql` e o teste estrutural `supabase/tests/admin_approval_event_ledger.test.sql`.
+
+A migration cria um ledger privado e append-only de eventos de decisão, com captura por triggers em oito domínios existentes: produtos, cartas, veículos, candidaturas P2P, contas bancárias P2P, beneficiários de payout, destinatários de pagamento/custódia e fornecedores de sourcing. A consulta é feita por RPC administrativa, com actor, nome, estado anterior/novo, motivo, referência de evidência e timestamp. A tabela e a função interna de captura não ficam directamente acessíveis aos clientes.
+
+**Limite importante desta entrega:** este ledger é a camada comum de auditoria, não implementa ainda a segunda validação nem altera o estado operacional para aguardar essa validação. As RPCs de domínio continuam a executar as regras actuais. Também não foi ainda integrada a apresentação do histórico/fila transversal no painel React. Portanto, não se deve considerar o requisito de duas pessoas concluído nem activar esta migration em produção.
+
+### Validação desta etapa
+
+- Migration e teste SQL foram adicionados à branch.
+- O esquema de produção foi consultado apenas em leitura para confirmar as colunas usadas e os oito domínios.
+- A migration não foi aplicada à produção nem a uma branch isolada; não foi executado replay PostgreSQL.
+- O teste SQL foi criado, mas ainda não foi executado.
+- Não foram executados testes frontend/E2E nem CI.
+- A migration precisa de replay e revisão SQL antes de ser considerada pronta para merge.
+
+### Próximos passos obrigatórios
+
+1. Executar replay da migration num Supabase branch isolado e corrigir qualquer incompatibilidade.
+2. Ligar cada RPC de decisão à máquina de estados de duas etapas, com política explícita por domínio e actor distinto, sem perder validações/locks/efeitos de domínio.
+3. Preservar a primeira decisão quando a segunda validação for rejeitada e impedir a progressão operacional até completar as etapas exigidas.
+4. Adicionar RPCs/filas para `pending_initial_review`, `awaiting_second_review`, `approved`, `rejected`, `needs_information`, `suspended` e `revoked`.
+5. Integrar o histórico e a segunda validação no painel Admin, mantendo os componentes visuais existentes.
+6. Executar testes SQL de runtime, RLS, grants, concorrência, actor repetido, rejeição da segunda etapa e alterações materiais; executar testes frontend e E2E com dois administradores distintos.
