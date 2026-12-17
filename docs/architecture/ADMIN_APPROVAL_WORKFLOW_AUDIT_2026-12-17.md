@@ -4,7 +4,7 @@
 
 Auditoria read-only do esquema Supabase de produção e do código na branch `main` (base `91a1980366eae1bfc31cb67d0af5522315932f4a`). Nenhum registo de utilizador, decisão, conta, destinatário, pagamento ou estado operacional foi alterado. Nenhuma migration foi aplicada em produção. Este documento regista o diagnóstico e o contrato de implementação; não declara o workflow transversal implementado.
 
-A branch `fix/checkout-payment-catalogue-p2p-20261217` contém os quatro commits da PR #140 e está quatro commits à frente de `main`, sem divergência no momento da comparação.
+A branch `fix/checkout-payment-catalogue-p2p-20261217` continha inicialmente os quatro commits da PR #140; após a documentação e a camada inicial de ledger, está nove commits à frente de `main`, sem divergência na última comparação.
 
 ## Regra de negócio transversal
 
@@ -78,7 +78,7 @@ As políticas podem definir entidades que não exigem dupla validação. A exig�
 
 ## Bloqueios conhecidos
 
-- A PR #140 ainda não foi validada integralmente, não está mergeada e não foi publicada.
+- A branch da PR #140 continua sem validação integral; não foi feito merge nem publicação. A consulta de PRs nesta sessão não devolveu um registo aberto correspondente, pelo que o estado do pedido de revisão deve ser confirmado no GitHub.
 - Não foi executado E2E autenticado no painel para as RPCs P2P.
 - O conector GitHub não forneceu evidência de Preview Vercel para esta branch.
 - Esta auditoria não aplicou alterações ao Supabase de produção.
