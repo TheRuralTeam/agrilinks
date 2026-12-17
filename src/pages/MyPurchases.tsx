@@ -72,6 +72,10 @@ type FreightReceiptState = {
   origin_lng: number | null
   destination_lat: number | null
   destination_lng: number | null
+  pickup_window_start?: string | null
+  pickup_window_end?: string | null
+  expected_arrival_at?: string | null
+  route_duration_minutes?: number | null
   evidence_submitted: boolean
   journeyState?: MarketplaceJourneyState
   evidence: null | {
@@ -216,7 +220,7 @@ export default function MyPurchases() {
       if (purchaseIds.length) {
         const { data: freightLoads, error: freightError } = await supabase
           .from('freight_loads')
-          .select('id,pre_order_id,status,supplier_handover_confirmed_at,driver_pickup_confirmed_at,driver_delivery_confirmed_at,buyer_receipt_confirmed_at,driver_id,origin_label,destination_label,origin_lat,origin_lng,destination_lat,destination_lng')
+          .select('id,pre_order_id,status,supplier_handover_confirmed_at,driver_pickup_confirmed_at,driver_delivery_confirmed_at,buyer_receipt_confirmed_at,driver_id,origin_label,destination_label,origin_lat,origin_lng,destination_lat,destination_lng,pickup_window_start,pickup_window_end,expected_arrival_at,route_duration_minutes')
           .in('pre_order_id', purchaseIds)
           .order('created_at', { ascending: false })
         if (freightError) throw freightError
