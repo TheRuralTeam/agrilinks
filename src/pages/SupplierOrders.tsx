@@ -7,7 +7,7 @@ import { supabase } from '../integrations/supabase/client';
 import { respondToPreOrder } from '../features/orders/adminPreOrderService';
 import { R, T } from '../lib/brand';
 import SupplierHandoverEvidenceForm from '../components/SupplierHandoverEvidenceForm';
-import MarketplaceJourneyDialog from '../components/marketplace/MarketplaceJourneyDialog';
+import MarketplaceJourneyDialog, { type MarketplaceJourneyState } from '../components/marketplace/MarketplaceJourneyDialog';
 import { fetchMyFreightProposals, respondToFreightProposal, type FreightProposal } from '../features/freight/freightProposalService';
 
 interface SupplierHandoverLoad {
@@ -20,6 +20,7 @@ interface SupplierHandoverLoad {
   driver_delivery_confirmed_at: string | null;
   buyer_receipt_confirmed_at: string | null;
   weight_kg: number | null;
+  journeyState?: MarketplaceJourneyState;
 }
 
 interface SupplierOrder {
@@ -141,9 +142,28 @@ export default function SupplierOrders() {
           console.error('Não foi possível consultar as notas de entrega do fornecedor:', loadsError);
           setHandoverLoads({});
         } else {
+          const loadRows = (loads || []) as SupplierHandoverLoad[];
+          const journeyResult = loadRows.length
+            ? await (supabase as any).rpc('get_freight_journey_states', { p_freight_load_ids: loadRows.map(load => load.id) })
+            : { data: [], error: null };
+          if (journeyResult.error) throw journeyResult.error;
+          const journeyById = new Map<string, MarketplaceJourneyState>(
+            (journeyResult.data ?? []).map((row: any) => [row.freight_load_id, {
+              orderAccepted: row.order_accepted === true,
+              paymentConfirmed: row.payment_confirmed === true,
+              pickupReady: row.pickup_ready === true,
+              supplierHandover: row.supplier_handover === true,
+              driverPickup: row.driver_pickup === true,
+              inTransit: row.in_transit === true,
+              deliveryEvidence: row.delivery_evidence === true,
+              buyerReceipt: row.buyer_receipt === true,
+            }])
+          );
           const byOrder: Record<string, SupplierHandoverLoad> = {};
-          for (const load of loads || []) {
-            if (load.pre_order_id && !byOrder[load.pre_order_id]) byOrder[load.pre_order_id] = load as SupplierHandoverLoad;
+          for (const load of loadRows) {
+            if (load.pre_order_id && !byOrder[load.pre_order_id]) {
+              byOrder[load.pre_order_id] = { ...load, journeyState: journeyById.get(load.id) };
+            }
           }
           setHandoverLoads(byOrder);
         }
@@ -766,26 +786,26 @@ export default function SupplierOrders() {
         if (!order) return null;
         const load = handoverLoads[order.id];
         const paid = order.payment_status === 'paid';
-        const handedOver = Boolean(load?.supplier_handover_confirmed_at);
-        const pickedUp = Boolean(load?.driver_pickup_confirmed_at);
-        const delivered = Boolean(load?.driver_delivery_confirmed_at);
+        const journeyState = load?.journeyState ?? {
+          orderAccepted: ['accepted', 'completed'].includes(order.status),
+          paymentConfirmed: paid,
+          pickupReady: false,
+          supplierHandover: false,
+          driverPickup: false,
+          inTransit: false,
+          deliveryEvidence: false,
+          buyerReceipt: false,
+        };
         return <MarketplaceJourneyDialog
           open
           onOpenChange={open => { if (!open) setJourneyOrderId(null); }}
           role="supplier"
+          freightLoadId={load?.id ?? ''}
+          onRefresh={loadOrders}
           title={order.product_name}
           reference={`Pedido ${order.id.slice(0, 8)} · ${Number(order.quantity).toLocaleString('pt-AO')} ${order.product_unit_snapshot || 'unidades'}`}
           status={statusLabel[order.status] || order.status}
-          state={{
-            orderAccepted: ['accepted', 'completed'].includes(order.status),
-            paymentConfirmed: paid,
-            pickupReady: paid && Boolean(load?.driver_id),
-            supplierHandover: handedOver,
-            driverPickup: pickedUp || ['in_transit', 'delivered'].includes(load?.status || ''),
-            inTransit: load?.status === 'in_transit' || delivered,
-            deliveryEvidence: delivered,
-            buyerReceipt: Boolean(load?.buyer_receipt_confirmed_at),
-          }}
+          state={journeyState}
         >
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">As acções do fornecedor limitam-se à aceitação do pedido e à preparação/entrega documentada da carga. A confirmação de recolha pertence ao motorista e a recepção final pertence ao comprador.</p>
@@ -793,7 +813,7 @@ export default function SupplierOrders() {
               <button type="button" disabled={busyId === order.id} onClick={() => void respond(order, 'rejected')} className="rounded-lg border border-red-200 px-4 py-2 text-sm font-bold text-red-700 disabled:opacity-50">Recusar pedido</button>
               <button type="button" disabled={busyId === order.id} onClick={() => void respond(order, 'accepted')} className="rounded-lg bg-[#087A3E] px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Aceitar pedido</button>
             </div>}
-            {load && load.status === 'at_pickup' && !handedOver && load.driver_id && paid && user?.id && <SupplierHandoverEvidenceForm freightLoadId={load.id} supplierId={user.id} expectedQuantityKg={Number(load.weight_kg || order.quantity)} onSubmitted={() => void loadOrders()} />}
+            {load && load.status === 'at_pickup' && load.journeyState?.pickupReady && !load.journeyState?.supplierHandover && load.driver_id && user?.id && <SupplierHandoverEvidenceForm freightLoadId={load.id} supplierId={user.id} expectedQuantityKg={Number(load.weight_kg || order.quantity)} onSubmitted={() => void loadOrders()} />}
           </div>
         </MarketplaceJourneyDialog>;
       })()}
