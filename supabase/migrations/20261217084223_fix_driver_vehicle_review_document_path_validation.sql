@@ -1,0 +1,101 @@
+-- Correct the document-path validator for the driver's private vehicle evidence.
+-- Use [.] for a literal extension separator; the previous escaped backslash
+-- was interpreted as a literal backslash by the regex engine.
+create or replace function public.review_driver_vehicle(
+  p_vehicle_id uuid,
+  p_status text,
+  p_notes text default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_actor uuid := auth.uid();
+  v_vehicle public.driver_vehicles%rowtype;
+  v_previous text;
+begin
+  if v_actor is null
+    or not public.has_admin_permission(v_actor, 'manage_users'::public.admin_permission) then
+    raise exception 'Only an administrator with manage_users permission can review vehicles' using errcode = '42501';
+  end if;
+  if p_vehicle_id is null then
+    raise exception 'Vehicle identifier is required' using errcode = '22023';
+  end if;
+  if p_status is null or p_status not in ('pending_review','approved','rejected') then
+    raise exception 'Invalid vehicle review status' using errcode = '22023';
+  end if;
+  if p_notes is not null and length(btrim(p_notes)) > 1000 then
+    raise exception 'Review notes exceed the maximum length' using errcode = '22023';
+  end if;
+  if p_status = 'rejected' and length(btrim(coalesce(p_notes,''))) < 5 then
+    raise exception 'A rejection reason is required' using errcode = '22023';
+  end if;
+
+  select * into v_vehicle
+  from public.driver_vehicles
+  where id = p_vehicle_id
+  for update;
+  if not found then raise exception 'Vehicle not found' using errcode = 'P0002'; end if;
+  if v_vehicle.driver_id = v_actor then
+    raise exception 'A vehicle owner cannot review their own vehicle' using errcode = '42501';
+  end if;
+
+  v_previous := v_vehicle.verification_status;
+
+  if p_status = 'approved' then
+    if v_vehicle.registration_document_path is null
+      or v_vehicle.insurance_document_path is null
+      or v_vehicle.inspection_document_path is null
+      or coalesce(cardinality(v_vehicle.photo_paths), 0) < 1
+      or cardinality(v_vehicle.photo_paths) > 6 then
+      raise exception 'Não é possível aprovar: falta o documento de registo, seguro, inspecção ou pelo menos uma fotografia do veículo.' using errcode = '23514';
+    end if;
+
+    if not exists (select 1 from storage.objects o where o.bucket_id='driver-vehicle-documents' and o.name=v_vehicle.registration_document_path)
+      or not exists (select 1 from storage.objects o where o.bucket_id='driver-vehicle-documents' and o.name=v_vehicle.insurance_document_path)
+      or not exists (select 1 from storage.objects o where o.bucket_id='driver-vehicle-documents' and o.name=v_vehicle.inspection_document_path)
+      or exists (
+        select 1 from unnest(v_vehicle.photo_paths) p(path)
+        where not exists (select 1 from storage.objects o where o.bucket_id='driver-vehicle-documents' and o.name=p.path)
+      ) then
+      raise exception 'Não é possível aprovar: um ou mais ficheiros de prova não existem no armazenamento privado.' using errcode = '23514';
+    end if;
+
+    if v_vehicle.registration_document_path !~ ('^' || v_vehicle.driver_id::text || '/' || v_vehicle.id::text || '/registration-[0-9a-f-]{36}[.](jpg|jpeg|png|webp|pdf)$')
+      or v_vehicle.insurance_document_path !~ ('^' || v_vehicle.driver_id::text || '/' || v_vehicle.id::text || '/insurance-[0-9a-f-]{36}[.](jpg|jpeg|png|webp|pdf)$')
+      or v_vehicle.inspection_document_path !~ ('^' || v_vehicle.driver_id::text || '/' || v_vehicle.id::text || '/inspection-[0-9a-f-]{36}[.](jpg|jpeg|png|webp|pdf)$')
+      or exists (
+        select 1 from unnest(v_vehicle.photo_paths) p(path)
+        where p.path !~ ('^' || v_vehicle.driver_id::text || '/' || v_vehicle.id::text || '/photo-[0-9a-f-]{36}[.](jpg|jpeg|png|webp)$')
+      ) then
+      raise exception 'Não é possível aprovar: o caminho de um ou mais documentos não corresponde ao motorista e ao veículo.' using errcode = '23514';
+    end if;
+
+    if not v_vehicle.brakes_ok or not v_vehicle.tires_ok or not v_vehicle.lights_ok
+      or v_vehicle.body_condition = 'needs_attention'
+      or v_vehicle.inspection_valid_until is null or v_vehicle.inspection_valid_until < current_date
+      or v_vehicle.insurance_valid_until is null or v_vehicle.insurance_valid_until < current_date
+      or v_vehicle.maintenance_valid_until is null or v_vehicle.maintenance_valid_until < current_date then
+      raise exception 'Não é possível aprovar: os requisitos de segurança, inspecção, seguro e manutenção têm de estar válidos.' using errcode = '23514';
+    end if;
+  end if;
+
+  update public.driver_vehicles
+  set verification_status = p_status,
+      reviewed_at = case when p_status = 'pending_review' then null else now() end,
+      reviewed_by = case when p_status = 'pending_review' then null else v_actor end,
+      review_notes = nullif(btrim(coalesce(p_notes,'')), ''),
+      updated_at = now()
+  where id = p_vehicle_id;
+
+  insert into public.driver_vehicle_reviews(vehicle_id,actor_id,previous_status,new_status,notes)
+  values (p_vehicle_id,v_actor,v_previous,p_status,nullif(btrim(coalesce(p_notes,'')), ''));
+
+  return p_vehicle_id;
+end;
+$$;
+
+revoke all on function public.review_driver_vehicle(uuid,text,text) from public, anon;
+grant execute on function public.review_driver_vehicle(uuid,text,text) to authenticated;
