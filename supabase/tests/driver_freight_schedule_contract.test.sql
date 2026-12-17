@@ -58,7 +58,10 @@ BEGIN
     OR position('interval ''4 hours''' IN v_helper)=0
     OR position('least(' IN v_helper)=0
     OR position('public.freight_load_proposals' IN v_helper)=0
-    OR position('status=''selected''' IN v_helper)=0 THEN
+    OR position('status=''selected''' IN v_helper)=0
+    OR position('reposition_to_candidate' IN v_helper)=0
+    OR position('reposition_from_candidate' IN v_helper)=0
+    OR position('radians(' IN v_helper)=0 THEN
     RAISE EXCEPTION 'DRIVER_CAPACITY_GUARD_MUST_SERIALIZE_AND_COMPARE_FULL_TIME_WINDOWS';
   END IF;
 
