@@ -396,15 +396,17 @@ export default function MyPurchases() {
 
   const submitProof = async (purchaseId: string) => {
     const draft = paymentDrafts[purchaseId]
-    const reference = proofReferences[purchaseId]?.trim()
-    if (!draft || !reference) {
+    const existingProof = proofRecords[purchaseId]
+    const intentId = draft?.intentId ?? existingProof?.payment_intent_id
+    const reference = proofReferences[purchaseId]?.trim() || existingProof?.transfer_reference?.trim()
+    if (!intentId || !reference) {
       toast({ title: 'Falta a referência', description: 'Introduz a referência real da transferência para comunicar o pagamento.', variant: 'destructive' })
       return
     }
     setBusyId(purchaseId)
     try {
       const file=proofFiles[purchaseId];if(!file)throw new Error('Anexa o comprovativo (PDF ou imagem até 3 MB).');
-      await submitAuthorizedRecipientPaymentProofWithFile(draft.intentId,reference,proofNotes[purchaseId]?.trim()||undefined,file)
+      await submitAuthorizedRecipientPaymentProofWithFile(intentId,reference,proofNotes[purchaseId]?.trim()||existingProof?.note||undefined,file)
       toast({ title: 'Pagamento comunicado', description: 'A operação foi enviada para validação. O estado será actualizado após confirmação.' })
       setPaymentDrafts((current) => {
         const next = { ...current }
@@ -569,7 +571,7 @@ export default function MyPurchases() {
                 )}
 
                 <div className="space-y-4">
-                  {(checkoutStep[purchase.id] ?? (purchase.payment_status === 'paid' ? 6 : purchase.payment_status === 'processing' ? 5 : 1)) === 1 && (
+                  {purchase.status === 'accepted' && (checkoutStep[purchase.id] ?? (purchase.payment_status === 'paid' ? 6 : purchase.payment_status === 'processing' ? 5 : 1)) === 1 && (
                     <section className="space-y-3">
                       <div className="rounded-xl border border-[#E1E9E1] bg-[#F6F8F5] p-4">
                         <p className="text-xs font-semibold uppercase tracking-wide text-[#397348]">Descrição do produto</p>
@@ -584,7 +586,7 @@ export default function MyPurchases() {
                     </section>
                   )}
 
-                  {(checkoutStep[purchase.id] ?? 1) === 2 && (
+                  {purchase.status === 'accepted' && (checkoutStep[purchase.id] ?? 1) === 2 && (
                     <section className="space-y-3">
                       <h3 className="font-semibold">Proposta de pagamento</h3>
                       {state?.loading ? <p className="py-6 text-center text-sm text-muted-foreground">A calcular os valores…</p>
@@ -604,7 +606,7 @@ export default function MyPurchases() {
                     </section>
                   )}
 
-                  {(checkoutStep[purchase.id] ?? 1) === 3 && (
+                  {purchase.status === 'accepted' && (checkoutStep[purchase.id] ?? 1) === 3 && (
                     <section className="space-y-3">
                       <h3 className="font-semibold">Escolhe como pagar</h3>
                       <p className="text-sm text-muted-foreground">Faz um único pagamento para a conta autorizada indicada pela AgriLink. Não pagues separadamente ao fornecedor ou motorista.</p>
@@ -621,7 +623,7 @@ export default function MyPurchases() {
                     </section>
                   )}
 
-                  {(checkoutStep[purchase.id] ?? 1) === 4 && draft && (
+                  {purchase.status === 'accepted' && (checkoutStep[purchase.id] ?? 1) === 4 && draft && (
                     <section className="space-y-3">
                       <h3 className="font-semibold">Faz o pagamento</h3>
                       <div className="space-y-2 rounded-xl border border-[#E1E9E1] bg-[#F6F8F5] p-4 text-sm">
@@ -639,7 +641,7 @@ export default function MyPurchases() {
                     </section>
                   )}
 
-                  {((checkoutStep[purchase.id] ?? 1) === 5 || purchase.payment_status === 'processing') && purchase.payment_status !== 'paid' && (
+                  {purchase.status === 'accepted' && ((checkoutStep[purchase.id] ?? 1) === 5 || purchase.payment_status === 'processing') && purchase.payment_status !== 'paid' && (
                     <section aria-live="polite" className="space-y-3 rounded-xl border border-[#D9CFBA] border-l-4 border-l-[#C28A2C] bg-[#FAF8F3] p-4">
                       <div className="flex items-start gap-3">
                         <Clock3 className="mt-0.5 h-5 w-5 shrink-0 text-[#765018]"/>
@@ -659,7 +661,14 @@ export default function MyPurchases() {
                           ) : <Button size="sm" variant="outline" onClick={()=>{setEditReferences(current=>({...current,[purchase.id]:proof.transfer_reference??''}));setEditNotes(current=>({...current,[purchase.id]:proof.note??''}));setEditingProofId(purchase.id)}}>Corrigir comprovativo</Button>}
                         </div>
                       )}
-                      {!proof?.proof_path && <p className="text-sm text-amber-800">Aguardando o envio do comprovativo pelo comprador.</p>}
+                      {!proof?.proof_path && (
+                        <div className="space-y-2 rounded-lg border border-[#E6D6B5] bg-white p-3">
+                          <p className="text-sm text-[#765018]">Falta anexar o comprovativo desta transferência.</p>
+                          <div><Label>Referência da transferência</Label><Input className="mt-1" value={proofReferences[purchase.id] ?? proof?.transfer_reference ?? ''} onChange={event=>setProofReferences(current=>({...current,[purchase.id]:event.target.value}))}/></div>
+                          <div><Label>Comprovativo obrigatório</Label><Input className="mt-1" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={event=>setProofFiles(current=>({...current,[purchase.id]:event.target.files?.[0] ?? null}))}/><p className="mt-1 text-xs text-muted-foreground">PDF, JPG, PNG ou WebP · máximo 3 MB.</p></div>
+                          <Button onClick={()=>void submitProof(purchase.id)} disabled={!(proofReferences[purchase.id] ?? proof?.transfer_reference)?.trim() || !proofFiles[purchase.id] || busyId===purchase.id}>{busyId===purchase.id?'A enviar…':'Submeter comprovativo'}</Button>
+                        </div>
+                      )}
                     </section>
                   )}
 
@@ -686,7 +695,7 @@ export default function MyPurchases() {
                   {openPurchaseId === purchase.id && <PurchaseP2PDisputePanel preOrderId={purchase.id}/>}
                   {openPurchaseId === purchase.id && <PurchaseConversationLinks preOrderId={purchase.id}/>}
                 </div>
-              </DialogContent>DialogContent>
+              </DialogContent>
               </Dialog>
             )
           })}
