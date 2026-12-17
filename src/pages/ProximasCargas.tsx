@@ -2064,7 +2064,7 @@ const ProximasCargas = () => {
                         {money(myFreightProposals[load.id].price, load.currency)} · revisão {myFreightProposals[load.id].revision}
                       </span>
                       <span style={{ fontSize: 11, color: T.g600, fontWeight: 700 }}>
-                        Recolha proposta: {myFreightProposals[load.id].pickup_window_start ? new Date(myFreightProposals[load.id].pickup_window_start).toLocaleString('pt-AO',{timeZone:'Africa/Luanda',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) : 'A combinar'}{myFreightProposals[load.id].pickup_window_end ? ' – ' + new Date(myFreightProposals[load.id].pickup_window_end).toLocaleTimeString('pt-AO',{timeZone:'Africa/Luanda',hour:'2-digit',minute:'2-digit'}) : ''}
+                        Recolha proposta: {myFreightProposals[load.id].pickup_window_start ? new Date(myFreightProposals[load.id].pickup_window_start!).toLocaleString('pt-AO',{timeZone:'Africa/Luanda',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) : 'A combinar'}{myFreightProposals[load.id].pickup_window_end ? ' – ' + new Date(myFreightProposals[load.id].pickup_window_end!).toLocaleTimeString('pt-AO',{timeZone:'Africa/Luanda',hour:'2-digit',minute:'2-digit'}) : ''}
                       </span>
                       {myFreightProposals[load.id].status === 'pending' && (
                         <button
