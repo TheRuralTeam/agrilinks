@@ -72,6 +72,7 @@ type FreightReceiptState = {
   destination_lat: number | null
   destination_lng: number | null
   evidence_submitted: boolean
+  journeyState?: MarketplaceJourneyState
   evidence: null | {
     recipient_name: string
     photo_url: string | null
@@ -157,6 +158,7 @@ export default function MyPurchases() {
   const [editNotes,setEditNotes]=useState<Record<string,string>>({})
   const [editFiles,setEditFiles]=useState<Record<string,File|null>>({})
   const [receiptStates, setReceiptStates] = useState<Record<string, FreightReceiptState>>({})
+  const [journeyLoadId, setJourneyLoadId] = useState<string | null>(null)
   const [freightProposals, setFreightProposals] = useState<FreightProposal[]>([])
   const [, setFreightProposalError] = useState<string | null>(null)
   const [confirmedPaymentReceiptIds, setConfirmedPaymentReceiptIds] = useState<string[]>([])
@@ -220,6 +222,22 @@ export default function MyPurchases() {
 
         const loadRows = freightLoads ?? []
         const loadIds = loadRows.map((load) => load.id)
+        const journeyResult = loadIds.length
+          ? await (supabase as any).rpc('get_freight_journey_states', { p_freight_load_ids: loadIds })
+          : { data: [], error: null }
+        if (journeyResult.error) throw journeyResult.error
+        const journeyByLoadId = new Map<string, MarketplaceJourneyState>(
+          (journeyResult.data ?? []).map((row: any) => [row.freight_load_id, {
+            orderAccepted: row.order_accepted === true,
+            paymentConfirmed: row.payment_confirmed === true,
+            pickupReady: row.pickup_ready === true,
+            supplierHandover: row.supplier_handover === true,
+            driverPickup: row.driver_pickup === true,
+            inTransit: row.in_transit === true,
+            deliveryEvidence: row.delivery_evidence === true,
+            buyerReceipt: row.buyer_receipt === true,
+          }])
+        )
         let evidenceByLoad = new Map<string, FreightReceiptState['evidence']>()
         if (loadIds.length) {
           const { data: evidenceRows, error: evidenceError } = await supabase
@@ -267,6 +285,7 @@ export default function MyPurchases() {
             destination_lng: load.destination_lng == null ? null : Number(load.destination_lng),
             evidence_submitted: evidenceByLoad.has(load.id),
             evidence: evidenceByLoad.get(load.id) ?? null,
+            journeyState: journeyByLoadId.get(load.id),
           },
         ])))
       } else {
@@ -730,6 +749,7 @@ export default function MyPurchases() {
                       <p className="flex items-center gap-2 font-semibold text-emerald-800"><CheckCircle2 className="h-4 w-4"/>Pagamento confirmado</p>
                       {confirmedPaymentReceiptIds.includes(purchase.id) && <Button variant="outline" size="sm" onClick={()=>void downloadPaymentReceipt(purchase.id)} disabled={busyId===purchase.id}><FileText className="mr-2 h-4 w-4"/>Descarregar recibo AgriLink</Button>}
                       {receipt?.driver_id && <BuyerFreightTracking load={receipt}/>}
+                      {receipt && <Button variant="outline" size="sm" onClick={() => setJourneyLoadId(receipt.id)}>Acompanhar operação completa</Button>}
                       {receipt && (receipt.buyer_receipt_confirmed_at ? (
                         <p className="text-sm text-emerald-800">Recepção confirmada. Entrega concluída.</p>
                       ) : receipt.status === 'delivered' && receipt.evidence_submitted && receipt.driver_delivery_confirmed_at ? (
@@ -747,6 +767,23 @@ export default function MyPurchases() {
                   {purchase.payment_status !== 'paid' && purchase.status !== 'accepted' && <p className="rounded-lg border p-3 text-sm text-muted-foreground">{purchase.status === 'pending' || purchase.status === 'aguardando' ? 'O fornecedor ainda não aceitou a compra. Não precisas de pagar nesta fase.' : 'Consulta o estado da compra. Não efectues pagamentos fora das instruções oficiais da AgriLink.'}</p>}
                   {openPurchaseId === purchase.id && <PurchaseP2PDisputePanel preOrderId={purchase.id}/>}
                   {openPurchaseId === purchase.id && <PurchaseConversationLinks preOrderId={purchase.id}/>}
+                  {journeyLoadId && receipt?.id === journeyLoadId && receipt.journeyState && <MarketplaceJourneyDialog
+                    open
+                    onOpenChange={open => { if (!open) setJourneyLoadId(null); }}
+                    role="buyer"
+                    freightLoadId={receipt.id}
+                    onRefresh={() => loadPurchases(true)}
+                    title={purchase.product_name}
+                    reference={`Compra ${purchase.id.slice(0, 8)} · ${Number(purchase.quantity).toLocaleString('pt-AO')} ${purchase.product_unit_snapshot || 'unidades'}`}
+                    status={logisticsStatusLabel(receipt)}
+                    state={receipt.journeyState}
+                  >
+                    <div className="space-y-3">
+                      <p className="text-sm text-muted-foreground">Acompanha as acções do fornecedor e do motorista. Só confirma a recepção depois de verificares o produto entregue.</p>
+                      {receipt.status === 'delivered' && receipt.evidence_submitted && receipt.driver_delivery_confirmed_at && !receipt.buyer_receipt_confirmed_at && <Button onClick={() => void confirmReceipt(purchase.id, receipt.id)} disabled={busyId === purchase.id}>{busyId === purchase.id ? 'A confirmar…' : 'Confirmar recepção do produto'}</Button>}
+                      {receipt.buyer_receipt_confirmed_at && <p className="rounded-lg bg-emerald-50 p-3 text-sm font-semibold text-emerald-800">Recepção confirmada. A operação está concluída.</p>}
+                    </div>
+                  </MarketplaceJourneyDialog>}
                 </div>
               </DialogContent>
               </Dialog>
