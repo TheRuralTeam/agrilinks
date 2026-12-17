@@ -823,8 +823,8 @@ export default function P2PBeneficiaryPage() {
             <CardContent className="space-y-4">
               {pendingBankAccount ? (
                 <div role="status" className="rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-                  <p className="font-medium">Conta submetida · aguarda verificação independente</p>
-                  <p className="mt-1">Conta terminada em {pendingBankAccount.account_identifier.slice(-4)}. Não é utilizada para receber pagamentos enquanto a revisão não for concluída.</p>
+                  <p className="font-medium">Conta submetida · aguarda confirmação dos administradores AgriLink</p>
+                  <p className="mt-1">Conta terminada em {pendingBankAccount.account_identifier.slice(-4)}. A equipa administrativa/financeira irá confirmar a titularidade com evidência independente. Até essa validação, a conta não pode receber operações.</p>
                 </div>
               ) : verifiedBankAccount ? (
                 <div className="rounded-md border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950">
