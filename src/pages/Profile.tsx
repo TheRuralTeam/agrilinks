@@ -153,6 +153,8 @@ interface BuyerFreightQuote {
   currency: string;
   route_distance_km: number | null;
   route_duration_minutes: number | null;
+  pickup_window_start: string | null;
+  pickup_window_end: string | null;
   revision: number;
   status: 'pending' | 'selected' | 'approved' | 'rejected' | 'superseded' | 'withdrawn' | 'legacy_assigned';
   selected_at: string | null;
@@ -1358,7 +1360,7 @@ const Profile = () => {
       return;
     }
     try {
-      const { data, error } = await supabase.rpc('get_my_freight_proposals');
+      const { data, error } = await (supabase as any).rpc('get_my_freight_proposals_with_schedule');
       if (error) throw error;
       const buyerProposals = ((data || []) as BuyerFreightQuote[])
         .filter((proposal) => proposal.buyer_id === user.id)
@@ -1377,7 +1379,7 @@ const Profile = () => {
       return;
     }
     try {
-      const { data, error } = await supabase.rpc('get_my_freight_proposals');
+      const { data, error } = await (supabase as any).rpc('get_my_freight_proposals_with_schedule');
       if (error) throw error;
       const supplierProposals = ((data || []) as SupplierFreightProposal[])
         .filter((proposal) => proposal.supplier_id === user.id &&
@@ -3569,6 +3571,9 @@ const Profile = () => {
                         <div style={{ marginTop: 5, fontSize: 12, color: T.faint }}>
                           {Number(quote.weight_kg).toLocaleString('pt-AO')} kg · {quote.route_distance_km != null ? `${Number(quote.route_distance_km).toFixed(1)} km` : 'rota não registada'} · {quote.route_duration_minutes != null ? `${Math.round(quote.route_duration_minutes / 60)} h estimadas` : 'tempo não registado'}
                         </div>
+                        <div style={{ marginTop: 5, fontSize: 11, fontWeight: 700, color: T.g600 }}>
+                          Recolha proposta: {quote.pickup_window_start ? new Date(quote.pickup_window_start).toLocaleString('pt-AO',{timeZone:'Africa/Luanda',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) : 'A combinar'}{quote.pickup_window_end ? ' – ' + new Date(quote.pickup_window_end).toLocaleTimeString('pt-AO',{timeZone:'Africa/Luanda',hour:'2-digit',minute:'2-digit'}) : ''}
+                        </div>
                         <div style={{ marginTop: 5, fontSize: 11, color: T.muted }}>
                           Motorista: {quote.driver_display_name} · Veículo: {quote.vehicle_display_name}
                         </div>
@@ -3678,6 +3683,9 @@ const Profile = () => {
                             </div>
                             <div style={{ marginTop: 3, fontSize: 11, color: T.faint }}>
                               {Number(proposal.weight_kg).toLocaleString('pt-AO')} kg · {proposal.route_distance_km != null ? `${Number(proposal.route_distance_km).toFixed(1)} km` : 'rota não registada'}
+                            </div>
+                            <div style={{ marginTop: 4, fontSize: 11, fontWeight: 700, color: T.g600 }}>
+                              Recolha proposta: {proposal.pickup_window_start ? new Date(proposal.pickup_window_start).toLocaleString('pt-AO',{timeZone:'Africa/Luanda',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) : 'A combinar'}{proposal.pickup_window_end ? ' – ' + new Date(proposal.pickup_window_end).toLocaleTimeString('pt-AO',{timeZone:'Africa/Luanda',hour:'2-digit',minute:'2-digit'}) : ''}
                             </div>
                             <div style={{ marginTop: 4, fontSize: 11, color: T.muted }}>
                               Motorista: {proposal.driver_display_name} · Veículo: {proposal.vehicle_display_name}
