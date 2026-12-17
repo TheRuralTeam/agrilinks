@@ -22,6 +22,8 @@ const CHANNELS = [
 ];
 
 const emptyAccount = { id: "", display_name: "", channel: "bank_transfer", bank_name: "BFA", account_identifier: "", account_holder: "", instructions: "", max_amount: "" };
+const AGRILINK_LEGAL_NAME = "AgriLink - Comércio e Prestação de Serviços";
+const normalizeLegalName = (value: string | null | undefined) => (value ?? "").trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-AO");
 const SUPABASE_PUBLISHABLE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9xY3JmcXRsZnF3cnh4bXNqcGFmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTgzNTU4OTcsImV4cCI6MjA3MzkzMTg5N30.VxJJBJSITRHOh5CaHSUnmjlhQN54Wf-aphDx85DVGw0";
 
 const encodeTusMetadata = (value: string) => btoa(unescape(encodeURIComponent(value)));
@@ -193,7 +195,7 @@ export default function AdminBankAccounts() {
   const [institutionKind, setInstitutionKind] = useState<Institution["institution_type"]>("bank");
   const [accountForm, setAccountForm] = useState(emptyAccount);
   const [workflowSettings, setWorkflowSettings] = useState<WorkflowSettings | null>(null);
-  const [savingWorkflow, setSavingWorkflow] = useState(false);
+  const [savingWorkflow, setSavingWorkflow] = useState(false);\n  const [currentAdminId, setCurrentAdminId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -224,6 +226,13 @@ export default function AdminBankAccounts() {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    let active = true;
+    void supabase.auth.getUser().then(({ data }) => {
+      if (active) setCurrentAdminId(data.user?.id ?? null);
+    });
+    return () => { active = false; };
+  }, []);
 
   const visibleInstitutions = useMemo(() => institutions.filter((item) =>
     !item.archived_at && `${item.name} ${item.code}`.toLowerCase().includes(query.toLowerCase())
@@ -375,17 +384,31 @@ export default function AdminBankAccounts() {
   };
 
 
-  const custodyDraft = (recipientId: string): CustodyDraft => custodyDrafts[recipientId] ?? {
-    model: "agrilink_account",
-    owner: custodyRecords.find((item) => item.recipient_id === recipientId)?.custody_owner_legal_name ?? "",
-    partner: (() => { const record = custodyRecords.find((item) => item.recipient_id === recipientId); return record?.custody_partner_name ?? record?.custody_principal_legal_name ?? ""; })(),
-    reference: custodyRecords.find((item) => item.recipient_id === recipientId)?.custody_authorization_reference ?? "",
-    reviewReference: "",
-    reviewNote: "",
+  const custodyDraft = (recipientId: string, recipient?: Recipient): CustodyDraft => {
+    const record = custodyRecords.find((item) => item.recipient_id === recipientId);
+    const holder = recipient?.account_holder ?? "";
+    const holderIsAgriLink = normalizeLegalName(holder) === normalizeLegalName(AGRILINK_LEGAL_NAME);
+    const model = record?.custody_model === "agrilink_account" && !holderIsAgriLink
+      ? "authorized_representative"
+      : record?.custody_model === "licensed_partner" || record?.custody_model === "authorized_representative"
+        ? record.custody_model
+        : "agrilink_account";
+    return custodyDrafts[recipientId] ?? {
+      model,
+      owner: record?.custody_owner_legal_name && normalizeLegalName(record.custody_owner_legal_name) === normalizeLegalName(holder)
+        ? record.custody_owner_legal_name
+        : holder || record?.custody_owner_legal_name || "",
+      partner: model === "authorized_representative"
+        ? record?.custody_principal_legal_name ?? AGRILINK_LEGAL_NAME
+        : record?.custody_partner_name ?? "",
+      reference: record?.custody_authorization_reference ?? "",
+      reviewReference: "",
+      reviewNote: "",
+    };
   };
 
   const configureCustody = async (item: Recipient) => {
-    const draft = custodyDraft(item.id);
+    const draft = custodyDraft(item.id, item);
     if (!draft.owner.trim() || !draft.reference.trim() || (draft.model !== "agrilink_account" && !draft.partner.trim())) {
       toast.error("Indique o titular legal, a referência de autorização e o parceiro quando aplicável.");
       return;
@@ -412,7 +435,11 @@ export default function AdminBankAccounts() {
 
   const reviewCustody = async (item: Recipient, decision: "approve" | "reject" | "needs_information" | "suspend") => {
     const custody = custodyRecords.find((record) => record.recipient_id === item.id);
-    const draft = custodyDraft(item.id);
+    const draft = custodyDraft(item.id, item);
+    if (custody?.custody_created_by && custody.custody_created_by === currentAdminId) {
+      toast.error("Este administrador registou a custódia e não pode revê-la. Solicite a revisão a outro administrador financeiro.");
+      return;
+    }
     if (!draft.reviewReference.trim() || !draft.reviewNote.trim()) {
       toast.error("Indique a referência da evidência consultada e a fundamentação da decisão.");
       return;
@@ -578,7 +605,7 @@ export default function AdminBankAccounts() {
           {loading ? <p className="py-8 text-center text-sm text-gray-500">A carregar contas…</p> : <div className="space-y-3">
             {visibleRecipients.map((item) => {
               const custody = custodyRecords.find((entry) => entry.recipient_id === item.id);
-              const draft = custodyDraft(item.id);
+              const draft = custodyDraft(item.id, item);
               return <article key={item.id} className="space-y-4 rounded-xl border border-[#E5ECE5] p-4">
                 <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
                   <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{item.display_name}</h3>{item.active && <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">Activa</span>}{item.archived_at && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px]">Arquivada</span>}{item.verified_at && <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] text-blue-800">Conta verificada</span>}{custody?.custody_review_status === "approved" ? <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">Custódia aprovada</span> : <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">{custody?.custody_review_status === "pending_review" ? "A aguardar 1.ª revisão" : custody?.custody_review_status === "awaiting_second_review" ? "A aguardar 2.ª aprovação" : custody?.custody_review_status === "needs_information" ? "Informação adicional solicitada" : custody?.custody_review_status === "rejected" ? "Custódia rejeitada" : custody?.custody_review_status === "suspended" ? "Custódia suspensa" : "Custódia não configurada"}</span>}</div><p className="mt-1 break-all text-sm text-gray-600">{institutionNameFor(item.bank_name)} · {item.account_holder} · {item.currency}</p><p className="mt-1 break-all font-mono text-xs text-gray-500">{item.account_identifier}</p><p className="mt-1 text-xs text-gray-500">{CHANNELS.find((c) => c.value === item.channel)?.label || item.channel}</p></div>
@@ -591,7 +618,7 @@ export default function AdminBankAccounts() {
                   </div>}
                 </div>
                 <div className="grid gap-2 rounded-lg bg-[#F8FBF8] p-3 md:grid-cols-2">
-                  <p className="text-sm font-semibold md:col-span-2">Enquadramento de custódia institucional</p>
+                  <p className="text-sm font-semibold md:col-span-2">Enquadramento de custódia institucional</p>\n                  {draft.model === "authorized_representative" && <p className="rounded-md border border-blue-200 bg-blue-50 p-2 text-xs text-blue-900 md:col-span-2">O titular bancário é um representante de cobrança. Confirme a autorização documental para receber em nome da AgriLink; não classifique esta conta como conta própria da entidade.</p>}
                   <select aria-label="Modelo de custódia" className="h-10 rounded-md border bg-white px-3 text-sm" value={draft.model} onChange={(e) => setCustodyDrafts((v) => ({ ...v, [item.id]: { ...draft, model: e.target.value as CustodyDraft["model"] } }))}>
                     <option value="agrilink_account">Conta em nome da entidade AgriLink</option>
                     <option value="licensed_partner">Conta de salvaguarda de parceiro autorizado</option>\n                    <option value="authorized_representative">Conta de representante de cobrança autorizado da AgriLink</option>
@@ -611,15 +638,16 @@ export default function AdminBankAccounts() {
                           {custodyEvidenceFiles[item.id] && <p className="text-xs text-gray-700">Seleccionado: {custodyEvidenceFiles[item.id]?.name}</p>}
                         </div>
                       </div>
+                      {isCustodyCreator && <p className="rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900 md:col-span-2">Este administrador é o autor do registo. Para manter a segregação de funções, a revisão deve ser concluída por outro administrador.</p>}
                       <div className="flex flex-wrap gap-2 md:col-span-2">
                         {custody?.custody_review_status === "awaiting_second_review" ? <>
                           <span className="w-full text-xs font-semibold text-indigo-800">Primeira aprovação registada por {custody.custody_first_reviewed_by || "administrador"} em {custody.custody_first_reviewed_at ? new Date(custody.custody_first_reviewed_at).toLocaleString("pt-AO") : "data indisponível"}. Um segundo administrador independente deve confirmar ou reprovar.</span>
                           <Button size="sm" disabled={saving || !draft.reviewReference.trim() || !draft.reviewNote.trim() || !custodyEvidenceFiles[item.id]} onClick={() => void reviewCustody(item,"approve")}>Confirmar 2.ª aprovação</Button>
                           <Button size="sm" variant="destructive" disabled={saving || !draft.reviewReference.trim() || !draft.reviewNote.trim()} onClick={() => void reviewCustody(item,"reject")}>Reprovar 2.ª aprovação</Button>
                         </> : <>
-                          <Button size="sm" disabled={saving || !custody?.custody_created_by || !draft.reviewReference.trim() || !draft.reviewNote.trim() || !custodyEvidenceFiles[item.id]} onClick={() => void reviewCustody(item,"approve")}>Registar 1.ª aprovação</Button>
-                          <Button size="sm" variant="outline" disabled={saving || !custody?.custody_created_by || !draft.reviewReference.trim() || !draft.reviewNote.trim()} onClick={() => void reviewCustody(item,"needs_information")}>Solicitar informação</Button>
-                          <Button size="sm" variant="outline" disabled={saving || !custody?.custody_created_by || !draft.reviewReference.trim() || !draft.reviewNote.trim()} onClick={() => void reviewCustody(item,"reject")}>Rejeitar na 1.ª revisão</Button>
+                          <Button size="sm" disabled={saving || isCustodyCreator || !custody?.custody_created_by || !draft.reviewReference.trim() || !draft.reviewNote.trim() || !custodyEvidenceFiles[item.id]} onClick={() => void reviewCustody(item,"approve")}>Registar 1.ª aprovação</Button>
+                          <Button size="sm" variant="outline" disabled={saving || isCustodyCreator || !custody?.custody_created_by || !draft.reviewReference.trim() || !draft.reviewNote.trim()} onClick={() => void reviewCustody(item,"needs_information")}>Solicitar informação</Button>
+                          <Button size="sm" variant="outline" disabled={saving || isCustodyCreator || !custody?.custody_created_by || !draft.reviewReference.trim() || !draft.reviewNote.trim()} onClick={() => void reviewCustody(item,"reject")}>Rejeitar na 1.ª revisão</Button>
                         </>}
                         {custody?.custody_review_status === "approved" && <Button size="sm" variant="destructive" disabled={saving || !draft.reviewReference.trim() || !draft.reviewNote.trim()} onClick={() => void reviewCustody(item,"suspend")}>Suspender custódia</Button>}
                         <Button size="sm" variant="ghost" disabled={saving} onClick={() => { const next = !expandedCustodyHistory[item.id]; setExpandedCustodyHistory((v) => ({ ...v, [item.id]: next })); if (next && !custodyEvents[item.id]) void loadCustodyHistory(item.id); }}>Histórico de revisão</Button>
