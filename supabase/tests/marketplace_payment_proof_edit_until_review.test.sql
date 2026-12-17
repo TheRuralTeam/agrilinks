@@ -11,7 +11,7 @@ begin
     raise exception 'BUYER_PROOF_EDIT_MUST_REMAIN_OPEN_UNTIL_REVIEW_OR_RECONCILIATION';
   end if;
 
-  select pg_get_expr(pol.with_check,pol.polrelid)
+  select pg_get_expr(pol.polwithcheck,pol.polrelid)
   into v_definition
   from pg_policy pol
   where pol.polrelid='storage.objects'::regclass
