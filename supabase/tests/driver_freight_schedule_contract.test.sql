@@ -5,6 +5,7 @@ DECLARE
   v_submit text;
   v_supplier text;
   v_accept text;
+  v_select text;
   v_update text;
   v_reminders text;
   v_proposal_read text;
@@ -55,7 +56,9 @@ BEGIN
     OR position('schedule_buffer_before_minutes' IN v_helper)=0
     OR position('schedule_buffer_after_minutes' IN v_helper)=0
     OR position('interval ''4 hours''' IN v_helper)=0
-    OR position('least(' IN v_helper)=0 THEN
+    OR position('least(' IN v_helper)=0
+    OR position('public.freight_load_proposals' IN v_helper)=0
+    OR position('status=''selected''' IN v_helper)=0 THEN
     RAISE EXCEPTION 'DRIVER_CAPACITY_GUARD_MUST_SERIALIZE_AND_COMPARE_FULL_TIME_WINDOWS';
   END IF;
 
@@ -76,6 +79,11 @@ BEGIN
   v_accept := lower(pg_get_functiondef('public.accept_freight_load(uuid,uuid,boolean)'::regprocedure));
   IF position('assert_driver_freight_schedule_available' IN v_accept)=0 THEN
     RAISE EXCEPTION 'NON_MARKETPLACE_FREIGHT_ACCEPTANCE_MUST_CHECK_DRIVER_CAPACITY';
+  END IF;
+
+  v_select := lower(pg_get_functiondef('public.select_freight_proposal(uuid)'::regprocedure));
+  IF position('assert_driver_freight_schedule_available' IN v_select)=0 THEN
+    RAISE EXCEPTION 'BUYER_SELECTION_MUST_RESERVE_THE_SELECTED_DRIVER_WINDOW';
   END IF;
 
   v_update := lower(pg_get_functiondef('public.update_driver_freight_schedule(uuid,timestamptz,timestamptz)'::regprocedure));
