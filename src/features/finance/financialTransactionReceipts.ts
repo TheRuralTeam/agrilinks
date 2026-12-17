@@ -106,8 +106,13 @@ export async function downloadPaymentReconciliationReceipt(paymentIntentId: stri
     ['Revisor responsável', receipt.reviewer_id],
     ['Nota de revisão', receipt.reviewer_note ?? '—'],
   ])
-  await archiveFinancialReceipt({ receiptType: 'payment_reconciliation', entityId: receipt.reconciliation_id, receiptNumber, pdf: doc.output('blob') })
+  const pdf = doc.output('blob')
   downloadPdf(doc, `${receiptNumber}.pdf`)
+  try {
+    await archiveFinancialReceipt({ receiptType: 'payment_reconciliation', entityId: receipt.reconciliation_id, receiptNumber, pdf })
+  } catch (error) {
+    console.error('[AgriLink] O comprovativo foi descarregado, mas não foi possível arquivar a cópia privada:', error)
+  }
 }
 
 export async function downloadMarketplacePayoutReceipt(payoutId: string) {
@@ -135,6 +140,11 @@ export async function downloadMarketplacePayoutReceipt(payoutId: string) {
       ['ID do pagamento de origem', receipt.payment_intent_id],
     ],
   )
-  await archiveFinancialReceipt({ receiptType: 'marketplace_payout', entityId: receipt.payout_id, receiptNumber, pdf: doc.output('blob') })
+  const pdf = doc.output('blob')
   downloadPdf(doc, `${receiptNumber}.pdf`)
+  try {
+    await archiveFinancialReceipt({ receiptType: 'marketplace_payout', entityId: receipt.payout_id, receiptNumber, pdf })
+  } catch (error) {
+    console.error('[AgriLink] O comprovativo foi descarregado, mas não foi possível arquivar a cópia privada:', error)
+  }
 }
