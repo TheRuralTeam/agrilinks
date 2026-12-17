@@ -166,3 +166,26 @@ export async function confirmFreightReceipt(freightLoadId: string) {
   if (error) throw error
   return true
 }
+
+const PROOF_MAX=3*1024*1024, PROOF_TYPES=new Set(['application/pdf','image/jpeg','image/png','image/webp']);
+async function uploadMarketplaceProof(intentId:string,file:File){
+ if(!PROOF_TYPES.has(file.type)||file.size<=0||file.size>PROOF_MAX)throw new Error('Anexa PDF, JPG, PNG ou WebP até 3 MB.');
+ const b=new Uint8Array(await file.slice(0,12).arrayBuffer()), starts=(...s:number[])=>s.every((v,i)=>b[i]===v);
+ const valid=file.type==='application/pdf'?new TextDecoder().decode(b.slice(0,5))==='%PDF-':file.type==='image/jpeg'?starts(255,216,255):file.type==='image/png'?starts(137,80,78,71,13,10,26,10):new TextDecoder().decode(b.slice(0,4))==='RIFF'&&new TextDecoder().decode(b.slice(8,12))==='WEBP';
+ if(!valid)throw new Error('O conteúdo não corresponde ao formato declarado.');
+ const {data,error}=await supabase.auth.getUser();if(error)throw error;if(!data.user)throw new Error('AUTH_REQUIRED');
+ const ext=({'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png','image/webp':'webp'} as Record<string,string>)[file.type],path=data.user.id+'/'+intentId+'/'+crypto.randomUUID()+'.'+ext;
+ const {error:e}=await supabase.storage.from('marketplace-payment-proofs').upload(path,file,{contentType:file.type,upsert:false});if(e)throw e;return path;
+}
+export interface MarketplacePaymentProofRecord{payment_intent_id:string;pre_order_id:string;status:string;transfer_reference:string|null;note:string|null;proof_path:string|null;submitted_at:string|null}
+export async function fetchMyMarketplacePaymentProofs(ids:string[]){if(!ids.length)return[] as MarketplacePaymentProofRecord[];const {data,error}=await(supabase as any).rpc('get_my_marketplace_payment_proofs',{p_pre_order_ids:ids});if(error)throw error;return(data??[])as MarketplacePaymentProofRecord[]}
+export async function submitAuthorizedRecipientPaymentProofWithFile(intentId:string,reference:string,note:string|undefined,file:File){
+ const path=await uploadMarketplaceProof(intentId,file),{data,error}=await(supabase as any).rpc('submit_authorized_recipient_payment_proof_with_file',{p_intent_id:intentId,p_transfer_reference:reference,p_note:note??null,p_proof_path:path});
+ if(error||data!==true){const {error:cleanup}=await supabase.storage.from('marketplace-payment-proofs').remove([path]);if(cleanup)throw new Error('Falha ao limpar ficheiro temporário: '+cleanup.message);if(error)throw error;throw new Error('PAYMENT_INTENT_EXPIRED')}return true;
+}
+export async function replaceAuthorizedRecipientPaymentProof(input:{intentId:string;reference:string;note?:string;file?:File|null;previousPath?:string|null}){
+ const path=input.file?await uploadMarketplaceProof(input.intentId,input.file):null,{data,error}=await(supabase as any).rpc('replace_authorized_recipient_payment_proof',{p_intent_id:input.intentId,p_transfer_reference:input.reference,p_note:input.note??null,p_new_proof_path:path});
+ if(error||data!==true){if(path){const {error:e}=await supabase.storage.from('marketplace-payment-proofs').remove([path]);if(e)throw new Error('Falha ao limpar ficheiro temporário: '+e.message)}if(error)throw error;throw new Error('PAYMENT_PROOF_EDIT_WINDOW_CLOSED')}
+ if(path&&input.previousPath){const {error:e}=await supabase.storage.from('marketplace-payment-proofs').remove([input.previousPath]);if(e)throw new Error('A prova foi alterada, mas a versão anterior não foi removida: '+e.message)}return true;
+}
+export async function createMarketplacePaymentProofLink(path:string){const {data,error}=await supabase.storage.from('marketplace-payment-proofs').createSignedUrl(path,60);if(error)throw error;return data.signedUrl}
