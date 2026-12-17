@@ -22,6 +22,7 @@ const CHANNELS = [
 ];
 
 const emptyAccount = { id: "", display_name: "", channel: "bank_transfer", bank_name: "BFA", account_identifier: "", account_holder: "", instructions: "", max_amount: "" };
+const SUPABASE_PUBLISHABLE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9xY3JmcXRsZnF3cnh4bXNqcGFmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTgzNTU4OTcsImV4cCI6MjA3MzkzMTg5N30.VxJJBJSITRHOh5CaHSUnmjlhQN54Wf-aphDx85DVGw0";
 
 const encodeTusMetadata = (value: string) => btoa(unescape(encodeURIComponent(value)));
 
@@ -30,11 +31,7 @@ async function uploadCustodyEvidenceResumable(file: File, objectPath: string): P
   if (sessionError) throw sessionError;
   if (!session?.access_token) throw new Error("AUTH_REQUIRED_FOR_CUSTODY_EVIDENCE");
 
-  const projectUrl = new URL(supabase.supabaseUrl);
-  const projectRef = projectUrl.hostname.split(".")[0];
-  if (!projectRef) throw new Error("SUPABASE_PROJECT_HOST_UNAVAILABLE");
-
-  const endpoint = `https://${projectRef}.storage.supabase.co/storage/v1/upload/resumable`;
+  const endpoint = "https://oqcrfqtlfqwrxxmsjpaf.storage.supabase.co/storage/v1/upload/resumable";
   const metadata = [
     ["bucketName", "payment-custody-evidence"],
     ["objectName", objectPath],
@@ -46,7 +43,7 @@ async function uploadCustodyEvidenceResumable(file: File, objectPath: string): P
     method: "POST",
     headers: {
       authorization: `Bearer ${session.access_token}`,
-      apikey: supabase.supabaseKey,
+      apikey: SUPABASE_PUBLISHABLE_KEY,
       "Tus-Resumable": "1.0.0",
       "Upload-Length": String(file.size),
       "Upload-Metadata": metadata,
@@ -69,7 +66,7 @@ async function uploadCustodyEvidenceResumable(file: File, objectPath: string): P
       method: "HEAD",
       headers: {
         authorization: `Bearer ${session.access_token}`,
-        apikey: supabase.supabaseKey,
+        apikey: SUPABASE_PUBLISHABLE_KEY,
         "Tus-Resumable": "1.0.0",
       },
     });
@@ -98,7 +95,7 @@ async function uploadCustodyEvidenceResumable(file: File, objectPath: string): P
           method: "PATCH",
           headers: {
             authorization: `Bearer ${session.access_token}`,
-            apikey: supabase.supabaseKey,
+            apikey: SUPABASE_PUBLISHABLE_KEY,
             "Tus-Resumable": "1.0.0",
             "Upload-Offset": String(offset),
             "Content-Type": "application/offset+octet-stream",
@@ -214,7 +211,7 @@ export default function AdminBankAccounts() {
       if (custodyResult.error) throw custodyResult.error;
       setInstitutions((institutionResult.data || []) as Institution[]);
       setRecipients((recipientResult.data || []) as Recipient[]);
-      setCustodyRecords((custodyResult.data || []) as CustodyRecord[]);
+      setCustodyRecords((custodyResult.data || []) as unknown as CustodyRecord[]);
       setWorkflowSettings(((workflowResult.data || [])[0] || null) as WorkflowSettings | null);
     } catch (error) {
       console.error("Falha ao carregar catálogo financeiro:", error);
@@ -414,6 +411,7 @@ export default function AdminBankAccounts() {
   };
 
   const reviewCustody = async (item: Recipient, decision: "approve" | "reject" | "needs_information" | "suspend") => {
+    const custody = custodyRecords.find((record) => record.recipient_id === item.id);
     const draft = custodyDraft(item.id);
     if (!draft.reviewReference.trim() || !draft.reviewNote.trim()) {
       toast.error("Indique a referência da evidência consultada e a fundamentação da decisão.");
