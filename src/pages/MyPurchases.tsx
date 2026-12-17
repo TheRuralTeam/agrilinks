@@ -553,22 +553,69 @@ export default function MyPurchases() {
                   </div>
                 </CardHeader>
               </Card>
-              <DialogContent className="max-h-[88vh] w-[calc(100vw-1.5rem)] max-w-xl overflow-y-auto overscroll-contain p-4 sm:p-6">
+              <DialogContent className="max-h-[92vh] w-[calc(100vw-1.5rem)] max-w-2xl overflow-y-auto overscroll-contain p-4 sm:p-6">
                 <DialogHeader className="pr-8 text-left">
                   <DialogTitle className="break-words">{purchase.product_name}</DialogTitle>
                   <DialogDescription>AgriLink · Finalização da compra</DialogDescription>
                 </DialogHeader>
 
-                {purchase.status === 'accepted' && purchase.payment_status !== 'paid' && (
-                  <div className="mb-2 flex items-center gap-1.5" aria-label="Etapas da compra">
-                    {['Produto','Proposta','Pagamento','Comprovativo'].map((label,index)=>(
-                      <div key={label} className="flex min-w-0 flex-1 flex-col gap-1">
-                        <span className={`h-1.5 rounded-full ${(checkoutStep[purchase.id] ?? 1) >= index+1 ? 'bg-[#176B3A]' : 'bg-muted'}`}/>
-                        <span className="truncate text-[10px] text-muted-foreground">{label}</span>
+                {(() => {
+                  const accepted = purchase.status === 'accepted';
+                  const conditionsReady = Boolean(state?.summary?.payment_ready)
+                    || ['pending', 'processing', 'paid'].includes(purchase.payment_status || '');
+                  const paymentCommunicated = ['processing', 'paid'].includes(purchase.payment_status || '');
+                  const creditConfirmed = purchase.payment_status === 'paid';
+                  const pickupConfirmed = Boolean(receipt?.driver_pickup_confirmed_at);
+                  const deliveryEvidenceConfirmed = Boolean(receipt?.driver_delivery_confirmed_at && receipt?.evidence_submitted);
+                  const buyerReceived = Boolean(receipt?.buyer_receipt_confirmed_at);
+                  const completed = [accepted, conditionsReady, paymentCommunicated, creditConfirmed, pickupConfirmed, deliveryEvidenceConfirmed, buyerReceived];
+                  const activeIndex = completed.findIndex((done) => !done);
+                  const currentIndex = activeIndex === -1 ? 6 : activeIndex;
+                  const journeyMessage = !accepted
+                    ? 'O pedido foi enviado e aguarda a resposta do fornecedor. Ainda não deves efectuar qualquer pagamento.'
+                    : !conditionsReady
+                      ? 'A compra foi aceite. Estamos a aguardar a confirmação das condições do produto e do transporte.'
+                      : !paymentCommunicated
+                        ? 'As condições estão disponíveis. Revê o total e escolhe um método de pagamento autorizado pela AgriLink.'
+                        : !creditConfirmed
+                          ? 'O comprovativo foi comunicado. A AgriLink aguarda a confirmação independente da entrada do dinheiro na conta.'
+                          : !pickupConfirmed
+                            ? 'O crédito foi confirmado. A recolha será actualizada quando o fornecedor e o motorista registarem os respectivos passos.'
+                            : !deliveryEvidenceConfirmed
+                              ? 'A recolha foi registada. Podes acompanhar o transporte e aguardar a evidência de entrega.'
+                              : !buyerReceived
+                                ? 'A entrega foi comunicada com evidência. Confirma a recepção apenas depois de verificares o produto.'
+                                : 'A recepção foi confirmada. O percurso desta compra está concluído.';
+                  const stages = ['Pedido', 'Condições', 'Pagamento', 'Crédito', 'Recolha', 'Entrega', 'Recepção'];
+                  return (
+                    <section className="space-y-3 rounded-2xl border border-[#E1E9E1] bg-gradient-to-br from-[#F8FBF7] to-white p-4 sm:p-5" aria-label="Progresso da compra">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#397348]">Percurso da compra</p>
+                          <p className="mt-1 text-sm font-semibold text-[#244D30]">{stages[currentIndex]}</p>
+                        </div>
+                        <Badge variant={buyerReceived ? 'default' : 'outline'} className={buyerReceived ? 'bg-[#176B3A]' : 'border-[#D9CFBA] bg-[#FAF8F3] text-[#765018]'}>
+                          {buyerReceived ? 'Concluída' : `Etapa ${currentIndex + 1} de 7`}
+                        </Badge>
                       </div>
-                    ))}
-                  </div>
-                )}
+                      <div className="grid grid-cols-7 gap-1.5 sm:gap-2" role="list" aria-label="Etapas do percurso">
+                        {stages.map((label, index) => {
+                          const done = completed[index];
+                          const active = index === currentIndex;
+                          return (
+                            <div key={label} role="listitem" aria-current={active ? 'step' : undefined} className="min-w-0 text-center">
+                              <div className={`mx-auto flex h-7 w-7 items-center justify-center rounded-full border text-[11px] font-bold transition-all duration-300 sm:h-8 sm:w-8 ${done ? 'border-[#176B3A] bg-[#176B3A] text-white' : active ? 'border-[#C28A2C] bg-[#FFF7E8] text-[#765018] ring-2 ring-[#EEDCB8]' : 'border-[#D7E0D7] bg-white text-[#89938A]'}`}>
+                                {done ? <CheckCircle2 className="h-4 w-4"/> : index + 1}
+                              </div>
+                              <p className={`mt-1.5 truncate text-[9px] leading-tight sm:text-[10px] ${done || active ? 'font-semibold text-[#315B3B]' : 'text-muted-foreground'}`}>{label}</p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <p aria-live="polite" className="rounded-xl border border-[#E5EBE3] bg-white/90 px-3 py-2.5 text-xs leading-5 text-[#526052] sm:text-sm">{journeyMessage}</p>
+                    </section>
+                  );
+                })()}
 
                 <div className="space-y-4">
                   {purchase.status === 'accepted' && (checkoutStep[purchase.id] ?? (purchase.payment_status === 'paid' ? 6 : purchase.payment_status === 'processing' ? 5 : 1)) === 1 && (
