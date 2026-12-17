@@ -17,6 +17,10 @@ type Load = {
   origin_lng: number | null;
   destination_lat: number | null;
   destination_lng: number | null;
+  pickup_window_start?: string | null;
+  pickup_window_end?: string | null;
+  expected_arrival_at?: string | null;
+  route_duration_minutes?: number | null;
 };
 type Position = {
   latitude: number;
@@ -128,6 +132,12 @@ export default function BuyerFreightTracking({ load }: { load: Load }) {
         <div><p className="text-xs font-bold uppercase tracking-wide text-primary">Acompanhamento AgriLink</p><h3 className="mt-1 font-semibold">Localização do motorista</h3></div>
         <span className="rounded-full border px-2.5 py-1 text-xs font-semibold">{statusLabel[load.status] || load.status}</span>
       </div>
+      {(load.pickup_window_start || load.expected_arrival_at) && (
+        <div className="grid gap-2 rounded-xl border border-emerald-900/10 bg-emerald-50/60 p-3 text-sm sm:grid-cols-2">
+          <div><p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800/70">Janela de recolha</p><p className="mt-1 font-semibold text-emerald-950">{load.pickup_window_start ? new Date(load.pickup_window_start).toLocaleString('pt-AO',{timeZone:'Africa/Luanda',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) : 'A confirmar'}{load.pickup_window_end ? ' – ' + new Date(load.pickup_window_end).toLocaleTimeString('pt-AO',{timeZone:'Africa/Luanda',hour:'2-digit',minute:'2-digit'}) : ''}</p></div>
+          <div><p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800/70">Chegada estimada</p><p className="mt-1 font-semibold text-emerald-950">{load.expected_arrival_at ? new Date(load.expected_arrival_at).toLocaleString('pt-AO',{timeZone:'Africa/Luanda',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) : 'A calcular após definição da rota'}</p></div>
+        </div>
+      )}
       {load.status === 'in_transit' && load.supplier_handover_confirmed_at && load.driver_pickup_confirmed_at && (
         <div className="flex items-start gap-2 rounded-lg bg-muted/60 p-3 text-sm">
           {stale ? <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" /> : <RadioTower className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />}
