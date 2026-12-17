@@ -23,6 +23,12 @@ type FinancialTransaction = {
 
 const typeLabels: Record<string,string> = {
   compra: 'Compra',
+  purchase: 'Compra',
+  deposit: 'Depósito',
+  transfer: 'Transferência',
+  refund: 'Reembolso',
+  commission: 'Comissão AgriLink',
+  payout: 'Repasse',
   order_payment: 'Pagamento de compra',
   payment: 'Pagamento',
   withdrawal: 'Levantamento',
