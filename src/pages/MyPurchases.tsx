@@ -596,6 +596,19 @@ export default function MyPurchases() {
                               <select className="min-h-11 w-full rounded-md border bg-background px-3 text-sm" value={selectedRecipients[purchase.id] || ''} onChange={(event) => setSelectedRecipients((current) => ({ ...current, [purchase.id]: event.target.value }))}>
                                 <option value="">Seleccionar opção</option>
                                 {state.recipients.map((recipient) => <option key={recipient.id} value={recipient.id}>{recipient.display_name} · {recipient.channel.replace(/_/g, ' ')}</option>)}
+                                {[
+                                  { channel: 'bank_transfer', label: 'Transferência bancária' },
+                                  { channel: 'multicaixa_express', label: 'Multicaixa Express' },
+                                  { channel: 'unitel_money', label: 'Unitel Money' },
+                                  { channel: 'afrimoney', label: 'Afrimoney' },
+                                  { channel: 'paypay', label: 'PayPay' },
+                                  { channel: 'p2p', label: 'Agente P2P' },
+                                ].filter((method) => !state.recipients.some((recipient) => recipient.channel === method.channel))
+                                  .map((method) => (
+                                    <option key={`unavailable-${method.channel}`} value={`unavailable:${method.channel}`} disabled>
+                                      {method.label} — indisponível (aguarda configuração e validação)
+                                    </option>
+                                  ))}
                               </select>
                               <Button className="min-h-11" onClick={() => void createPayment(purchase)} disabled={!selectedRecipients[purchase.id] || busyId === purchase.id || Boolean(paymentDrafts[purchase.id])}>{busyId === purchase.id ? 'A preparar…' : paymentDrafts[purchase.id] ? 'Instruções já geradas' : 'Gerar instruções seguras'}</Button>
                             </div>
