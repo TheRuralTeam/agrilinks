@@ -225,7 +225,6 @@ export default function AdminFinanceControl() {
       )}
       {errorMessage && <div role="alert" className="rounded-md border border-destructive/40 p-4 text-sm text-destructive">{errorMessage}</div>}
 
-      <>
       <Card>
         <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Clock3 className="h-4 w-4" />Candidaturas de beneficiários</CardTitle><p className="text-xs text-muted-foreground">A aprovação valida a candidatura, mas não activa o operador. A activação exige KYC mais recente aprovado e conta bancária verificada independentemente.</p></CardHeader>
         <CardContent className="space-y-4">
