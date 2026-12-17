@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AlertTriangle, Clock3, MapPin, RadioTower } from 'lucide-react';
 import { supabase } from '../integrations/supabase/client';
 import { FreightRouteMap } from './FreightRouteMap';
+import { calculateFreightRoute, type FreightRoute } from '../lib/freightGeo';
 
 type Load = {
   id: string;
@@ -41,6 +42,8 @@ export default function BuyerFreightTracking({ load }: { load: Load }) {
   const [loading, setLoading] = useState(true);
   const [lastCheck, setLastCheck] = useState<string | null>(null);
   const [readError, setReadError] = useState(false);
+  const [roadRoute, setRoadRoute] = useState<FreightRoute | null>(null);
+  const [routeError, setRouteError] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -96,6 +99,21 @@ export default function BuyerFreightTracking({ load }: { load: Load }) {
     };
   }, [load.id, load.status, load.supplier_handover_confirmed_at, load.driver_pickup_confirmed_at, load.driver_delivery_confirmed_at]);
 
+  useEffect(() => {
+    const originPoint: [number, number] | null = load.origin_lat != null && load.origin_lng != null ? [load.origin_lat, load.origin_lng] : null;
+    const destinationPoint: [number, number] | null = load.destination_lat != null && load.destination_lng != null ? [load.destination_lat, load.destination_lng] : null;
+    if (load.status !== 'in_transit' || !originPoint || !destinationPoint) {
+      setRoadRoute(null);
+      setRouteError(false);
+      return;
+    }
+    const controller = new AbortController();
+    void calculateFreightRoute(originPoint, destinationPoint, controller.signal)
+      .then(route => { setRoadRoute(route); setRouteError(false); })
+      .catch(() => { if (!controller.signal.aborted) { setRoadRoute(null); setRouteError(true); } });
+    return () => controller.abort();
+  }, [load.id, load.status, load.origin_lat, load.origin_lng, load.destination_lat, load.destination_lng]);
+
   const capturedAt = position ? new Date(position.captured_at || position.recorded_at) : null;
   const receivedAt = position ? new Date(position.received_at || position.recorded_at) : null;
   const ageMs = capturedAt ? Math.max(0, Date.now() - capturedAt.getTime()) : null;
@@ -123,10 +141,12 @@ export default function BuyerFreightTracking({ load }: { load: Load }) {
         </div>
       )}
       {origin || destination || driverPoint ? (
-        <FreightRouteMap origin={origin} destination={destination} driverLocation={driverPoint} height={300} />
+        <FreightRouteMap origin={origin} destination={destination} route={roadRoute} driverLocation={driverPoint} height={420} />
       ) : (
         <div className="grid min-h-36 place-items-center rounded-lg bg-muted/40 text-center text-sm text-muted-foreground"><MapPin className="mb-2 h-5 w-5" />Coordenadas da rota ainda não disponíveis.</div>
       )}
+      {load.status === 'in_transit' && roadRoute && <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3"><div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Percurso por estrada</p><p className="mt-1 font-semibold">{roadRoute.distanceKm.toFixed(1)} km</p></div><div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Duração estimada</p><p className="mt-1 font-semibold">{Math.floor(roadRoute.durationMinutes / 60) ? `${Math.floor(roadRoute.durationMinutes / 60)} h ` : ''}{roadRoute.durationMinutes % 60} min</p></div><div className="col-span-2 rounded-lg bg-muted/40 p-3 sm:col-span-1"><p className="text-xs text-muted-foreground">Previsão calculada</p><p className="mt-1 font-semibold">Com base no percurso rodoviário</p></div></div>}
+      {routeError && <p className="text-xs text-muted-foreground">Não foi possível calcular o trajecto rodoviário agora. O mapa mantém os pontos reais de origem, destino e GPS sem desenhar um percurso estimado.</p>}
       {position && (
         <div className="grid gap-2 text-sm sm:grid-cols-3">
           <div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Última posição</p><p className="mt-1 font-medium tabular-nums">{position.latitude.toFixed(5)}, {position.longitude.toFixed(5)}</p></div>
