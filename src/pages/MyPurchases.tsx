@@ -445,7 +445,7 @@ export default function MyPurchases() {
   const openPurchase = (purchase: Purchase) => {
     setOpenPurchaseId(purchase.id)
     const canPay = purchase.status === 'accepted' && ['unpaid', 'failed', null].includes(purchase.payment_status)
-    const step = purchase.payment_status === 'paid' ? 6 : purchase.payment_status === 'processing' ? 5 : 1
+    const step = purchase.payment_status === 'paid' ? 6 : purchase.payment_status === 'processing' ? 5 : purchase.payment_status === 'pending' ? 7 : 1
     setCheckoutStep((current) => ({ ...current, [purchase.id]: step }))
     if (canPay) void openPaymentOptions(purchase)
   }
@@ -670,6 +670,12 @@ export default function MyPurchases() {
                         </div>
                       )}
                     </section>
+                  )}
+
+                  {purchase.payment_status === 'pending' && (
+                    <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                      Já existe um pagamento pendente para esta compra. Não faças outra transferência; aguarda a actualização da AgriLink.
+                    </p>
                   )}
 
                   {purchase.payment_status === 'paid' && (
