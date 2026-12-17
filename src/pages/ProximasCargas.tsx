@@ -19,6 +19,7 @@ import {
 import 'leaflet/dist/leaflet.css';
 import { FreightRouteMap, FreightPointSelection } from '../components/FreightRouteMap';
 import { FreightDeliveryEvidenceDialog } from '../components/freight/FreightDeliveryEvidenceDialog';
+import MarketplaceJourneyDialog from '../components/marketplace/MarketplaceJourneyDialog';
 import SupplierHandoverEvidenceViewer from '../components/SupplierHandoverEvidenceViewer';
 import { supabase } from '../integrations/supabase/client';
 import { useAuth } from '../contexts/AuthContext';
@@ -64,6 +65,9 @@ interface FreightLoad {
   destination_lng: number | null;
   in_transit_at: string | null;
   supplier_handover_confirmed_at: string | null;
+  driver_pickup_confirmed_at: string | null;
+  driver_delivery_confirmed_at: string | null;
+  buyer_receipt_confirmed_at: string | null;
 }
 
 interface DriverVehicle {
@@ -182,6 +186,7 @@ const ProximasCargas = () => {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [deliveryEvidenceLoadId, setDeliveryEvidenceLoadId] = useState<string | null>(null);
+  const [journeyLoadId, setJourneyLoadId] = useState<string | null>(null);
   const [quoteDraftLoadId, setQuoteDraftLoadId] = useState<string | null>(null);
   const [quotePriceMethod, setQuotePriceMethod] = useState<'suggested' | 'manual'>('suggested');
   const [driverVehicles, setDriverVehicles] = useState<DriverVehicle[]>([]);
@@ -364,7 +369,7 @@ const ProximasCargas = () => {
       const pageSize = 500;
 
       for (let offset = 0; ; offset += pageSize) {
-        let request = supabase.from('freight_loads').select('id,vehicle_id,pre_order_id,created_by,product_name,weight_kg,origin_label,destination_label,pickup_date,offered_price,currency,status,driver_id,driver_quote_status,driver_offered_price,buyer_quote_approved,supplier_quote_approved,notes,origin_lat,origin_lng,destination_lat,destination_lng,in_transit_at,supplier_handover_confirmed_at');
+        let request = supabase.from('freight_loads').select('id,vehicle_id,pre_order_id,created_by,product_name,weight_kg,origin_label,destination_label,pickup_date,offered_price,currency,status,driver_id,driver_quote_status,driver_offered_price,buyer_quote_approved,supplier_quote_approved,notes,origin_lat,origin_lng,destination_lat,destination_lng,in_transit_at,supplier_handover_confirmed_at,driver_pickup_confirmed_at,driver_delivery_confirmed_at,buyer_receipt_confirmed_at');
 
         // Filter before pagination so unrelated historical loads cannot hide
         // dispatchable requests from the driver's first page.
@@ -1725,9 +1730,10 @@ const ProximasCargas = () => {
                 )}
 
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
+                  <button type="button" onClick={() => setJourneyLoadId(load.id)} style={{ display: 'inline-flex', alignItems: 'center', gap: 7, minHeight: 38, padding: '0 11px', border: `1px solid ${T.green}`, borderRadius: 12, background: T.g50, color: T.green, fontFamily: FONT, fontSize: 12, fontWeight: 800, cursor: 'pointer' }}>Acompanhar operação</button>
                   <button
                     type="button"
-                    onClick={() => void downloadFreightLoadPdf(load)}
+                    onClick={() => void downloadFreightLoadPdf(load)
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -2264,6 +2270,33 @@ const ProximasCargas = () => {
           </section>
         </div>
       )}
+      {journeyLoadId && (() => {
+        const load = loads.find(item => item.id === journeyLoadId);
+        if (!load) return null;
+        const pickup = Boolean(load.driver_pickup_confirmed_at);
+        const delivery = Boolean(load.driver_delivery_confirmed_at);
+        const moving = load.status === 'in_transit' || delivery;
+        return <MarketplaceJourneyDialog
+          open
+          onOpenChange={open => { if (!open) setJourneyLoadId(null); }}
+          role="driver"
+          title={load.product_name}
+          reference={`Carga ${load.id.slice(0, 8)} · ${Number(load.weight_kg).toLocaleString('pt-AO')} kg`}
+          status={STATUS_LABEL[load.status] || load.status}
+          state={{
+            orderAccepted: load.driver_id === user?.id,
+            paymentConfirmed: pickup || moving || delivery,
+            pickupReady: pickup || moving || delivery,
+            supplierHandover: Boolean(load.supplier_handover_confirmed_at),
+            driverPickup: pickup,
+            inTransit: moving,
+            deliveryEvidence: delivery,
+            buyerReceipt: Boolean(load.buyer_receipt_confirmed_at),
+          }}
+        >
+          <p className="text-sm text-muted-foreground">O motorista pode aceitar a carga, confirmar a recolha e submeter a prova de entrega. A confirmação bancária é independente; a recepção final só pode ser confirmada pelo comprador.</p>
+        </MarketplaceJourneyDialog>;
+      })()}
       {deliveryEvidenceLoadId && user?.id && (
         <FreightDeliveryEvidenceDialog
           freightLoadId={deliveryEvidenceLoadId}
