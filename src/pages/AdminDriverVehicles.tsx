@@ -112,7 +112,9 @@ export default function AdminDriverVehicles() {
       toast.success(status === 'approved' ? 'Veículo aprovado.' : status === 'rejected' ? 'Veículo rejeitado.' : 'Verificação reaberta.')
       await load()
     } catch (error) {
-      toast.error('Não foi possível actualizar o veículo', { description: error instanceof Error ? error.message : 'A revisão não foi concluída.' })
+      const apiError = error && typeof error === 'object' ? error as { message?: string; details?: string; hint?: string; code?: string } : null
+      const description = [apiError?.message, apiError?.details, apiError?.hint].filter(Boolean).join(' · ') || 'A revisão não foi concluída.'
+      toast.error('Não foi possível actualizar o veículo', { description: apiError?.code ? `${description} (código ${apiError.code})` : description })
     } finally { setBusyId(null) }
   }
 
@@ -152,9 +154,10 @@ export default function AdminDriverVehicles() {
         ]
         const missingDocs = documents.filter((document) => !document.path).map((document) => document.label)
         if (!row.photo_paths?.length) missingDocs.push('Pelo menos uma fotografia do veículo')
+        const unavailableDocs = documents.filter((document) => document.path && !signedUrls[document.path]).map((document) => document.label)
         const safetyValid = row.brakes_ok && row.tires_ok && row.lights_ok && row.body_condition !== 'needs_attention'
           && !isExpired(row.inspection_valid_until) && !isExpired(row.insurance_valid_until) && !isExpired(row.maintenance_valid_until)
-        const canApprove = missingDocs.length === 0 && documents.length >= 4 && documents.every((document) => Boolean(document.path && signedUrls[document.path]))
+        const canApprove = missingDocs.length === 0 && unavailableDocs.length === 0 && documents.length >= 4 && documents.every((document) => Boolean(document.path && signedUrls[document.path]))
           && safetyValid && row.photo_paths.length >= 1 && row.photo_paths.length <= 6
         return <Card key={row.id}>
           <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
@@ -190,7 +193,9 @@ export default function AdminDriverVehicles() {
                 </div> : <p className="text-xs text-muted-foreground">Não submetido</p>}
               </div>)}
             </div>
-            {missingDocs.length > 0 && row.verification_status === 'pending_review' && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">A verificação aguarda documentação do motorista: {missingDocs.join(', ')}. A aprovação fica bloqueada até os documentos e fotografias serem submetidos.</p>}
+            {missingDocs.length > 0 && row.verification_status === 'pending_review' && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">A aprovação está bloqueada. Peça ao motorista para editar o veículo e submeter: {missingDocs.join(', ')}. Depois de guardar, actualize esta lista para rever os ficheiros.</p>}
+            {unavailableDocs.length > 0 && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Não foi possível abrir estes ficheiros privados: {unavailableDocs.join(', ')}. A aprovação permanece bloqueada até o acesso aos ficheiros ser recuperado.</p>}
+            {!safetyValid && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">A aprovação também exige travões, pneus, luzes, carroçaria, inspecção, seguro e manutenção em condições válidas.</p>}
             {row.reviewed_at && <p className="text-xs text-muted-foreground">Última decisão: {dateTimeLabel(row.reviewed_at)} · {people[row.reviewed_by || '']?.full_name || 'Administrador'} · {row.review_notes || 'Sem observações'}</p>}
             {(history[row.id] ?? []).length > 0 && <details className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">Histórico de verificações ({history[row.id].length})</summary>
               <div className="mt-3 space-y-3">{history[row.id].map((entry) => <div key={entry.id} className="border-l-2 pl-3 text-xs">
