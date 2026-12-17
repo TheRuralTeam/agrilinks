@@ -189,7 +189,7 @@ export async function submitAuthorizedRecipientPaymentProofWithFile(intentId:str
 }
 export async function replaceAuthorizedRecipientPaymentProof(input:{intentId:string;reference:string;note?:string;file?:File|null;previousPath?:string|null}){
  const path=input.file?await uploadMarketplaceProof(input.intentId,input.file):null,{data,error}=await(supabase as any).rpc('replace_authorized_recipient_payment_proof',{p_intent_id:input.intentId,p_transfer_reference:input.reference,p_note:input.note??null,p_new_proof_path:path});
- if(error||data!==true){if(path){const {error:e}=await supabase.storage.from('marketplace-payment-proofs').remove([path]);if(e)throw new Error('Falha ao limpar ficheiro temporário: '+e.message)}if(error)throw error;throw new Error('PAYMENT_PROOF_EDIT_WINDOW_CLOSED')}
+ if(error||data!==true){if(path){const {error:e}=await supabase.storage.from('marketplace-payment-proofs').remove([path]);if(e)throw new Error('Falha ao limpar ficheiro temporário: '+e.message)}if(error)throw error;throw new Error('PAYMENT_PROOF_EDIT_LOCKED_AFTER_REVIEW')}
  if(path&&input.previousPath){const {error:e}=await supabase.storage.from('marketplace-payment-proofs').remove([input.previousPath]);if(e)throw new Error('A prova foi alterada, mas a versão anterior não foi removida: '+e.message)}return true;
 }
 export async function createMarketplacePaymentProofLink(path:string){const {data,error}=await supabase.storage.from('marketplace-payment-proofs').createSignedUrl(path,60);if(error)throw error;return data.signedUrl}
