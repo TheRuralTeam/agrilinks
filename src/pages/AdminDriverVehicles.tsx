@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, CheckCircle2, ExternalLink, FileText, Image as ImageIcon, RefreshCw, ShieldAlert, Truck, XCircle } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, ExternalLink, FileText, RefreshCw, ShieldAlert, Truck, XCircle } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Badge } from '../components/ui/badge'
@@ -68,8 +68,7 @@ export default function AdminDriverVehicles() {
       ]).filter((path): path is string => Boolean(path)))]
       const urlEntries = await Promise.all(paths.map(async (path) => {
         const { data: signed, error: signedError } = await supabase.storage.from('driver-vehicle-documents').createSignedUrl(path, 600)
-        if (signedError) throw signedError
-        return [path, signed.signedUrl] as const
+        return [path, signedError ? '' : signed?.signedUrl ?? ''] as const
       }))
       setSignedUrls(Object.fromEntries(urlEntries))
     } catch (error) {
@@ -152,6 +151,7 @@ export default function AdminDriverVehicles() {
           ...(row.photo_paths ?? []).map((path, index) => ({ label: `Fotografia ${index + 1}`, path })),
         ]
         const missingDocs = documents.filter((document) => !document.path).map((document) => document.label)
+        if (!row.photo_paths?.length) missingDocs.push('Pelo menos uma fotografia do veículo')
         const safetyValid = row.brakes_ok && row.tires_ok && row.lights_ok && row.body_condition !== 'needs_attention'
           && !isExpired(row.inspection_valid_until) && !isExpired(row.insurance_valid_until) && !isExpired(row.maintenance_valid_until)
         const canApprove = missingDocs.length === 0 && documents.length >= 4 && documents.every((document) => Boolean(document.path && signedUrls[document.path]))
