@@ -51,7 +51,7 @@ BEGIN
 
   v_helper := lower(pg_get_functiondef('private.assert_driver_freight_schedule_available(uuid,uuid,timestamptz,timestamptz,integer,integer,integer)'::regprocedure));
   IF position('pg_advisory_xact_lock' IN v_helper)=0
-    OR position('tstzrange' IN v_helper)=0
+    OR position('greatest(' IN v_helper)=0
     OR position('p_pickup_end' IN v_helper)=0
     OR position('schedule_buffer_before_minutes' IN v_helper)=0
     OR position('schedule_buffer_after_minutes' IN v_helper)=0
