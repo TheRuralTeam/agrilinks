@@ -2060,7 +2060,7 @@ const ProximasCargas = () => {
                           onClick={() => {
                             setDeliveryCommitmentAccepted(false);
                             setQuoteDraftLoadId(load.id);
-                            const scheduledAt = myFreightProposals[load.id].pickup_window_start || load.pickup_window_start;
+                            const scheduledAt = myFreightProposals[load.id]?.pickup_window_start || load.pickup_window_start;
                             const scheduled = scheduledAt ? new Date(scheduledAt) : null;
                             const parts = scheduled ? new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Luanda',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(scheduled) : [];
                             const part = (type:string) => parts.find(item=>item.type===type)?.value || '';
