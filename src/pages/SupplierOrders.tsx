@@ -803,6 +803,7 @@ export default function SupplierOrders() {
           onOpenChange={open => { if (!open) setJourneyOrderId(null); }}
           role="supplier"
           freightLoadId={load?.id ?? ''}
+          preOrderId={order.id}
           onRefresh={refreshJourney}
           title={order.product_name}
           reference={`Pedido ${order.id.slice(0, 8)} · ${Number(order.quantity).toLocaleString('pt-AO')} ${order.product_unit_snapshot || 'unidades'}`}
