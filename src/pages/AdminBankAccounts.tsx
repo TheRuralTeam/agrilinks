@@ -314,7 +314,7 @@ export default function AdminBankAccounts() {
       });
       if (error) throw error;
       const result = Array.isArray(data) ? data[0] : data;
-      const expected = decision === "approve" ? (custody?.custody_review_status === "awaiting_second_review" ? "approved" : "awaiting_second_review") : decision === "reject" ? "rejected" : decision;
+      const expected = decision === "approve" ? (custody?.custody_review_status === "awaiting_second_review" ? "approved" : "awaiting_second_review") : decision === "reject" ? "rejected" : decision === "suspend" ? "suspended" : decision;
       if (!result || result.review_status !== expected) throw new Error("CUSTODY_REVIEW_RESULT_NOT_CONFIRMED");
       toast.success(decision === "approve" ? (result.review_status === "awaiting_second_review" ? "Primeira aprovação registada. Aguarda um segundo administrador." : "Segunda aprovação confirmada. Custódia aprovada.") : decision === "reject" ? (result.review_status === "rejected" && custody?.custody_review_status === "awaiting_second_review" ? "Segunda aprovação reprovada. A primeira decisão foi preservada e o destino continua bloqueado." : "Custódia rejeitada na primeira revisão e destino desactivado.") : decision === "suspend" ? "Custódia suspensa e destino desactivado." : "Informação adicional solicitada; destino permanece indisponível.");
       setCustodyDrafts((v) => ({ ...v, [item.id]: { ...draft, reviewReference: "", reviewNote: "" } }));
