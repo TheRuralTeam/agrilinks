@@ -9,7 +9,7 @@ A agenda é baseada em janelas horárias e duração das viagens. Uma carga futu
 - Janela de recolha: máximo de 4 horas; a proposta do motorista usa 2 horas por defeito.
 - Duração de rota: calculada a partir do percurso rodoviário usado na proposta.
 - Margens de segurança padrão: 60 minutos antes e 120 minutos depois.
-- Cargas em trânsito recebem uma margem adicional mínima de 4 horas se a ETA planeada já tiver passado, até haver confirmação de conclusão.
+- Cargas em trânsito mantêm a disponibilidade bloqueada até à maior entre a ETA planeada e quatro horas a partir do momento actual, até haver confirmação de conclusão.
 
 ## Verificação de capacidade
 
