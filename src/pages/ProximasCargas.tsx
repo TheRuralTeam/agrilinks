@@ -51,6 +51,9 @@ interface FreightLoad {
   origin_label: string;
   destination_label: string;
   pickup_date: string | null;
+  pickup_window_start?: string | null;
+  pickup_window_end?: string | null;
+  expected_arrival_at?: string | null;
   route_duration_minutes?: number | null;
   offered_price: number | null;
   currency: string;
@@ -230,6 +233,9 @@ const ProximasCargas = () => {
   const [origin, setOrigin] = useState<FreightCoordinate | null>(null);
   const [destination, setDestination] = useState<FreightCoordinate | null>(null);
   const [pickupDate, setPickupDate] = useState('');
+  const [pickupTime, setPickupTime] = useState('08:00');
+  const [quotePickupDate, setQuotePickupDate] = useState('');
+  const [quotePickupTime, setQuotePickupTime] = useState('08:00');
   const [offeredPrice, setOfferedPrice] = useState('');
   const [notes, setNotes] = useState('');
   const [pointSelection, setPointSelection] = useState<FreightPointSelection>('origin');
@@ -372,7 +378,7 @@ const ProximasCargas = () => {
       const pageSize = 500;
 
       for (let offset = 0; ; offset += pageSize) {
-        let request = supabase.from('freight_loads').select('id,vehicle_id,pre_order_id,created_by,product_name,weight_kg,origin_label,destination_label,pickup_date,route_duration_minutes,offered_price,currency,status,driver_id,driver_quote_status,driver_offered_price,buyer_quote_approved,supplier_quote_approved,notes,origin_lat,origin_lng,destination_lat,destination_lng,in_transit_at,supplier_handover_confirmed_at,driver_pickup_confirmed_at,driver_delivery_confirmed_at,buyer_receipt_confirmed_at');
+        let request = supabase.from('freight_loads').select('id,vehicle_id,pre_order_id,created_by,product_name,weight_kg,origin_label,destination_label,pickup_date,pickup_window_start,pickup_window_end,expected_arrival_at,route_duration_minutes,offered_price,currency,status,driver_id,driver_quote_status,driver_offered_price,buyer_quote_approved,supplier_quote_approved,notes,origin_lat,origin_lng,destination_lat,destination_lng,in_transit_at,supplier_handover_confirmed_at,driver_pickup_confirmed_at,driver_delivery_confirmed_at,buyer_receipt_confirmed_at');
 
         // Filter before pagination so unrelated historical loads cannot hide
         // dispatchable requests from the driver's first page.
@@ -591,6 +597,8 @@ const ProximasCargas = () => {
       destination_lat: destination[0],
       destination_lng: destination[1],
       pickup_date: pickupDate || null,
+      pickup_window_start: pickupDate ? new Date(pickupDate + 'T' + (pickupTime || '08:00') + ':00+01:00').toISOString() : null,
+      pickup_window_end: pickupDate ? new Date(new Date(pickupDate + 'T' + (pickupTime || '08:00') + ':00+01:00').getTime() + 2 * 60 * 60 * 1000).toISOString() : null,
       offered_price: offeredPrice ? Number(offeredPrice) : null,
       currency: 'Kz',
       status: 'available',
@@ -612,6 +620,7 @@ const ProximasCargas = () => {
     setOrigin(null);
     setDestination(null);
     setPickupDate('');
+    setPickupTime('08:00');
     setOfferedPrice('');
     setNotes('');
     setRoutePreview(null);
@@ -966,6 +975,11 @@ const ProximasCargas = () => {
 
       // Keep each proposal's snapped route private to that proposal. Do not
       // mutate the shared freight_loads route while competing drivers quote.
+      const pickupStart = new Date(quotePickupDate + 'T' + quotePickupTime + ':00+01:00');
+      const pickupEnd = new Date(pickupStart.getTime() + 2 * 60 * 60 * 1000);
+      if (!quotePickupDate || !quotePickupTime || Number.isNaN(pickupStart.getTime()) || pickupStart.getTime() < Date.now() + 15 * 60 * 1000 || pickupStart.getTime() > Date.now() + 180 * 24 * 60 * 60 * 1000) {
+        throw new Error('Escolhe uma data e hora de recolha futura, entre 15 minutos e 180 dias.');
+      }
       const route = await calculateFreightRoute(originPoint, destinationPoint);
       if (route.originSnapDistanceKm > 25 || route.destinationSnapDistanceKm > 25) {
         throw new Error('A estrada mais próxima está a mais de 25 km de um dos pontos GPS. Corrija a localização da recolha ou do destino antes de enviar a proposta.');
@@ -985,6 +999,8 @@ const ProximasCargas = () => {
         p_snapped_origin_lng: route.snappedOrigin[1],
         p_snapped_destination_lat: route.snappedDestination[0],
         p_snapped_destination_lng: route.snappedDestination[1],
+        p_pickup_window_start: pickupStart.toISOString(),
+        p_pickup_window_end: pickupEnd.toISOString(),
         p_driver_commitment_confirmed: true,
       } as never);
       if (error) throw error;
@@ -1457,13 +1473,11 @@ const ProximasCargas = () => {
                 <label
                   style={{ display: 'grid', gap: 5, color: T.mid, fontSize: 12, fontWeight: 700 }}
                 >
-                  Data de recolha
-                  <input
-                    type="date"
-                    value={pickupDate}
-                    onChange={(event) => setPickupDate(event.target.value)}
-                    style={formInputStyle}
-                  />
+                  Data e hora de recolha
+                  <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr', gap: 8 }}>
+                    <input aria-label="Data de recolha" type="date" value={pickupDate} onChange={(event) => setPickupDate(event.target.value)} style={formInputStyle} />
+                    <input aria-label="Hora de recolha" type="time" value={pickupTime} onChange={(event) => setPickupTime(event.target.value)} style={formInputStyle} />
+                  </div>
                 </label>
                 <label
                   style={{ display: 'grid', gap: 5, color: T.mid, fontSize: 12, fontWeight: 700 }}
@@ -1621,7 +1635,7 @@ const ProximasCargas = () => {
         </section>
       )}
 
-      {tab === 'agenda' ? <div className="px-4 pb-4"><DriverFreightCalendar loads={loads.filter(load => load.driver_id === user?.id).map(load => ({ id: load.id, driver_id: load.driver_id, product_name: load.product_name, origin_label: load.origin_label, destination_label: load.destination_label, pickup_date: load.pickup_date, route_duration_minutes: load.route_duration_minutes, status: load.status, weight_kg: load.weight_kg }))}/></div> : <main className="grid grid-cols-1 gap-3 px-4 lg:grid-cols-2" style={{ paddingBottom: 16 }}>
+      {tab === 'agenda' ? <div className="px-4 pb-4"><DriverFreightCalendar loads={loads.filter(load => load.driver_id === user?.id).map(load => ({ id: load.id, driver_id: load.driver_id, product_name: load.product_name, origin_label: load.origin_label, destination_label: load.destination_label, pickup_date: load.pickup_date, pickup_window_start: load.pickup_window_start, pickup_window_end: load.pickup_window_end, expected_arrival_at: load.expected_arrival_at, route_duration_minutes: load.route_duration_minutes, status: load.status, weight_kg: load.weight_kg }))}/></div> : <main className="grid grid-cols-1 gap-3 px-4 lg:grid-cols-2" style={{ paddingBottom: 16 }}>
         {loading && (
           <div style={{ display: 'flex', justifyContent: 'center', padding: 48, color: T.muted }}>
             <Loader compact />
@@ -2046,6 +2060,11 @@ const ProximasCargas = () => {
                           onClick={() => {
                             setDeliveryCommitmentAccepted(false);
                             setQuoteDraftLoadId(load.id);
+                            const scheduled = load.pickup_window_start ? new Date(load.pickup_window_start) : null;
+                            const parts = scheduled ? new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Luanda',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(scheduled) : [];
+                            const part = (type:string) => parts.find(item=>item.type===type)?.value || '';
+                            setQuotePickupDate(scheduled ? part('year')+'-'+part('month')+'-'+part('day') : load.pickup_date || new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Luanda'}).format(new Date()));
+                            setQuotePickupTime(scheduled ? part('hour')+':'+part('minute') : '08:00');
                             setQuotePriceMethod(myFreightProposals[load.id].price_method);
                             setManualQuotePrice(String(myFreightProposals[load.id].price));
                             setVehicleDraftLoadId(load.id);
@@ -2072,7 +2091,7 @@ const ProximasCargas = () => {
                         <button
                           type="button"
                           disabled={busyId === load.id}
-                          onClick={() => { setDeliveryCommitmentAccepted(false); setEditingVehicleId(null); setQuoteDraftLoadId(load.id); setQuotePriceMethod('suggested'); setManualQuotePrice(''); setVehicleDraftLoadId(load.id); setVehicleDraftAction('quote'); setShowNewVehicle(false); }}
+                          onClick={() => { setDeliveryCommitmentAccepted(false); setEditingVehicleId(null); setQuoteDraftLoadId(load.id); const scheduled = load.pickup_window_start ? new Date(load.pickup_window_start) : null; const parts = scheduled ? new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Luanda',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(scheduled) : []; const part = (type:string) => parts.find(item=>item.type===type)?.value || ''; setQuotePickupDate(scheduled ? part('year')+'-'+part('month')+'-'+part('day') : load.pickup_date || new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Luanda'}).format(new Date())); setQuotePickupTime(scheduled ? part('hour')+':'+part('minute') : '08:00'); setQuotePriceMethod('suggested'); setManualQuotePrice(''); setVehicleDraftLoadId(load.id); setVehicleDraftAction('quote'); setShowNewVehicle(false); }}
                           style={{ width: '100%', padding: '12px 16px', borderRadius: 12, border: 'none', background: tooHeavy ? T.rule : T.green, color: tooHeavy ? T.muted : T.white, fontFamily: FONT, fontSize: 14, fontWeight: 800, cursor: 'pointer' }}
                         >
                           {capacityUnavailable ? 'Regista ou selecciona o veículo' : tooHeavy ? 'Capacidade insuficiente' : load.driver_quote_status === 'rejected' ? 'Rever preço e enviar proposta' : 'Propor preço do transporte'}
@@ -2096,6 +2115,11 @@ const ProximasCargas = () => {
                             {Number(manualQuotePrice) > 0 && <p style={{ margin: 0, fontSize: 11, color: T.muted }}>Comissão AgriLink (8%): {money(Number(manualQuotePrice) * 0.08, load.currency)} · líquido estimado: {money(Number(manualQuotePrice) * 0.92, load.currency)}.</p>}
                           </div>
                         )}
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                          <label style={{ display: 'grid', gap: 5, fontSize: 11, fontWeight: 800, color: T.ink }}>Data de recolha<input type="date" value={quotePickupDate} min={new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Luanda'}).format(new Date())} onChange={event=>setQuotePickupDate(event.target.value)} style={formInputStyle}/></label>
+                          <label style={{ display: 'grid', gap: 5, fontSize: 11, fontWeight: 800, color: T.ink }}>Hora de recolha<input type="time" value={quotePickupTime} onChange={event=>setQuotePickupTime(event.target.value)} style={formInputStyle}/></label>
+                        </div>
+                        <p style={{ margin: 0, fontSize: 11, color: T.muted }}>A proposta inclui uma janela de recolha de duas horas. A agenda verifica duração da viagem e intervalos de segurança, sem bloquear dias inteiros.</p>
                         <label style={{ display: 'flex', alignItems: 'flex-start', gap: 9, padding: 10, border: `1px solid ${T.rule}`, borderRadius: 10, background: T.white, fontSize: 11, lineHeight: 1.5, color: T.ink }}>
                           <input type="checkbox" checked={deliveryCommitmentAccepted} onChange={(event) => setDeliveryCommitmentAccepted(event.target.checked)} style={{ marginTop: 2 }} />
                           <span>Confirmo que tenho disponibilidade para cumprir esta entrega e todas as que aceitar. Comprometo-me a utilizar apenas veículos com manutenção, inspecção, seguro e condições de segurança válidas.</span>
