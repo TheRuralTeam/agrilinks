@@ -111,10 +111,10 @@ const purchaseGroup=(p:Pick<Purchase,'id'|'status'|'payment_status'>,proposals:F
  return'a_aguardar_resposta';
 };
 const groupStyle:Record<PurchaseGroup,{label:string;card:string;badge:string}>={
- pagamento_comunicado:{label:'Pagamento comunicado',card:'border-[#F2A030] bg-[#FFF4D6]/70',badge:'border-[#F2A030] bg-[#FFF4D6] text-[#1E2A24]'},
+ pagamento_comunicado:{label:'Pagamento comunicado',card:'border-[#D9CFBA] border-l-4 border-l-[#C28A2C] bg-[#FAF8F3]',badge:'border-[#E6D6B5] bg-[#F7F1E5] text-[#765018]'},
  aceites:{label:'Aceites',card:'border-[#08803C]/40 bg-[#E8F5EC]/50',badge:'border-[#08803C]/40 bg-[#E8F5EC] text-[#06582C]'},
  a_aguardar_resposta:{label:'A aguardar resposta',card:'border-[#D7E0D7] bg-background',badge:'border-[#D7E0D7] bg-background text-[#515A53]'},
- a_aguardar_proposta:{label:'A aguardar proposta',card:'border-[#F2A030]/70 bg-[#FFF4D6]/35',badge:'border-[#F2A030]/70 bg-[#FFF4D6]/70 text-[#1E2A24]'},
+ a_aguardar_proposta:{label:'A aguardar proposta',card:'border-[#D7E0D7] bg-background',badge:'border-[#D7E0D7] bg-background text-[#515A53]'},
  recusadas:{label:'Recusadas',card:'border-[#E5482F]/40 bg-[#FDE8E7]/50',badge:'border-[#E5482F]/40 bg-[#FDE8E7] text-[#A1241B]'},
  pagamento_confirmado:{label:'Pagamento confirmado',card:'border-[#08803C] bg-[#E8F5EC]/75',badge:'border-[#08803C] bg-[#E8F5EC] text-[#06582C]'},
  concluidas:{label:'Concluídas',card:'border-[#06582C] bg-[#E8F5EC]',badge:'border-[#06582C] bg-[#06582C] text-white'}
