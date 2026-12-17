@@ -66,11 +66,6 @@ export default function AdminFinanceControl() {
     try {
       const transfersEnabled = await fetchP2PManualBankEnabled().catch(() => false)
       setManualBankEnabled(transfersEnabled)
-      if (!transfersEnabled) {
-        setRecords([])
-        setPendingAccounts([])
-        return
-      }
       const [beneficiaries, accounts] = await Promise.all([
         fetchAdminP2PBeneficiaries(),
         fetchPendingP2PBankAccounts(),
@@ -220,13 +215,12 @@ export default function AdminFinanceControl() {
       </section>
 
       {!manualBankEnabled && (
-        <div role="status" className="rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-          O serviço P2P está desactivado ou ainda não foi disponibilizado no backend. Esta área não consulta nem altera registos P2P enquanto o gate não confirmar activação; nenhuma aprovação ou verificação é permitida.
+        <div role="status" className="rounded-xl border border-[#D9CFBA] bg-[#FAF8F3] p-4 text-sm text-[#625744]">
+          As novas operações P2P estão temporariamente indisponíveis. A análise administrativa de candidaturas e a verificação independente das contas bancárias submetidas continuam disponíveis.
         </div>
       )}
       {errorMessage && <div role="alert" className="rounded-md border border-destructive/40 p-4 text-sm text-destructive">{errorMessage}</div>}
 
-      {manualBankEnabled && (
       <>
       <Card>
         <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Clock3 className="h-4 w-4" />Candidaturas de beneficiários</CardTitle><p className="text-xs text-muted-foreground">A aprovação valida a candidatura, mas não activa o operador. A activação exige KYC mais recente aprovado e conta bancária verificada independentemente.</p></CardHeader>
@@ -269,7 +263,7 @@ export default function AdminFinanceControl() {
                   maxLength={500}
                 />
                 <div className="flex flex-wrap gap-2">
-                  <Button onClick={() => void approveOrReject(item, 'approved')} disabled={!manualBankEnabled || awaitingConsent || busyId === item.application_id}>
+                  <Button onClick={() => void approveOrReject(item, 'approved')} disabled={awaitingConsent || busyId === item.application_id}>
                     Aprovar candidatura
                   </Button>
                   <Button variant="outline" onClick={() => void approveOrReject(item, 'rejected')} disabled={draft.reason.trim().length < 4 || busyId === item.application_id}>
@@ -282,23 +276,47 @@ export default function AdminFinanceControl() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader><CardTitle className="flex items-center gap-2 text-base"><ShieldAlert className="h-4 w-4" />Contas bancárias P2P pendentes de validação</CardTitle></CardHeader>
-        <CardContent className="space-y-4">
-          {pendingAccounts.length === 0 ? <p className="text-sm text-muted-foreground">Não há contas pendentes de verificação independente.</p> : pendingAccounts.map((account) => {
+      <Card className="overflow-hidden">
+        <CardHeader className="border-b bg-muted/20">
+          <CardTitle className="flex items-center gap-2 text-base"><ShieldAlert className="h-4 w-4" />Verificação de contas dos beneficiários</CardTitle>
+          <p className="text-sm text-muted-foreground">Apenas administradores com permissão financeira podem confirmar a titularidade. A conta só fica elegível depois da validação e do registo da evidência independente.</p>
+        </CardHeader>
+        <CardContent className="space-y-4 p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-muted-foreground">Contas a aguardar análise</p>
+            <Badge variant={pendingAccounts.length > 0 ? 'secondary' : 'outline'}>{pendingAccounts.length} pendente(s)</Badge>
+          </div>
+          {pendingAccounts.length === 0 ? (
+            <div className="rounded-lg border border-dashed p-6 text-center">
+              <CheckCircle2 className="mx-auto h-6 w-6 text-muted-foreground" />
+              <p className="mt-2 text-sm font-medium">Nenhuma conta aguarda validação</p>
+              <p className="mt-1 text-xs text-muted-foreground">As novas submissões aparecerão aqui para revisão administrativa.</p>
+            </div>
+          ) : pendingAccounts.map((account) => {
             const review = accountReviews[account.account_id] ?? { evidenceReference: '', note: '' }
             return (
-              <article key={account.account_id} className="space-y-3 rounded-lg border p-4">
-                <div className="text-sm">
-                  <p className="font-medium">{account.legal_name}</p>
-                  <p>Titular declarado: {account.account_holder}</p>
-                  <p className="break-all font-mono">{account.account_identifier}</p>
-                  <p className="text-muted-foreground">Limite: {account.max_amount ? `${account.max_amount.toLocaleString('pt-AO')} ${account.currency}` : 'Conforme limite AgriLink'}</p>
+              <article key={account.account_id} className="space-y-4 rounded-xl border p-4 sm:p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 space-y-1 text-sm">
+                    <p className="font-semibold">{account.legal_name}</p>
+                    <p className="text-muted-foreground">Titular declarado: {account.account_holder}</p>
+                    <p className="break-all font-mono text-xs">{account.account_identifier}</p>
+                    <p className="text-xs text-muted-foreground">Limite: {account.max_amount ? `${account.max_amount.toLocaleString('pt-AO')} ${account.currency}` : 'Conforme limite AgriLink'}</p>
+                  </div>
+                  <Badge variant="outline">Aguarda validação</Badge>
                 </div>
-                <p className="text-xs text-muted-foreground">Confirme titularidade com evidência independente. Não active uma conta com base apenas na declaração do candidato.</p>
-                <Input value={review.evidenceReference} onChange={(event) => setAccountReviews((current) => ({ ...current, [account.account_id]: { ...review, evidenceReference: event.target.value } }))} placeholder="Referência da evidência independente" maxLength={255} />
-                <Input value={review.note} onChange={(event) => setAccountReviews((current) => ({ ...current, [account.account_id]: { ...review, note: event.target.value } }))} placeholder="Nota de revisão opcional" maxLength={500} />
-                <Button onClick={() => void verifyAccount(account)} disabled={!manualBankEnabled || !review.evidenceReference.trim() || busyId === account.account_id}>Verificar destino</Button>
+                <div className="rounded-lg border border-[#D9CFBA] bg-[#FAF8F3] p-3 text-sm text-[#625744]">
+                  Confirme a titularidade através de evidência independente. A declaração do beneficiário ou o comprovativo de uma transferência não substituem esta verificação.
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Input value={review.evidenceReference} onChange={(event) => setAccountReviews((current) => ({ ...current, [account.account_id]: { ...review, evidenceReference: event.target.value } }))} placeholder="Referência da evidência independente" maxLength={255} aria-label="Referência da evidência independente" />
+                  <Input value={review.note} onChange={(event) => setAccountReviews((current) => ({ ...current, [account.account_id]: { ...review, note: event.target.value } }))} placeholder="Nota interna opcional" maxLength={500} aria-label="Nota interna da revisão" />
+                </div>
+                <div className="flex justify-end">
+                  <Button onClick={() => void verifyAccount(account)} disabled={!review.evidenceReference.trim() || busyId === account.account_id}>
+                    {busyId === account.account_id ? 'A verificar…' : 'Confirmar conta e titularidade'}
+                  </Button>
+                </div>
               </article>
             )
           })}
@@ -346,9 +364,7 @@ export default function AdminFinanceControl() {
           })}
         </CardContent>
       </Card>
-      </>
-      )}
-          {canManagePayments && <AdminPayoutBeneficiaryReview />}
+      {canManagePayments && <AdminPayoutBeneficiaryReview />}
 </main>
   )
 }
