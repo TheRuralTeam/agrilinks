@@ -65,6 +65,7 @@ declare
   v_actor uuid := auth.uid();
   v_vehicle public.driver_vehicles%rowtype;
   v_previous text;
+  v_previous_review_rpc_setting text := coalesce(current_setting('app.driver_vehicle_review_rpc', true), '');
 begin
   if v_actor is null
     or not public.has_admin_permission(v_actor, 'manage_users'::public.admin_permission) then
