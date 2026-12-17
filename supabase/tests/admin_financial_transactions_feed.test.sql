@@ -5,7 +5,7 @@ declare
 begin
   if not has_function_privilege('authenticated','public.admin_list_financial_transactions(integer)','EXECUTE')
      or has_function_privilege('anon','public.admin_list_financial_transactions(integer)','EXECUTE')
-     or has_function_privilege('public','public.admin_list_financial_transactions(integer)','EXECUTE') then
+ then
     raise exception 'FINANCIAL_TRANSACTION_FEED_ACL_INVALID';
   end if;
 
