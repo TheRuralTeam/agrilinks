@@ -173,6 +173,12 @@ jobs:
           eval "$(supabase status -o env)"
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/admin_financial_transactions_feed.test.sql
 
+      - name: Verify representative custody resubmission and two-stage review
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/payment_recipient_custody_resubmission_review.test.sql
+
       - name: Verify migration ledger after replay
         run: |
           supabase migration list
