@@ -35,6 +35,7 @@ const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 const AdminAdsManager = lazy(() => import('./pages/AdminAdsManager'));
 const AdminFinanceControl = lazy(() => import('./pages/AdminFinanceControl'));
 const AdminPaymentOperations = lazy(() => import('./pages/AdminPaymentOperations'));
+const AdminTransactions = lazy(() => import('./pages/AdminTransactions'));
 const AdminBankAccounts = lazy(() => import('./pages/AdminBankAccounts'));
 const AdminManualPaymentReconciliation = lazy(
   () => import('./pages/AdminManualPaymentReconciliation')
@@ -516,6 +517,14 @@ const AppRoutes = () => {
           element={
             <PermissionRoute permissions={['manage_payments']} allowRootAdmins>
               <AdminManualPaymentReconciliation />
+            </PermissionRoute>
+          }
+        />
+        <Route
+          path="/admindashboard/transacoes"
+          element={
+            <PermissionRoute permissions={['manage_payments']} allowRootAdmins>
+              <AdminTransactions />
             </PermissionRoute>
           }
         />
