@@ -3,6 +3,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Clock3, MapPin, Route, BellRin
 
 export interface DriverCalendarLoad {
   id: string;
+  driver_id: string | null;
   product_name: string;
   origin_label: string;
   destination_label: string;
