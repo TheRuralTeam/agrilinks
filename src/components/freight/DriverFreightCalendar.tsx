@@ -173,7 +173,7 @@ export default function DriverFreightCalendar({ loads, selectedProposals = [] }:
           <div className="rounded-2xl border border-[#D7E8DA] bg-gradient-to-br from-[#F4FBF5] to-white p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)]">
             <p className="text-xs font-bold uppercase tracking-wide text-[#64806B]">Próxima janela livre calculada</p>
             <h3 className="mt-1 text-lg font-extrabold capitalize text-[#193326]">{formatDateTime(nextFreeSlot.toISOString())}</h3>
-            <p className="mt-1 text-xs leading-5 text-[#718075]">O sistema procura o primeiro intervalo disponível entre compromissos, incluindo a duração estimada e a margem de segurança.</p>
+            <p className="mt-1 text-xs leading-5 text-[#718075]">O sistema mostra a primeira janela base livre. Ao escolher uma nova carga, o backend ajusta a disponibilidade à distância entre o destino anterior e a nova origem, além da duração e das pausas.</p>
           </div>
           <div className="rounded-2xl border border-[#E4ECE4] bg-[#F8FAF7] p-4">
             <p className="text-xs font-bold uppercase tracking-wide text-[#64806B]">Dia seleccionado</p>
