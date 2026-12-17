@@ -558,8 +558,16 @@ export default function AdminPaymentOperations() {
                   <p><strong>Referência indicada pelo comprador:</strong> {item.buyer_transfer_reference}</p>
                   <p><strong>Meio de pagamento:</strong> {recipient?.channel === "multicaixa_express" ? "Multicaixa Express · Conta AgriLink" : recipient?.channel === "bank_transfer" ? "Transferência bancária · Conta AgriLink" : recipient?.channel ?? "Não identificado"}</p>
                   <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
-                    <span className="rounded-full border border-[#E6D6B5] bg-[#F7F1E5] px-3 py-1 text-xs font-semibold text-[#765018]">Aguardando confirmação do receptor</span>
-                    <span className="text-xs text-gray-500">O comprador já comunicou o envio; confirme a entrada na conta AgriLink.</span>
+                    <span className="rounded-full border border-[#E6D6B5] bg-[#F7F1E5] px-3 py-1 text-xs font-semibold text-[#765018]">
+                      {paymentProofs[item.payment_intent_id]?.proof_path && paymentProofs[item.payment_intent_id]?.submitted_at
+                        ? "Aguardando confirmação do receptor"
+                        : "Aguardando comprovativo do comprador"}
+                    </span>
+                    <span className="text-xs text-gray-500">
+                      {paymentProofs[item.payment_intent_id]?.proof_path
+                        ? "O comprador comunicou o envio; confirme a entrada na conta AgriLink."
+                        : "O comprador comunicou o envio, mas ainda falta o comprovativo obrigatório."}
+                    </span>
                   </div>
                   <p><strong>Comunicação:</strong> {new Date(item.submitted_at).toLocaleString("pt-AO")}</p>
                   <p><strong>Beneficiário:</strong> {recipient?.display_name ?? "Snapshot indisponível"}</p>
