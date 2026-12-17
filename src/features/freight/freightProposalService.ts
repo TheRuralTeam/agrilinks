@@ -19,6 +19,8 @@ export type FreightProposal = {
   price_method: 'manual' | 'suggested';
   route_distance_km: number;
   route_duration_minutes: number;
+  pickup_window_start: string | null;
+  pickup_window_end: string | null;
   revision: number;
   status: 'pending' | 'selected' | 'approved' | 'rejected' | 'superseded' | 'withdrawn' | 'legacy_assigned';
   selected_at: string | null;
@@ -35,7 +37,7 @@ async function requireProposalResult<T>(request: PromiseLike<{ data: T | null; e
 
 export async function fetchMyFreightProposals(): Promise<FreightProposal[]> {
   const rows = await requireProposalResult(
-    supabase.rpc('get_my_freight_proposals' as never) as never,
+    (supabase as any).rpc('get_my_freight_proposals_with_schedule'),
     'FREIGHT_PROPOSALS_UNAVAILABLE'
   );
   return (rows ?? []) as unknown as FreightProposal[];
