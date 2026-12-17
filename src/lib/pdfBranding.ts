@@ -1,9 +1,9 @@
-import type { jsPDF } from 'jspdf';
-import agrilinkLogo from '../assets/agrilink-logo.png';
+import type { jsPDF } from 'jspdf'
+import agrilinkLogo from '../assets/LogoAgriLinkOfficiallNoBackground.png'
 
 /**
- * Adds the official AgriLink logo asset to a jsPDF document.
- * The logo is loaded from the bundled local asset, not recreated as text.
+ * Applies the official AgriLink identity to every generated receipt.
+ * The asset is the exact logo used by src/components/ui/Loader.tsx.
  */
 export async function addOfficialAgriLinkLogo(
   doc: jsPDF,
@@ -12,27 +12,32 @@ export async function addOfficialAgriLinkLogo(
   width = 25,
   height = 17,
 ): Promise<void> {
-  const response = await fetch(agrilinkLogo);
+  const pageWidth = doc.internal.pageSize.getWidth()
+  doc.setFillColor(8, 128, 60)
+  doc.rect(0, 0, pageWidth, 2.2, 'F')
+  doc.setFillColor(242, 160, 48)
+  doc.rect(0, 2.2, pageWidth, 0.8, 'F')
+
+  const response = await fetch(agrilinkLogo)
   if (!response.ok) {
-    throw new Error('Não foi possível carregar o logótipo oficial da AgriLink.');
+    throw new Error('Não foi possível carregar o logótipo oficial da AgriLink.')
   }
 
-  const blob = await response.blob();
+  const blob = await response.blob()
   const dataUrl = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
+    const reader = new FileReader()
     reader.onload = () => {
-      if (typeof reader.result === 'string') resolve(reader.result);
-      else reject(new Error('Não foi possível preparar o logótipo oficial para o PDF.'));
-    };
-    reader.onerror = () => reject(new Error('Não foi possível ler o logótipo oficial da AgriLink.'));
-    reader.readAsDataURL(blob);
-  });
+      if (typeof reader.result === 'string') resolve(reader.result)
+      else reject(new Error('Não foi possível preparar o logótipo oficial para o PDF.'))
+    }
+    reader.onerror = () => reject(new Error('Não foi possível ler o logótipo oficial da AgriLink.'))
+    reader.readAsDataURL(blob)
+  })
 
-  // Fit the official asset into the target box without changing its proportions.
-  const image = doc.getImageProperties(dataUrl);
-  const scale = Math.min(width / image.width, height / image.height);
-  const renderedWidth = image.width * scale;
-  const renderedHeight = image.height * scale;
+  const image = doc.getImageProperties(dataUrl)
+  const scale = Math.min(width / image.width, height / image.height)
+  const renderedWidth = image.width * scale
+  const renderedHeight = image.height * scale
   doc.addImage(
     dataUrl,
     'PNG',
@@ -40,19 +45,34 @@ export async function addOfficialAgriLinkLogo(
     y + (height - renderedHeight) / 2,
     renderedWidth,
     renderedHeight,
-  );
+  )
 }
 
-/** Download a generated PDF through a Blob URL for consistent browser behaviour. */
+/** Adds a consistent AgriLink footer and starts a browser PDF download. */
 export function downloadPdf(doc: jsPDF, filename: string): void {
-  const blob = doc.output('blob');
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.style.display = 'none';
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const pageWidth = doc.internal.pageSize.getWidth()
+  const pageHeight = doc.internal.pageSize.getHeight()
+  const pageCount = doc.getNumberOfPages()
+
+  doc.setProperties({
+    title: filename.replace(/\.pdf$/i, ''),
+    subject: 'Comprovativo emitido pela AgriLink',
+    author: 'AgriLink - Comércio e Prestação de Serviços',
+    creator: 'AgriLink',
+  })
+
+  for (let page = 1; page <= pageCount; page += 1) {
+    doc.setPage(page)
+    doc.setDrawColor(215, 224, 215)
+    doc.setLineWidth(0.25)
+    doc.line(16, pageHeight - 12, pageWidth - 16, pageHeight - 12)
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(7.5)
+    doc.setTextColor(8, 128, 60)
+    doc.text('AgriLink · Conexão de mercado', 16, pageHeight - 7)
+    doc.setTextColor(100, 110, 104)
+    doc.text(`Página ${page} de ${pageCount}`, pageWidth - 16, pageHeight - 7, { align: 'right' })
+  }
+
+  doc.save(filename)
 }
