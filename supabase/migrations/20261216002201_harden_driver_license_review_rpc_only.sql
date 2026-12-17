@@ -74,6 +74,7 @@ DECLARE
   v_license public.driver_licenses%ROWTYPE;
   v_review_id uuid;
   v_actor uuid := auth.uid();
+  v_previous_rpc_setting text := coalesce(current_setting('app.driver_license_review_rpc', true), '');
 BEGIN
   IF v_actor IS NULL OR NOT private.can_manage_driver_compliance() THEN
     RAISE EXCEPTION 'Driver compliance review permission required' USING ERRCODE = '42501';
@@ -124,6 +125,8 @@ BEGIN
     v_license.license_number, v_license.license_categories, v_license.expires_at
   )
   RETURNING id INTO v_review_id;
+
+  PERFORM set_config('app.driver_license_review_rpc', v_previous_rpc_setting, true);
   RETURN v_review_id;
 END;
 $function$;
