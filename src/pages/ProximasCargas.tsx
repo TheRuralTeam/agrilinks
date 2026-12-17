@@ -188,7 +188,7 @@ const ProximasCargas = () => {
   const { user, userProfile } = useAuth();
   const { requireAct } = useCanAct();
   const [loads, setLoads] = useState<FreightLoad[]>([]);
-  const [myFreightProposals, setMyFreightProposals] = useState<Record<string, { id: string; status: string; price: number; price_method: 'manual' | 'suggested'; pickup_window_start: string | null; pickup_window_end: string | null; revision: number }>>({});
+  const [myFreightProposals, setMyFreightProposals] = useState<Record<string, { id: string; status: string; price: number; price_method: 'manual' | 'suggested'; pickup_window_start: string | null; pickup_window_end: string | null; product_name: string; origin_label: string; destination_label: string; route_duration_minutes: number | null; weight_kg: number; revision: number }>>({});
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [deliveryEvidenceLoadId, setDeliveryEvidenceLoadId] = useState<string | null>(null);
@@ -437,7 +437,7 @@ const ProximasCargas = () => {
       console.warn('[AgriLink] Não foi possível carregar as tuas propostas de transporte.', error);
       return;
     }
-    const latestByLoad: Record<string, { id: string; status: string; price: number; price_method: 'manual' | 'suggested'; pickup_window_start: string | null; pickup_window_end: string | null; revision: number }> = {};
+    const latestByLoad: Record<string, { id: string; status: string; price: number; price_method: 'manual' | 'suggested'; pickup_window_start: string | null; pickup_window_end: string | null; product_name: string; origin_label: string; destination_label: string; route_duration_minutes: number | null; weight_kg: number; revision: number }> = {};
     for (const proposal of (data || []).filter((row) => row.driver_id === user.id)) {
       if (!latestByLoad[proposal.freight_load_id]) {
         latestByLoad[proposal.freight_load_id] = {
@@ -447,6 +447,11 @@ const ProximasCargas = () => {
           price_method: proposal.price_method === 'suggested' ? 'suggested' : 'manual',
           pickup_window_start: proposal.pickup_window_start ?? null,
           pickup_window_end: proposal.pickup_window_end ?? null,
+          product_name: proposal.product_name,
+          origin_label: proposal.origin_label,
+          destination_label: proposal.destination_label,
+          route_duration_minutes: proposal.route_duration_minutes == null ? null : Number(proposal.route_duration_minutes),
+          weight_kg: Number(proposal.weight_kg),
           revision: Number(proposal.revision),
         };
       }
@@ -1637,7 +1642,10 @@ const ProximasCargas = () => {
         </section>
       )}
 
-      {tab === 'agenda' ? <div className="px-4 pb-4"><DriverFreightCalendar loads={loads.filter(load => load.driver_id === user?.id).map(load => ({ id: load.id, driver_id: load.driver_id, product_name: load.product_name, origin_label: load.origin_label, destination_label: load.destination_label, pickup_date: load.pickup_date, pickup_window_start: load.pickup_window_start, pickup_window_end: load.pickup_window_end, expected_arrival_at: load.expected_arrival_at, route_duration_minutes: load.route_duration_minutes, status: load.status, weight_kg: load.weight_kg }))}/></div> : <main className="grid grid-cols-1 gap-3 px-4 lg:grid-cols-2" style={{ paddingBottom: 16 }}>
+      {tab === 'agenda' ? <div className="px-4 pb-4"><DriverFreightCalendar
+        loads={loads.filter(load => load.driver_id === user?.id).map(load => ({ id: load.id, driver_id: load.driver_id, product_name: load.product_name, origin_label: load.origin_label, destination_label: load.destination_label, pickup_date: load.pickup_date, pickup_window_start: load.pickup_window_start, pickup_window_end: load.pickup_window_end, expected_arrival_at: load.expected_arrival_at, route_duration_minutes: load.route_duration_minutes, status: load.status, weight_kg: load.weight_kg }))}
+        selectedProposals={Object.values(myFreightProposals).filter(proposal => proposal.status === 'selected').map(proposal => ({ id: proposal.id, driver_id: user?.id ?? null, product_name: proposal.product_name, origin_label: proposal.origin_label, destination_label: proposal.destination_label, pickup_date: proposal.pickup_window_start?.slice(0,10) ?? null, pickup_window_start: proposal.pickup_window_start, pickup_window_end: proposal.pickup_window_end, expected_arrival_at: proposal.pickup_window_start && proposal.route_duration_minutes ? new Date(new Date(proposal.pickup_window_start).getTime() + proposal.route_duration_minutes * 60000).toISOString() : null, route_duration_minutes: proposal.route_duration_minutes, status: 'selected', weight_kg: proposal.weight_kg }))}
+      /></div> : <main className="grid grid-cols-1 gap-3 px-4 lg:grid-cols-2" style={{ paddingBottom: 16 }}>
         {loading && (
           <div style={{ display: 'flex', justifyContent: 'center', padding: 48, color: T.muted }}>
             <Loader compact />
