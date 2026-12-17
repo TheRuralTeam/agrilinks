@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, ShoppingBag, CreditCard, Clock3, CheckCircle2, AlertCircle, MapPin, RefreshCw, FileText } from 'lucide-react'
+import { ArrowLeft, ShoppingBag, Clock3, CheckCircle2, AlertCircle, RefreshCw, FileText } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Button } from '../components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog'
@@ -17,7 +17,7 @@ import BuyerFreightTracking from '../components/BuyerFreightTracking'
 import PurchaseP2PDisputePanel from '../features/p2p/PurchaseP2PDisputePanel'
 import PurchaseConversationLinks from '../features/p2p/PurchaseConversationLinks'
 import PurchaseReviewPanel from '../features/marketplace/PurchaseReviewPanel'
-import { fetchMyFreightProposals, selectFreightProposal, type FreightProposal } from '../features/freight/freightProposalService'
+import { fetchMyFreightProposals, type FreightProposal } from '../features/freight/freightProposalService'
 import {
   getMarketplaceCheckoutSummary,
   getMarketplacePaymentRecipients,
@@ -86,19 +86,6 @@ type PaymentDraft = { intentId: string; recipientName: string; accountIdentifier
 
 const money = (amount: number, currency = 'AOA') =>
   new Intl.NumberFormat('pt-AO', { style: 'currency', currency, maximumFractionDigits: 2 }).format(amount)
-
-const purchaseStatus = (status: string) => ({
-  pending: 'A aguardar resposta do fornecedor',
-  aguardando: 'A aguardar resposta do fornecedor',
-  accepted: 'Aceite — pagamento pendente',
-  rejected: 'Recusada',
-  cancelled: 'Cancelada',
-  expired: 'Expirada',
-  completed: 'Concluída',
-  delivered: 'Entregue',
-  processing: 'Em preparação',
-  shipped: 'Em transporte',
-}[status] || status)
 
 type PurchaseGroup='pagamento_comunicado'|'aceites'|'a_aguardar_resposta'|'a_aguardar_proposta'|'recusadas'|'pagamento_confirmado'|'concluidas';
 const purchaseGroup=(p:Pick<Purchase,'id'|'status'|'payment_status'>,proposals:FreightProposal[]):PurchaseGroup=>{
@@ -171,7 +158,7 @@ export default function MyPurchases() {
   const [editFiles,setEditFiles]=useState<Record<string,File|null>>({})
   const [receiptStates, setReceiptStates] = useState<Record<string, FreightReceiptState>>({})
   const [freightProposals, setFreightProposals] = useState<FreightProposal[]>([])
-  const [freightProposalError, setFreightProposalError] = useState<string | null>(null)
+  const [, setFreightProposalError] = useState<string | null>(null)
   const [confirmedPaymentReceiptIds, setConfirmedPaymentReceiptIds] = useState<string[]>([])
   const [paymentReceiptEligibilityError, setPaymentReceiptEligibilityError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -349,20 +336,6 @@ export default function MyPurchases() {
       document.removeEventListener('visibilitychange', refreshOnReturn)
     }
   }, [loadPurchases])
-
-  const chooseFreightProposal = async (purchaseId: string, proposalId: string) => {
-    if (busyId) return;
-    setBusyId(purchaseId);
-    try {
-      await selectFreightProposal(proposalId);
-      toast({ title: 'Proposta seleccionada', description: 'O fornecedor foi notificado. O motorista só será atribuído depois da aprovação do fornecedor.' });
-      await loadPurchases(true);
-    } catch (error) {
-      toast({ title: 'Não foi possível seleccionar a proposta', description: error instanceof Error ? error.message : 'A selecção não foi confirmada pelo servidor.', variant: 'destructive' });
-    } finally {
-      setBusyId(null);
-    }
-  };
 
   const openPaymentOptions = async (purchase: Purchase) => {
     setCheckout((current) => ({ ...current, [purchase.id]: { summary: null, recipients: [], loading: true, error: null } }))
