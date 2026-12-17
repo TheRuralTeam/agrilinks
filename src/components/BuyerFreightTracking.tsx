@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Clock3, MapPin, RadioTower } from 'lucide-react';
 import { supabase } from '../integrations/supabase/client';
 import { FreightRouteMap } from './FreightRouteMap';
@@ -48,6 +48,7 @@ export default function BuyerFreightTracking({ load }: { load: Load }) {
   const [readError, setReadError] = useState(false);
   const [roadRoute, setRoadRoute] = useState<FreightRoute | null>(null);
   const [routeError, setRouteError] = useState(false);
+  const lastRouteRequest = useRef<{ loadId: string; origin: [number, number]; destination: [number, number] } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -104,19 +105,36 @@ export default function BuyerFreightTracking({ load }: { load: Load }) {
   }, [load.id, load.status, load.supplier_handover_confirmed_at, load.driver_pickup_confirmed_at, load.driver_delivery_confirmed_at]);
 
   useEffect(() => {
-    const originPoint: [number, number] | null = load.origin_lat != null && load.origin_lng != null ? [load.origin_lat, load.origin_lng] : null;
+    const plannedOrigin: [number, number] | null = load.origin_lat != null && load.origin_lng != null ? [load.origin_lat, load.origin_lng] : null;
     const destinationPoint: [number, number] | null = load.destination_lat != null && load.destination_lng != null ? [load.destination_lat, load.destination_lng] : null;
-    if (load.status !== 'in_transit' || !originPoint || !destinationPoint) {
+    const liveOrigin: [number, number] | null = load.status === 'in_transit' && position
+      ? [position.latitude, position.longitude]
+      : plannedOrigin;
+    if (!liveOrigin || !destinationPoint) {
       setRoadRoute(null);
       setRouteError(false);
+      lastRouteRequest.current = null;
       return;
     }
+    const previous = lastRouteRequest.current;
+    const distanceKm = (a: [number, number], b: [number, number]) => {
+      const rad = (value: number) => value * Math.PI / 180;
+      const dLat = rad(b[0] - a[0]);
+      const dLng = rad(b[1] - a[1]);
+      const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLng / 2) ** 2;
+      return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+    };
+    if (previous && previous.loadId === load.id &&
+      distanceKm(previous.origin, liveOrigin) < 0.75 &&
+      distanceKm(previous.destination, destinationPoint) < 0.05) return;
+
+    lastRouteRequest.current = { loadId: load.id, origin: liveOrigin, destination: destinationPoint };
     const controller = new AbortController();
-    void calculateFreightRoute(originPoint, destinationPoint, controller.signal)
+    void calculateFreightRoute(liveOrigin, destinationPoint, controller.signal)
       .then(route => { setRoadRoute(route); setRouteError(false); })
-      .catch(() => { if (!controller.signal.aborted) { setRoadRoute(null); setRouteError(true); } });
+      .catch(() => { if (!controller.signal.aborted) setRouteError(true); });
     return () => controller.abort();
-  }, [load.id, load.status, load.origin_lat, load.origin_lng, load.destination_lat, load.destination_lng]);
+  }, [load.id, load.status, load.origin_lat, load.origin_lng, load.destination_lat, load.destination_lng, position?.latitude, position?.longitude]);
 
   const capturedAt = position ? new Date(position.captured_at || position.recorded_at) : null;
   const receivedAt = position ? new Date(position.received_at || position.recorded_at) : null;
@@ -155,7 +173,8 @@ export default function BuyerFreightTracking({ load }: { load: Load }) {
       ) : (
         <div className="grid min-h-36 place-items-center rounded-lg bg-muted/40 text-center text-sm text-muted-foreground"><MapPin className="mb-2 h-5 w-5" />Coordenadas da rota ainda não disponíveis.</div>
       )}
-      {load.status === 'in_transit' && roadRoute && <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3"><div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Percurso por estrada</p><p className="mt-1 font-semibold">{roadRoute.distanceKm.toFixed(1)} km</p></div><div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Duração estimada</p><p className="mt-1 font-semibold">{Math.floor(roadRoute.durationMinutes / 60) ? `${Math.floor(roadRoute.durationMinutes / 60)} h ` : ''}{roadRoute.durationMinutes % 60} min</p></div><div className="col-span-2 rounded-lg bg-muted/40 p-3 sm:col-span-1"><p className="text-xs text-muted-foreground">Previsão calculada</p><p className="mt-1 font-semibold">Com base no percurso rodoviário</p></div></div>}
+      {load.status === 'in_transit' && roadRoute && <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3"><div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">{position ? 'Distância restante' : 'Distância da rota'}</p><p className="mt-1 font-semibold">{roadRoute.distanceKm.toFixed(1)} km</p></div><div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Tempo restante estimado</p><p className="mt-1 font-semibold">{Math.floor(roadRoute.durationMinutes / 60) ? Math.floor(roadRoute.durationMinutes / 60) + ' h ' : ''}{roadRoute.durationMinutes % 60} min</p></div><div className="col-span-2 rounded-lg bg-muted/40 p-3 sm:col-span-1"><p className="text-xs text-muted-foreground">Chegada estimada</p><p className="mt-1 font-semibold">{new Date(Date.now() + roadRoute.durationMinutes * 60000).toLocaleTimeString('pt-AO',{timeZone:'Africa/Luanda',hour:'2-digit',minute:'2-digit'})}</p></div></div>}
+      {load.status === 'in_transit' && roadRoute && <p className="text-[10px] text-muted-foreground">A rota e o tempo restante são recalculados quando o GPS avança cerca de 750 m. A estimativa usa o perfil rodoviário, sem dados de trânsito em directo.</p>}
       {routeError && <p className="text-xs text-muted-foreground">Não foi possível calcular o trajecto rodoviário agora. O mapa mantém os pontos reais de origem, destino e GPS sem desenhar um percurso estimado.</p>}
       {position && (
         <div className="grid gap-2 text-sm sm:grid-cols-3">
