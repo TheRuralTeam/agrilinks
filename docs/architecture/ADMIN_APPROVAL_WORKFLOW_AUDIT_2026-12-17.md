@@ -34,6 +34,12 @@ A aprovação administrativa nunca substitui KYC, confirmação bancária indepe
 - `admin_list_payment_recipient_custody()` apresenta estados de custódia e os campos de revisor/data, mas a interface deve distinguir primeira revisão de segunda validação.
 - Cartas e veículos têm filtros por estado e histórico específico; falta representar a fila de segunda validação separadamente, sem duplicar o item na fila de aprovação inicial.
 
+## Âmbito da implementação transversal nesta entrega
+
+Ficam incluídos: produtos; cartas e veículos de motoristas; candidaturas e contas bancárias P2P; beneficiários de payout; destinatários de pagamento e revisão de custódia. O AgriLink Sourcing fica expressamente fora desta entrega: mantém o fluxo actual, sem alterações às suas RPCs, filas ou regras de aprovação. O trigger de auditoria já existente no ledger pode continuar a registar alterações do sourcing, mas isso não significa que o workflow de duas etapas esteja implementado nesse domínio.
+
+A reconciliação financeira e a confirmação independente de crédito bancário continuam fora de qualquer aprovação administrativa genérica; mantêm os seus próprios controlos e evidências.
+
 ## Contrato de dados e estados pretendido
 
 Cada processo administrativo deverá expor, no mínimo:
@@ -56,7 +62,7 @@ As políticas podem definir entidades que não exigem dupla validação. A exig�
 
 ## Sequência de implementação
 
-1. Completar o inventário de todas as RPCs, triggers, tabelas de revisão, rotas e componentes administrativos, incluindo os processos de utilizadores, produtos, encomendas, sourcing, motoristas, pagamentos e suporte.
+1. Completar o inventário de todas as RPCs, triggers, tabelas de revisão, rotas e componentes administrativos, abrangendo apenas os domínios definidos no âmbito desta entrega; sourcing, processos genéricos de utilizadores/encomendas e suporte ficam fora deste ciclo.
 2. Definir o modelo append-only comum de processos/etapas/eventos, com RLS, permissões por domínio, imutabilidade de eventos e restrição de leitura de evidências sensíveis.
 3. Integrar cada RPC de decisão com o modelo comum, preservando validações de domínio, locks, idempotência, constraints, funções legacy revogadas e segregação de funções.
 4. Alterar cada fila/UI para mostrar estado actual, decisão anterior, autor/data, motivo/evidências e fila distinta de segunda validação. Não alterar ícones, identidade visual ou estrutura visual já aprovada sem necessidade funcional.
@@ -88,7 +94,7 @@ As políticas podem definir entidades que não exigem dupla validação. A exig�
 
 Foi adicionada a migration `20261217030000_admin_approval_event_ledger.sql` e o teste estrutural `supabase/tests/admin_approval_event_ledger.test.sql`.
 
-A migration cria um ledger privado e append-only de eventos de decisão, com captura por triggers em oito domínios existentes: produtos, cartas, veículos, candidaturas P2P, contas bancárias P2P, beneficiários de payout, destinatários de pagamento/custódia e fornecedores de sourcing. A consulta é feita por RPC administrativa, com actor, nome, estado anterior/novo, motivo, referência de evidência e timestamp. A tabela e a função interna de captura não ficam directamente acessíveis aos clientes.
+A migration cria um ledger privado e append-only de eventos de decisão, com captura por triggers em oito domínios existentes: produtos, cartas, veículos, candidaturas P2P, contas bancárias P2P, beneficiários de payout, destinatários de pagamento/custódia e fornecedores de sourcing (apenas captura de auditoria já existente; fora do workflow de duas etapas desta entrega). A consulta é feita por RPC administrativa, com actor, nome, estado anterior/novo, motivo, referência de evidência e timestamp. A tabela e a função interna de captura não ficam directamente acessíveis aos clientes.
 
 **Limite importante desta entrega:** este ledger é a camada comum de auditoria, não implementa ainda a segunda validação nem altera o estado operacional para aguardar essa validação. As RPCs de domínio continuam a executar as regras actuais. Também não foi ainda integrada a apresentação do histórico/fila transversal no painel React. Portanto, não se deve considerar o requisito de duas pessoas concluído nem activar esta migration em produção.
 
