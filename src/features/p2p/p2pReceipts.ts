@@ -209,6 +209,10 @@ export async function downloadP2PTransactionReceipt(orderId: string) {
   addWrapped(doc, 'Documento informativo da operação. A validação financeira definitiva depende do estado registado no sistema AgriLink.', margin, y, width, 4)
 
   const pdf = doc.output('blob')
-  await archiveFinancialReceipt({ receiptType: 'p2p', entityId: orderId, receiptNumber: receipt.receipt_number, pdf })
   downloadPdf(doc, `${receipt.receipt_number}.pdf`)
+  try {
+    await archiveFinancialReceipt({ receiptType: 'p2p', entityId: orderId, receiptNumber: receipt.receipt_number, pdf })
+  } catch (error) {
+    console.error('[AgriLink] O PDF P2P foi descarregado, mas não foi possível arquivar a cópia privada:', error)
+  }
 }
