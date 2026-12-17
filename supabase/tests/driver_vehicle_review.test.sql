@@ -26,7 +26,7 @@ update public.driver_vehicles set
  photo_paths=array['00000000-0000-4000-8000-000000000001/10000000-0000-4000-8000-000000000001/photo-30000000-0000-4000-8000-000000000004.jpg']
 where id='10000000-0000-4000-8000-000000000001';
 
--- An administrator distinct from the owner approves only after all evidence is present.
+-- One administrator distinct from the owner completes the review; no second approval is required.
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',false);
 select set_config('test.is_admin','true',false);
 select public.review_driver_vehicle('10000000-0000-4000-8000-000000000001','approved','Documentos verificados');
