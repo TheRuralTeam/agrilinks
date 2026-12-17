@@ -580,6 +580,13 @@ const ProximasCargas = () => {
       toast.error('Marque a origem e o destino no mapa.');
       return;
     }
+    if (pickupDate) {
+      const scheduledPickup = new Date(pickupDate + 'T' + (pickupTime || '08:00') + ':00+01:00').getTime();
+      if (!Number.isFinite(scheduledPickup) || scheduledPickup < Date.now() + 15 * 60 * 1000 || scheduledPickup > Date.now() + 180 * 24 * 60 * 60 * 1000) {
+        toast.error('Escolha uma recolha entre 15 minutos e 180 dias a partir de agora.');
+        return;
+      }
+    }
     const numericWeight = Number(weightKg);
     if (
       !productName.trim() ||
@@ -1482,7 +1489,7 @@ const ProximasCargas = () => {
                 >
                   Data e hora de recolha
                   <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr', gap: 8 }}>
-                    <input aria-label="Data de recolha" type="date" value={pickupDate} onChange={(event) => setPickupDate(event.target.value)} style={formInputStyle} />
+                    <input aria-label="Data de recolha" type="date" min={new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Luanda'}).format(new Date())} value={pickupDate} onChange={(event) => setPickupDate(event.target.value)} style={formInputStyle} />
                     <input aria-label="Hora de recolha" type="time" value={pickupTime} onChange={(event) => setPickupTime(event.target.value)} style={formInputStyle} />
                   </div>
                 </label>
