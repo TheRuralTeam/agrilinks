@@ -102,7 +102,6 @@ export default function DriverFreightCalendar({ loads, selectedProposals = [] }:
     return map;
   }, [calendarLoads]);
   const selectedLoads = byDay.get(selectedDay) || [];
-  const todayKey = dayKey(new Date());
   const reminders = loads
     .filter(load => load.driver_id && load.status === 'accepted' && load.pickup_window_start && new Date(load.pickup_window_start).getTime() >= Date.now())
     .sort((a, b) => (a.pickup_window_start || '').localeCompare(b.pickup_window_start || '')).slice(0, 5);
