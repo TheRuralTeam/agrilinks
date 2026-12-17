@@ -100,6 +100,10 @@ BEGIN
     RAISE EXCEPTION 'GENERIC_FREIGHT_ACCEPTANCE_RPC_MUST_REMAIN_AVAILABLE';
   END IF;
 
+  IF position('proposal.*' IN lower(pg_get_functiondef('public.get_my_freight_proposals()'::regprocedure))) > 0 THEN
+    RAISE EXCEPTION 'LEGACY_FREIGHT_PROPOSAL_RPC_MUST_SELECT_EXPLICIT_RETURN_COLUMNS';
+  END IF;
+
   IF to_regprocedure('public.get_my_freight_proposals()') IS NULL
     OR has_function_privilege('anon', 'public.get_my_freight_proposals()', 'EXECUTE')
     OR NOT has_function_privilege('authenticated', 'public.get_my_freight_proposals()', 'EXECUTE')
