@@ -210,7 +210,7 @@ BEGIN
 
   RETURN QUERY
   SELECT e.id, e.entity_type, e.entity_id, e.stage, e.previous_state,
-         e.new_state, e.actor_id, u.name::text, e.reason,
+         e.new_state, e.actor_id, u.full_name::text, e.reason,
          e.evidence_reference, e.occurred_at
   FROM private.admin_approval_events e
   LEFT JOIN public.users u ON u.id = e.actor_id
