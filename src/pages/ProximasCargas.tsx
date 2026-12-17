@@ -20,6 +20,7 @@ import 'leaflet/dist/leaflet.css';
 import { FreightRouteMap, FreightPointSelection } from '../components/FreightRouteMap';
 import { FreightDeliveryEvidenceDialog } from '../components/freight/FreightDeliveryEvidenceDialog';
 import MarketplaceJourneyDialog, { type MarketplaceJourneyState } from '../components/marketplace/MarketplaceJourneyDialog';
+import DriverFreightCalendar from '../components/freight/DriverFreightCalendar';
 import SupplierHandoverEvidenceViewer from '../components/SupplierHandoverEvidenceViewer';
 import { supabase } from '../integrations/supabase/client';
 import { useAuth } from '../contexts/AuthContext';
@@ -50,6 +51,7 @@ interface FreightLoad {
   origin_label: string;
   destination_label: string;
   pickup_date: string | null;
+  route_duration_minutes?: number | null;
   offered_price: number | null;
   currency: string;
   status: string;
@@ -219,7 +221,7 @@ const ProximasCargas = () => {
     maintenance_valid_until: '',
   });
   const [manualQuotePrice, setManualQuotePrice] = useState('');
-  const [tab, setTab] = useState<'disponiveis' | 'minhas'>('disponiveis');
+  const [tab, setTab] = useState<'disponiveis' | 'minhas' | 'agenda'>('disponiveis');
   const [createOpen, setCreateOpen] = useState(false);
   const [productName, setProductName] = useState('');
   const [weightKg, setWeightKg] = useState('');
@@ -370,7 +372,7 @@ const ProximasCargas = () => {
       const pageSize = 500;
 
       for (let offset = 0; ; offset += pageSize) {
-        let request = supabase.from('freight_loads').select('id,vehicle_id,pre_order_id,created_by,product_name,weight_kg,origin_label,destination_label,pickup_date,offered_price,currency,status,driver_id,driver_quote_status,driver_offered_price,buyer_quote_approved,supplier_quote_approved,notes,origin_lat,origin_lng,destination_lat,destination_lng,in_transit_at,supplier_handover_confirmed_at,driver_pickup_confirmed_at,driver_delivery_confirmed_at,buyer_receipt_confirmed_at');
+        let request = supabase.from('freight_loads').select('id,vehicle_id,pre_order_id,created_by,product_name,weight_kg,origin_label,destination_label,pickup_date,route_duration_minutes,offered_price,currency,status,driver_id,driver_quote_status,driver_offered_price,buyer_quote_approved,supplier_quote_approved,notes,origin_lat,origin_lng,destination_lat,destination_lng,in_transit_at,supplier_handover_confirmed_at,driver_pickup_confirmed_at,driver_delivery_confirmed_at,buyer_receipt_confirmed_at');
 
         // Filter before pagination so unrelated historical loads cannot hide
         // dispatchable requests from the driver's first page.
@@ -1258,7 +1260,7 @@ const ProximasCargas = () => {
   const activeDriverCommitments = loads.filter((load) => load.driver_id === user?.id && !['delivered', 'cancelled'].includes(load.status)).length;
 
   const visible = loads.filter((load) => {
-    if (tab === 'minhas') return load.driver_id === user?.id || load.created_by === user?.id;
+    if (tab === 'minhas' || tab === 'agenda') return load.driver_id === user?.id || load.created_by === user?.id;
     return (
       ['available', 'open', 'agendado'].includes(load.status) &&
       !load.driver_id &&
@@ -1360,7 +1362,7 @@ const ProximasCargas = () => {
         }}
       >
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          {(['disponiveis', 'minhas'] as const).map((key) => (
+          {(['disponiveis', 'minhas', 'agenda'] as const).map((key) => (
             <button
               key={key}
               onClick={() => setTab(key)}
@@ -1376,7 +1378,7 @@ const ProximasCargas = () => {
                 color: tab === key ? T.white : T.mid,
               }}
             >
-              {key === 'disponiveis' ? 'Disponíveis' : 'As minhas cargas'}
+              {key === 'disponiveis' ? 'Disponíveis' : key === 'minhas' ? 'As minhas cargas' : 'Agenda'}
             </button>
           ))}
         </div>
@@ -1619,7 +1621,7 @@ const ProximasCargas = () => {
         </section>
       )}
 
-      <main className="grid grid-cols-1 gap-3 px-4 lg:grid-cols-2" style={{ paddingBottom: 16 }}>
+      {tab === 'agenda' ? <div className="px-4 pb-4"><DriverFreightCalendar loads={loads.filter(load => load.driver_id === user?.id).map(load => ({ id: load.id, driver_id: load.driver_id, product_name: load.product_name, origin_label: load.origin_label, destination_label: load.destination_label, pickup_date: load.pickup_date, route_duration_minutes: load.route_duration_minutes, status: load.status, weight_kg: load.weight_kg }))}/></div> : <main className="grid grid-cols-1 gap-3 px-4 lg:grid-cols-2" style={{ paddingBottom: 16 }}>
         {loading && (
           <div style={{ display: 'flex', justifyContent: 'center', padding: 48, color: T.muted }}>
             <Loader compact />
