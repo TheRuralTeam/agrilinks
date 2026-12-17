@@ -20,6 +20,7 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   role: MarketplaceJourneyRole;
   freightLoadId: string;
+  preOrderId?: string | null;
   onRefresh: () => void | Promise<void>;
   title: string;
   reference: string;
@@ -37,22 +38,25 @@ const steps = [
   { key: 'deliveryEvidence', title: 'Prova de entrega', detail: 'O motorista submete evidência de entrega com identificação e registos exigidos.', icon: ShieldCheck },
   { key: 'buyerReceipt', title: 'Recepção do comprador', detail: 'Só o comprador confirma a recepção final. Esta confirmação não é substituída pelo fornecedor ou motorista.', icon: CheckCircle2 },
 ] as const;
-export default function MarketplaceJourneyDialog({ open, onOpenChange, role, freightLoadId, onRefresh, title, reference, status, state, children }: Props) {
+export default function MarketplaceJourneyDialog({ open, onOpenChange, role, freightLoadId, preOrderId, onRefresh, title, reference, status, state, children }: Props) {
   const [active, setActive] = useState(0);
   useEffect(() => {
     if (!open || !freightLoadId) return;
     let active = true;
     const refresh = () => { if (active && document.visibilityState === 'visible') void onRefresh(); };
     void onRefresh();
-    const channel = supabase.channel(`marketplace-journey-${freightLoadId}`)
+    let channel = supabase.channel(`marketplace-journey-${freightLoadId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_loads', filter: `id=eq.${freightLoadId}` }, refresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_handover_evidence', filter: `freight_load_id=eq.${freightLoadId}` }, refresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_delivery_evidence', filter: `freight_load_id=eq.${freightLoadId}` }, refresh)
-      .subscribe();
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_delivery_evidence', filter: `freight_load_id=eq.${freightLoadId}` }, refresh);
+    if (preOrderId) {
+      channel = channel.on('postgres_changes', { event: '*', schema: 'public', table: 'pre_orders', filter: `id=eq.${preOrderId}` }, refresh);
+    }
+    channel.subscribe();
     const interval = window.setInterval(refresh, 15000);
     window.addEventListener('focus', refresh);
     return () => { active = false; window.clearInterval(interval); window.removeEventListener('focus', refresh); void supabase.removeChannel(channel); };
-  }, [open, freightLoadId, onRefresh]);
+  }, [open, freightLoadId, preOrderId, onRefresh]);
   const completed = useMemo(() => steps.filter(step => state[step.key]).length, [state]);
   const roleTitle = role === 'buyer' ? 'Visão do comprador' : role === 'supplier' ? 'Visão do fornecedor' : 'Visão do motorista';
   const current = steps[active];
