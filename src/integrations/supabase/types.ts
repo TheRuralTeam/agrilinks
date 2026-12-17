@@ -2036,6 +2036,8 @@ export type Database = {
           price: number
           price_method: string
           product_name: string
+          pickup_window_start: string | null
+          pickup_window_end: string | null
           resolved_destination_lat: number | null
           resolved_destination_lng: number | null
           resolved_origin_lat: number | null
@@ -2072,6 +2074,8 @@ export type Database = {
           price: number
           price_method: string
           product_name: string
+          pickup_window_start?: string | null
+          pickup_window_end?: string | null
           resolved_destination_lat?: number | null
           resolved_destination_lng?: number | null
           resolved_origin_lat?: number | null
@@ -2107,6 +2111,8 @@ export type Database = {
           price?: number
           price_method?: string
           product_name?: string
+          pickup_window_start?: string | null
+          pickup_window_end?: string | null
           resolved_destination_lat?: number | null
           resolved_destination_lng?: number | null
           resolved_origin_lat?: number | null
@@ -2204,6 +2210,7 @@ export type Database = {
           created_by: string
           currency: string
           delivered_at: string | null
+          expected_arrival_at: string | null
           destination_label: string
           destination_lat: number | null
           destination_lng: number | null
@@ -2224,6 +2231,12 @@ export type Database = {
           origin_lat: number | null
           origin_lng: number | null
           pickup_date: string | null
+          pickup_window_start: string | null
+          pickup_window_end: string | null
+          schedule_buffer_before_minutes: number
+          schedule_buffer_after_minutes: number
+          schedule_updated_at: string | null
+          schedule_updated_by: string | null
           pre_order_id: string | null
           product_id: string | null
           product_name: string
@@ -2249,6 +2262,7 @@ export type Database = {
           created_by: string
           currency?: string
           delivered_at?: string | null
+          expected_arrival_at?: string | null
           destination_label: string
           destination_lat?: number | null
           destination_lng?: number | null
@@ -2269,6 +2283,12 @@ export type Database = {
           origin_lat?: number | null
           origin_lng?: number | null
           pickup_date?: string | null
+          pickup_window_start?: string | null
+          pickup_window_end?: string | null
+          schedule_buffer_before_minutes?: number
+          schedule_buffer_after_minutes?: number
+          schedule_updated_at?: string | null
+          schedule_updated_by?: string | null
           pre_order_id?: string | null
           product_id?: string | null
           product_name: string
@@ -2313,6 +2333,12 @@ export type Database = {
           origin_lat?: number | null
           origin_lng?: number | null
           pickup_date?: string | null
+          pickup_window_start?: string | null
+          pickup_window_end?: string | null
+          schedule_buffer_before_minutes?: number
+          schedule_buffer_after_minutes?: number
+          schedule_updated_at?: string | null
+          schedule_updated_by?: string | null
           pre_order_id?: string | null
           product_id?: string | null
           product_name?: string
@@ -8589,6 +8615,74 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string[]
       }
+      get_my_freight_proposals_with_schedule: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          buyer_id: string
+          created_at: string
+          currency: string
+          destination_label: string
+          driver_commitment_confirmed_at: string
+          driver_display_name: string
+          driver_id: string
+          freight_load_id: string
+          id: string
+          origin_label: string
+          pickup_window_start: string | null
+          pickup_window_end: string | null
+          pre_order_id: string
+          price: number
+          price_method: string
+          product_name: string
+          resolved_destination_lat: number | null
+          resolved_destination_lng: number | null
+          resolved_origin_lat: number | null
+          resolved_origin_lng: number | null
+          revision: number
+          route_distance_km: number | null
+          route_duration_minutes: number | null
+          selected_at: string | null
+          snapped_destination_lat: number | null
+          snapped_destination_lng: number | null
+          snapped_origin_lat: number | null
+          snapped_origin_lng: number | null
+          status: string
+          supplier_id: string
+          supplier_responded_at: string | null
+          updated_at: string
+          vehicle_display_name: string
+          vehicle_id: string | null
+          weight_kg: number
+        }[]
+      }
+      get_driver_freight_schedule: {
+        Args: { p_from?: string; p_to?: string }
+        Returns: {
+          id: string
+          driver_id: string
+          vehicle_id: string | null
+          product_name: string
+          origin_label: string
+          destination_label: string
+          weight_kg: number
+          status: string
+          pickup_date: string | null
+          pickup_window_start: string | null
+          pickup_window_end: string | null
+          expected_arrival_at: string | null
+          route_duration_minutes: number | null
+          schedule_buffer_before_minutes: number
+          schedule_buffer_after_minutes: number
+        }[]
+      }
+      update_driver_freight_schedule: {
+        Args: { p_freight_load_id: string; p_pickup_window_start: string; p_pickup_window_end: string }
+        Returns: { freight_load_id: string; pickup_window_start: string; pickup_window_end: string; expected_arrival_at: string }[]
+      }
+      process_freight_schedule_reminders: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       get_my_freight_proposals: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -9338,6 +9432,8 @@ export type Database = {
           p_snapped_destination_lng: number
           p_snapped_origin_lat: number
           p_snapped_origin_lng: number
+          p_pickup_window_start: string
+          p_pickup_window_end: string
           p_vehicle_id: string
         }
         Returns: {
