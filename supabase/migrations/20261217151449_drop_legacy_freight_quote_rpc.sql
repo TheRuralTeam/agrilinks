@@ -1,0 +1,1 @@
+drop function if exists public.submit_freight_quote(uuid,text,numeric,numeric,integer,double precision,double precision,double precision,double precision,uuid,double precision,double precision,double precision,double precision,boolean);
