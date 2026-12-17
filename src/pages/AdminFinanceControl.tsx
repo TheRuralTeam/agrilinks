@@ -241,7 +241,8 @@ export default function AdminFinanceControl() {
                 {item.notes && <p className="text-sm">{item.notes}</p>}
                 {awaitingConsent && <p className="rounded-md border border-blue-200 bg-blue-50 p-3 text-xs text-blue-950">A candidatura foi iniciada pela administração e ainda não foi aceite pelo utilizador. A aprovação fica bloqueada até à confirmação dos dados na área P2P.</p>}
                 <p className="text-xs text-muted-foreground">A aprovação administrativa valida apenas a candidatura. Não substitui a verificação KYC nem activa o operador. O KYC é validado no processo de identidade; registe aqui apenas uma referência administrativa opcional, nunca BI, selfies ou imagens de documentos.</p>
-                <p className="text-xs font-medium text-muted-foreground">Nível operacional proposto (não representa aprovação KYC)</p>\n                <div className="grid gap-2 md:grid-cols-[220px_1fr]">
+                <p className="text-xs font-medium text-muted-foreground">Nível operacional proposto (não representa aprovação KYC)</p>
+                <div className="grid gap-2 md:grid-cols-[220px_1fr]">
                   <select
                     className="h-10 rounded-md border bg-background px-3 text-sm"
                     value={draft.verificationLevel}
