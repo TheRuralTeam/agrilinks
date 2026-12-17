@@ -557,7 +557,10 @@ export default function AdminPaymentOperations() {
                   <p><strong>Total esperado:</strong> {formatMoney(item.amount, item.currency)}</p>
                   <p><strong>Referência indicada pelo comprador:</strong> {item.buyer_transfer_reference}</p>
                   <p><strong>Meio de pagamento:</strong> {recipient?.channel === "multicaixa_express" ? "Multicaixa Express · Conta AgriLink" : recipient?.channel === "bank_transfer" ? "Transferência bancária · Conta AgriLink" : recipient?.channel ?? "Não identificado"}</p>
-                  <p><strong>Estado:</strong> Comprador comunicou o envio · aguarda confirmação do receptor AgriLink</p>
+                  <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+                    <span className="rounded-full border border-[#E6D6B5] bg-[#F7F1E5] px-3 py-1 text-xs font-semibold text-[#765018]">Aguardando confirmação do receptor</span>
+                    <span className="text-xs text-gray-500">O comprador já comunicou o envio; confirme a entrada na conta AgriLink.</span>
+                  </div>
                   <p><strong>Comunicação:</strong> {new Date(item.submitted_at).toLocaleString("pt-AO")}</p>
                   <p><strong>Beneficiário:</strong> {recipient?.display_name ?? "Snapshot indisponível"}</p>
                   <p><strong>Conta:</strong> {recipient?.account_identifier ?? "—"}</p>
@@ -636,7 +639,7 @@ export default function AdminPaymentOperations() {
                     </label>
                     <div className="md:col-span-2">
                       <Button onClick={() => void reconcile(item)} disabled={savingKey === item.payment_intent_id}>
-                        {savingKey === item.payment_intent_id ? "A reconciliar…" : "Confirmar crédito bancário"}
+                        {savingKey === item.payment_intent_id ? "A reconciliar…" : recipient?.channel === "multicaixa_express" ? "Confirmar recebimento e reconciliar" : "Confirmar crédito bancário"}
                       </Button>
                     </div>
                   </div>
