@@ -91,6 +91,11 @@ export default function AdminManualPaymentReconciliation() {
   useEffect(() => { void load(); }, [load]);
 
   const startReview = async (payment: PendingPayment) => {
+    const proof = proofs[payment.payment_intent_id];
+    if (!proof?.proof_path || !proof.signedUrl) {
+      toast.error("A revisão só pode começar depois de receber e consultar o comprovativo do comprador.");
+      return;
+    }
     try {
       const { data, error } = await (supabase as any).rpc("admin_start_marketplace_payment_proof_review", { p_intent_id: payment.payment_intent_id });
       if(error)throw error;
@@ -113,6 +118,11 @@ export default function AdminManualPaymentReconciliation() {
   const reconcile = async (event: FormEvent<HTMLFormElement>, payment: PendingPayment) => {
     event.preventDefault();
     const form = forms[payment.payment_intent_id] ?? emptyForm(payment);
+    const proof = proofs[payment.payment_intent_id];
+    if (!proof?.proof_path || !proof.signedUrl) {
+      toast.error("A reconciliação exige um comprovativo do comprador disponível para consulta.");
+      return;
+    }
     const recipientId = payment.financial_snapshot?.recipient_id
       ?? payment.financial_snapshot?.recipient_snapshot?.recipient_id;
     if (!recipientId) {
@@ -218,7 +228,7 @@ export default function AdminManualPaymentReconciliation() {
                     </div>
                   </div>
                   <div className="mt-4 flex justify-end">
-                    <Button variant={expanded ? "outline" : "default"} onClick={() => expanded ? setExpandedId(null) : void startReview(payment)}>
+                    <Button variant={expanded ? "outline" : "default"} onClick={() => expanded ? setExpandedId(null) : void startReview(payment)} disabled={!expanded && (!proofs[payment.payment_intent_id]?.proof_path || !proofs[payment.payment_intent_id]?.signedUrl)}>
                       {expanded ? "Fechar formulário" : proofs[payment.payment_intent_id]?.review_started_at ? "Continuar revisão" : "Iniciar revisão bancária"}
                     </Button>
                   </div>
