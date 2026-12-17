@@ -52,7 +52,7 @@ function getNextFreeSlot(loads: DriverCalendarLoad[]) {
         : load.pickup_date ? new Date(load.pickup_date + 'T08:00:00+01:00').getTime() : now;
       const plannedEnd = load.expected_arrival_at ? new Date(load.expected_arrival_at).getTime()
         : start + Math.max(60, load.route_duration_minutes || 240) * 60000;
-      const end = Math.max(plannedEnd, load.status === 'in_transit' ? now + 30 * 60000 : plannedEnd)
+      const end = Math.max(plannedEnd, now + 30 * 60000)
         + Math.max(0, load.schedule_buffer_after_minutes ?? 120) * 60000;
       return {
         start: start - Math.max(0, load.schedule_buffer_before_minutes ?? 60) * 60000,
