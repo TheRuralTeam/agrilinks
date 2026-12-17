@@ -751,7 +751,6 @@ export default function MyPurchases() {
                     <section className="space-y-3 rounded-xl border border-emerald-200 p-4">
                       <p className="flex items-center gap-2 font-semibold text-emerald-800"><CheckCircle2 className="h-4 w-4"/>Pagamento confirmado</p>
                       {confirmedPaymentReceiptIds.includes(purchase.id) && <Button variant="outline" size="sm" onClick={()=>void downloadPaymentReceipt(purchase.id)} disabled={busyId===purchase.id}><FileText className="mr-2 h-4 w-4"/>Descarregar recibo AgriLink</Button>}
-                      {receipt?.driver_id && <BuyerFreightTracking load={receipt}/>}
                       {receipt && <Button variant="outline" size="sm" onClick={() => setJourneyLoadId(receipt.id)}>Acompanhar operação completa</Button>}
                       {receipt && (receipt.buyer_receipt_confirmed_at ? (
                         <p className="text-sm text-emerald-800">Recepção confirmada. Entrega concluída.</p>
@@ -783,7 +782,7 @@ export default function MyPurchases() {
                     state={receipt.journeyState}
                   >
                     <div className="space-y-3">
-                      <p className="text-sm text-muted-foreground">Acompanha as acções do fornecedor e do motorista. Só confirma a recepção depois de verificares o produto entregue.</p>
+                      {receipt.status === 'in_transit' && receipt.journeyState?.inTransit && !receipt.journeyState.deliveryEvidence ? <BuyerFreightTracking load={receipt}/> : <p className="text-sm text-muted-foreground">Acompanha as acções do fornecedor e do motorista. Só confirma a recepção depois de verificares o produto entregue.</p>}
                       {receipt.status === 'delivered' && receipt.evidence_submitted && receipt.driver_delivery_confirmed_at && !receipt.buyer_receipt_confirmed_at && <Button onClick={() => void confirmReceipt(purchase.id, receipt.id)} disabled={busyId === purchase.id}>{busyId === purchase.id ? 'A confirmar…' : 'Confirmar recepção do produto'}</Button>}
                       {receipt.buyer_receipt_confirmed_at && <p className="rounded-lg bg-emerald-50 p-3 text-sm font-semibold text-emerald-800">Recepção confirmada. A operação está concluída.</p>}
                     </div>
