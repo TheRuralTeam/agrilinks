@@ -12,6 +12,7 @@ import {
   reviewP2PBeneficiaryApplication,
   submitP2PBankAccount,
   submitP2PPaymentTrace,
+  setP2PBeneficiaryAvailability,
   verifyP2PBankAccount,
   createP2PPaymentProofLink,
 } from './p2pService'
@@ -64,6 +65,14 @@ describe('manual P2P bank transfer service', () => {
 
     rpc.mockResolvedValueOnce({ data: null, error: new Error('RPC unavailable') } as never)
     await expect(fetchP2PManualBankEnabled()).rejects.toThrow('RPC unavailable')
+  })
+
+  it('does not report availability updated for a beneficiary that is not active', async () => {
+    rpc.mockResolvedValueOnce({ data: false, error: null } as never)
+
+    await expect(setP2PBeneficiaryAvailability('online'))
+      .rejects.toThrow('P2P_BENEFICIARY_NOT_ACTIVE')
+    expect(rpc).toHaveBeenCalledWith('set_p2p_beneficiary_availability', { p_status: 'online' })
   })
 
   it('uses the separate onboarding gate without changing the live payment gate', async () => {
