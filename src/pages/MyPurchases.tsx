@@ -560,7 +560,7 @@ export default function MyPurchases() {
                 </DialogHeader>
 
                 {(() => {
-                  const accepted = purchase.status === 'accepted';
+                  const accepted = ['accepted', 'completed', 'delivered'].includes(purchase.status);
                   const conditionsReady = Boolean(state?.summary?.payment_ready)
                     || ['pending', 'processing', 'paid'].includes(purchase.payment_status || '');
                   const paymentCommunicated = ['processing', 'paid'].includes(purchase.payment_status || '');
