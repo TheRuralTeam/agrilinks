@@ -106,7 +106,7 @@ export default function AdminDriverVehicles() {
     setBusyId(row.id)
     try {
       const { error } = await supabase.rpc('review_driver_vehicle', {
-        p_vehicle_id: row.id, p_status: status, p_notes: reason || null,
+        p_vehicle_id: row.id, p_status: status, p_notes: reason || undefined,
       })
       if (error) throw error
       toast.success(status === 'approved' ? 'Veículo aprovado.' : status === 'rejected' ? 'Veículo rejeitado.' : 'Verificação reaberta.')
