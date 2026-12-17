@@ -775,6 +775,7 @@ export default function MyPurchases() {
                     onOpenChange={open => { if (!open) setJourneyLoadId(null); }}
                     role="buyer"
                     freightLoadId={receipt.id}
+                    preOrderId={purchase.id}
                     onRefresh={refreshJourney}
                     title={purchase.product_name}
                     reference={`Compra ${purchase.id.slice(0, 8)} · ${Number(purchase.quantity).toLocaleString('pt-AO')} ${purchase.product_unit_snapshot || 'unidades'}`}
