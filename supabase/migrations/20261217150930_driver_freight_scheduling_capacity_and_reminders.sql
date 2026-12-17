@@ -816,8 +816,6 @@ $function$
 
 revoke all on function private.assert_driver_freight_schedule_available(uuid,uuid,timestamptz,integer,integer,integer) from public,anon,authenticated;
 revoke all on function public.submit_freight_quote(uuid,text,numeric,numeric,integer,double precision,double precision,double precision,double precision,uuid,double precision,double precision,double precision,double precision,boolean) from public,anon,authenticated;
-revoke all on function public.submit_freight_quote(uuid,text,numeric,numeric,integer,double precision,double precision,double precision,double precision,uuid,double precision,double precision,double precision,double precision,timestamptz,timestamptz,boolean) from public,anon;
-grant execute on function public.submit_freight_quote(uuid,text,numeric,numeric,integer,double precision,double precision,double precision,double precision,uuid,double precision,double precision,double precision,double precision,timestamptz,timestamptz,boolean) to authenticated;
 
 do $$ declare v_job_id bigint; begin
  for v_job_id in select jobid from cron.job where jobname='agrilink-freight-schedule-reminders' loop perform cron.unschedule(v_job_id); end loop;
