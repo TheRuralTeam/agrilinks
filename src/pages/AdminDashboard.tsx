@@ -21,6 +21,7 @@ import {
   ShoppingCart,
   DollarSign,
   Activity,
+  History,
   Send,
   MessageSquare,
   Eye,
@@ -68,6 +69,7 @@ import {
 import { LineChart, Line, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import agrilinkLogo from "../assets/agrilink-logo.png";
 import AdminManagement from "../components/admin/AdminManagement";
+import AdminApprovalHistory from "../components/admin/AdminApprovalHistory";
 import AdminFreightOperations from "../components/admin/AdminFreightOperations";
 import SourcingOperations from "../components/admin/SourcingOperations";
 import WorkSessionTimer from "../components/admin/WorkSessionTimer";
@@ -180,7 +182,7 @@ interface Ficha {
   updated_at?: string | null;
 }
 
-type TabType = "dashboard" | "products" | "users" | "transactions" | "notifications" | "orders" | "fichas" | "sourcing" | "market" | "prices" | "admins" | "referrals" | "deliveries" | "freight" | "routes" | "finance";
+type TabType = "approvalHistory" | "dashboard" | "products" | "users" | "transactions" | "notifications" | "orders" | "fichas" | "sourcing" | "market" | "prices" | "admins" | "referrals" | "deliveries" | "freight" | "routes" | "finance";
 
 interface SourcingRequest {
   id: string;
@@ -220,6 +222,7 @@ interface Referral {
 }
 
 const TAB_TITLES: Record<TabType, string> = {
+  approvalHistory: "Histórico de Aprovações",
   dashboard: "Dashboard",
   orders: "Pedidos",
   products: "Produtos",
@@ -278,7 +281,7 @@ const AdminDashboard = () => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<TabType>(() => {
     const requestedTab = new URLSearchParams(location.search).get("tab");
-    const supportedTabs = new Set<TabType>(["dashboard", "products", "users", "transactions", "notifications", "orders", "fichas", "sourcing", "market", "prices", "admins", "referrals", "deliveries", "freight", "routes", "finance"]);
+    const supportedTabs = new Set<TabType>(["approvalHistory", "dashboard", "products", "users", "transactions", "notifications", "orders", "fichas", "sourcing", "market", "prices", "admins", "referrals", "deliveries", "freight", "routes", "finance"]);
     return requestedTab && supportedTabs.has(requestedTab as TabType) ? requestedTab as TabType : "dashboard";
   });
 
@@ -391,6 +394,8 @@ const AdminDashboard = () => {
 
   const canOpenAdminTab = useCallback((tab: TabType) => {
     switch (tab) {
+      case "approvalHistory":
+        return hasPermission("manage_products") || hasPermission("manage_users") || hasPermission("manage_payments");
       case "products":
         return hasPermission("manage_products");
       case "users":
@@ -418,7 +423,7 @@ const AdminDashboard = () => {
   useEffect(() => {
     if (!currentUserId || !adminPermissionsLoaded) return;
     const requestedTab = new URLSearchParams(location.search).get("tab");
-    const supportedTabs = new Set<TabType>(["dashboard", "products", "users", "transactions", "notifications", "orders", "fichas", "sourcing", "market", "prices", "admins", "referrals", "deliveries", "freight", "routes", "finance"]);
+    const supportedTabs = new Set<TabType>(["approvalHistory", "dashboard", "products", "users", "transactions", "notifications", "orders", "fichas", "sourcing", "market", "prices", "admins", "referrals", "deliveries", "freight", "routes", "finance"]);
     if (!requestedTab || !supportedTabs.has(requestedTab as TabType)) return;
 
     const tab = requestedTab as TabType;
@@ -1103,6 +1108,11 @@ const AdminDashboard = () => {
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+          {(isRootAdmin || hasPermission("manage_products") || hasPermission("manage_users") || hasPermission("manage_payments")) && (
+            <SidebarItem active={activeTab === "approvalHistory"} onClick={() => { setActiveTab("approvalHistory"); setMenuOpen(false); }} icon={<History className="h-4 w-4" />}>
+              Histórico de Aprovações
+            </SidebarItem>
+          )}
           <SidebarItem active={activeTab === "dashboard"} onClick={() => { setActiveTab("dashboard"); setMenuOpen(false); }} icon={<Activity className="h-4 w-4" />}>
             Dashboard
           </SidebarItem>
@@ -1256,6 +1266,7 @@ const AdminDashboard = () => {
 
         {activeTab === "routes" && <AdminRouteDirectory />}
         {activeTab === "finance" && canViewFinance && <AdminFinance canManageViewers={canManageFinanceViewers} />}
+        {activeTab === "approvalHistory" && canOpenAdminTab("approvalHistory") && <AdminApprovalHistory />}
 
         {/* DASHBOARD */}
         {activeTab === "dashboard" && (

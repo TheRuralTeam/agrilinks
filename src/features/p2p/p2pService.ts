@@ -313,7 +313,8 @@ export async function verifyP2PBankAccount(
 export async function setP2PBeneficiaryAvailability(status: 'online' | 'busy' | 'offline') {
   const { data, error } = await supabase.rpc('set_p2p_beneficiary_availability', { p_status: status })
   if (error) throw error
-  return data as boolean
+  if (data !== true) throw new Error('P2P_BENEFICIARY_NOT_ACTIVE')
+  return true
 }
 
 export async function fetchMyP2PMatches(beneficiaryId: string) {
