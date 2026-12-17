@@ -101,3 +101,7 @@ revoke all on function public.admin_start_marketplace_payment_proof_review(uuid)
 revoke all on function public.admin_get_marketplace_payment_proofs(uuid[]) from public,anon;
 grant execute on function public.admin_start_marketplace_payment_proof_review(uuid) to authenticated;
 grant execute on function public.admin_get_marketplace_payment_proofs(uuid[]) to authenticated;
+
+-- The legacy RPC must not remain callable by buyers without attaching a proof.
+-- The new SECURITY DEFINER wrapper invokes it as the function owner after validating the private file.
+revoke all on function public.submit_authorized_recipient_payment_proof(uuid,text,text) from public,anon,authenticated;
