@@ -188,7 +188,7 @@ const ProximasCargas = () => {
   const { user, userProfile } = useAuth();
   const { requireAct } = useCanAct();
   const [loads, setLoads] = useState<FreightLoad[]>([]);
-  const [myFreightProposals, setMyFreightProposals] = useState<Record<string, { id: string; status: string; price: number; price_method: 'manual' | 'suggested'; revision: number }>>({});
+  const [myFreightProposals, setMyFreightProposals] = useState<Record<string, { id: string; status: string; price: number; price_method: 'manual' | 'suggested'; pickup_window_start: string | null; pickup_window_end: string | null; revision: number }>>({});
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [deliveryEvidenceLoadId, setDeliveryEvidenceLoadId] = useState<string | null>(null);
@@ -437,7 +437,7 @@ const ProximasCargas = () => {
       console.warn('[AgriLink] Não foi possível carregar as tuas propostas de transporte.', error);
       return;
     }
-    const latestByLoad: Record<string, { id: string; status: string; price: number; price_method: 'manual' | 'suggested'; revision: number }> = {};
+    const latestByLoad: Record<string, { id: string; status: string; price: number; price_method: 'manual' | 'suggested'; pickup_window_start: string | null; pickup_window_end: string | null; revision: number }> = {};
     for (const proposal of (data || []).filter((row) => row.driver_id === user.id)) {
       if (!latestByLoad[proposal.freight_load_id]) {
         latestByLoad[proposal.freight_load_id] = {
@@ -445,6 +445,8 @@ const ProximasCargas = () => {
           status: proposal.status,
           price: Number(proposal.price),
           price_method: proposal.price_method === 'suggested' ? 'suggested' : 'manual',
+          pickup_window_start: proposal.pickup_window_start ?? null,
+          pickup_window_end: proposal.pickup_window_end ?? null,
           revision: Number(proposal.revision),
         };
       }
