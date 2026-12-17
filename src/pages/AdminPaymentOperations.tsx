@@ -165,8 +165,7 @@ export default function AdminPaymentOperations() {
       const signedProofs = proofPaths.length
         ? await supabase.storage.from("marketplace-payment-proofs").createSignedUrls(proofPaths, 60)
         : { data: [], error: null };
-      if (signedProofs.error) throw signedProofs.error;
-      const signedUrls = new Map((signedProofs.data ?? [])
+      const signedUrls = new Map((signedProofs.error ? [] : signedProofs.data ?? [])
         .filter((item) => item.path && item.signedUrl)
         .map((item) => [item.path!, item.signedUrl!]));
       setPaymentProofs(Object.fromEntries(proofRows.map((item) => [item.payment_intent_id, {
@@ -263,6 +262,11 @@ export default function AdminPaymentOperations() {
   };
 
   const markExpressNotReceived = async (item: ReconciliationCandidate) => {
+    const proof = paymentProofs[item.payment_intent_id];
+    if (!proof?.proof_path || !proof.submitted_at || !proof.signed_url) {
+      toast.error("Abra e consulte o comprovativo antes de registar a confirmação do receptor.");
+      return;
+    }
     const note = (notReceivedNotes[item.payment_intent_id] ?? "").trim();
     if (note.length < 5 || note.length > 500) {
       toast.error("Registe uma nota com pelo menos 5 caracteres e no máximo 500.");
@@ -289,8 +293,8 @@ export default function AdminPaymentOperations() {
 
   const reconcile = async (item: ReconciliationCandidate) => {
     const proof = paymentProofs[item.payment_intent_id];
-    if (!proof?.proof_path || !proof.submitted_at) {
-      toast.error("A confirmação do crédito está bloqueada até o comprador anexar o comprovativo.");
+    if (!proof?.proof_path || !proof.submitted_at || !proof.signed_url) {
+      toast.error("A confirmação do crédito exige um comprovativo submetido e disponível para consulta.");
       return;
     }
     const draft = drafts[item.payment_intent_id];
@@ -600,7 +604,13 @@ export default function AdminPaymentOperations() {
                     </Button>
                   </div>
                 )}
-                {!snapshot || !draft ? (
+                {!paymentProofs[item.payment_intent_id]?.proof_path || !paymentProofs[item.payment_intent_id]?.submitted_at || !paymentProofs[item.payment_intent_id]?.signed_url ? (
+                  <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+                    {paymentProofs[item.payment_intent_id]?.proof_path
+                      ? "A consulta do comprovativo ainda não está disponível. Não confirme o recebimento até conseguir analisar o ficheiro."
+                      : "Aguarda o comprovativo do comprador. A confirmação do receptor e a reconciliação estão bloqueadas até existir prova consultável."}
+                  </p>
+                ) : !snapshot || !draft ? (
                   <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
                     Falta um snapshot financeiro válido. Não confirme este pagamento; requer revisão técnica.
                   </p>
