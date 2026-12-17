@@ -61,21 +61,22 @@ export default function MarketplaceJourneyDialog({ open, onOpenChange, role, fre
   const roleTitle = role === 'buyer' ? 'Visão do comprador' : role === 'supplier' ? 'Visão do fornecedor' : 'Visão do motorista';
   const current = steps[active];
   const Icon = current.icon;
+  const buyerLiveTracking = role === 'buyer' && state.inTransit && !state.deliveryEvidence && !state.buyerReceipt;
   return <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogContent className="max-h-[92vh] w-[calc(100%-1rem)] max-w-2xl overflow-y-auto rounded-2xl p-0">
+    <DialogContent className={`max-h-[94vh] w-[calc(100%-1rem)] ${buyerLiveTracking ? 'max-w-5xl' : 'max-w-2xl'} overflow-y-auto rounded-2xl p-0`}>
       <div className="bg-gradient-to-br from-[#075B35] to-[#0B7A45] px-5 py-5 text-white sm:px-7">
         <div className="mb-4 flex items-center justify-between gap-3 text-xs font-semibold text-white/80">
-          <span>{roleTitle}</span><span>{completed} de {steps.length} etapas registadas</span>
+          <span>{buyerLiveTracking ? 'Acompanhamento em directo' : roleTitle}</span>{!buyerLiveTracking && <span>{completed} de {steps.length} etapas registadas</span>}
         </div>
-        <div className="mb-5 flex gap-1.5" aria-label="Progresso da operação">
+        {!buyerLiveTracking && <div className="mb-5 flex gap-1.5" aria-label="Progresso da operação">
           {steps.map(step => <span key={step.key} className={`h-1.5 flex-1 rounded-full ${state[step.key] ? 'bg-[#E9C46A]' : 'bg-white/25'}`} />)}
-        </div>
+        </div>}
         <DialogHeader>
           <DialogTitle className="text-left text-xl font-extrabold text-white">{title}</DialogTitle>
           <DialogDescription className="text-left text-white/75">{reference} · {status}</DialogDescription>
         </DialogHeader>
       </div>
-      <div className="grid gap-5 p-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] sm:p-7">
+      {buyerLiveTracking ? <div className="space-y-4 p-4 sm:p-6">{children}</div> : <div className="grid gap-5 p-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] sm:p-7">
         <nav aria-label="Etapas da operação" className="space-y-2">
           {steps.map((step, index) => {
             const done = state[step.key];
@@ -99,8 +100,8 @@ export default function MarketplaceJourneyDialog({ open, onOpenChange, role, fre
             <Button type="button" disabled={active === steps.length - 1} onClick={() => setActive(value => Math.min(steps.length - 1, value + 1))}>Seguinte</Button>
           </div>
         </section>
-      </div>
-      {children && <div className="border-t px-5 py-4 sm:px-7">{children}</div>}
+      </div>}
+      {!buyerLiveTracking && children && <div className="border-t px-5 py-4 sm:px-7">{children}</div>}
     </DialogContent>
   </Dialog>;
 }
