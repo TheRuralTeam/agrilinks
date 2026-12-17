@@ -152,13 +152,15 @@ export default function AdminDriverVehicles() {
           { label: 'Inspecção', path: row.inspection_document_path },
           ...(row.photo_paths ?? []).map((path, index) => ({ label: `Fotografia ${index + 1}`, path })),
         ]
-        const missingDocs = documents.filter((document) => !document.path).map((document) => document.label)
-        if (!row.photo_paths?.length) missingDocs.push('Pelo menos uma fotografia do veículo')
+        const requiredDocuments = documents.filter((document) => !document.label.startsWith('Fotografia'))
+        const missingDocs = requiredDocuments.filter((document) => !document.path).map((document) => document.label)
         const unavailableDocs = documents.filter((document) => document.path && !signedUrls[document.path]).map((document) => document.label)
         const safetyValid = row.brakes_ok && row.tires_ok && row.lights_ok && row.body_condition !== 'needs_attention'
           && !isExpired(row.inspection_valid_until) && !isExpired(row.insurance_valid_until) && !isExpired(row.maintenance_valid_until)
-        const canApprove = missingDocs.length === 0 && unavailableDocs.length === 0 && documents.length >= 4 && documents.every((document) => Boolean(document.path && signedUrls[document.path]))
-          && safetyValid && row.photo_paths.length >= 1 && row.photo_paths.length <= 6
+        const photosWithinLimit = (row.photo_paths ?? []).length <= 6
+        const canApprove = missingDocs.length === 0 && unavailableDocs.length === 0
+          && requiredDocuments.every((document) => Boolean(document.path && signedUrls[document.path]))
+          && safetyValid && photosWithinLimit
         return <Card key={row.id}>
           <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3 space-y-0">
             <div className="space-y-1"><CardTitle className="text-base">{row.make} {row.model} · {row.plate_number}</CardTitle>
@@ -194,6 +196,8 @@ export default function AdminDriverVehicles() {
               </div>)}
             </div>
             {missingDocs.length > 0 && row.verification_status === 'pending_review' && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">A aprovação está bloqueada. Peça ao motorista para editar o veículo e submeter: {missingDocs.join(', ')}. Depois de guardar, actualize esta lista para rever os ficheiros.</p>}
+            {row.verification_status === 'pending_review' && (row.photo_paths ?? []).length === 0 && <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">Fotografias do veículo: opcionais. O administrador pode concluir a aprovação sem fotografias, desde que os três documentos obrigatórios e os requisitos de segurança estejam válidos.</p>}
+            {!photosWithinLimit && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">O veículo não pode ser aprovado com mais de seis fotografias anexadas.</p>}
             {unavailableDocs.length > 0 && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Não foi possível abrir estes ficheiros privados: {unavailableDocs.join(', ')}. A aprovação permanece bloqueada até o acesso aos ficheiros ser recuperado.</p>}
             {!safetyValid && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">A aprovação também exige travões, pneus, luzes, carroçaria, inspecção, seguro e manutenção em condições válidas.</p>}
             {row.reviewed_at && <p className="text-xs text-muted-foreground">Última decisão: {dateTimeLabel(row.reviewed_at)} · {people[row.reviewed_by || '']?.full_name || 'Administrador'} · {row.review_notes || 'Sem observações'}</p>}
