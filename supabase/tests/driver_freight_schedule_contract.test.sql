@@ -5,6 +5,7 @@ DECLARE
   v_submit text;
   v_supplier text;
   v_accept text;
+  v_update text;
   v_reminders text;
   v_proposal_read text;
   v_trigger text;
@@ -75,6 +76,11 @@ BEGIN
     RAISE EXCEPTION 'NON_MARKETPLACE_FREIGHT_ACCEPTANCE_MUST_CHECK_DRIVER_CAPACITY';
   END IF;
 
+  v_update := lower(pg_get_functiondef('public.update_driver_freight_schedule(uuid,timestamptz,timestamptz)'::regprocedure));
+  IF position('insert into private.freight_schedule_change_events' IN v_update)=0 THEN
+    RAISE EXCEPTION 'DRIVER_RESCHEDULING_MUST_WRITE_AN_IMMUTABLE_AUDIT_EVENT';
+  END IF;
+
   v_reminders := lower(pg_get_functiondef('public.process_freight_schedule_reminders()'::regprocedure));
   IF position('24h' IN v_reminders)=0 OR position('2h' IN v_reminders)=0 OR position('30m' IN v_reminders)=0
     OR position('on conflict do nothing' IN v_reminders)=0 THEN
@@ -94,6 +100,11 @@ BEGIN
     OR has_table_privilege('authenticated','private.freight_schedule_reminder_events','SELECT')
     OR has_table_privilege('anon','private.freight_schedule_reminder_events','SELECT') THEN
     RAISE EXCEPTION 'FREIGHT_REMINDER_EVENT_LEDGER_MUST_REMAIN_PRIVATE';
+  END IF;
+  IF NOT (SELECT relrowsecurity FROM pg_class WHERE oid='private.freight_schedule_change_events'::regclass)
+    OR has_table_privilege('authenticated','private.freight_schedule_change_events','SELECT')
+    OR has_table_privilege('anon','private.freight_schedule_change_events','SELECT') THEN
+    RAISE EXCEPTION 'FREIGHT_SCHEDULE_CHANGE_AUDIT_MUST_REMAIN_PRIVATE';
   END IF;
 END;
 $schedule$;
