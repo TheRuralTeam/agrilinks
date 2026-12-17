@@ -78,7 +78,7 @@ BEGIN
     RAISE EXCEPTION 'LEGACY_LOAD_LEVEL_FREIGHT_RESPONSE_RPC_STILL_EXISTS';
   END IF;
 
-  IF to_regprocedure('public.submit_freight_quote(uuid,text,numeric,numeric,integer,double precision,double precision,double precision,double precision,uuid,double precision,double precision,double precision,double precision,boolean)') IS NULL
+  IF to_regprocedure('public.submit_freight_quote(uuid,text,numeric,numeric,integer,double precision,double precision,double precision,double precision,uuid,double precision,double precision,double precision,double precision,timestamptz,timestamptz,boolean)') IS NULL
     OR to_regprocedure('public.select_freight_proposal(uuid)') IS NULL
     OR to_regprocedure('public.respond_to_freight_proposal(uuid,boolean)') IS NULL THEN
     RAISE EXCEPTION 'COMPETING_FREIGHT_PROPOSAL_RPC_MISSING';
