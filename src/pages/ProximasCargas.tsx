@@ -2294,7 +2294,11 @@ const ProximasCargas = () => {
             buyerReceipt: Boolean(load.buyer_receipt_confirmed_at),
           }}
         >
-          <p className="text-sm text-muted-foreground">O motorista pode aceitar a carga, confirmar a recolha e submeter a prova de entrega. A confirmação bancária é independente; a recepção final só pode ser confirmada pelo comprador.</p>
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">O motorista pode aceitar a carga, confirmar a recolha e submeter a prova de entrega. A confirmação bancária é independente; a recepção final só pode ser confirmada pelo comprador.</p>
+            {load.driver_id === user?.id && ['accepted', 'at_pickup', 'in_transit'].includes(load.status) && <button type="button" onClick={() => { setJourneyLoadId(null); void advance(load); }} disabled={busyId === load.id} className="w-full rounded-xl bg-[#087A3E] px-4 py-3 text-sm font-extrabold text-white disabled:opacity-50">{busyId === load.id ? 'A actualizar…' : load.status === 'accepted' ? 'Cheguei ao local de recolha' : load.status === 'at_pickup' ? 'Confirmar recepção da carga' : 'Registar prova de entrega'}</button>}
+            {load.driver_id !== user?.id && <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">As acções operacionais ficam disponíveis depois de a carga estar atribuída ao teu perfil.</p>}
+          </div>
         </MarketplaceJourneyDialog>;
       })()}
       {deliveryEvidenceLoadId && user?.id && (
