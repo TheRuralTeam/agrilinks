@@ -161,6 +161,18 @@ jobs:
           psql "$GPS_DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261213180000_restore_idempotent_freight_location_history.sql
           psql "$GPS_DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/freight_location_history_runtime.test.sql
 
+      - name: Verify buyer payment proof corrections remain open until review
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/marketplace_payment_proof_edit_until_review.test.sql
+
+      - name: Verify unified admin financial transactions feed
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/admin_financial_transactions_feed.test.sql
+
       - name: Verify migration ledger after replay
         run: |
           supabase migration list
