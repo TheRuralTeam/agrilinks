@@ -53,7 +53,9 @@ BEGIN
     OR position('tstzrange' IN v_helper)=0
     OR position('p_pickup_end' IN v_helper)=0
     OR position('schedule_buffer_before_minutes' IN v_helper)=0
-    OR position('schedule_buffer_after_minutes' IN v_helper)=0 THEN
+    OR position('schedule_buffer_after_minutes' IN v_helper)=0
+    OR position('interval ''4 hours''' IN v_helper)=0
+    OR position('least(' IN v_helper)=0 THEN
     RAISE EXCEPTION 'DRIVER_CAPACITY_GUARD_MUST_SERIALIZE_AND_COMPARE_FULL_TIME_WINDOWS';
   END IF;
 
