@@ -424,7 +424,7 @@ export default function MyPurchases() {
   const editPaymentProof=async(id:string)=>{
     const proof=proofRecords[id],reference=editReferences[id]?.trim();if(!proof||!reference)return;
     setBusyId(id);try{await replaceAuthorizedRecipientPaymentProof({intentId:proof.payment_intent_id,reference,note:editNotes[id]?.trim()||undefined,file:editFiles[id]??null,previousPath:proof.proof_path});toast({title:'Comprovativo actualizado',description:'Podes corrigir os dados enquanto a revisão administrativa não tiver começado.'});setEditingProofId(null);await loadPurchases(true)}
-    catch(e){toast({title:'Não foi possível editar',description:e instanceof Error?e.message:'A janela pode ter terminado ou a revisão já começou.',variant:'destructive'})}finally{setBusyId(null)}
+    catch(e){const message=e instanceof Error?e.message:'';toast({title:'Não foi possível editar',description:message.includes('PAYMENT_PROOF_EDIT_LOCKED_AFTER_REVIEW')?'A equipa AgriLink já iniciou a revisão. O comprovativo ficou bloqueado.':message||'Não foi possível actualizar o comprovativo.',variant:'destructive'})}finally{setBusyId(null)}
   };
 
   const confirmReceipt = async (purchaseId: string, freightLoadId: string) => {
@@ -547,7 +547,7 @@ export default function MyPurchases() {
                 <CardHeader className="min-w-0 pb-3">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0 flex-1"><CardTitle className="break-words text-base">{purchase.product_name}</CardTitle><p className="mt-1 text-sm text-muted-foreground">Compra #{purchase.id.slice(0, 8)} · {new Date(purchase.created_at).toLocaleDateString('pt-AO')}</p>{purchase.cart_order_id && <p className="mt-1 text-sm font-medium text-primary">Encomenda agrupada #{purchase.cart_order_id.slice(0, 8)}</p>}{purchase.requested_delivery_date && <p className="mt-1 text-sm text-muted-foreground">Entrega solicitada: {new Date(`${purchase.requested_delivery_date}T12:00:00`).toLocaleDateString('pt-AO')}</p>}</div>
-                    <div className="flex min-w-0 flex-wrap items-center gap-2"> <Badge className={`text-sm ${style.badge}`} variant="outline">{style.label}</Badge><Badge className="text-sm" variant={purchase.payment_status === 'paid' ? 'default' : 'secondary'}>{paymentStatus(purchase.payment_status)}</Badge><Badge variant="outline">{logisticsStatusLabel(receipt)}</Badge><Button variant="outline" size="sm" className="min-h-11" onClick={()=>openPurchase(purchase)}>Ver detalhes</Button></div>
+                    <div className="flex min-w-0 flex-wrap items-center gap-2"> <Badge className={`text-sm ${style.badge}`} variant="outline">{style.label}</Badge><Badge className="text-sm" variant={purchase.payment_status === 'paid' ? 'default' : 'secondary'}>{paymentStatus(purchase.payment_status)}</Badge><Badge variant="outline">{logisticsStatusLabel(receipt)}</Badge><Button variant="outline" size="sm" className="min-h-11" onClick={(event)=>{event.stopPropagation();openPurchase(purchase)}}>Ver detalhes</Button></div>
                   </div>
                 </CardHeader>
               </Card>
