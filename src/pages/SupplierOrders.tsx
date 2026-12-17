@@ -7,6 +7,7 @@ import { supabase } from '../integrations/supabase/client';
 import { respondToPreOrder } from '../features/orders/adminPreOrderService';
 import { R, T } from '../lib/brand';
 import SupplierHandoverEvidenceForm from '../components/SupplierHandoverEvidenceForm';
+import MarketplaceJourneyDialog from '../components/marketplace/MarketplaceJourneyDialog';
 import { fetchMyFreightProposals, respondToFreightProposal, type FreightProposal } from '../features/freight/freightProposalService';
 
 interface SupplierHandoverLoad {
@@ -15,6 +16,9 @@ interface SupplierHandoverLoad {
   status: string;
   driver_id: string | null;
   supplier_handover_confirmed_at: string | null;
+  driver_pickup_confirmed_at: string | null;
+  driver_delivery_confirmed_at: string | null;
+  buyer_receipt_confirmed_at: string | null;
   weight_kg: number | null;
 }
 
@@ -53,6 +57,7 @@ export default function SupplierOrders() {
   const [freightProposals, setFreightProposals] = useState<FreightProposal[]>([]);
   const [freightProposalError, setFreightProposalError] = useState<string | null>(null);
   const [handoverLoads, setHandoverLoads] = useState<Record<string, SupplierHandoverLoad>>({});
+  const [journeyOrderId, setJourneyOrderId] = useState<string | null>(null);
 
   const loadOrders = useCallback(async () => {
     if (!user?.id) {
@@ -128,7 +133,7 @@ export default function SupplierOrders() {
       if (orderIds.length > 0) {
         const { data: loads, error: loadsError } = await supabase
           .from('freight_loads')
-          .select('id,pre_order_id,status,driver_id,supplier_handover_confirmed_at,weight_kg,created_at')
+          .select('id,pre_order_id,status,driver_id,supplier_handover_confirmed_at,driver_pickup_confirmed_at,driver_delivery_confirmed_at,buyer_receipt_confirmed_at,weight_kg,created_at')
           .eq('supplier_id', user.id)
           .in('pre_order_id', orderIds)
           .order('created_at', { ascending: false });
@@ -337,6 +342,8 @@ export default function SupplierOrders() {
             {statusLabel[order.status] || order.status}
           </span>
         </div>
+
+        <button type="button" onClick={() => setJourneyOrderId(order.id)} style={{ alignSelf: 'flex-start', minHeight: 40, padding: '0 14px', border: `1px solid ${T.g600}`, borderRadius: R.md, background: T.g50, color: T.g900, fontWeight: 800, cursor: 'pointer' }}>Acompanhar operação</button>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 8 }}>
           <div style={{ background: T.g50, borderRadius: R.md, padding: '10px 12px' }}>
@@ -754,6 +761,35 @@ export default function SupplierOrders() {
         button:focus-visible, a:focus-visible { outline: 3px solid #08803C; outline-offset: 2px; }
         @media (prefers-reduced-motion: reduce) { .so-spin, .so-skeleton { animation: none; } }
       `}</style>
+      {journeyOrderId && (() => {
+        const order = orders.find(item => item.id === journeyOrderId);
+        if (!order) return null;
+        const load = handoverLoads[order.id];
+        const paid = order.payment_status === 'paid';
+        const handedOver = Boolean(load?.supplier_handover_confirmed_at);
+        const pickedUp = Boolean(load?.driver_pickup_confirmed_at);
+        const delivered = Boolean(load?.driver_delivery_confirmed_at);
+        return <MarketplaceJourneyDialog
+          open
+          onOpenChange={open => { if (!open) setJourneyOrderId(null); }}
+          role="supplier"
+          title={order.product_name}
+          reference={`Pedido ${order.id.slice(0, 8)} · ${Number(order.quantity).toLocaleString('pt-AO')} ${order.product_unit_snapshot || 'unidades'}`}
+          status={statusLabel[order.status] || order.status}
+          state={{
+            orderAccepted: ['accepted', 'completed'].includes(order.status),
+            paymentConfirmed: paid,
+            pickupReady: paid && Boolean(load?.driver_id),
+            supplierHandover: handedOver,
+            driverPickup: pickedUp || ['in_transit', 'delivered'].includes(load?.status || ''),
+            inTransit: load?.status === 'in_transit' || delivered,
+            deliveryEvidence: delivered,
+            buyerReceipt: Boolean(load?.buyer_receipt_confirmed_at),
+          }}
+        >
+          <p className="text-sm text-muted-foreground">As acções do fornecedor limitam-se à aceitação do pedido e à preparação/entrega documentada da carga. A confirmação de recolha pertence ao motorista e a recepção final pertence ao comprador.</p>
+        </MarketplaceJourneyDialog>;
+      })()}
     </main>
   );
 }
