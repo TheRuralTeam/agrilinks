@@ -432,7 +432,7 @@ const ProximasCargas = () => {
       setMyFreightProposals({});
       return;
     }
-    const { data, error } = await supabase.rpc('get_my_freight_proposals');
+    const { data, error } = await (supabase as any).rpc('get_my_freight_proposals_with_schedule');
     if (error) {
       console.warn('[AgriLink] Não foi possível carregar as tuas propostas de transporte.', error);
       return;
