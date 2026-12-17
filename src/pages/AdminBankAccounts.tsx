@@ -23,6 +23,143 @@ const CHANNELS = [
 
 const emptyAccount = { id: "", display_name: "", channel: "bank_transfer", bank_name: "BFA", account_identifier: "", account_holder: "", instructions: "", max_amount: "" };
 
+const encodeTusMetadata = (value: string) => btoa(unescape(encodeURIComponent(value)));
+
+async function uploadCustodyEvidenceResumable(file: File, objectPath: string): Promise<void> {
+  const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  if (!session?.access_token) throw new Error("AUTH_REQUIRED_FOR_CUSTODY_EVIDENCE");
+
+  const projectUrl = new URL(supabase.supabaseUrl);
+  const projectRef = projectUrl.hostname.split(".")[0];
+  if (!projectRef) throw new Error("SUPABASE_PROJECT_HOST_UNAVAILABLE");
+
+  const endpoint = `https://${projectRef}.storage.supabase.co/storage/v1/upload/resumable`;
+  const metadata = [
+    ["bucketName", "payment-custody-evidence"],
+    ["objectName", objectPath],
+    ["contentType", file.type],
+    ["cacheControl", "3600"],
+  ].map(([key, value]) => `${key} ${encodeTusMetadata(value)}`).join(",");
+
+  const createResponse = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${session.access_token}`,
+      apikey: supabase.supabaseKey,
+      "Tus-Resumable": "1.0.0",
+      "Upload-Length": String(file.size),
+      "Upload-Metadata": metadata,
+    },
+  });
+
+  if (createResponse.status !== 201) {
+    const detail = await createResponse.text().catch(() => "");
+    throw new Error(`CUSTODY_EVIDENCE_UPLOAD_INIT_FAILED (${createResponse.status}): ${detail || createResponse.statusText}`);
+  }
+
+  const location = createResponse.headers.get("Location");
+  if (!location) throw new Error("CUSTODY_EVIDENCE_UPLOAD_LOCATION_MISSING");
+  const uploadUrl = new URL(location, endpoint).toString();
+  const chunkSize = 6 * 1024 * 1024;
+  const retryDelays = [0, 1000, 3000, 5000, 10000];
+
+  const readRemoteOffset = async () => {
+    const response = await fetch(uploadUrl, {
+      method: "HEAD",
+      headers: {
+        authorization: `Bearer ${session.access_token}`,
+        apikey: supabase.supabaseKey,
+        "Tus-Resumable": "1.0.0",
+      },
+    });
+    if (!response.ok) throw new Error(`CUSTODY_EVIDENCE_RESUME_CHECK_FAILED (${response.status})`);
+    const remoteOffset = Number(response.headers.get("Upload-Offset"));
+    if (!Number.isFinite(remoteOffset) || remoteOffset < 0 || remoteOffset > file.size) {
+      throw new Error("CUSTODY_EVIDENCE_RESUME_OFFSET_INVALID");
+    }
+    return remoteOffset;
+  };
+
+  let offset = 0;
+  while (offset < file.size) {
+    const chunkStart = offset;
+    const chunkEnd = Math.min(chunkStart + chunkSize, file.size);
+    let chunkCompleted = false;
+    let lastError: unknown;
+
+    for (let attempt = 0; attempt < retryDelays.length; attempt += 1) {
+      if (retryDelays[attempt] > 0) {
+        await new Promise((resolve) => window.setTimeout(resolve, retryDelays[attempt]));
+      }
+
+      try {
+        const response = await fetch(uploadUrl, {
+          method: "PATCH",
+          headers: {
+            authorization: `Bearer ${session.access_token}`,
+            apikey: supabase.supabaseKey,
+            "Tus-Resumable": "1.0.0",
+            "Upload-Offset": String(offset),
+            "Content-Type": "application/offset+octet-stream",
+          },
+          body: file.slice(offset, chunkEnd),
+        });
+
+        if (response.status === 204) {
+          offset = Number(response.headers.get("Upload-Offset") ?? chunkEnd);
+          if (offset < chunkEnd || offset > file.size) {
+            throw new Error("CUSTODY_EVIDENCE_UPLOAD_OFFSET_MISMATCH");
+          }
+          chunkCompleted = true;
+          break;
+        }
+
+        if (response.status === 409) {
+          const remoteOffset = await readRemoteOffset();
+          if (remoteOffset > chunkStart) {
+            offset = remoteOffset;
+            chunkCompleted = true;
+            break;
+          }
+          throw new Error("CUSTODY_EVIDENCE_UPLOAD_OFFSET_CONFLICT");
+        }
+
+        const detail = await response.text().catch(() => "");
+        if (response.status < 500) {
+          throw new Error(`CUSTODY_EVIDENCE_UPLOAD_REJECTED (${response.status}): ${detail || response.statusText}`);
+        }
+        throw new Error(`CUSTODY_EVIDENCE_UPLOAD_TEMPORARY_FAILURE (${response.status})`);
+      } catch (error) {
+        lastError = error;
+        if (error instanceof Error && error.message.startsWith("CUSTODY_EVIDENCE_UPLOAD_REJECTED")) {
+          throw error;
+        }
+
+        try {
+          const remoteOffset = await readRemoteOffset();
+          if (remoteOffset > chunkStart) {
+            offset = remoteOffset;
+            chunkCompleted = true;
+            break;
+          }
+          if (remoteOffset !== chunkStart) {
+            throw new Error("CUSTODY_EVIDENCE_UPLOAD_OFFSET_MISMATCH");
+          }
+        } catch (resumeError) {
+          lastError = resumeError;
+        }
+      }
+    }
+
+    if (!chunkCompleted) {
+      throw lastError instanceof Error ? lastError : new Error("CUSTODY_EVIDENCE_UPLOAD_FAILED");
+    }
+  }
+
+  if (offset !== file.size) throw new Error("CUSTODY_EVIDENCE_UPLOAD_INCOMPLETE");
+}
+
 const institutionTypeForChannel = (channel: string): Institution["institution_type"] => {
   if (channel === "bank_transfer") return "bank";
   if (channel === "unitel_money" || channel === "afrimoney") return "mobile_money";
@@ -299,11 +436,7 @@ export default function AdminBankAccounts() {
       if (evidenceFile) {
         const safeName = evidenceFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
         uploadedEvidencePath = `${item.id}/${crypto.randomUUID()}-${safeName}`;
-        const { error: uploadError } = await supabase.storage.from("payment-custody-evidence").upload(uploadedEvidencePath, evidenceFile, {
-          upsert: false,
-          contentType: evidenceFile.type,
-        });
-        if (uploadError) throw uploadError;
+        await uploadCustodyEvidenceResumable(evidenceFile, uploadedEvidencePath);
       }
       const { data, error } = await supabase.rpc("admin_review_payment_recipient_custody", {
         p_recipient_id: item.id,
