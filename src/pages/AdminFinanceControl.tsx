@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, Ban, CheckCircle2, Clock3, Landmark, RefreshCw, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, Ban, CheckCircle2, Clock3, Landmark, ReceiptText, RefreshCw, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
@@ -207,6 +207,10 @@ export default function AdminFinanceControl() {
         <Button variant="outline" className="h-auto justify-start whitespace-normal p-4 text-left" onClick={() => navigate('/admindashboard/pagamentos')}>
           <CheckCircle2 className="mr-3 h-5 w-5 shrink-0" />
           <span><strong className="block">Pagamentos e reconciliação</strong><span className="text-xs text-muted-foreground">Validar créditos bancários e comprovativos</span></span>
+        </Button>
+        <Button variant="outline" className="h-auto justify-start whitespace-normal p-4 text-left" onClick={() => navigate('/admindashboard/transacoes')}>
+          <ReceiptText className="mr-3 h-5 w-5 shrink-0" />
+          <span><strong className="block">Transações</strong><span className="text-xs text-muted-foreground">Consultar todos os movimentos financeiros</span></span>
         </Button>
         <Button variant="outline" className="h-auto justify-start whitespace-normal p-4 text-left" onClick={() => navigate('/pagamentos/p2p')}>
           <ShieldCheck className="mr-3 h-5 w-5 shrink-0" />
