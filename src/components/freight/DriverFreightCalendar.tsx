@@ -39,14 +39,14 @@ const formatDateTime = (value?: string | null) => value
   ? new Date(value).toLocaleString('pt-AO', { timeZone: 'Africa/Luanda', weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
   : 'Por definir';
 const statusText: Record<string, string> = {
-  accepted: 'Confirmada', at_pickup: 'Na recolha', in_transit: 'Em trânsito',
+  accepted: 'Confirmada', selected: 'A aguardar fornecedor', at_pickup: 'Na recolha', in_transit: 'Em trânsito',
   delivered: 'Entregue', agendado: 'Agendada', available: 'Disponível', open: 'Disponível',
 };
 
 function getNextFreeSlot(loads: DriverCalendarLoad[]) {
   const now = Date.now();
   const intervals = loads
-    .filter(load => ['accepted', 'at_pickup', 'in_transit'].includes(load.status))
+    .filter(load => ['accepted', 'selected', 'at_pickup', 'in_transit'].includes(load.status))
     .map(load => {
       const scheduledStart = load.pickup_window_start ? new Date(load.pickup_window_start).getTime()
         : load.pickup_date ? new Date(load.pickup_date + 'T08:00:00+01:00').getTime() : now;
@@ -71,7 +71,8 @@ function getNextFreeSlot(loads: DriverCalendarLoad[]) {
   return new Date(cursor);
 }
 
-export default function DriverFreightCalendar({ loads }: { loads: DriverCalendarLoad[] }) {
+export default function DriverFreightCalendar({ loads, selectedProposals = [] }: { loads: DriverCalendarLoad[]; selectedProposals?: DriverCalendarLoad[] }) {
+  const calendarLoads = useMemo(() => [...loads, ...selectedProposals], [loads, selectedProposals]);
   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [selectedDay, setSelectedDay] = useState(() => dayKey(new Date()));
   const [editingLoadId, setEditingLoadId] = useState<string | null>(null);
@@ -92,20 +93,20 @@ export default function DriverFreightCalendar({ loads }: { loads: DriverCalendar
   }, [month]);
   const byDay = useMemo(() => {
     const map = new Map<string, DriverCalendarLoad[]>();
-    for (const load of loads) {
+    for (const load of calendarLoads) {
       if (!load.driver_id) continue;
       const key = load.pickup_window_start ? dayKey(new Date(load.pickup_window_start)) : load.pickup_date;
       if (!key) continue;
       map.set(key, [...(map.get(key) || []), load]);
     }
     return map;
-  }, [loads]);
+  }, [calendarLoads]);
   const selectedLoads = byDay.get(selectedDay) || [];
   const todayKey = dayKey(new Date());
   const reminders = loads
-    .filter(load => load.driver_id && load.pickup_window_start && !['delivered', 'cancelled'].includes(load.status) && new Date(load.pickup_window_start).getTime() >= Date.now())
+    .filter(load => load.driver_id && load.status === 'accepted' && load.pickup_window_start && new Date(load.pickup_window_start).getTime() >= Date.now())
     .sort((a, b) => (a.pickup_window_start || '').localeCompare(b.pickup_window_start || '')).slice(0, 5);
-  const nextFreeSlot = useMemo(() => getNextFreeSlot(loads), [loads]);
+  const nextFreeSlot = useMemo(() => getNextFreeSlot(calendarLoads), [calendarLoads]);
   const selectedDate = asLuandaDate(selectedDay);
 
   const openReschedule = (load: DriverCalendarLoad) => {
@@ -144,7 +145,7 @@ export default function DriverFreightCalendar({ loads }: { loads: DriverCalendar
     <div className="overflow-hidden rounded-[26px] border border-white/70 bg-white/75 shadow-[0_18px_55px_rgba(15,70,42,0.10)] backdrop-blur-xl">
       <div className="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-[#075B35] to-[#16834B] px-5 py-5 text-white">
         <div><p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-white/70"><Sparkles className="h-3.5 w-3.5"/> Planeamento inteligente</p><h2 className="mt-1 text-xl font-extrabold">Agenda de transporte</h2><p className="mt-1 text-sm text-white/75">A disponibilidade é calculada por horário, duração da rota e pausas — não por dias inteiros.</p></div>
-        <div className="flex items-center gap-2 rounded-2xl border border-white/20 bg-white/10 px-3 py-2 text-sm font-semibold backdrop-blur"><CalendarDays className="h-4 w-4"/> {loads.filter(load => ['accepted','at_pickup','in_transit'].includes(load.status)).length} compromissos activos</div>
+        <div className="flex items-center gap-2 rounded-2xl border border-white/20 bg-white/10 px-3 py-2 text-sm font-semibold backdrop-blur"><CalendarDays className="h-4 w-4"/> {calendarLoads.filter(load => ['accepted','selected','at_pickup','in_transit'].includes(load.status)).length} reservas e compromissos</div>
       </div>
       <div className="grid gap-5 p-4 sm:p-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(280px,0.8fr)]">
         <div>
@@ -183,6 +184,7 @@ export default function DriverFreightCalendar({ loads }: { loads: DriverCalendar
               <p className="mt-2 flex items-center gap-1.5 text-xs text-[#68786C]"><MapPin className="h-3.5 w-3.5"/>{load.origin_label} → {load.destination_label}</p>
               <p className="mt-1 flex items-center gap-1.5 text-xs text-[#68786C]"><Route className="h-3.5 w-3.5"/>{Number(load.weight_kg).toLocaleString('pt-AO')} kg{load.route_duration_minutes ? ` · ${Math.round(load.route_duration_minutes)} min de rota` : ''}</p>
               <p className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-[#176B3A]"><Clock3 className="h-3.5 w-3.5"/>Recolha: {formatDateTime(load.pickup_window_start)} · chegada estimada: {formatDateTime(load.expected_arrival_at)}</p>
+              {load.status === 'selected' && <p className="mt-2 rounded-lg bg-amber-50 px-2 py-1.5 text-[10px] font-semibold text-amber-800">Reserva provisória: o fornecedor ainda tem de aprovar. Não é uma atribuição final.</p>}
               {load.status === 'accepted' && <button type="button" onClick={()=>openReschedule(load)} className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-xl border border-[#C8DCCB] bg-[#F4FAF5] px-3 text-xs font-bold text-[#176B3A] hover:bg-[#E8F4EA]"><PencilLine className="h-3.5 w-3.5"/>Reagendar recolha</button>}
               {editingLoadId === load.id && <div className="mt-3 space-y-2 rounded-xl border border-[#DCE8DD] bg-[#F8FBF8] p-3">
                 <label className="grid gap-1 text-[11px] font-bold text-[#425A48]">Início da janela<input type="datetime-local" value={editingStart} onChange={event=>setEditingStart(event.target.value)} className="min-h-10 rounded-lg border bg-white px-2 text-sm"/></label>
