@@ -7595,6 +7595,10 @@ export type Database = {
           verified_by: string
         }[]
       }
+      admin_record_authorized_recipient_payment_not_received: {
+        Args: { p_intent_id: string; p_reviewer_note: string }
+        Returns: boolean
+      }
       admin_list_pending_manual_payment_reconciliations: {
         Args: Record<PropertyKey, never>
         Returns: {
