@@ -21,6 +21,7 @@ import {
   ShoppingCart,
   DollarSign,
   Activity,
+  History,
   Send,
   MessageSquare,
   Eye,
@@ -422,7 +423,7 @@ const AdminDashboard = () => {
   useEffect(() => {
     if (!currentUserId || !adminPermissionsLoaded) return;
     const requestedTab = new URLSearchParams(location.search).get("tab");
-    const supportedTabs = new Set<TabType>(["dashboard", "products", "users", "transactions", "notifications", "orders", "fichas", "sourcing", "market", "prices", "admins", "referrals", "deliveries", "freight", "routes", "finance"]);
+    const supportedTabs = new Set<TabType>(["approvalHistory", "dashboard", "products", "users", "transactions", "notifications", "orders", "fichas", "sourcing", "market", "prices", "admins", "referrals", "deliveries", "freight", "routes", "finance"]);
     if (!requestedTab || !supportedTabs.has(requestedTab as TabType)) return;
 
     const tab = requestedTab as TabType;
