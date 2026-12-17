@@ -366,7 +366,6 @@ export default function AdminFinanceControl() {
         </CardContent>
       </Card>
       {canManagePayments && <AdminPayoutBeneficiaryReview />}
-      </>
     </main>
   )
 }
