@@ -363,8 +363,8 @@ const ProximasCargas = () => {
     return () => controller.abort();
   }, [destination, origin, pickupDate]);
 
-  const fetchLoads = useCallback(async () => {
-    setLoading(true);
+  const fetchLoads = useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true);
     try {
       const allLoads: FreightLoad[] = [];
       const pageSize = 500;
@@ -413,9 +413,11 @@ const ProximasCargas = () => {
     } catch (e: any) {
       toast.error('Não foi possível carregar as cargas.');
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }, [user?.id, userProfile?.user_type]);
+
+  const refreshJourney = useCallback(() => fetchLoads(true), [fetchLoads]);
 
   const fetchMyFreightProposals = useCallback(async () => {
     if (!user?.id || userProfile?.user_type !== 'motorista') {
@@ -2302,7 +2304,7 @@ const ProximasCargas = () => {
           onOpenChange={open => { if (!open) setJourneyLoadId(null); }}
           role="driver"
           freightLoadId={load.id}
-          onRefresh={fetchLoads}
+          onRefresh={refreshJourney}
           title={load.product_name}
           reference={`Carga ${load.id.slice(0, 8)} · ${Number(load.weight_kg).toLocaleString('pt-AO')} kg`}
           status={STATUS_LABEL[load.status] || load.status}
