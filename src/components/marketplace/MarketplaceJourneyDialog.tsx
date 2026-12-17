@@ -1,0 +1,85 @@
+import { useMemo, useState, type ReactNode } from 'react';
+import { CheckCircle2, Circle, Truck, Package, Wallet, ShieldCheck, MapPin, ClipboardCheck } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog';
+import { Button } from '../ui/button';
+
+export type MarketplaceJourneyRole = 'supplier' | 'driver';
+export interface MarketplaceJourneyState {
+  orderAccepted: boolean;
+  paymentConfirmed: boolean;
+  pickupReady: boolean;
+  supplierHandover: boolean;
+  driverPickup: boolean;
+  inTransit: boolean;
+  deliveryEvidence: boolean;
+  buyerReceipt: boolean;
+}
+interface Props {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  role: MarketplaceJourneyRole;
+  title: string;
+  reference: string;
+  status: string;
+  state: MarketplaceJourneyState;
+  children?: ReactNode;
+}
+const steps = [
+  { key: 'orderAccepted', title: 'Pedido e condições', detail: 'O pedido e as condições comerciais são registados.', icon: Package },
+  { key: 'paymentConfirmed', title: 'Confirmação financeira', detail: 'A AgriLink confirma o crédito de forma independente. O comprovativo do comprador, por si só, não confirma o recebimento.', icon: Wallet },
+  { key: 'pickupReady', title: 'Preparação para recolha', detail: 'A recolha só avança quando as condições financeiras e logísticas permitem.', icon: ClipboardCheck },
+  { key: 'supplierHandover', title: 'Entrega ao motorista', detail: 'O fornecedor regista a entrega da carga; o motorista confirma a recepção separadamente.', icon: Package },
+  { key: 'driverPickup', title: 'Recolha confirmada', detail: 'O motorista confirma a carga recebida antes de iniciar o transporte.', icon: Truck },
+  { key: 'inTransit', title: 'Transporte', detail: 'O percurso decorre com actualizações de localização quando disponíveis.', icon: MapPin },
+  { key: 'deliveryEvidence', title: 'Prova de entrega', detail: 'O motorista submete evidência de entrega com identificação e registos exigidos.', icon: ShieldCheck },
+  { key: 'buyerReceipt', title: 'Recepção do comprador', detail: 'Só o comprador confirma a recepção final. Esta confirmação não é substituída pelo fornecedor ou motorista.', icon: CheckCircle2 },
+] as const;
+export default function MarketplaceJourneyDialog({ open, onOpenChange, role, title, reference, status, state, children }: Props) {
+  const [active, setActive] = useState(0);
+  const completed = useMemo(() => steps.filter(step => state[step.key]).length, [state]);
+  const roleTitle = role === 'supplier' ? 'Visão do fornecedor' : 'Visão do motorista';
+  const current = steps[active];
+  const Icon = current.icon;
+  return <Dialog open={open} onOpenChange={onOpenChange}>
+    <DialogContent className="max-h-[92vh] w-[calc(100%-1rem)] max-w-2xl overflow-y-auto rounded-2xl p-0">
+      <div className="bg-gradient-to-br from-[#075B35] to-[#0B7A45] px-5 py-5 text-white sm:px-7">
+        <div className="mb-4 flex items-center justify-between gap-3 text-xs font-semibold text-white/80">
+          <span>{roleTitle}</span><span>{completed} de {steps.length} etapas registadas</span>
+        </div>
+        <div className="mb-5 flex gap-1.5" aria-label="Progresso da operação">
+          {steps.map(step => <span key={step.key} className={`h-1.5 flex-1 rounded-full ${state[step.key] ? 'bg-[#E9C46A]' : 'bg-white/25'}`} />)}
+        </div>
+        <DialogHeader>
+          <DialogTitle className="text-left text-xl font-extrabold text-white">{title}</DialogTitle>
+          <DialogDescription className="text-left text-white/75">{reference} · {status}</DialogDescription>
+        </DialogHeader>
+      </div>
+      <div className="grid gap-5 p-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] sm:p-7">
+        <nav aria-label="Etapas da operação" className="space-y-2">
+          {steps.map((step, index) => {
+            const done = state[step.key];
+            const selected = active === index;
+            const StepIcon = step.icon;
+            return <button key={step.key} type="button" onClick={() => setActive(index)} className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors ${selected ? 'border-[#0B7A45] bg-[#EAF5EE]' : 'border-border bg-background hover:bg-muted/50'}`}>
+              {done ? <CheckCircle2 className="h-5 w-5 shrink-0 text-[#087A3E]" /> : <Circle className="h-5 w-5 shrink-0 text-muted-foreground" />}
+              <span className="min-w-0 flex-1"><span className="block text-sm font-bold">{step.title}</span><span className="text-xs text-muted-foreground">{done ? 'Registada' : 'Por confirmar'}</span></span>
+              <StepIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
+            </button>;
+          })}
+        </nav>
+        <section className="flex min-h-[260px] flex-col rounded-2xl bg-[#F7F8F5] p-4 sm:p-5">
+          <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-[#E4F1E8] text-[#087A3E]"><Icon className="h-5 w-5" /></div>
+          <p className="mb-1 text-xs font-bold uppercase tracking-wide text-[#087A3E]">Etapa {active + 1} / {steps.length}</p>
+          <h3 className="text-lg font-extrabold text-[#193326]">{current.title}</h3>
+          <p className="mt-2 text-sm leading-6 text-[#53645A]">{current.detail}</p>
+          <p className="mt-3 text-sm font-semibold text-[#193326]">{state[current.key] ? 'Esta etapa está registada no sistema.' : 'Esta etapa ainda não está confirmada.'}</p>
+          <div className="mt-auto flex justify-between gap-2 pt-6">
+            <Button type="button" variant="outline" disabled={active === 0} onClick={() => setActive(value => Math.max(0, value - 1))}>Anterior</Button>
+            <Button type="button" disabled={active === steps.length - 1} onClick={() => setActive(value => Math.min(steps.length - 1, value + 1))}>Seguinte</Button>
+          </div>
+        </section>
+      </div>
+      {children && <div className="border-t px-5 py-4 sm:px-7">{children}</div>}
+    </DialogContent>
+  </Dialog>;
+}
