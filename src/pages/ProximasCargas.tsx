@@ -1733,7 +1733,7 @@ const ProximasCargas = () => {
                   <button type="button" onClick={() => setJourneyLoadId(load.id)} style={{ display: 'inline-flex', alignItems: 'center', gap: 7, minHeight: 38, padding: '0 11px', border: `1px solid ${T.green}`, borderRadius: 12, background: T.g50, color: T.green, fontFamily: FONT, fontSize: 12, fontWeight: 800, cursor: 'pointer' }}>Acompanhar operação</button>
                   <button
                     type="button"
-                    onClick={() => void downloadFreightLoadPdf(load)
+                    onClick={() => void downloadFreightLoadPdf(load)}
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
