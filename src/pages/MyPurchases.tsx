@@ -444,7 +444,7 @@ export default function MyPurchases() {
 
   const editPaymentProof=async(id:string)=>{
     const proof=proofRecords[id],reference=editReferences[id]?.trim();if(!proof||!reference)return;
-    setBusyId(id);try{await replaceAuthorizedRecipientPaymentProof({intentId:proof.payment_intent_id,reference,note:editNotes[id]?.trim()||undefined,file:editFiles[id]??null,previousPath:proof.proof_path});toast({title:'Comprovativo actualizado',description:'A alteração não reiniciou o prazo original de 10 minutos.'});setEditingProofId(null);await loadPurchases(true)}
+    setBusyId(id);try{await replaceAuthorizedRecipientPaymentProof({intentId:proof.payment_intent_id,reference,note:editNotes[id]?.trim()||undefined,file:editFiles[id]??null,previousPath:proof.proof_path});toast({title:'Comprovativo actualizado',description:'Podes corrigir os dados enquanto a revisão administrativa não tiver começado.'});setEditingProofId(null);await loadPurchases(true)}
     catch(e){toast({title:'Não foi possível editar',description:e instanceof Error?e.message:'A janela pode ter terminado ou a revisão já começou.',variant:'destructive'})}finally{setBusyId(null)}
   };
 
@@ -549,8 +549,7 @@ export default function MyPurchases() {
             const receipt = receiptStates[purchase.id]
             const proof=proofRecords[purchase.id],group=purchaseGroup(purchase,freightProposals),style=groupStyle[group]
             const submittedAt=proof?.submitted_at?new Date(proof.submitted_at):null
-            const editDeadline=submittedAt?submittedAt.getTime()+600000:0
-            const canEditProof=Boolean(proof?.proof_path&&proof.status==='processing'&&!proof.review_started_at&&submittedAt&&Date.now()<editDeadline)
+            const canEditProof=Boolean(proof?.proof_path&&proof.status==='processing'&&!proof.review_started_at)
             const canStartPayment = purchase.status === 'accepted' && ['unpaid', 'failed', null].includes(purchase.payment_status)
             return (
               <Dialog key={purchase.id} open={openPurchaseId === purchase.id} onOpenChange={(open) => {
@@ -677,7 +676,7 @@ export default function MyPurchases() {
                       </div>
                     </div>
                     {proof?.proof_path&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E6D6B5] bg-white/70 p-3"><span className="text-sm text-[#625744]">Comprovativo recebido · {submittedAt?.toLocaleString('pt-AO')}</span><Button size="sm" variant="outline" onClick={async()=>{try{window.open(await createMarketplacePaymentProofLink(proof.proof_path!), '_blank','noopener,noreferrer')}catch(e){toast({title:'Comprovativo indisponível',description:e instanceof Error?e.message:'Falha ao abrir ficheiro.',variant:'destructive'})}}}>Ver comprovativo</Button></div>}
-                    {canEditProof&&<div className="space-y-2"><p className="text-xs text-[#765018]">Podes corrigir os dados até {new Date(editDeadline).toLocaleTimeString('pt-AO')} (10 minutos após a comunicação).</p>
+                    {canEditProof&&<div className="space-y-2"><p className="text-xs text-[#765018]">Podes corrigir os dados e substituir o ficheiro enquanto a equipa AgriLink não iniciar a revisão.</p>
                       {editingProofId===purchase.id?<div className="space-y-2 rounded-lg border border-[#E6D6B5] bg-white p-3">
                         <div><Label>Referência</Label><Input value={editReferences[purchase.id]??proof.transfer_reference??''} onChange={e=>setEditReferences(c=>({...c,[purchase.id]:e.target.value}))} maxLength={255}/></div>
                         <div><Label>Nota</Label><Textarea rows={2} value={editNotes[purchase.id]??proof.note??''} onChange={e=>setEditNotes(c=>({...c,[purchase.id]:e.target.value}))} maxLength={500}/></div>
@@ -685,7 +684,7 @@ export default function MyPurchases() {
                         <div className="flex flex-wrap gap-2"><Button onClick={()=>void editPaymentProof(purchase.id)} disabled={!(editReferences[purchase.id]??proof.transfer_reference)?.trim()||busyId===purchase.id}>Guardar alterações</Button><Button variant="outline" onClick={()=>setEditingProofId(null)}>Cancelar</Button></div>
                       </div>:<Button variant="outline" onClick={()=>{setEditReferences(c=>({...c,[purchase.id]:proof.transfer_reference??''}));setEditNotes(c=>({...c,[purchase.id]:proof.note??''}));setEditingProofId(purchase.id)}}>Editar comprovativo e dados</Button>}
                     </div>}
-                    {!canEditProof&&<p className="text-xs text-muted-foreground">O prazo de edição terminou ou a revisão financeira já começou. O comprovativo original permanece disponível.</p>}
+                    {!canEditProof&&<p className="text-xs text-muted-foreground">A revisão financeira já começou. O comprovativo submetido permanece disponível para consulta.</p>}
                   </section>}
                   {purchase.status !== 'accepted' && purchase.payment_status !== 'paid' && (
                     <p className="flex items-start gap-2 rounded-md border p-3 text-sm text-muted-foreground"><Clock3 className="mt-0.5 h-4 w-4 shrink-0" />{purchase.status === 'pending' || purchase.status === 'aguardando' ? 'O fornecedor ainda não aceitou a pré-compra. Não é necessário pagar nesta fase.' : 'Consulta o estado acima. Não efectues pagamentos adicionais sem instruções oficiais na plataforma.'}</p>
