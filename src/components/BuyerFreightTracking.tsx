@@ -49,7 +49,9 @@ export default function BuyerFreightTracking({ load }: { load: Load }) {
   const [roadRoute, setRoadRoute] = useState<FreightRoute | null>(null);
   const [routeError, setRouteError] = useState(false);
   const lastRouteRequest = useRef<{ loadId: string; origin: [number, number]; destination: [number, number] } | null>(null);
-  const liveDriverPoint = useMemo<[number, number] | null>(() => position ? [position.latitude, position.longitude] : null, [liveDriverPoint]);
+  const positionLatitude = position?.latitude ?? null;
+  const positionLongitude = position?.longitude ?? null;
+  const liveDriverPoint = useMemo<[number, number] | null>(() => positionLatitude != null && positionLongitude != null ? [positionLatitude, positionLongitude] : null, [positionLatitude, positionLongitude]);
 
   useEffect(() => {
     let active = true;
@@ -135,7 +137,7 @@ export default function BuyerFreightTracking({ load }: { load: Load }) {
       .then(route => { setRoadRoute(route); setRouteError(false); })
       .catch(() => { if (!controller.signal.aborted) setRouteError(true); });
     return () => controller.abort();
-  }, [load.id, load.status, load.origin_lat, load.origin_lng, load.destination_lat, load.destination_lng, position?.latitude, position?.longitude]);
+  }, [load.id, load.status, load.origin_lat, load.origin_lng, load.destination_lat, load.destination_lng, liveDriverPoint]);
 
   const capturedAt = position ? new Date(position.captured_at || position.recorded_at) : null;
   const receivedAt = position ? new Date(position.received_at || position.recorded_at) : null;
