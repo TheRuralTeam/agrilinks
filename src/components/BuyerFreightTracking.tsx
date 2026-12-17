@@ -49,6 +49,7 @@ export default function BuyerFreightTracking({ load }: { load: Load }) {
   const [roadRoute, setRoadRoute] = useState<FreightRoute | null>(null);
   const [routeError, setRouteError] = useState(false);
   const lastRouteRequest = useRef<{ loadId: string; origin: [number, number]; destination: [number, number] } | null>(null);
+  const routeAbortController = useRef<AbortController | null>(null);
   const positionLatitude = position?.latitude ?? null;
   const positionLongitude = position?.longitude ?? null;
   const liveDriverPoint = useMemo<[number, number] | null>(() => positionLatitude != null && positionLongitude != null ? [positionLatitude, positionLongitude] : null, [positionLatitude, positionLongitude]);
@@ -107,6 +108,8 @@ export default function BuyerFreightTracking({ load }: { load: Load }) {
     };
   }, [load.id, load.status, load.supplier_handover_confirmed_at, load.driver_pickup_confirmed_at, load.driver_delivery_confirmed_at]);
 
+  useEffect(() => () => { routeAbortController.current?.abort(); }, []);
+
   useEffect(() => {
     const plannedOrigin: [number, number] | null = load.origin_lat != null && load.origin_lng != null ? [load.origin_lat, load.origin_lng] : null;
     const destinationPoint: [number, number] | null = load.destination_lat != null && load.destination_lng != null ? [load.destination_lat, load.destination_lng] : null;
@@ -114,6 +117,8 @@ export default function BuyerFreightTracking({ load }: { load: Load }) {
       ? liveDriverPoint
       : plannedOrigin;
     if (!liveOrigin || !destinationPoint) {
+      routeAbortController.current?.abort();
+      routeAbortController.current = null;
       setRoadRoute(null);
       setRouteError(false);
       lastRouteRequest.current = null;
@@ -132,11 +137,12 @@ export default function BuyerFreightTracking({ load }: { load: Load }) {
       distanceKm(previous.destination, destinationPoint) < 0.05) return;
 
     lastRouteRequest.current = { loadId: load.id, origin: liveOrigin, destination: destinationPoint };
+    routeAbortController.current?.abort();
     const controller = new AbortController();
+    routeAbortController.current = controller;
     void calculateFreightRoute(liveOrigin, destinationPoint, controller.signal)
       .then(route => { setRoadRoute(route); setRouteError(false); })
       .catch(() => { if (!controller.signal.aborted) setRouteError(true); });
-    return () => controller.abort();
   }, [load.id, load.status, load.origin_lat, load.origin_lng, load.destination_lat, load.destination_lng, liveDriverPoint]);
 
   const capturedAt = position ? new Date(position.captured_at || position.recorded_at) : null;
