@@ -166,7 +166,7 @@ export function FreightDeliveryEvidenceDialog({
         </header>
 
         <p id="freight-delivery-evidence-description" style={{ margin: 0, color: T.muted, fontSize: 12, lineHeight: 1.6 }}>
-          A entrega só será registada depois de guardar o nome de quem recebeu, a fotografia dos produtos e a imagem da assinatura. A localização GPS será capturada automaticamente.
+          Indica quem recebeu, anexa a fotografia dos produtos e a assinatura. O GPS é capturado automaticamente.
         </p>
 
         <form onSubmit={(event) => void handleSubmit(event)} style={{ display: 'grid', gap: 12 }}>
@@ -205,11 +205,11 @@ export function FreightDeliveryEvidenceDialog({
               onChange={(event) => setSignature(event.target.files?.[0] ?? null)}
               style={{ ...inputStyle, height: 'auto', padding: 9 }}
             />
-            <span style={{ color: T.muted, fontSize: 10, fontWeight: 400 }}>Fotografa ou selecciona a assinatura no documento de recepção · máximo 8 MB</span>
+            <span style={{ color: T.muted, fontSize: 10, fontWeight: 400 }}>Imagem legível da assinatura · máximo 8 MB</span>
           </label>
 
           <div style={{ padding: 11, borderRadius: 10, border: `1px solid ${T.rule}`, background: T.canvas, color: T.mid, fontSize: 11, lineHeight: 1.5 }}>
-            <strong style={{ color: T.ink }}>GPS obrigatório.</strong> Autoriza a localização precisa do dispositivo no momento da entrega. Sem coordenadas válidas, a operação não será concluída.
+            <strong style={{ color: T.ink }}>GPS obrigatório.</strong> A localização precisa é obrigatória para validar a entrega.
           </div>
 
           {errorMessage && (
