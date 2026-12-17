@@ -2228,7 +2228,7 @@ const ProximasCargas = () => {
               </article>
             );
           })}
-      </main>
+      </main>}
       {vehicleDraftLoadId && (
         <div role="dialog" aria-modal="true" aria-labelledby="driver-vehicle-title" style={{ position: 'fixed', inset: 0, zIndex: 80, background: 'rgba(15,23,42,.58)', display: 'grid', placeItems: 'center', padding: 16 }}>
           <section style={{ width: 'min(100%, 620px)', maxHeight: '90vh', overflowY: 'auto', background: T.white, borderRadius: 18, padding: 20, boxShadow: '0 24px 80px rgba(0,0,0,.24)', display: 'grid', gap: 14 }}>
