@@ -53,6 +53,10 @@ BEGIN
   IF position('app.driver_license_review_rpc' IN v_guard_definition)=0 THEN
     RAISE EXCEPTION 'Driving licence review state must be changed only inside the audited RPC';
   END IF;
+  IF position('v_previous_rpc_setting' IN v_review_definition)=0
+    OR position('set_config(''app.driver_license_review_rpc'', v_previous_rpc_setting, true)' IN v_review_definition)=0 THEN
+    RAISE EXCEPTION 'Driving licence review bypass must be restored before the RPC returns';
+  END IF;
 
   IF NOT EXISTS (
     SELECT 1 FROM pg_policies
