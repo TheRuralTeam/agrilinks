@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { ArrowLeft, ShoppingBag, CreditCard, Clock3, CheckCircle2, AlertCircle, MapPin, RefreshCw, FileText } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Button } from '../components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
 import { Input } from '../components/ui/input'
 import { Label } from '../components/ui/label'
@@ -49,6 +49,7 @@ type Purchase = {
   total_price: number | null
   created_at: string
   product_name: string
+  product_description: string
 }
 type CheckoutState = {
   summary: MarketplaceCheckoutSummary | null
@@ -176,6 +177,7 @@ export default function MyPurchases() {
   const [busyId, setBusyId] = useState<string | null>(null)
   const [activeTab,setActiveTab]=useState<PurchaseGroup>('a_aguardar_resposta')
   const [openPurchaseId, setOpenPurchaseId] = useState<string | null>(purchaseId ?? null)
+  const [checkoutStep, setCheckoutStep] = useState<Record<string, number>>({})
 
   const loadPurchases = useCallback(async (quiet = false) => {
     if (!user?.id) {
@@ -285,15 +287,17 @@ export default function MyPurchases() {
       }
       const productIds: string[] = [...new Set<string>(rows.map((row) => String(row.product_id)).filter(Boolean))]
       let productNames: Record<string, string> = {}
+      let productDescriptions: Record<string, string> = {}
       if (productIds.length) {
         const { data: products, error: productsError } = await supabase
           .from('products')
-          .select('id,product_type')
+          .select('id,product_type,description')
           .in('id', productIds)
         if (productsError) throw productsError
         productNames = Object.fromEntries((products ?? []).map((product) => [product.id, product.product_type || 'Produto']))
+        productDescriptions = Object.fromEntries((products ?? []).map((product) => [product.id, product.description || 'Descrição não disponível.']))
       }
-      setPurchases(rows.map((row) => ({ ...row, product_name: productNames[row.product_id] || 'Produto' })) as Purchase[])
+      setPurchases(rows.map((row) => ({ ...row, product_name: productNames[row.product_id] || 'Produto', product_description: productDescriptions[row.product_id] || 'Descrição não disponível.' })) as Purchase[])
       // Conversion tracking is best-effort; the RPC requires a matching recent share visit/click.
       for (const row of rows) {
         if (row.payment_status === 'paid' && row.status === 'accepted') {
@@ -396,6 +400,7 @@ export default function MyPurchases() {
     try {
       const intent = await createAuthorizedRecipientPaymentIntent(purchase.id, recipientId)
       const recipient = state.recipients.find((item) => item.id === recipientId)
+      setCheckoutStep((current) => ({ ...current, [purchase.id]: 4 }))
       setPaymentDrafts((current) => ({
         ...current,
         [purchase.id]: {
@@ -434,6 +439,7 @@ export default function MyPurchases() {
         return next
       })
       setProofFiles(c=>({...c,[purchaseId]:null}))
+      setCheckoutStep((current) => ({ ...current, [purchaseId]: 5 }))
       await loadPurchases(true)
     } catch (error: any) {
       toast({ title: 'Não foi possível comunicar o pagamento', description: error?.message || 'Confirma a referência e tenta novamente.', variant: 'destructive' })
@@ -459,6 +465,14 @@ export default function MyPurchases() {
     } finally {
       setBusyId(null)
     }
+  }
+
+  const openPurchase = (purchase: Purchase) => {
+    setOpenPurchaseId(purchase.id)
+    const canPay = purchase.status === 'accepted' && ['unpaid', 'failed', null].includes(purchase.payment_status)
+    const step = purchase.payment_status === 'paid' ? 6 : purchase.payment_status === 'processing' ? 5 : 1
+    setCheckoutStep((current) => ({ ...current, [purchase.id]: step }))
+    if (canPay) void openPaymentOptions(purchase)
   }
 
   const downloadPaymentReceipt = async (purchaseId: string) => {
@@ -556,210 +570,150 @@ export default function MyPurchases() {
                 setOpenPurchaseId(open ? purchase.id : null);
                 if (!open && purchaseId) navigate(purchaseHistoryPath, { replace: true });
               }}>
-              <Card className={`min-w-0 overflow-hidden border-l-4 ${style.card}`}>
+              <Card className={`min-w-0 cursor-pointer overflow-hidden border-l-4 ${style.card}`} onClick={()=>openPurchase(purchase)}>
                 <CardHeader className="min-w-0 pb-3">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0 flex-1"><CardTitle className="break-words text-base">{purchase.product_name}</CardTitle><p className="mt-1 text-sm text-muted-foreground">Compra #{purchase.id.slice(0, 8)} · {new Date(purchase.created_at).toLocaleDateString('pt-AO')}</p>{purchase.cart_order_id && <p className="mt-1 text-sm font-medium text-primary">Encomenda agrupada #{purchase.cart_order_id.slice(0, 8)}</p>}{purchase.requested_delivery_date && <p className="mt-1 text-sm text-muted-foreground">Entrega solicitada: {new Date(`${purchase.requested_delivery_date}T12:00:00`).toLocaleDateString('pt-AO')}</p>}</div>
-                    <div className="flex min-w-0 flex-wrap items-center gap-2"> <Badge className={`text-sm ${style.badge}`} variant="outline">{style.label}</Badge><Badge className="text-sm" variant={purchase.payment_status === 'paid' ? 'default' : 'secondary'}>{paymentStatus(purchase.payment_status)}</Badge><Badge variant="outline">{logisticsStatusLabel(receipt)}</Badge><DialogTrigger asChild><Button variant="outline" size="sm" className="min-h-11">Ver detalhes</Button></DialogTrigger></div>
+                    <div className="flex min-w-0 flex-wrap items-center gap-2"> <Badge className={`text-sm ${style.badge}`} variant="outline">{style.label}</Badge><Badge className="text-sm" variant={purchase.payment_status === 'paid' ? 'default' : 'secondary'}>{paymentStatus(purchase.payment_status)}</Badge><Badge variant="outline">{logisticsStatusLabel(receipt)}</Badge><Button variant="outline" size="sm" className="min-h-11" onClick={()=>openPurchase(purchase)}>Ver detalhes</Button></div>
                   </div>
                 </CardHeader>
               </Card>
-              <DialogContent className="max-h-[88vh] w-[calc(100vw-1.5rem)] max-w-4xl overflow-y-auto overscroll-contain p-4 sm:p-6">
+              <DialogContent className="max-h-[88vh] w-[calc(100vw-1.5rem)] max-w-xl overflow-y-auto overscroll-contain p-4 sm:p-6">
                 <DialogHeader className="pr-8 text-left">
                   <DialogTitle className="break-words">{purchase.product_name}</DialogTitle>
-                  <DialogDescription>Compra #{purchase.id.slice(0, 8)} · {new Date(purchase.created_at).toLocaleDateString('pt-AO')} · Acompanhamento comercial, financeiro e logístico.</DialogDescription>
+                  <DialogDescription>AgriLink · Finalização da compra</DialogDescription>
                 </DialogHeader>
-                <div className="min-w-0 space-y-4">
-                  <div className="grid gap-3 rounded-lg border p-3 sm:grid-cols-3">
-                    <div><p className="text-sm text-muted-foreground">Quantidade</p><p className="font-semibold">{Number(purchase.quantity).toLocaleString('pt-AO')} {purchase.product_unit_snapshot || 'unidade não registada'}</p></div>
-                    <div><p className="text-sm text-muted-foreground">Total registado</p><p className="font-semibold">{money(Number(purchase.total_price || 0))}</p></div>
-                    <div><p className="text-sm text-muted-foreground">Local de entrega</p><p className="flex items-center gap-1 font-medium"><MapPin className="h-4 w-4 shrink-0" />{purchase.location || 'A combinar'}</p></div>
-                  </div>
 
-                  {freightProposals.some((proposal) => proposal.pre_order_id === purchase.id) && (
-                    <section className="space-y-3 rounded-lg border p-4" aria-label="Propostas de transporte">
-                      <div>
-                        <p className="font-semibold">Propostas de transporte</p>
-                        <p className="text-sm text-muted-foreground">Compara os preços e selecciona uma proposta. A selecção não atribui automaticamente o motorista: o fornecedor ainda tem de aprovar.</p>
+                {purchase.status === 'accepted' && purchase.payment_status !== 'paid' && (
+                  <div className="mb-2 flex items-center gap-1.5" aria-label="Etapas da compra">
+                    {['Produto','Proposta','Pagamento','Comprovativo'].map((label,index)=>(
+                      <div key={label} className="flex min-w-0 flex-1 flex-col gap-1">
+                        <span className={`h-1.5 rounded-full ${(checkoutStep[purchase.id] ?? 1) >= index+1 ? 'bg-[#176B3A]' : 'bg-muted'}`}/>
+                        <span className="truncate text-[10px] text-muted-foreground">{label}</span>
                       </div>
-                      {freightProposals.filter((proposal) => proposal.pre_order_id === purchase.id).map((proposal) => (
-                        <div key={proposal.id} className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-3">
-                          <div className="min-w-0">
-                            <p className="break-words font-medium">{proposal.driver_display_name} · {proposal.vehicle_display_name}</p>
-                            <p className="text-sm text-muted-foreground">{proposal.origin_label} → {proposal.destination_label}</p>
-                            <p className="text-sm text-muted-foreground">{Number(proposal.route_distance_km).toLocaleString('pt-AO')} km · {Number(proposal.route_duration_minutes).toLocaleString('pt-AO')} min · Revisão {proposal.revision}</p>
-                            <p className="font-semibold">{money(Number(proposal.price), proposal.currency === 'Kz' ? 'AOA' : proposal.currency)}</p>
-                            <Badge variant={proposal.status === 'selected' ? 'default' : proposal.status === 'approved' ? 'default' : 'outline'}>{({ pending: 'Disponível', selected: 'A aguardar aprovação do fornecedor', approved: 'Aprovada e atribuída', rejected: 'Recusada pelo fornecedor', superseded: 'Substituída', withdrawn: 'Retirada', legacy_assigned: 'Atribuição anterior' } as Record<string, string>)[proposal.status] || proposal.status}</Badge>
-                          </div>
-                          {proposal.status === 'pending' && purchase.status === 'accepted' && purchase.payment_status !== 'paid' && (
-                            <Button className="min-h-11" onClick={() => void chooseFreightProposal(purchase.id, proposal.id)} disabled={busyId === purchase.id}>
-                              {busyId === purchase.id ? 'A seleccionar…' : 'Seleccionar proposta'}
-                            </Button>
-                          )}
-                        </div>
-                      ))}
+                    ))}
+                  </div>
+                )}
+
+                <div className="space-y-4">
+                  {(checkoutStep[purchase.id] ?? (purchase.payment_status === 'paid' ? 6 : purchase.payment_status === 'processing' ? 5 : 1)) === 1 && (
+                    <section className="space-y-3">
+                      <div className="rounded-xl border border-[#E1E9E1] bg-[#F6F8F5] p-4">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-[#397348]">Descrição do produto</p>
+                        <h3 className="mt-2 text-lg font-semibold">{purchase.product_name}</h3>
+                        <p className="mt-2 text-sm leading-6 text-muted-foreground">{purchase.product_description}</p>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Quantidade</p><p className="mt-1 font-semibold">{Number(purchase.quantity).toLocaleString('pt-AO')} {purchase.product_unit_snapshot || 'un.'}</p></div>
+                        <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Entrega</p><p className="mt-1 text-sm font-semibold">{purchase.location || 'A combinar'}</p></div>
+                      </div>
+                      <div className="flex justify-end"><Button onClick={()=>setCheckoutStep(current=>({...current,[purchase.id]:2}))}>Seguinte</Button></div>
                     </section>
                   )}
-                  {freightProposalError && purchase.status === 'accepted' && (
-                    <p role="status" className="rounded-md border border-amber-300 p-3 text-sm text-muted-foreground">A consulta de propostas de transporte está temporariamente indisponível. Não selecciones um motorista fora da plataforma. Actualiza a página ou tenta novamente mais tarde.</p>
-                  )}
 
-                  {canStartPayment && (
-                    <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-4 dark:border-amber-900 dark:bg-amber-950/20">
-                      <div className="flex items-start gap-2"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /><div><p className="font-semibold">Próximo passo: confirmar o pagamento</p><p className="mt-1 text-sm text-muted-foreground">As instruções P2P são mostradas apenas quando existe um destinatário institucional AgriLink verificado e o checkout confirma que esta compra está pronta.</p></div></div>
-                      <Button className="mt-3 min-h-11" onClick={() => void openPaymentOptions(purchase)} disabled={state?.loading || busyId === purchase.id}><CreditCard className="mr-2 h-4 w-4" />{state?.loading ? 'A consultar…' : 'Consultar opções de pagamento'}</Button>
-                      {state?.error && <p className="mt-2 text-sm text-destructive">{state.error}</p>}
-                      {state?.summary && (
-                        <div className="mt-4 min-w-0 space-y-3">
-                          <div className="grid gap-2 sm:grid-cols-3">
-                            <div className="rounded-md border bg-background p-3"><p className="text-sm text-muted-foreground">Produtos</p><p className="font-semibold">{money(Number(state.summary.product_total || 0), state.summary.currency || 'AOA')}</p></div>
-                            <div className="rounded-md border bg-background p-3"><p className="text-sm text-muted-foreground">Transporte</p><p className="font-semibold">{money(Number(state.summary.freight_total || 0), state.summary.currency || 'AOA')}</p></div>
-                            <div className="rounded-md border bg-background p-3"><p className="text-sm text-muted-foreground">Total do checkout</p><p className="font-semibold">{money(Number(state.summary.total || 0), state.summary.currency || 'AOA')}</p></div>
-                          </div>
-                          {!state.summary.payment_ready && <p className="rounded-md border p-3 text-sm text-muted-foreground">{checkoutReasonLabel(state.summary.reason)}</p>}
-                          {state.summary.payment_ready && (
-                            <div className="space-y-2 rounded-md border bg-background p-3">
-                              <div>
-                                <p className="font-semibold">Pagamento único P2P AgriLink</p>
-                                <p className="mt-1 text-sm text-muted-foreground">O comprador faz uma única transferência para o destinatário institucional AgriLink. A plataforma calcula as parcelas do fornecedor, do motorista e da comissão AgriLink. Não faças pagamentos separados.</p>
-                              </div>
-                            </div>
-                          )}
-                          {state.summary.payment_ready && state.recipients.length === 0 && <p className="rounded-md border p-3 text-sm text-muted-foreground">Não há beneficiário activo para transferência manual. Não transfiras dinheiro para dados recebidos fora da AgriLink.</p>}
-                          {state.summary.payment_ready && state.recipients.length > 0 && (
-                            <div className="min-w-0 space-y-3 rounded-md border bg-background p-3">
-                              <Label>Escolhe o método e destinatário autorizado</Label>
-                              <select className="min-h-11 w-full rounded-md border bg-background px-3 text-sm" value={selectedRecipients[purchase.id] || ''} onChange={(event) => setSelectedRecipients((current) => ({ ...current, [purchase.id]: event.target.value }))}>
-                                <option value="">Seleccionar opção</option>
-                                {state.recipients.map((recipient) => <option key={recipient.id} value={recipient.id}>{recipient.display_name} · {recipient.channel.replace(/_/g, ' ')}</option>)}
-                                {[
-                                  { channel: 'bank_transfer', label: 'Transferência bancária' },
-                                  { channel: 'multicaixa_express', label: 'Multicaixa Express' },
-                                  { channel: 'unitel_money', label: 'Unitel Money' },
-                                  { channel: 'afrimoney', label: 'Afrimoney' },
-                                  { channel: 'paypay', label: 'PayPay' },
-                                  { channel: 'p2p', label: 'Agente P2P' },
-                                ].filter((method) => !state.recipients.some((recipient) => recipient.channel === method.channel))
-                                  .map((method) => (
-                                    <option key={`unavailable-${method.channel}`} value={`unavailable:${method.channel}`} disabled>
-                                      {method.label} — indisponível (aguarda configuração e validação)
-                                    </option>
-                                  ))}
-                              </select>
-                              <Button className="min-h-11" onClick={() => void createPayment(purchase)} disabled={!selectedRecipients[purchase.id] || busyId === purchase.id || Boolean(paymentDrafts[purchase.id])}>{busyId === purchase.id ? 'A preparar…' : paymentDrafts[purchase.id] ? 'Instruções já geradas' : 'Gerar instruções seguras'}</Button>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {draft && (
-                    <div className="min-w-0 space-y-3 rounded-lg border p-4">
-                      <div><p className="font-semibold">Instruções de pagamento</p><p className="text-sm text-muted-foreground">Método: {draft.channel.replace(/_/g, ' ')}</p><p className="mt-1 text-sm">Destinatário: <strong>{draft.recipientName}</strong></p><p className="text-sm">Titular: <strong>{draft.accountHolder}</strong></p><p className="mt-1 break-all font-mono text-sm">{draft.accountIdentifier}</p>{draft.instructions && <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{draft.instructions}</p>}</div>
-                      <p className="text-sm text-muted-foreground">Confirma o nome e os dados no canal de pagamento escolhido. Depois da transferência, regista a referência abaixo. A compra só será marcada como paga após validação.</p>
-                      <div><Label>Referência real da transferência</Label><Input className="min-h-11" value={proofReferences[purchase.id] || ''} onChange={(event) => setProofReferences((current) => ({ ...current, [purchase.id]: event.target.value }))} placeholder="Referência / comprovativo da operação" /></div>
-                      <div><Label>Nota opcional</Label><Textarea value={proofNotes[purchase.id] || ''} onChange={(event) => setProofNotes((current) => ({ ...current, [purchase.id]: event.target.value }))} placeholder="Informação adicional para a validação" rows={2} /></div>
-                      <div className="space-y-1"><Label htmlFor={`proof-${purchase.id}`}>Comprovativo (obrigatório)</Label><Input id={`proof-${purchase.id}`} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" className="min-h-11" onChange={e=>setProofFiles(c=>({...c,[purchase.id]:e.target.files?.[0]??null}))}/><p className="text-xs text-muted-foreground">PDF, JPG, PNG ou WebP · máximo 3 MB.</p></div>
-                      <Button className="min-h-11" onClick={() => void submitProof(purchase.id)} disabled={!proofReferences[purchase.id]?.trim()||!proofFiles[purchase.id]||busyId===purchase.id}>{busyId===purchase.id?'A enviar…':'Comunicar pagamento'}</Button>
-                    </div>
-                  )}
-
-                  {purchase.status === 'accepted' && purchase.payment_status === 'pending' && !draft && <p className="flex items-start gap-2 rounded-md border p-3 text-sm text-muted-foreground"><Clock3 className="mt-0.5 h-4 w-4 shrink-0" />Existe um pagamento pendente de confirmação. Não inicies outra transferência; consulta o estado novamente mais tarde ou contacta o suporte AgriLink.</p>}
-                  {purchase.status==='accepted'&&purchase.payment_status==='processing'&&!draft&&<section aria-live="polite" className="space-y-3 rounded-xl border border-[#D9CFBA] border-l-4 border-l-[#C28A2C] bg-[#FAF8F3] p-4 sm:p-5">
-                    <div className="flex items-start gap-3">
-                      <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F1E8D6] text-[#765018]"><Clock3 className="h-4 w-4"/></span>
-                      <div className="min-w-0 space-y-1">
-                        <p className="text-sm font-semibold text-[#493719]">Aguardando confirmação do crédito na conta AgriLink</p>
-                        <p className="text-sm leading-6 text-[#625744]">A AgriLink está a aguardar que a transferência se reflicta na conta de destino. Assim que o crédito for confirmado no canal bancário oficial, daremos seguimento à sua transacção.</p>
-                        <p className="text-xs leading-5 text-[#765018]">Não precisa de efectuar outro pagamento. O comprovativo enviado serve apenas para apoiar a verificação; não confirma, por si só, a entrada do dinheiro.</p>
-                      </div>
-                    </div>
-                    {proof?.proof_path&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E6D6B5] bg-white/70 p-3"><span className="text-sm text-[#625744]">Comprovativo recebido · {submittedAt?.toLocaleString('pt-AO')}</span><Button size="sm" variant="outline" onClick={async()=>{try{window.open(await createMarketplacePaymentProofLink(proof.proof_path!), '_blank','noopener,noreferrer')}catch(e){toast({title:'Comprovativo indisponível',description:e instanceof Error?e.message:'Falha ao abrir ficheiro.',variant:'destructive'})}}}>Ver comprovativo</Button></div>}
-                    {canEditProof&&<div className="space-y-2"><p className="text-xs text-[#765018]">Podes corrigir os dados e substituir o ficheiro enquanto a equipa AgriLink não iniciar a revisão.</p>
-                      {editingProofId===purchase.id?<div className="space-y-2 rounded-lg border border-[#E6D6B5] bg-white p-3">
-                        <div><Label>Referência</Label><Input value={editReferences[purchase.id]??proof.transfer_reference??''} onChange={e=>setEditReferences(c=>({...c,[purchase.id]:e.target.value}))} maxLength={255}/></div>
-                        <div><Label>Nota</Label><Textarea rows={2} value={editNotes[purchase.id]??proof.note??''} onChange={e=>setEditNotes(c=>({...c,[purchase.id]:e.target.value}))} maxLength={500}/></div>
-                        <div><Label>Substituir ficheiro (opcional)</Label><Input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={e=>setEditFiles(c=>({...c,[purchase.id]:e.target.files?.[0]??null}))}/><p className="text-xs text-muted-foreground">PDF, JPG, PNG ou WebP até 3 MB.</p></div>
-                        <div className="flex flex-wrap gap-2"><Button onClick={()=>void editPaymentProof(purchase.id)} disabled={!(editReferences[purchase.id]??proof.transfer_reference)?.trim()||busyId===purchase.id}>Guardar alterações</Button><Button variant="outline" onClick={()=>setEditingProofId(null)}>Cancelar</Button></div>
-                      </div>:<Button variant="outline" onClick={()=>{setEditReferences(c=>({...c,[purchase.id]:proof.transfer_reference??''}));setEditNotes(c=>({...c,[purchase.id]:proof.note??''}));setEditingProofId(purchase.id)}}>Editar comprovativo e dados</Button>}
-                    </div>}
-                    {!canEditProof&&<p className="text-xs text-muted-foreground">A revisão financeira já começou. O comprovativo submetido permanece disponível para consulta.</p>}
-                  </section>}
-                  {purchase.status !== 'accepted' && purchase.payment_status !== 'paid' && (
-                    <p className="flex items-start gap-2 rounded-md border p-3 text-sm text-muted-foreground"><Clock3 className="mt-0.5 h-4 w-4 shrink-0" />{purchase.status === 'pending' || purchase.status === 'aguardando' ? 'O fornecedor ainda não aceitou a pré-compra. Não é necessário pagar nesta fase.' : 'Consulta o estado acima. Não efectues pagamentos adicionais sem instruções oficiais na plataforma.'}</p>
-                  )}
-                  {purchase.payment_status === 'paid' && (
-                    <div className="space-y-2 rounded-md border border-emerald-200 p-3">
-                      <p className="flex items-center gap-2 text-sm"><CheckCircle2 className="h-4 w-4" />Pagamento confirmado pela AgriLink.</p>
-                      {confirmedPaymentReceiptIds.includes(purchase.id) ? (
+                  {(checkoutStep[purchase.id] ?? 1) === 2 && (
+                    <section className="space-y-3">
+                      <h3 className="font-semibold">Proposta de pagamento</h3>
+                      {state?.loading ? <p className="py-6 text-center text-sm text-muted-foreground">A calcular os valores…</p>
+                      : state?.summary ? (
                         <>
-                          <p className="text-sm text-muted-foreground">Crédito bancário reconciliado. O comprovativo AgriLink está disponível; a conta de destino aparece mascarada.</p>
-                          <Button variant="outline" size="sm" className="min-h-11" onClick={() => void downloadPaymentReceipt(purchase.id)} disabled={busyId === purchase.id}>
-                            <FileText className="mr-2 h-4 w-4" />{busyId === purchase.id ? 'A gerar…' : 'Descarregar comprovativo confirmado'}
-                          </Button>
+                          <div className="space-y-2 rounded-xl border p-4">
+                            <div className="flex justify-between gap-3 text-sm"><span className="text-muted-foreground">Produto</span><strong>{money(Number(state.summary.product_total || 0),state.summary.currency || 'AOA')}</strong></div>
+                            <div className="flex justify-between gap-3 text-sm"><span className="text-muted-foreground">Transporte</span><strong>{money(Number(state.summary.freight_total || 0),state.summary.currency || 'AOA')}</strong></div>
+                            <div className="border-t pt-3"><div className="flex justify-between gap-3"><span className="font-semibold">Total</span><strong className="text-lg text-[#176B3A]">{money(Number(state.summary.total || 0),state.summary.currency || 'AOA')}</strong></div></div>
+                          </div>
+                          {!state.summary.payment_ready && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{checkoutReasonLabel(state.summary.reason)}</p>}
                         </>
                       ) : (
-                        <p className="text-sm text-muted-foreground">
-                          {paymentReceiptEligibilityError
-                            ? 'A disponibilidade do comprovativo não pôde ser verificada. Não considere o pagamento reconciliado com base nesta mensagem.'
-                            : 'O comprovativo de recepção AgriLink só é disponibilizado para pagamentos em destinatário autorizado após a reconciliação bancária.'}
-                        </p>
+                        <div className="space-y-2"><p className="text-sm text-muted-foreground">{state?.error || 'Não foi possível calcular a proposta.'}</p><Button variant="outline" onClick={()=>void openPaymentOptions(purchase)}>Tentar novamente</Button></div>
                       )}
-                    </div>
+                      <div className="flex justify-between gap-2"><Button variant="outline" onClick={()=>setCheckoutStep(current=>({...current,[purchase.id]:1}))}>Anterior</Button><Button onClick={()=>setCheckoutStep(current=>({...current,[purchase.id]:3}))} disabled={!state?.summary?.payment_ready}>Confirmar proposta</Button></div>
+                    </section>
                   )}
-                  {purchase.payment_status === 'paid' && receipt && receipt.driver_id && (
-                    <BuyerFreightTracking load={receipt} />
+
+                  {(checkoutStep[purchase.id] ?? 1) === 3 && (
+                    <section className="space-y-3">
+                      <h3 className="font-semibold">Escolhe como pagar</h3>
+                      <p className="text-sm text-muted-foreground">Faz um único pagamento para a conta autorizada indicada pela AgriLink. Não pagues separadamente ao fornecedor ou motorista.</p>
+                      {state?.recipients?.length ? (
+                        <>
+                          <Label htmlFor={`recipient-${purchase.id}`}>Método de pagamento</Label>
+                          <select id={`recipient-${purchase.id}`} className="min-h-11 w-full rounded-md border bg-background px-3 text-sm" value={selectedRecipients[purchase.id] || ''} onChange={(event)=>setSelectedRecipients(current=>({...current,[purchase.id]:event.target.value}))}>
+                            <option value="">Seleccionar método</option>
+                            {state.recipients.map(recipient=><option key={recipient.id} value={recipient.id}>{recipient.channel.replace(/_/g,' ').toLocaleUpperCase('pt-AO')} · {recipient.display_name}</option>)}
+                          </select>
+                          <div className="flex justify-between gap-2"><Button variant="outline" onClick={()=>setCheckoutStep(current=>({...current,[purchase.id]:2}))}>Anterior</Button><Button onClick={()=>void createPayment(purchase)} disabled={!selectedRecipients[purchase.id] || busyId===purchase.id}>{busyId===purchase.id?'A preparar…':'Continuar'}</Button></div>
+                        </>
+                      ) : <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{state?.error || 'Não existe um método de pagamento autorizado disponível para esta compra. Não transfiras dinheiro para contas externas à AgriLink.'}</p>}
+                    </section>
                   )}
-                  {purchase.payment_status === 'paid' && receipt && (
-                    receipt.buyer_receipt_confirmed_at ? (
-                      <p className="flex items-center gap-2 rounded-md border border-emerald-200 p-3 text-sm">
-                        <CheckCircle2 className="h-4 w-4" />
-                        Recepção confirmada. A entrega está concluída.
-                      </p>
-                    ) : receipt.status === 'delivered' && receipt.evidence_submitted && receipt.driver_delivery_confirmed_at ? (
-                      <div className="rounded-lg border p-4">
-                        <p className="font-semibold">Confirmar recepção do produto</p>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          O motorista informou a entrega. Revê a prova abaixo e confirma apenas depois de receberes os produtos.
-                        </p>
-                        {receipt.evidence && (
-                          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                            <div className="space-y-1">
-                              <p className="text-xs font-medium text-muted-foreground">Fotografia da entrega</p>
-                              {receipt.evidence.photo_url ? <a href={receipt.evidence.photo_url} target="_blank" rel="noreferrer"><img src={receipt.evidence.photo_url} alt="Fotografia dos produtos entregues" className="h-36 w-full rounded-md border object-cover" /></a> : <p className="rounded-md border p-3 text-xs text-muted-foreground">Imagem temporariamente indisponível. Actualiza para gerar um novo acesso.</p>}
-                            </div>
-                            <div className="space-y-1">
-                              <p className="text-xs font-medium text-muted-foreground">Assinatura do destinatário</p>
-                              {receipt.evidence.signature_url ? <a href={receipt.evidence.signature_url} target="_blank" rel="noreferrer"><img src={receipt.evidence.signature_url} alt="Assinatura do destinatário" className="h-36 w-full rounded-md border object-contain" /></a> : <p className="rounded-md border p-3 text-xs text-muted-foreground">Imagem temporariamente indisponível. Actualiza para gerar um novo acesso.</p>}
-                            </div>
-                            <div className="text-xs text-muted-foreground sm:col-span-2">
-                              Destinatário: <strong>{receipt.evidence.recipient_name}</strong> · GPS: {receipt.evidence.latitude.toFixed(5)}, {receipt.evidence.longitude.toFixed(5)} · Registado: {new Date(receipt.evidence.delivered_at).toLocaleString('pt-AO')}
-                            </div>
-                          </div>
-                        )}
-                        <Button
-                          className="mt-3 min-h-11"
-                          onClick={() => void confirmReceipt(purchase.id, receipt.id)}
-                          disabled={busyId === purchase.id}
-                        >
-                          {busyId === purchase.id ? 'A confirmar…' : 'Confirmar que recebi'}
-                        </Button>
+
+                  {(checkoutStep[purchase.id] ?? 1) === 4 && draft && (
+                    <section className="space-y-3">
+                      <h3 className="font-semibold">Faz o pagamento</h3>
+                      <div className="space-y-2 rounded-xl border border-[#E1E9E1] bg-[#F6F8F5] p-4 text-sm">
+                        <p><span className="text-muted-foreground">Método:</span> <strong>{draft.channel.replace(/_/g,' ')}</strong></p>
+                        <p><span className="text-muted-foreground">Destinatário:</span> <strong>{draft.recipientName}</strong></p>
+                        <p><span className="text-muted-foreground">Titular:</span> <strong>{draft.accountHolder}</strong></p>
+                        <p className="break-all font-mono font-semibold">{draft.accountIdentifier}</p>
+                        {draft.instructions && <p className="whitespace-pre-wrap text-muted-foreground">{draft.instructions}</p>}
                       </div>
-                    ) : (
-                      <p className="flex items-start gap-2 rounded-md border p-3 text-sm text-muted-foreground">
-                        <Clock3 className="mt-0.5 h-4 w-4 shrink-0" />
-                        {receipt.status === 'in_transit'
-                          ? 'A entrega está em transporte. A recepção será confirmada depois da prova do motorista.'
-                          : 'A entrega ainda não foi comprovada pelo motorista.'}
-                      </p>
-                    )
+                      <p className="text-sm text-muted-foreground">Depois de transferires, confirma a operação e envia o comprovativo.</p>
+                      <div><Label>Referência da transferência</Label><Input className="mt-1 min-h-11" value={proofReferences[purchase.id] || ''} onChange={event=>setProofReferences(current=>({...current,[purchase.id]:event.target.value}))} placeholder="Referência da operação"/></div>
+                      <div><Label>Comprovativo obrigatório</Label><Input className="mt-1 min-h-11" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={event=>setProofFiles(current=>({...current,[purchase.id]:event.target.files?.[0] ?? null}))}/><p className="mt-1 text-xs text-muted-foreground">PDF, JPG, PNG ou WebP · máximo 3 MB.</p></div>
+                      {proofNotes[purchase.id] !== undefined && <div><Label>Nota (opcional)</Label><Textarea rows={2} value={proofNotes[purchase.id] || ''} onChange={event=>setProofNotes(current=>({...current,[purchase.id]:event.target.value}))}/></div>}
+                      <div className="flex justify-end"><Button onClick={()=>void submitProof(purchase.id)} disabled={!proofReferences[purchase.id]?.trim() || !proofFiles[purchase.id] || busyId===purchase.id}>{busyId===purchase.id?'A enviar…':'Confirmar pagamento e submeter prova'}</Button></div>
+                    </section>
                   )}
-                  {purchase.payment_status === 'paid' && receipt?.buyer_receipt_confirmed_at && receipt.driver_id && <PurchaseReviewPanel preOrderId={purchase.id} driverId={receipt.driver_id} />}
-                  {openPurchaseId === purchase.id && <PurchaseP2PDisputePanel preOrderId={purchase.id} />}
-                  {openPurchaseId === purchase.id && <PurchaseConversationLinks preOrderId={purchase.id} />}
+
+                  {((checkoutStep[purchase.id] ?? 1) === 5 || purchase.payment_status === 'processing') && purchase.payment_status !== 'paid' && (
+                    <section aria-live="polite" className="space-y-3 rounded-xl border border-[#D9CFBA] border-l-4 border-l-[#C28A2C] bg-[#FAF8F3] p-4">
+                      <div className="flex items-start gap-3">
+                        <Clock3 className="mt-0.5 h-5 w-5 shrink-0 text-[#765018]"/>
+                        <div><h3 className="font-semibold text-[#493719]">Aguardando confirmação do crédito</h3><p className="mt-1 text-sm leading-6 text-[#625744]">A AgriLink vai confirmar a entrada do valor na conta de destino. O comprovativo enviado serve para verificação, não confirma sozinho o recebimento.</p></div>
+                      </div>
+                      {proof?.proof_path && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E6D6B5] bg-white/70 p-3"><span className="text-sm text-[#625744]">Comprovativo recebido · {submittedAt?.toLocaleString('pt-AO')}</span><Button size="sm" variant="outline" onClick={async()=>{try{window.open(await createMarketplacePaymentProofLink(proof.proof_path!), '_blank','noopener,noreferrer')}catch(e){toast({title:'Comprovativo indisponível',description:e instanceof Error?e.message:'Falha ao abrir ficheiro.',variant:'destructive'})}}}>Ver comprovativo</Button></div>}
+                      {canEditProof && (
+                        <div className="space-y-2">
+                          <p className="text-xs text-[#765018]">Podes corrigir a referência ou substituir o comprovativo enquanto a revisão administrativa não começar.</p>
+                          {editingProofId===purchase.id ? (
+                            <div className="space-y-2 rounded-lg border border-[#E6D6B5] bg-white p-3">
+                              <div><Label>Referência</Label><Input value={editReferences[purchase.id]??proof.transfer_reference??''} onChange={event=>setEditReferences(current=>({...current,[purchase.id]:event.target.value}))}/></div>
+                              <div><Label>Nota</Label><Textarea rows={2} value={editNotes[purchase.id]??proof.note??''} onChange={event=>setEditNotes(current=>({...current,[purchase.id]:event.target.value}))}/></div>
+                              <div><Label>Substituir ficheiro (opcional)</Label><Input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={event=>setEditFiles(current=>({...current,[purchase.id]:event.target.files?.[0]??null}))}/></div>
+                              <div className="flex flex-wrap gap-2"><Button onClick={()=>void editPaymentProof(purchase.id)} disabled={!(editReferences[purchase.id]??proof.transfer_reference)?.trim() || busyId===purchase.id}>Guardar</Button><Button variant="outline" onClick={()=>setEditingProofId(null)}>Cancelar</Button></div>
+                            </div>
+                          ) : <Button size="sm" variant="outline" onClick={()=>{setEditReferences(current=>({...current,[purchase.id]:proof.transfer_reference??''}));setEditNotes(current=>({...current,[purchase.id]:proof.note??''}));setEditingProofId(purchase.id)}}>Corrigir comprovativo</Button>}
+                        </div>
+                      )}
+                      {!proof?.proof_path && <p className="text-sm text-amber-800">Aguardando o envio do comprovativo pelo comprador.</p>}
+                    </section>
+                  )}
+
+                  {purchase.payment_status === 'paid' && (
+                    <section className="space-y-3 rounded-xl border border-emerald-200 p-4">
+                      <p className="flex items-center gap-2 font-semibold text-emerald-800"><CheckCircle2 className="h-4 w-4"/>Pagamento confirmado</p>
+                      {confirmedPaymentReceiptIds.includes(purchase.id) && <Button variant="outline" size="sm" onClick={()=>void downloadPaymentReceipt(purchase.id)} disabled={busyId===purchase.id}><FileText className="mr-2 h-4 w-4"/>Descarregar recibo AgriLink</Button>}
+                      {receipt?.driver_id && <BuyerFreightTracking load={receipt}/>}
+                      {receipt && (receipt.buyer_receipt_confirmed_at ? (
+                        <p className="text-sm text-emerald-800">Recepção confirmada. Entrega concluída.</p>
+                      ) : receipt.status === 'delivered' && receipt.evidence_submitted && receipt.driver_delivery_confirmed_at ? (
+                        <div className="space-y-3">
+                          <p className="text-sm font-semibold">Confirma que recebeste o produto</p>
+                          {receipt.evidence?.photo_url && <a href={receipt.evidence.photo_url} target="_blank" rel="noreferrer"><img src={receipt.evidence.photo_url} alt="Prova de entrega" className="max-h-48 w-full rounded-lg border object-cover"/></a>}
+                          <p className="text-xs text-muted-foreground">Recebido por {receipt.evidence?.recipient_name} · {receipt.evidence?.delivered_at ? new Date(receipt.evidence.delivered_at).toLocaleString('pt-AO') : ''}</p>
+                          <Button onClick={()=>void confirmReceipt(purchase.id,receipt.id)} disabled={busyId===purchase.id}>{busyId===purchase.id?'A confirmar…':'Confirmar recepção'}</Button>
+                        </div>
+                      ) : <p className="text-sm text-muted-foreground">Aguardando a confirmação de entrega do motorista.</p>)}
+                      {receipt?.buyer_receipt_confirmed_at && receipt.driver_id && <PurchaseReviewPanel preOrderId={purchase.id} driverId={receipt.driver_id}/>}
+                    </section>
+                  )}
+
+                  {purchase.payment_status !== 'paid' && purchase.status !== 'accepted' && <p className="rounded-lg border p-3 text-sm text-muted-foreground">{purchase.status === 'pending' || purchase.status === 'aguardando' ? 'O fornecedor ainda não aceitou a compra. Não precisas de pagar nesta fase.' : 'Consulta o estado da compra. Não efectues pagamentos fora das instruções oficiais da AgriLink.'}</p>}
+                  {openPurchaseId === purchase.id && <PurchaseP2PDisputePanel preOrderId={purchase.id}/>}
+                  {openPurchaseId === purchase.id && <PurchaseConversationLinks preOrderId={purchase.id}/>}
                 </div>
-              </DialogContent>
+              </DialogContent>DialogContent>
               </Dialog>
             )
           })}
