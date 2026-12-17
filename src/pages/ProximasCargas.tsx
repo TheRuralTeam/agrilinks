@@ -19,7 +19,7 @@ import {
 import 'leaflet/dist/leaflet.css';
 import { FreightRouteMap, FreightPointSelection } from '../components/FreightRouteMap';
 import { FreightDeliveryEvidenceDialog } from '../components/freight/FreightDeliveryEvidenceDialog';
-import MarketplaceJourneyDialog from '../components/marketplace/MarketplaceJourneyDialog';
+import MarketplaceJourneyDialog, { type MarketplaceJourneyState } from '../components/marketplace/MarketplaceJourneyDialog';
 import SupplierHandoverEvidenceViewer from '../components/SupplierHandoverEvidenceViewer';
 import { supabase } from '../integrations/supabase/client';
 import { useAuth } from '../contexts/AuthContext';
@@ -68,6 +68,7 @@ interface FreightLoad {
   driver_pickup_confirmed_at: string | null;
   driver_delivery_confirmed_at: string | null;
   buyer_receipt_confirmed_at: string | null;
+  journeyState?: MarketplaceJourneyState;
 }
 
 interface DriverVehicle {
@@ -391,7 +392,24 @@ const ProximasCargas = () => {
         if (page.length < pageSize) break;
       }
 
-      setLoads(allLoads);
+      const journeyResult = await (supabase as any).rpc('get_freight_journey_states', { p_freight_load_ids: allLoads.map(load => load.id) });
+      if (journeyResult.error) throw journeyResult.error;
+      const journeyByLoadId = new Map<string, MarketplaceJourneyState>(
+        (journeyResult.data ?? []).map((row: any) => [row.freight_load_id, {
+          orderAccepted: row.order_accepted === true,
+          paymentConfirmed: row.payment_confirmed === true,
+          pickupReady: row.pickup_ready === true,
+          supplierHandover: row.supplier_handover === true,
+          driverPickup: row.driver_pickup === true,
+          inTransit: row.in_transit === true,
+          deliveryEvidence: row.delivery_evidence === true,
+          buyerReceipt: row.buyer_receipt === true,
+        }])
+      );
+      setLoads(allLoads.map(load => ({ ...load, journeyState: journeyByLoadId.get(load.id) ?? {
+        orderAccepted: false, paymentConfirmed: false, pickupReady: false, supplierHandover: false,
+        driverPickup: false, inTransit: false, deliveryEvidence: false, buyerReceipt: false,
+      } })));
     } catch (e: any) {
       toast.error('Não foi possível carregar as cargas.');
     } finally {
@@ -1212,10 +1230,10 @@ const ProximasCargas = () => {
     if (load.status !== 'accepted' && load.status !== 'at_pickup') return;
     const nextStatus = load.status === 'accepted' ? 'at_pickup' : 'in_transit';
     setBusyId(load.id);
+    try {
     const result = load.status === 'at_pickup'
       ? await (supabase as any).rpc('confirm_supplier_handover_receipt', { p_freight_load_id: load.id })
       : await supabase.rpc('advance_freight_load_status', { p_freight_load_id: load.id, p_status: nextStatus });
-    setBusyId(null);
     if (result.error) {
       const message = result.error.message || '';
       toast.error(message.includes('VEHICLE_NOT_APPROVED')
@@ -1227,6 +1245,11 @@ const ProximasCargas = () => {
     }
     if (nextStatus === 'in_transit') startLocationSharing({ ...load, status: 'in_transit' });
     await fetchLoads();
+    } catch (error: any) {
+      toast.error(error?.message || 'Não foi possível actualizar a carga. O estado anterior foi mantido.');
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const selectedVehicleSummary = driverVehicles.find((vehicle) => vehicle.id === selectedVehicleId && isDispatchEligibleVehicle(vehicle));
@@ -2148,7 +2171,7 @@ const ProximasCargas = () => {
                     </button>
                   </div>
                 ) : isAssignedDriver && load.status === 'at_pickup' ? (
-                  load.supplier_handover_confirmed_at ? (
+                  load.journeyState?.supplierHandover ? (
                     <SupplierHandoverEvidenceViewer
                       freightLoadId={load.id}
                       onConfirm={() => void advance(load)}
@@ -2273,9 +2296,7 @@ const ProximasCargas = () => {
       {journeyLoadId && (() => {
         const load = loads.find(item => item.id === journeyLoadId);
         if (!load) return null;
-        const pickup = Boolean(load.driver_pickup_confirmed_at);
-        const delivery = Boolean(load.driver_delivery_confirmed_at);
-        const moving = load.status === 'in_transit' || delivery;
+        const journeyState = load.journeyState ?? { orderAccepted: false, paymentConfirmed: false, pickupReady: false, supplierHandover: false, driverPickup: false, inTransit: false, deliveryEvidence: false, buyerReceipt: false };
         return <MarketplaceJourneyDialog
           open
           onOpenChange={open => { if (!open) setJourneyLoadId(null); }}
@@ -2283,20 +2304,13 @@ const ProximasCargas = () => {
           title={load.product_name}
           reference={`Carga ${load.id.slice(0, 8)} · ${Number(load.weight_kg).toLocaleString('pt-AO')} kg`}
           status={STATUS_LABEL[load.status] || load.status}
-          state={{
-            orderAccepted: load.driver_id === user?.id,
-            paymentConfirmed: pickup || moving || delivery,
-            pickupReady: pickup || moving || delivery,
-            supplierHandover: Boolean(load.supplier_handover_confirmed_at),
-            driverPickup: pickup,
-            inTransit: moving,
-            deliveryEvidence: delivery,
-            buyerReceipt: Boolean(load.buyer_receipt_confirmed_at),
-          }}
+          state={journeyState}
         >
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">O motorista pode aceitar a carga, confirmar a recolha e submeter a prova de entrega. A confirmação bancária é independente; a recepção final só pode ser confirmada pelo comprador.</p>
-            {load.driver_id === user?.id && ['accepted', 'at_pickup', 'in_transit'].includes(load.status) && <button type="button" onClick={() => { setJourneyLoadId(null); void advance(load); }} disabled={busyId === load.id} className="w-full rounded-xl bg-[#087A3E] px-4 py-3 text-sm font-extrabold text-white disabled:opacity-50">{busyId === load.id ? 'A actualizar…' : load.status === 'accepted' ? 'Cheguei ao local de recolha' : load.status === 'at_pickup' ? 'Confirmar recepção da carga' : 'Registar prova de entrega'}</button>}
+            {load.driver_id === user?.id && load.status === 'accepted' && <button type="button" onClick={() => void advance(load)} disabled={busyId === load.id} className="w-full rounded-xl bg-[#087A3E] px-4 py-3 text-sm font-extrabold text-white disabled:opacity-50">{busyId === load.id ? 'A actualizar…' : 'Cheguei ao local de recolha'}</button>}
+            {load.driver_id === user?.id && load.status === 'at_pickup' && (journeyState.supplierHandover ? <button type="button" onClick={() => void advance(load)} disabled={busyId === load.id} className="w-full rounded-xl bg-[#087A3E] px-4 py-3 text-sm font-extrabold text-white disabled:opacity-50">{busyId === load.id ? 'A confirmar…' : 'Confirmar recepção da carga e iniciar transporte'}</button> : <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">A etapa seguinte está bloqueada: o fornecedor ainda não registou a entrega da carga no backend.</p>)}
+            {load.driver_id === user?.id && load.status === 'in_transit' && <button type="button" onClick={() => setDeliveryEvidenceLoadId(load.id)} disabled={busyId === load.id || journeyState.deliveryEvidence} className="w-full rounded-xl bg-[#087A3E] px-4 py-3 text-sm font-extrabold text-white disabled:opacity-50">{journeyState.deliveryEvidence ? 'Prova de entrega registada' : 'Registar prova de entrega'}</button>}
             {load.driver_id !== user?.id && <p className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">As acções operacionais ficam disponíveis depois de a carga estar atribuída ao teu perfil.</p>}
           </div>
         </MarketplaceJourneyDialog>;
