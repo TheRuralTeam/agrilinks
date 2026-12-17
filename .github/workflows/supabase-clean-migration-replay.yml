@@ -179,6 +179,12 @@ jobs:
           eval "$(supabase status -o env)"
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/payment_recipient_custody_resubmission_review.test.sql
 
+      - name: Verify intelligent driver freight scheduling, capacity and reminders
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/driver_freight_schedule_contract.test.sql
+
       - name: Verify migration ledger after replay
         run: |
           supabase migration list
