@@ -102,7 +102,7 @@ const purchaseStatus = (status: string) => ({
 type PurchaseGroup='pagamento_comunicado'|'aceites'|'a_aguardar_resposta'|'a_aguardar_proposta'|'recusadas'|'pagamento_confirmado'|'concluidas';
 const purchaseGroup=(p:Pick<Purchase,'id'|'status'|'payment_status'>,proposals:FreightProposal[]):PurchaseGroup=>{
  const s=(p.status||'').toLowerCase(),pay=(p.payment_status||'').toLowerCase();
- if(pay==='processing'||pay==='pending')return'pagamento_comunicado';
+ if(pay==='processing')return'pagamento_comunicado';
  if(['rejected','cancelled','canceled','expired'].includes(s))return'recusadas';
  if(s==='completed'||s==='delivered')return'concluidas';
  if(pay==='paid')return'pagamento_confirmado';
@@ -550,7 +550,7 @@ export default function MyPurchases() {
             const proof=proofRecords[purchase.id],group=purchaseGroup(purchase,freightProposals),style=groupStyle[group]
             const submittedAt=proof?.submitted_at?new Date(proof.submitted_at):null
             const editDeadline=submittedAt?submittedAt.getTime()+600000:0
-            const canEditProof=Boolean(proof?.proof_path&&proof.status==='processing'&&submittedAt&&Date.now()<editDeadline)
+            const canEditProof=Boolean(proof?.proof_path&&proof.status==='processing'&&!proof.review_started_at&&submittedAt&&Date.now()<editDeadline)
             const canStartPayment = purchase.status === 'accepted' && ['unpaid', 'failed', null].includes(purchase.payment_status)
             return (
               <Dialog key={purchase.id} open={openPurchaseId === purchase.id} onOpenChange={(open) => {

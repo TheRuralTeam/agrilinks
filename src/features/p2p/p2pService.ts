@@ -482,8 +482,18 @@ export async function createP2PDisputeEvidenceLink(objectPath: string) {
   return data.signedUrl
 }
 
+async function readProofBlob(blob: Blob): Promise<ArrayBuffer> {
+  if (typeof blob.arrayBuffer === 'function') return blob.arrayBuffer();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => reader.result instanceof ArrayBuffer ? resolve(reader.result) : reject(new Error('Não foi possível ler o ficheiro.'));
+    reader.onerror = () => reject(reader.error ?? new Error('Não foi possível ler o ficheiro.'));
+    reader.readAsArrayBuffer(blob);
+  });
+}
+
 async function assertDisputeEvidenceFileSignature(file: File) {
-  const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer())
+  const bytes = new Uint8Array(await readProofBlob(file.slice(0, 12)))
   const startsWith = (...signature: number[]) => signature.every((value, index) => bytes[index] === value)
   let valid = false
   if (file.type === 'application/pdf') valid = new TextDecoder().decode(bytes.slice(0, 5)) === '%PDF-'

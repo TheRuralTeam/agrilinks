@@ -17,6 +17,7 @@ type PendingPayment = {
   financial_snapshot: Record<string, any> | null;
   submitted_at: string;
 };
+type PaymentProofAdminRecord = { payment_intent_id:string; proof_path:string|null; note:string|null; submitted_at:string|null; review_started_at:string|null };
 
 type ReconciliationForm = {
   bankCreditReference: string;
@@ -45,6 +46,7 @@ const emptyForm = (payment: PendingPayment): ReconciliationForm => ({
 export default function AdminManualPaymentReconciliation() {
   const [payments, setPayments] = useState<PendingPayment[]>([]);
   const [forms, setForms] = useState<Record<string, ReconciliationForm>>({});
+  const [proofs,setProofs]=useState<Record<string,PaymentProofAdminRecord & { signedUrl:string|null }>>({});
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -56,6 +58,21 @@ export default function AdminManualPaymentReconciliation() {
       if (error) throw error;
       const rows = (data ?? []) as PendingPayment[];
       setPayments(rows);
+      try {
+        const { data: proofRows, error: proofError } = await (supabase as any).rpc("admin_get_marketplace_payment_proofs", { p_intent_ids: rows.map(row=>row.payment_intent_id) });
+        if (proofError) throw proofError;
+        const proofRecords=(proofRows??[]) as PaymentProofAdminRecord[];
+        const paths=proofRecords.flatMap(item=>item.proof_path?[item.proof_path]:[]);
+        const { data: signedFiles, error: signedError } = paths.length
+          ? await supabase.storage.from("marketplace-payment-proofs").createSignedUrls(paths,60)
+          : { data: [], error: null };
+        if(signedError)throw signedError;
+        const urls=new Map((signedFiles??[]).filter(file=>file.path&&file.signedUrl).map(file=>[file.path!,file.signedUrl!]));
+        setProofs(Object.fromEntries(proofRecords.map(item=>[item.payment_intent_id,{...item,signedUrl:item.proof_path?urls.get(item.proof_path)??null:null}])));
+      } catch(proofError) {
+        console.error("Falha ao carregar comprovativos anexados:",proofError);
+        setProofs({});
+      }
       setForms((current) => {
         const next = { ...current };
         for (const payment of rows) {
@@ -72,6 +89,19 @@ export default function AdminManualPaymentReconciliation() {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  const startReview = async (payment: PendingPayment) => {
+    try {
+      const { data, error } = await (supabase as any).rpc("admin_start_marketplace_payment_proof_review", { p_intent_id: payment.payment_intent_id });
+      if(error)throw error;
+      if(data!==true)throw new Error("PAYMENT_PROOF_REVIEW_LOCK_FAILED");
+      setExpandedId(payment.payment_intent_id);
+      await load();
+    } catch(error) {
+      console.error("Falha ao iniciar revisão do comprovativo:",error);
+      toast.error("Não foi possível iniciar a revisão. Confirme a permissão financeira e tente novamente.");
+    }
+  };
 
   const updateForm = (id: string, patch: Partial<ReconciliationForm>) => {
     setForms((current) => ({
@@ -173,6 +203,12 @@ export default function AdminManualPaymentReconciliation() {
                       <p className="text-sm text-gray-600">Pré-compra #{payment.pre_order_id.slice(0, 8)} · Comprador #{payment.buyer_id.slice(0, 8)}</p>
                       <p className="break-all font-mono text-xs text-gray-500">Intenção: {payment.payment_intent_id}</p>
                       <p className="text-xs text-gray-500">Referência comunicada pelo comprador: {payment.buyer_transfer_reference}</p>
+                      {proofs[payment.payment_intent_id]?.proof_path ? (
+                        <div className="mt-2 space-y-1">
+                          {proofs[payment.payment_intent_id]?.signedUrl ? <a className="inline-flex min-h-10 items-center rounded-md border border-[#08803C]/40 px-3 text-sm font-semibold text-[#06582C] underline-offset-4 hover:underline" href={proofs[payment.payment_intent_id]?.signedUrl??undefined} target="_blank" rel="noreferrer">Ver comprovativo do comprador</a> : <p className="text-xs text-amber-700">O ficheiro está registado, mas não foi possível gerar o acesso temporário.</p>}
+                          {proofs[payment.payment_intent_id]?.note&&<p className="text-xs text-gray-600">Nota do comprador: {proofs[payment.payment_intent_id]?.note}</p>}
+                        </div>
+                      ) : <p className="text-xs text-amber-700">Sem ficheiro de comprovativo anexado a esta intenção.</p>}
                     </div>
                     <div className="shrink-0 text-sm sm:text-right">
                       <p className="font-semibold">{snapshot.display_name ?? "Conta AgriLink"}</p>
@@ -182,8 +218,8 @@ export default function AdminManualPaymentReconciliation() {
                     </div>
                   </div>
                   <div className="mt-4 flex justify-end">
-                    <Button variant={expanded ? "outline" : "default"} onClick={() => setExpandedId(expanded ? null : payment.payment_intent_id)}>
-                      {expanded ? "Fechar formulário" : "Registar crédito bancário"}
+                    <Button variant={expanded ? "outline" : "default"} onClick={() => expanded ? setExpandedId(null) : void startReview(payment)}>
+                      {expanded ? "Fechar formulário" : proofs[payment.payment_intent_id]?.review_started_at ? "Continuar revisão" : "Iniciar revisão bancária"}
                     </Button>
                   </div>
                   {expanded && (
