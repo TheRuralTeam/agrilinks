@@ -667,18 +667,25 @@ export default function MyPurchases() {
                   )}
 
                   {purchase.status === 'accepted' && purchase.payment_status === 'pending' && !draft && <p className="flex items-start gap-2 rounded-md border p-3 text-sm text-muted-foreground"><Clock3 className="mt-0.5 h-4 w-4 shrink-0" />Existe um pagamento pendente de confirmação. Não inicies outra transferência; consulta o estado novamente mais tarde ou contacta o suporte AgriLink.</p>}
-                  {purchase.status==='accepted'&&purchase.payment_status==='processing'&&!draft&&<section className="space-y-3 rounded-lg border border-[#F2A030] bg-[#FFF4D6]/70 p-4">
-                    <p className="flex items-center gap-2 text-sm font-semibold text-[#1E2A24]"><Clock3 className="h-4 w-4"/>Pagamento comunicado — aguarda confirmação bancária independente.</p>
-                    {proof?.proof_path&&<div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm">Comprovativo anexado · {submittedAt?.toLocaleString('pt-AO')}</span><Button size="sm" variant="outline" onClick={async()=>{try{window.open(await createMarketplacePaymentProofLink(proof.proof_path!), '_blank','noopener,noreferrer')}catch(e){toast({title:'Comprovativo indisponível',description:e instanceof Error?e.message:'Falha ao abrir ficheiro.',variant:'destructive'})}}}>Ver comprovativo</Button></div>}
-                    {canEditProof&&<div className="space-y-2"><p className="text-xs">Podes editar até {new Date(editDeadline).toLocaleTimeString('pt-AO')} (10 minutos após comunicar).</p>
-                      {editingProofId===purchase.id?<div className="space-y-2 rounded-md border bg-background p-3">
+                  {purchase.status==='accepted'&&purchase.payment_status==='processing'&&!draft&&<section aria-live="polite" className="space-y-3 rounded-xl border border-[#D9CFBA] border-l-4 border-l-[#C28A2C] bg-[#FAF8F3] p-4 sm:p-5">
+                    <div className="flex items-start gap-3">
+                      <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F1E8D6] text-[#765018]"><Clock3 className="h-4 w-4"/></span>
+                      <div className="min-w-0 space-y-1">
+                        <p className="text-sm font-semibold text-[#493719]">Aguardando confirmação do crédito na conta AgriLink</p>
+                        <p className="text-sm leading-6 text-[#625744]">A AgriLink está a aguardar que a transferência se reflicta na conta de destino. Assim que o crédito for confirmado no canal bancário oficial, daremos seguimento à sua transacção.</p>
+                        <p className="text-xs leading-5 text-[#765018]">Não precisa de efectuar outro pagamento. O comprovativo enviado serve apenas para apoiar a verificação; não confirma, por si só, a entrada do dinheiro.</p>
+                      </div>
+                    </div>
+                    {proof?.proof_path&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E6D6B5] bg-white/70 p-3"><span className="text-sm text-[#625744]">Comprovativo recebido · {submittedAt?.toLocaleString('pt-AO')}</span><Button size="sm" variant="outline" onClick={async()=>{try{window.open(await createMarketplacePaymentProofLink(proof.proof_path!), '_blank','noopener,noreferrer')}catch(e){toast({title:'Comprovativo indisponível',description:e instanceof Error?e.message:'Falha ao abrir ficheiro.',variant:'destructive'})}}}>Ver comprovativo</Button></div>}
+                    {canEditProof&&<div className="space-y-2"><p className="text-xs text-[#765018]">Podes corrigir os dados até {new Date(editDeadline).toLocaleTimeString('pt-AO')} (10 minutos após a comunicação).</p>
+                      {editingProofId===purchase.id?<div className="space-y-2 rounded-lg border border-[#E6D6B5] bg-white p-3">
                         <div><Label>Referência</Label><Input value={editReferences[purchase.id]??proof.transfer_reference??''} onChange={e=>setEditReferences(c=>({...c,[purchase.id]:e.target.value}))} maxLength={255}/></div>
                         <div><Label>Nota</Label><Textarea rows={2} value={editNotes[purchase.id]??proof.note??''} onChange={e=>setEditNotes(c=>({...c,[purchase.id]:e.target.value}))} maxLength={500}/></div>
                         <div><Label>Substituir ficheiro (opcional)</Label><Input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={e=>setEditFiles(c=>({...c,[purchase.id]:e.target.files?.[0]??null}))}/><p className="text-xs text-muted-foreground">PDF, JPG, PNG ou WebP até 3 MB.</p></div>
                         <div className="flex flex-wrap gap-2"><Button onClick={()=>void editPaymentProof(purchase.id)} disabled={!(editReferences[purchase.id]??proof.transfer_reference)?.trim()||busyId===purchase.id}>Guardar alterações</Button><Button variant="outline" onClick={()=>setEditingProofId(null)}>Cancelar</Button></div>
                       </div>:<Button variant="outline" onClick={()=>{setEditReferences(c=>({...c,[purchase.id]:proof.transfer_reference??''}));setEditNotes(c=>({...c,[purchase.id]:proof.note??''}));setEditingProofId(purchase.id)}}>Editar comprovativo e dados</Button>}
                     </div>}
-                    {!canEditProof&&<p className="text-xs">A edição está encerrada; o comprovativo original permanece disponível.</p>}
+                    {!canEditProof&&<p className="text-xs text-muted-foreground">O prazo de edição terminou ou a revisão financeira já começou. O comprovativo original permanece disponível.</p>}
                   </section>}
                   {purchase.status !== 'accepted' && purchase.payment_status !== 'paid' && (
                     <p className="flex items-start gap-2 rounded-md border p-3 text-sm text-muted-foreground"><Clock3 className="mt-0.5 h-4 w-4 shrink-0" />{purchase.status === 'pending' || purchase.status === 'aguardando' ? 'O fornecedor ainda não aceitou a pré-compra. Não é necessário pagar nesta fase.' : 'Consulta o estado acima. Não efectues pagamentos adicionais sem instruções oficiais na plataforma.'}</p>
