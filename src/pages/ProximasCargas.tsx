@@ -2304,6 +2304,7 @@ const ProximasCargas = () => {
           onOpenChange={open => { if (!open) setJourneyLoadId(null); }}
           role="driver"
           freightLoadId={load.id}
+          preOrderId={load.pre_order_id}
           onRefresh={refreshJourney}
           title={load.product_name}
           reference={`Carga ${load.id.slice(0, 8)} · ${Number(load.weight_kg).toLocaleString('pt-AO')} kg`}
