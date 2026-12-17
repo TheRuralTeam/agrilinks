@@ -40,7 +40,7 @@ vi.mock('../../integrations/supabase/client', () => ({
 }))
 
 const rpc = vi.mocked(supabase.rpc)
-const proofFile = () => new File(['bank receipt'], 'receipt.pdf', { type: 'application/pdf' })
+const proofFile = () => new File(['%PDF-1.4\nbank receipt'], 'receipt.pdf', { type: 'application/pdf' })
 
 describe('manual P2P bank transfer service', () => {
   beforeEach(() => {
@@ -177,6 +177,22 @@ describe('manual P2P bank transfer service', () => {
       p_source_transfer_at: '2026-12-01T10:00:00.000Z',
       p_proof_path: 'order-1/buyer-1/00000000-0000-4000-8000-000000000001.pdf',
     })
+  })
+
+  it('rejects payment proofs larger than 3 MiB before requesting authentication or uploading', async () => {
+    const oversized = new File([new Uint8Array(3 * 1024 * 1024 + 1)], 'receipt.pdf', { type: 'application/pdf' })
+    await expect(submitP2PPaymentTrace({
+      orderId: 'order-1',
+      transferReference: 'TRX-123',
+      sourceBankName: 'Banco de Angola',
+      sourceAccountLast4: '1234',
+      sourceHolderDeclared: 'Comprador',
+      sourceTransferAt: '2026-12-01T10:00:00.000Z',
+      proofFile: oversized,
+    })).rejects.toThrow('até 3 MB')
+    expect(mocks.getUser).not.toHaveBeenCalled()
+    expect(mocks.upload).not.toHaveBeenCalled()
+    expect(rpc).not.toHaveBeenCalled()
   })
 
   it('rejects incomplete source data and loads an authorized operation trace', async () => {

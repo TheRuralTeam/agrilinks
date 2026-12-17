@@ -741,13 +741,13 @@ export default function P2PBeneficiaryPage() {
                             <Input id={`buyer-transfer-date-${order.id}`} type="datetime-local" value={buyerSourceTransferAt} onChange={e => setBuyerSourceTransferAt(e.target.value)} required />
                           </div>
                           <div>
-                            <Label htmlFor={`buyer-payment-proof-${order.id}`}>Comprovativo bancário (PDF, JPG, PNG ou WebP; máximo 10 MB)</Label>
+                            <Label htmlFor={`buyer-payment-proof-${order.id}`}>Comprovativo bancário (PDF, JPG, PNG ou WebP; máximo 3 MB)</Label>
                             <input
                               id={`buyer-payment-proof-${order.id}`}
                               type="file"
                               accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
                               className="mt-1 block w-full text-sm"
-                              onChange={e => setBuyerProofFile(e.target.files?.[0] ?? null)}
+                              onChange={e => { const file = e.target.files?.[0] ?? null; if (file && file.size > 3 * 1024 * 1024) { setBuyerProofFile(null); e.currentTarget.value = ''; toast({ title: 'Comprovativo demasiado grande', description: 'O ficheiro não pode exceder 3 MB.', variant: 'destructive' }); return } setBuyerProofFile(file) }}
                               required
                             />
                             {buyerProofFile && <p className="mt-1 text-sm text-muted-foreground">{buyerProofFile.name} · {(buyerProofFile.size / 1024 / 1024).toFixed(2)} MB</p>}

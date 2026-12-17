@@ -1,5 +1,7 @@
 import { supabase } from '../../integrations/supabase/client'
 
+export const MAX_P2P_PAYMENT_PROOF_BYTES = 3 * 1024 * 1024
+
 export type P2PPaymentChannel = 'bank_transfer' | 'multicaixa_express' | 'unitel_money' | 'afrimoney' | 'paypay'
 
 export interface P2PApplication {
@@ -369,10 +371,11 @@ export async function submitP2PPaymentTrace(input: {
     || !input.proofFile
     || !allowedProofTypes[input.proofFile.type]
     || input.proofFile.size <= 0
-    || input.proofFile.size > 10 * 1024 * 1024
+    || input.proofFile.size > MAX_P2P_PAYMENT_PROOF_BYTES
   ) {
-    throw new Error('P2P_SOURCE_TRACE_AND_VALID_PAYMENT_PROOF_REQUIRED')
+    throw new Error('P2P_SOURCE_TRACE_AND_VALID_PAYMENT_PROOF_REQUIRED: anexe PDF, JPG, PNG ou WebP até 3 MB.')
   }
+  await assertDisputeEvidenceFileSignature(input.proofFile)
 
   const { data: authData, error: authError } = await supabase.auth.getUser()
   if (authError) throw authError

@@ -8,6 +8,7 @@ DECLARE
   v_purchase_release_guard boolean;
   v_participant_link_policy boolean;
   v_admin_reconciliation_gate boolean;
+  v_notification_trigger boolean;
 BEGIN
   SELECT
     EXISTS (
@@ -31,12 +32,26 @@ BEGIN
   INTO v_private_bucket
   FROM storage.buckets bucket
   WHERE bucket.id = 'p2p-payment-proofs'
-    AND bucket.file_size_limit = 10485760
+    AND bucket.file_size_limit = 3145728
     AND bucket.allowed_mime_types @> array[
       'application/pdf', 'image/jpeg', 'image/png', 'image/webp'
     ]::text[];
   IF NOT v_private_bucket THEN
     RAISE EXCEPTION 'P2P payment proof bucket must be private and type/size limited';
+  END IF;
+
+  SELECT EXISTS (
+    SELECT 1
+    FROM pg_trigger trigger_row
+    JOIN pg_class table_row ON table_row.oid = trigger_row.tgrelid
+    JOIN pg_namespace schema_row ON schema_row.oid = table_row.relnamespace
+    WHERE schema_row.nspname = 'public'
+      AND table_row.relname = 'p2p_orders'
+      AND trigger_row.tgname = 'trg_notify_p2p_payment_proof_submitted'
+      AND NOT trigger_row.tgisinternal
+  ) INTO v_notification_trigger;
+  IF NOT v_notification_trigger THEN
+    RAISE EXCEPTION 'Payment proof submission must fan out notifications to the related parties';
   END IF;
 
   SELECT EXISTS (
