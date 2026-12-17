@@ -361,6 +361,7 @@ jobs:
           DB_URL="postgresql://postgres:postgres@127.0.0.1:5432/driver_vehicle_review"
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/driver_vehicle_review_fixture.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261215134500_secure_driver_vehicle_documents_and_review.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261217082848_align_vehicle_review_with_manage_users_permission.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/driver_vehicle_review.test.sql
 
       - name: Test private financial receipt archives and immutable P2P account snapshots
