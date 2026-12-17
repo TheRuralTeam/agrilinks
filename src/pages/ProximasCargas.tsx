@@ -2060,7 +2060,8 @@ const ProximasCargas = () => {
                           onClick={() => {
                             setDeliveryCommitmentAccepted(false);
                             setQuoteDraftLoadId(load.id);
-                            const scheduled = load.pickup_window_start ? new Date(load.pickup_window_start) : null;
+                            const scheduledAt = myFreightProposals[load.id].pickup_window_start || load.pickup_window_start;
+                            const scheduled = scheduledAt ? new Date(scheduledAt) : null;
                             const parts = scheduled ? new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Luanda',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(scheduled) : [];
                             const part = (type:string) => parts.find(item=>item.type===type)?.value || '';
                             setQuotePickupDate(scheduled ? part('year')+'-'+part('month')+'-'+part('day') : load.pickup_date || new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Luanda'}).format(new Date()));
@@ -2124,7 +2125,7 @@ const ProximasCargas = () => {
                           <input type="checkbox" checked={deliveryCommitmentAccepted} onChange={(event) => setDeliveryCommitmentAccepted(event.target.checked)} style={{ marginTop: 2 }} />
                           <span>Confirmo que tenho disponibilidade para cumprir esta entrega e todas as que aceitar. Comprometo-me a utilizar apenas veículos com manutenção, inspecção, seguro e condições de segurança válidas.</span>
                         </label>
-                        {activeDriverCommitments > 0 && <p style={{ margin: 0, padding: 9, borderRadius: 9, background: T.goldBg, color: T.ink, fontSize: 11 }}>Já tens {activeDriverCommitments} entrega(s) atribuída(s) por concluir. Confirma a tua disponibilidade antes de assumir mais esta.</p>}
+                        {activeDriverCommitments > 0 && <p style={{ margin: 0, padding: 9, borderRadius: 9, background: T.goldBg, color: T.ink, fontSize: 11 }}>Já tens {activeDriverCommitments} entrega(s) atribuída(s) por concluir. O sistema verifica a sobreposição real dos horários e as pausas de segurança; uma viagem futura não bloqueia automaticamente os dias anteriores.</p>}
                         <p style={{ margin: 0, fontSize: 11, color: T.muted, lineHeight: 1.5 }}>A proposta será enviada ao comprador. O pagamento só será liberado depois da aprovação dele.</p>
                         <div style={{ display: 'flex', gap: 8 }}>
                           <button type="button" onClick={() => setQuoteDraftLoadId(null)} style={{ flex: 1, padding: 10, border: `1px solid ${T.rule}`, borderRadius: 12, background: T.white, color: T.mid, fontFamily: FONT, fontWeight: 800 }}>Cancelar</button>
