@@ -1,9 +1,10 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { supabase } from '../../integrations/supabase/client';
 import { CheckCircle2, Circle, Truck, Package, Wallet, ShieldCheck, MapPin, ClipboardCheck } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog';
 import { Button } from '../ui/button';
 
-export type MarketplaceJourneyRole = 'supplier' | 'driver';
+export type MarketplaceJourneyRole = 'buyer' | 'supplier' | 'driver';
 export interface MarketplaceJourneyState {
   orderAccepted: boolean;
   paymentConfirmed: boolean;
@@ -18,6 +19,8 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   role: MarketplaceJourneyRole;
+  freightLoadId: string;
+  onRefresh: () => void | Promise<void>;
   title: string;
   reference: string;
   status: string;
@@ -34,10 +37,24 @@ const steps = [
   { key: 'deliveryEvidence', title: 'Prova de entrega', detail: 'O motorista submete evidência de entrega com identificação e registos exigidos.', icon: ShieldCheck },
   { key: 'buyerReceipt', title: 'Recepção do comprador', detail: 'Só o comprador confirma a recepção final. Esta confirmação não é substituída pelo fornecedor ou motorista.', icon: CheckCircle2 },
 ] as const;
-export default function MarketplaceJourneyDialog({ open, onOpenChange, role, title, reference, status, state, children }: Props) {
+export default function MarketplaceJourneyDialog({ open, onOpenChange, role, freightLoadId, onRefresh, title, reference, status, state, children }: Props) {
   const [active, setActive] = useState(0);
+  useEffect(() => {
+    if (!open || !freightLoadId) return;
+    let active = true;
+    const refresh = () => { if (active && document.visibilityState === 'visible') void onRefresh(); };
+    void onRefresh();
+    const channel = supabase.channel(`marketplace-journey-${freightLoadId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_loads', filter: `id=eq.${freightLoadId}` }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_handover_evidence', filter: `freight_load_id=eq.${freightLoadId}` }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_delivery_evidence', filter: `freight_load_id=eq.${freightLoadId}` }, refresh)
+      .subscribe();
+    const interval = window.setInterval(refresh, 15000);
+    window.addEventListener('focus', refresh);
+    return () => { active = false; window.clearInterval(interval); window.removeEventListener('focus', refresh); void supabase.removeChannel(channel); };
+  }, [open, freightLoadId, onRefresh]);
   const completed = useMemo(() => steps.filter(step => state[step.key]).length, [state]);
-  const roleTitle = role === 'supplier' ? 'Visão do fornecedor' : 'Visão do motorista';
+  const roleTitle = role === 'buyer' ? 'Visão do comprador' : role === 'supplier' ? 'Visão do fornecedor' : 'Visão do motorista';
   const current = steps[active];
   const Icon = current.icon;
   return <Dialog open={open} onOpenChange={onOpenChange}>
