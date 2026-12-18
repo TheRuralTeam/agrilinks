@@ -120,8 +120,9 @@ export const validatePreOrderSubmission = ({
     throw new Error('Quantidade solicitada é maior que o stock disponível.')
   }
 
-  if (product.min_order_quantity != null && quantity < product.min_order_quantity) {
-    throw new Error(`A quantidade mínima desta publicação é ${product.min_order_quantity} ${product.sale_unit || 'unidade(s)'}.`)
+  const effectiveMinimum = Math.min(product.min_order_quantity ?? 1, product.quantity)
+  if (quantity < effectiveMinimum) {
+    throw new Error(`A quantidade mínima efectiva desta publicação é ${effectiveMinimum} ${product.sale_unit || 'unidade(s)'}.`)
   }
 
   if (!location || location.trim().length < 3) {
