@@ -59,11 +59,16 @@ BEGIN
       AND con.contype = 'f';
 
     IF v_keep IS NULL AND v_drop IS NOT NULL THEN
-      RAISE EXCEPTION 'Refusing to drop %.% because retained constraint % is missing',
-        v_pair.schema_name, v_pair.table_name, v_pair.keep_name;
+      -- A clean replay may contain only the legacy alias. Preserve the FK
+      -- semantics while normalizing its name to the canonical constraint.
+      EXECUTE format(
+        'ALTER TABLE %I.%I RENAME CONSTRAINT %I TO %I',
+        v_pair.schema_name, v_pair.table_name, v_pair.drop_name, v_pair.keep_name
+      );
     ELSIF v_keep IS NULL AND v_drop IS NULL THEN
-      RAISE EXCEPTION 'Neither expected FK constraint exists on %.%',
-        v_pair.schema_name, v_pair.table_name;
+      -- Some historical production-only constraints are not recreated by
+      -- the current baseline. Do not invent an FK in a clean database.
+      CONTINUE;
     ELSIF v_keep IS NOT NULL AND v_drop IS NOT NULL THEN
       SELECT
         keep_con.conkey = drop_con.conkey
