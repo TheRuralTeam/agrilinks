@@ -1,70 +1,119 @@
 # Reconciliação do ledger de migrations — AgriLink
 
-**Data da consulta:** 2026-12-18  
-**Projecto:** `oqcrfqtlfqwrxxmsjpaf`  
+**Auditoria actualizada:** 2026-12-18  
+**Projecto:** `oqcrfqtlfqwrxxmsjpaf` (São Paulo, PostgreSQL 17.6.1)  
 **Repositório:** `TheRuralTeam/agrilinks`  
-**Branch:** `main`  
-**HEAD de referência:** `89fa07522f88bab3c02435871b0f3f0c6bb9ba9e`
+**Branch:** `main`
 
-## Objectivo
+## Objectivo e regra de segurança
 
-Registar a comparação directa entre os ficheiros SQL versionados em `supabase/migrations` e o ledger remoto de `supabase_migrations.schema_migrations`, sem reexecutar migrations, alterar dados ou reparar o ledger por aproximação.
+Alinhar o histórico de migrations, os ficheiros versionados e o esquema real sem repetir SQL já aplicado, sem inventar entradas no ledger e sem alterar dados financeiros/operacionais.
 
-## Inventário observado
+Não executar migrations históricas apenas por diferença de timestamp. Não usar `migration repair` ou `db push` global para forçar igualdade numérica. Qualquer diferença real de esquema deve ser corrigida com migration nova, forward-only, com pré-condições e pós-verificações.
+
+## Inventário confirmado
 
 | Elemento | Quantidade |
 |---|---:|
 | Ficheiros SQL em `main/supabase/migrations` | 380 |
-| Entradas no ledger de produção | 384 |
-| Ficheiros associados por versão exacta | 157 |
-| Ficheiros associados pelo nome canónico (stem) | 221 |
-| Ficheiros associados por versão **ou** nome | 230 |
-| Ficheiros Git ainda sem associação directa | 150 |
-| Entradas de produção ainda sem associação directa | 154 |
+| Entradas no ledger remoto | 384 |
+| Ficheiros associados por versão exacta ou nome canónico normalizado | 252 |
+| Ficheiros sem associação directa | 128 |
+| Entradas remotas sem associação directa | 132 |
+| Entradas remotas antigas com nome vazio | 63 |
 
-**Interpretação:** as contagens de 380 e 384 não significam quatro migrations em falta. A produção contém registos antigos com nome vazio, versões registadas em timestamps diferentes dos prefixos Git e migrations históricas cujo ficheiro actual já não existe com o mesmo nome. A associação por stem é uma pista forte de identidade, não uma prova criptográfica de que o SQL aplicado é byte-a-byte igual ao ficheiro actual.
+A normalização usada remove prefixos de timestamp de 14 dígitos também quando estes foram incorporados no campo `name` do ledger. Por isso, os números desta auditoria substituem a contagem preliminar de 150/154 registada na primeira versão deste documento.
 
-## Confirmações recentes por identidade canónica
+**Estes 128/132 casos não são uma lista de migrations por aplicar.** Muitos são históricos, têm nomes/versões reescritos, foram substituídos por migrations forward-only ou estão registados apenas no ledger. A identidade por nome ou versão é apenas associação inicial; não comprova equivalência byte-a-byte do SQL.
 
-As três migrations de gestão de veículos estão registadas no ledger com versões remotas diferentes dos prefixos actuais, mas com nomes canónicos correspondentes:
+## Divergência de origem identificada em 17/12
 
-| Ficheiro em main | Versão no ledger | Nome no ledger | Estado |
-|---|---|---|---|
-| `20261217170000_align_driver_vehicle_admin_visibility.sql` | `20261217162712` | `align_driver_vehicle_admin_visibility` | Associada por nome |
-| `20261217173000_optimize_driver_vehicle_admin_rls.sql` | `20261217163219` | `optimize_driver_vehicle_admin_rls` | Associada por nome |
-| `20261217174500_grant_private_schema_usage_for_driver_vehicle_rls.sql` | `20261217183221` | `grant_private_schema_usage_for_driver_vehicle_rls` | Associada por nome |
+O ledger remoto contém 20 registos de migrations de 17/12 sem ficheiro de mesmo nome/versão na branch `main`:
 
-O catálogo remoto também foi consultado: a função `private.can_manage_driver_compliance()`, as políticas RLS de `public.driver_vehicles` e as permissões necessárias estão presentes. `authenticated` tem USAGE/EXECUTE; `anon` não tem USAGE no schema `private`. A tabela tinha cinco registos no momento da consulta. Não foi executado DDL/DML.
+- `20261217004101` — `restore_authenticated_p2p_order_helper_execute`
+- `20261217004222` — `harden_order_rpc_paths_and_admin_tier_trigger_acl`
+- `20261217004312` — `ensure_buyer_supplier_chat_on_all_order_acceptance_paths`
+- `20261217004355` — `remove_duplicate_pre_order_freight_creation_trigger`
+- `20261217004422` — `harden_chat_rpc_search_paths`
+- `20261217010600` — `reconcile_legacy_unpaid_stock_reservations`
+- `20261217010717` — `require_service_role_for_legacy_reservation_release`
+- `20261217010902` — `reconcile_legacy_orphaned_stock_balance`
+- `20261217011320` — `reconcile_removed_product_orphan_stock_balance`
+- `20261217011842` — `reopen_ineligible_legacy_freight_assignments`
+- `20261217012105` — `buyer_update_accepted_pre_order_destination`
+- `20261217013326` — `p2p_single_secure_candidate_application`
+- `20261217013335` — `p2p_application_payout_account_trigger_fix`
+- `20261217013430` — `p2p_candidate_payout_requires_independently_reviewable_bank_transfer`
+- `20261217013451` — `harden_p2p_application_document_delete_policy`
+- `20261217013528` — `p2p_complete_application_records_candidate_consent`
+- `20261217013543` — `revoke_legacy_incomplete_p2p_application_submission`
+- `20261217013630` — `require_bank_institution_for_p2p_candidate_application`
+- `20261217013707` — `require_explicit_consent_for_complete_p2p_application`
+- `20261217015908` — `p2p_finance_catalogue_redotpay_and_buyer_note`
 
-## Regra operacional adoptada
+Estes 20 registos já constam do ledger de produção. Não devem ser reaplicados. A branch contém migrations posteriores de 17/12 e o ledger remoto contém associações directas para as restantes migrations recentes; ainda assim, o SQL original destes 20 registos não foi recuperado no repositório. A pesquisa do histórico Git pelos respectivos caminhos não encontrou versões arquivadas. A associação semântica exacta permanece por reconstruir a partir de evidência histórica/catálogo, não podendo ser inventada.
 
-1. Nunca interpretar ausência de timestamp exacto como migration pendente.
-2. Nunca executar novamente uma migration apenas porque o prefixo Git difere da versão remota.
-3. Usar versão exacta e nome canónico como chaves de associação inicial.
-4. Para associações restantes, comparar SQL histórico disponível, definições reais do catálogo (tabelas, colunas, constraints, índices, funções, triggers, policies e grants) e commits Git.
-5. Quando o SQL histórico não estiver disponível ou a equivalência for ambígua, classificar como `unresolved`; não inventar uma correspondência.
-6. Quando o estado remoto divergir do contrato actual, criar uma migration nova, forward-only, com pré-condições e pós-verificações. Não editar retroactivamente migrations aplicadas.
-7. Não usar `supabase db push` global nem `migration repair` para forçar alinhamento numérico.
+## Estado recente confirmado
 
-## Pendências de reconciliação semântica
+As três migrations de gestão de veículos têm nomes canónicos correspondentes no ledger, apesar dos timestamps divergentes:
 
-- Os 150 ficheiros Git sem associação directa precisam de análise individual contra o catálogo e histórico Git.
-- As 154 entradas remotas sem associação directa precisam de identificar a origem histórica e os objectos introduzidos.
-- Os 63 registos remotos com nome vazio não podem ser associados por nome; a análise depende de timestamps, commits antigos e catálogo.
-- Para os restantes registos nomeados, uma associação por nome não substitui a comparação de conteúdo quando o ficheiro foi alterado depois da aplicação.
-- O relatório de preparação anterior continua válido quanto aos gates de backup/restore, Storage e testes runtime. Esta reconciliação documental não certifica backup recente, restore drill, recuperação de Storage nem equivalência integral do schema.
+| Ficheiro em main | Versão no ledger | Nome no ledger |
+|---|---|---|
+| `20261217170000_align_driver_vehicle_admin_visibility.sql` | `20261217162712` | `align_driver_vehicle_admin_visibility` |
+| `20261217173000_optimize_driver_vehicle_admin_rls.sql` | `20261217163219` | `optimize_driver_vehicle_admin_rls` |
+| `20261217174500_grant_private_schema_usage_for_driver_vehicle_rls.sql` | `20261217183221` | `grant_private_schema_usage_for_driver_vehicle_rls` |
 
-## Resultado e limite
+O catálogo confirma `private.can_manage_driver_compliance()`, as policies de `public.driver_vehicles` e os grants necessários. A tabela tinha cinco registos no momento da consulta.
 
-**Resultado:** o mapeamento directo foi actualizado com 230 associações de ficheiros e entradas do ledger por versão ou nome. As três migrations mais recentes de veículos estão identificadas como já representadas em produção; não devem ser reaplicadas.
+## Auditoria do esquema e segurança
 
-**Estado global:** `PARTIAL — SEMANTIC RECONCILIATION REQUIRED`.
+O projecto está `ACTIVE_HEALTHY`, PostgreSQL 17.6.1. O inventário de todos os schemas não-system identificou as tabelas de aplicação, Auth, Storage, Realtime, Cron, Vault e Security. Tabelas internas do Supabase (por exemplo, partições Realtime e tabelas de migrations) não devem ser tratadas como tabelas de negócio nem alteradas por esta reconciliação.
 
-Não foram aplicadas migrations, reparado o ledger, alterados dados, removidos registos, nem modificadas permissões em produção nesta tarefa. A próxima execução deve resolver os casos não associados e validar equivalência semântica antes de qualquer alteração remota.
+O Supabase assinalou RLS desactivado em quatro tabelas:
+
+- `public.p2p_manual_bank_configuration`
+- `private.marketplace_stock_reconciliation_audit`
+- `private.marketplace_stock_balance_reconciliation_audit`
+- `private.authorized_payment_receipt_reviews`
+
+A verificação independente de privilégios confirmou que `anon` e `authenticated` não têm SELECT/INSERT/UPDATE/DELETE directos nessas quatro tabelas. Isso reduz a exposição directa actual, mas não substitui RLS. Não foi activado RLS automaticamente: as policies e os acessos internos têm de ser definidos em conjunto para não interromper RPCs/rotinas legítimas.
+
+Outros avisos do Supabase detectados nesta leitura:
+- 5 funções SECURITY DEFINER executáveis por `anon`;
+- 203 funções SECURITY DEFINER executáveis por `authenticated`;
+- protecção contra passwords comprometidas desactivada;
+- 145 policies com avaliação RLS não optimizada;
+- 170 ocorrências de policies permissivas sobrepostas;
+- 118 foreign keys sem índice;
+- 78 índices assinalados como não utilizados.
+
+Estes avisos precisam de triagem individual. Não são autorização para revogar EXECUTE em massa, alterar policies em lote ou remover índices sem análise de dependências e uso.
+
+## Aplicações e alterações nesta execução
+
+- Nenhuma migration foi aplicada em produção.
+- Nenhuma entrada do ledger foi inserida, apagada ou reparada.
+- Nenhum dado operacional/financeiro foi alterado.
+- Nenhuma policy, grant ou função foi modificada.
+- Nenhuma migration histórica foi reexecutada.
+- A branch `main` foi actualizada com esta auditoria; isto é documentação de reconciliação, não uma migration SQL.
+
+## Gates ainda necessários antes de declarar a base de dados totalmente sincronizada
+
+1. Recuperar ou reconstruir com evidência as 20 migrations remotas de 17/12 ausentes do repositório.
+2. Resolver semanticamente os restantes 128 ficheiros e 132 registos não associados; confirmar efeitos por catálogo, SQL histórico e commits.
+3. Triar os avisos de segurança, começando pelas funções SECURITY DEFINER e pelas quatro tabelas sem RLS.
+4. Confirmar backup gerido actual, export lógico completo com manifest/checksums, restore isolado, Storage binaries e configuração externa de Auth/provedores.
+5. Só então aplicar migrations forward-only que corrijam diferenças reais e executar testes de contrato/runtime, advisors e verificações pós-aplicação.
+
+**Estado global: `PARTIAL — NÃO CERTIFICADO COMO TOTALMENTE SINCRONIZADO`.**
+
+A base de dados não pode ser declarada sem pendências com a evidência actualmente disponível. A produção tem 384 entradas de migration e o projecto está saudável, mas a origem de 20 migrations remotas recentes não está preservada na branch, há reconciliação semântica histórica pendente e os gates de backup/restore ainda não foram comprovados. Aplicar cegamente os ficheiros não associados seria inseguro e poderia duplicar operações já executadas.
 
 ## Evidência
 
-- Ledger obtido directamente do projecto Supabase em 2026-12-18.
-- Inventário de `supabase/migrations` obtido da branch `main` em 2026-12-18.
-- Definição da função e políticas RLS consultadas via catálogo PostgreSQL.
-- Grants do schema `private` consultados via `has_schema_privilege` e `has_function_privilege`.
+- Ledger remoto consultado directamente em 2026-12-18.
+- Árvore Git recursiva da branch `main`, consultada em 2026-12-18.
+- Histórico Git consultado para os caminhos das 20 migrations remotas sem ficheiro correspondente.
+- Catálogo PostgreSQL e privilégios directos consultados em produção.
+- Issues/advisors Supabase consultados em 2026-12-18.
