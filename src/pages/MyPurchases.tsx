@@ -90,6 +90,27 @@ type FreightReceiptState = {
 }
 type PaymentDraft = { intentId: string; recipientName: string; accountIdentifier: string; channel: string; accountHolder: string; instructions: string | null }
 
+type PersistedBuyerCheckoutState = {
+  activeTab?: PurchaseGroup
+  openPurchaseId?: string | null
+  checkoutStep?: Record<string, number>
+  selectedRecipients?: Record<string, string>
+  proofReferences?: Record<string, string>
+  proofNotes?: Record<string, string>
+}
+
+const readBuyerCheckoutState = (userId?: string): PersistedBuyerCheckoutState => {
+  if (!userId || typeof window === 'undefined') return {}
+  try {
+    const raw = window.sessionStorage.getItem(`agrilink:buyer-checkout:${userId}`)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as PersistedBuyerCheckoutState
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
 const money = (amount: number, currency = 'AOA') =>
   new Intl.NumberFormat('pt-AO', { style: 'currency', currency, maximumFractionDigits: 2 }).format(amount)
 
@@ -161,10 +182,11 @@ export default function MyPurchases() {
   const [refreshing, setRefreshing] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [checkout, setCheckout] = useState<Record<string, CheckoutState>>({})
-  const [selectedRecipients, setSelectedRecipients] = useState<Record<string, string>>({})
+  const [persistedCheckoutState] = useState(() => readBuyerCheckoutState(user?.id))
+  const [selectedRecipients, setSelectedRecipients] = useState<Record<string, string>>(persistedCheckoutState.selectedRecipients ?? {})
   const [paymentDrafts, setPaymentDrafts] = useState<Record<string, PaymentDraft>>({})
-  const [proofReferences, setProofReferences] = useState<Record<string, string>>({})
-  const [proofNotes, setProofNotes] = useState<Record<string, string>>({})
+  const [proofReferences, setProofReferences] = useState<Record<string, string>>(persistedCheckoutState.proofReferences ?? {})
+  const [proofNotes, setProofNotes] = useState<Record<string, string>>(persistedCheckoutState.proofNotes ?? {})
   const [proofFiles,setProofFiles]=useState<Record<string,File|null>>({})
   const [proofRecords,setProofRecords]=useState<Record<string,MarketplacePaymentProofRecord>>({})
   const [editingProofId,setEditingProofId]=useState<string|null>(null)
@@ -178,9 +200,18 @@ export default function MyPurchases() {
   const [confirmedPaymentReceiptIds, setConfirmedPaymentReceiptIds] = useState<string[]>([])
   const [paymentReceiptEligibilityError, setPaymentReceiptEligibilityError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
-  const [activeTab,setActiveTab]=useState<PurchaseGroup>('a_aguardar_resposta')
-  const [openPurchaseId, setOpenPurchaseId] = useState<string | null>(purchaseId ?? null)
-  const [checkoutStep, setCheckoutStep] = useState<Record<string, number>>({})
+  const [activeTab,setActiveTab]=useState<PurchaseGroup>(
+    persistedCheckoutState.activeTab && Object.prototype.hasOwnProperty.call(groupStyle, persistedCheckoutState.activeTab)
+      ? persistedCheckoutState.activeTab
+      : 'a_aguardar_resposta'
+  )
+  const [openPurchaseId, setOpenPurchaseId] = useState<string | null>(purchaseId ?? persistedCheckoutState.openPurchaseId ?? null)
+  // Step 4 contains payment destination details and is intentionally not restored
+  // from browser storage. Resume at method selection and let the idempotent RPC
+  // recover the same authorised intent from the backend.
+  const [checkoutStep, setCheckoutStep] = useState<Record<string, number>>(
+    Object.fromEntries(Object.entries(persistedCheckoutState.checkoutStep ?? {}).map(([id, step]) => [id, step >= 4 ? 3 : step]))
+  )
   const freightProposalStatuses = useRef<Map<string, string>>(new Map())
   const proposalFeedInitialized = useRef(false)
   const seenAcceptedOrderIds = useRef<Set<string>>(new Set())
@@ -344,6 +375,24 @@ export default function MyPurchases() {
   }, [purchaseId, user?.id])
 
   const refreshJourney = useCallback(() => loadPurchases(true), [loadPurchases])
+
+  useEffect(() => {
+    if (!user?.id) return
+    try {
+      window.sessionStorage.setItem(`agrilink:buyer-checkout:${user.id}`, JSON.stringify({
+        activeTab,
+        openPurchaseId,
+        checkoutStep,
+        selectedRecipients,
+        proofReferences,
+        proofNotes,
+      } satisfies PersistedBuyerCheckoutState))
+    } catch (error) {
+      // Storage can be unavailable in private browsing; in-memory checkout remains usable.
+      console.warn('Não foi possível guardar o estado local do checkout.', error)
+    }
+  }, [user?.id, activeTab, openPurchaseId, checkoutStep, selectedRecipients, proofReferences, proofNotes])
+
 
   useEffect(() => { void loadPurchases() }, [loadPurchases])
 
@@ -638,7 +687,9 @@ export default function MyPurchases() {
       ? { ...current, [purchase.id]: { summary: null, recipients: [], loading: false, error: null } }
       : current)
     const step = purchase.payment_status === 'paid' ? 6 : purchase.payment_status === 'processing' ? 5 : purchase.payment_status === 'pending' ? 7 : 1
-    setCheckoutStep((current) => ({ ...current, [purchase.id]: step }))
+    setCheckoutStep((current) => current[purchase.id] !== undefined
+      ? current
+      : ({ ...current, [purchase.id]: step }))
   }
 
   const downloadPaymentReceipt = async (purchaseId: string) => {
@@ -655,6 +706,10 @@ export default function MyPurchases() {
       setBusyId(null)
     }
   }
+
+  const visiblePurchases = purchases.filter((purchase) =>
+    purchaseGroup(purchase, freightProposals) === activeTab || purchase.id === openPurchaseId
+  )
 
   if (loading) return <main role="status" className="min-h-screen p-6 text-sm text-muted-foreground" style={{ background: T.canvas, fontFamily: FONT }}>A carregar as tuas compras…</main>
 
@@ -721,7 +776,7 @@ export default function MyPurchases() {
               );
             })}
           </div>
-          {purchases.filter((purchase) => purchaseGroup(purchase,freightProposals) === activeTab).length === 0 ? (
+          {visiblePurchases.length === 0 ? (
             <Card><CardContent className="py-10 text-center">
               <ShoppingBag className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
               <p className="font-medium">Não existem compras nesta secção</p>
@@ -729,7 +784,7 @@ export default function MyPurchases() {
             </CardContent></Card>
           ) : (
           <div className="space-y-4">
-          {purchases.filter((purchase) => purchaseGroup(purchase,freightProposals) === activeTab || purchase.id === openPurchaseId).map((purchase) => {
+          {visiblePurchases.map((purchase) => {
             const state = checkout[purchase.id]
             const draft = paymentDrafts[purchase.id]
             const receipt = receiptStates[purchase.id]
