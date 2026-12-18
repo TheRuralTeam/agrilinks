@@ -8,6 +8,7 @@ type PaymentReconciliationReceipt = {
   reconciliation_id: string
   payment_intent_id: string
   buyer_id: string
+  buyer_name: string
   reviewer_id: string
   buyer_transfer_reference: string
   bank_credit_reference: string
@@ -89,6 +90,7 @@ export async function downloadPaymentReconciliationReceipt(paymentIntentId: stri
   const doc = await createPdf('Comprovativo de pagamento recebido e reconciliado', receiptNumber, [
     ['Estado', receipt.payment_status],
     ['Finalidade', receipt.purpose],
+    ['Comprador', receipt.buyer_name],
     ['Valor creditado', money(Number(receipt.amount), receipt.currency)],
     ['Referência indicada pelo comprador', receipt.buyer_transfer_reference],
     ['Referência do crédito bancário', receipt.bank_credit_reference],
