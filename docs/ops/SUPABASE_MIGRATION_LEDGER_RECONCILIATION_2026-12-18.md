@@ -255,3 +255,10 @@ A contagem de redução dos advisors é global; não se atribui toda a redução
 ### Estado de validação
 
 A aplicação da migration e a verificação directa do catálogo/ledger em produção foram concluídas. O replay limpo e CI para este novo commit ainda não têm execução confirmada nesta etapa; por isso, não são declarados aprovados para esta alteração específica.
+
+
+## Snapshot após a migration de policies — 18-12-2026
+
+Após adicionar a migration `20261218152250_remove_exact_duplicate_users_policies.sql`, o inventário esperado da `main` passa a **383 ficheiros SQL** e o ledger remoto contém **387 entradas**. A versão `20261218152250` tem correspondência exacta de nome e timestamp entre ficheiro e ledger. As contagens históricas de 382/386 nas secções anteriores referem-se ao snapshot anterior à nova migration.
+
+A execução GitHub Actions associada ao commit `7da6c0e1099a8988ff2116b7d99f6a13061de545` está em curso nesta actualização: os testes SQL de integração isolados concluíram com sucesso; o job de build ainda está a executar validações TypeScript/testes/build; o replay limpo ainda está a iniciar o ambiente isolado e não concluiu o replay integral. Não declarar CI nem clean replay aprovados para esta nova migration até os respectivos jobs terminarem com sucesso.
