@@ -401,23 +401,11 @@ const ProximasCargas = () => {
         if (page.length < pageSize) break;
       }
 
-      const preOrderIds = [...new Set(allLoads.map(load => load.pre_order_id).filter((id): id is string => Boolean(id)))];
-      const paymentStatusByOrder = new Map<string, string | null>();
-      if (preOrderIds.length) {
-        const { data: paymentRows, error: paymentError } = await supabase
-          .from('pre_orders')
-          .select('id,payment_status')
-          .in('id', preOrderIds);
-        if (paymentError) throw paymentError;
-        for (const row of paymentRows ?? []) paymentStatusByOrder.set(row.id, row.payment_status ?? null);
-      }
-      const loadsWithPayment = allLoads.map(load => ({
-        ...load,
-        payment_status: load.pre_order_id ? paymentStatusByOrder.get(load.pre_order_id) ?? null : null,
-      }));
-
       const journeyResult = await (supabase as any).rpc('get_freight_journey_states', { p_freight_load_ids: allLoads.map(load => load.id) });
       if (journeyResult.error) throw journeyResult.error;
+      const paymentStatusByLoadId = new Map<string, string | null>(
+        (journeyResult.data ?? []).map((row: any) => [row.freight_load_id, row.payment_status ?? null])
+      );
       const journeyByLoadId = new Map<string, MarketplaceJourneyState>(
         (journeyResult.data ?? []).map((row: any) => [row.freight_load_id, {
           orderAccepted: row.order_accepted === true,
@@ -430,7 +418,7 @@ const ProximasCargas = () => {
           buyerReceipt: row.buyer_receipt === true,
         }])
       );
-      setLoads(loadsWithPayment.map(load => ({ ...load, journeyState: journeyByLoadId.get(load.id) ?? {
+      setLoads(allLoads.map(load => ({ ...load, payment_status: paymentStatusByLoadId.get(load.id) ?? null, journeyState: journeyByLoadId.get(load.id) ?? {
         orderAccepted: false, paymentConfirmed: false, pickupReady: false, supplierHandover: false,
         driverPickup: false, inTransit: false, deliveryEvidence: false, buyerReceipt: false,
       } })));
