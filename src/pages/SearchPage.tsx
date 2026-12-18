@@ -160,7 +160,7 @@ const SearchPage = () => {
   const handleOpenPreOrder = (product: Product) => {
     if (!requireAct('fazer uma pré-compra')) return
     setSelectedProduct(product)
-    setOrderData({ quantity: 1, location: '' })
+    setOrderData({ quantity: Math.min(product.min_order_quantity ?? 1, product.quantity), location: '' })
     setDeliveryCoordinates(null)
     setPreOrderModalOpen(true)
   }
@@ -205,7 +205,7 @@ const SearchPage = () => {
       if (error) {
         const message = error.message || ''
         if (message.includes('INSUFFICIENT_STOCK')) throw new Error('A quantidade disponível acabou de ser alterada. Reduza a quantidade e tente novamente.')
-        if (message.includes('MIN_ORDER_QUANTITY')) throw new Error(`A quantidade está abaixo do mínimo desta publicação (${selectedProduct.min_order_quantity ?? 1} ${selectedProduct.sale_unit || 'kg'}).`)
+        if (message.includes('MIN_ORDER_QUANTITY')) throw new Error(`A quantidade está abaixo do mínimo efectivo desta publicação (${Math.min(selectedProduct.min_order_quantity ?? 1, selectedProduct.quantity)} ${selectedProduct.sale_unit || 'kg'}).`)
         if (message.includes('PRODUCT_NOT_AVAILABLE')) throw new Error('Este produto já não está disponível.')
         if (message.includes('SELLER_CANNOT_BUY_OWN_PRODUCT')) throw new Error('Não pode comprar o seu próprio produto.')
         if (message.includes('DELIVERY_LOCATION_REQUIRED')) throw new Error('Informe o local de entrega.')
@@ -532,7 +532,7 @@ const SearchPage = () => {
               <label className="text-sm font-bold" style={{ color: T.mid }}>Quantidade ({selectedProduct?.sale_unit || 'kg'})</label>
               <Input
                 type="number"
-                min="1"
+                min={selectedProduct ? Math.min(selectedProduct.min_order_quantity ?? 1, selectedProduct.quantity) : 1}
                 max={selectedProduct?.quantity}
                 value={orderData.quantity}
                 onChange={(e) => setOrderData({ ...orderData, quantity: Number(e.target.value) })}
@@ -541,7 +541,7 @@ const SearchPage = () => {
               />
               <p className="text-sm" style={{ color: T.muted }}>
                 Disponível: <span className="font-bold" style={{ color: T.g600 }}>{selectedProduct?.quantity.toLocaleString()} {selectedProduct?.sale_unit || 'kg'}</span>
-                {selectedProduct?.min_order_quantity != null && <span className="block mt-1">Mínimo por encomenda: {selectedProduct.min_order_quantity} {selectedProduct.sale_unit || 'kg'}</span>}
+                {selectedProduct?.min_order_quantity != null && <span className="block mt-1">Mínimo efectivo por encomenda: {Math.min(selectedProduct.min_order_quantity, selectedProduct.quantity)} {selectedProduct.sale_unit || 'kg'}</span>}
               </p>
             </div>
             <div className="space-y-2">
