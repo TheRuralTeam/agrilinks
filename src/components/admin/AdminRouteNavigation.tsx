@@ -15,6 +15,8 @@ const AdminRouteNavigation = ({ children }: { children: React.ReactNode }) => {
   const location = useLocation();
   const { isRootAdmin, isSuperRoot, isSupportAgent, hasPermission } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
+  const showNavigation = location.pathname.startsWith("/admindashboard/") || location.pathname === "/admin-password-resets";
+  if (!showNavigation) return <>{children}</>;
   const allowed = (permission: AdminPermission) => hasPermission(permission) || isRootAdmin || isSuperRoot;
   const active = (path: string) => location.pathname === path;
   const groups = [
