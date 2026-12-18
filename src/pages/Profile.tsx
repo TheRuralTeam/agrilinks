@@ -3486,12 +3486,14 @@ const Profile = () => {
                         const freightAgreed = freightQuote?.status === 'approved';
                         const label =
                           r.payment_status === 'paid'
-                            ? 'Pago'
-                            : r.status !== 'accepted'
-                              ? 'Não iniciado'
-                              : freightAgreed
-                                ? 'Pronto para pagamento'
-                                : 'A negociar transporte';
+                            ? 'Recebimento confirmado pela AgriLink'
+                            : ['processing', 'pending'].includes(String(r.payment_status || ''))
+                              ? 'Pagamento comunicado · validação AgriLink'
+                              : r.status !== 'accepted'
+                                ? 'Não iniciado'
+                                : freightAgreed
+                                  ? 'A aguardar pagamento do comprador'
+                                  : 'A negociar transporte';
                         return (
                           <span
                             style={{
