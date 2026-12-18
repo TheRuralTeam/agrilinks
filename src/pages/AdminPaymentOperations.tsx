@@ -153,16 +153,11 @@ export default function AdminPaymentOperations() {
         submitted_at: string | null;
         review_started_at: string | null;
       }>;
-      const proofPaths = proofRows.flatMap((item) => item.proof_path ? [item.proof_path] : []);
-      const signedProofs = proofPaths.length
-        ? await supabase.storage.from("marketplace-payment-proofs").createSignedUrls(proofPaths, 60)
-        : { data: [], error: null };
-      const signedUrls = new Map((signedProofs.error ? [] : signedProofs.data ?? [])
-        .filter((item) => item.path && item.signedUrl)
-        .map((item) => [item.path!, item.signedUrl!]));
+      // URLs assinados são emitidos apenas quando o administrador pede para consultar
+      // cada ficheiro. Evita que expirem enquanto a fila permanece aberta no painel.
       setPaymentProofs(Object.fromEntries(proofRows.map((item) => [item.payment_intent_id, {
         ...item,
-        signed_url: item.proof_path ? signedUrls.get(item.proof_path) ?? null : null,
+        signed_url: null,
       }])));
       let nextP2PReconciliations: P2PReconciliationCandidate[] = [];
       if (p2pGateEnabled) {
@@ -254,6 +249,38 @@ export default function AdminPaymentOperations() {
     });
     if (error) throw error;
     if (data !== true) throw new Error("PAYMENT_PROOF_REVIEW_LOCK_FAILED");
+  };
+
+  const openMarketplacePaymentProof = async (intentId: string) => {
+    const proof = paymentProofs[intentId];
+    if (!proof?.proof_path || !proof.submitted_at) {
+      toast.error("Este pagamento ainda não tem um comprovativo submetido.");
+      return;
+    }
+    setSavingKey(`proof:${intentId}`);
+    try {
+      const { data, error } = await supabase.storage
+        .from("marketplace-payment-proofs")
+        .createSignedUrl(proof.proof_path, 300);
+      if (error) throw error;
+      if (!data?.signedUrl) throw new Error("PAYMENT_PROOF_SIGNED_URL_MISSING");
+      setPaymentProofs((current) => ({
+        ...current,
+        [intentId]: { ...current[intentId], signed_url: data.signedUrl },
+      }));
+      toast.success("Acesso temporário ao comprovativo preparado.");
+    } catch (error) {
+      console.error("Falha ao gerar acesso ao comprovativo Marketplace:", error);
+      setPaymentProofs((current) => ({
+        ...current,
+        [intentId]: { ...current[intentId], signed_url: null },
+      }));
+      toast.error(error instanceof Error
+        ? `Não foi possível abrir o comprovativo: ${error.message}`
+        : "Não foi possível gerar o acesso ao comprovativo. Verifique as permissões e tente novamente.");
+    } finally {
+      setSavingKey("");
+    }
   };
 
   const markExpressNotReceived = async (item: ReconciliationCandidate) => {
@@ -576,9 +603,29 @@ export default function AdminPaymentOperations() {
                   <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#E1E9E1] bg-[#F6F8F5] p-3 text-sm">
                     <FileCheck2 className="h-4 w-4 text-[#397348]" />
                     <span className="font-medium">Comprovativo do comprador recebido</span>
-                    {paymentProofs[item.payment_intent_id]?.signed_url
-                      ? <a className="font-semibold text-[#176B3A] underline underline-offset-4" href={paymentProofs[item.payment_intent_id].signed_url!} target="_blank" rel="noopener noreferrer">Abrir comprovativo</a>
-                      : <span className="text-xs text-amber-700">Acesso temporário indisponível; actualize o painel.</span>}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void openMarketplacePaymentProof(item.payment_intent_id)}
+                      disabled={savingKey === `proof:${item.payment_intent_id}`}
+                    >
+                      {savingKey === `proof:${item.payment_intent_id}`
+                        ? "A preparar acesso…"
+                        : paymentProofs[item.payment_intent_id]?.signed_url
+                          ? "Renovar acesso ao comprovativo"
+                          : "Consultar comprovativo"}
+                    </Button>
+                    {paymentProofs[item.payment_intent_id]?.signed_url && (
+                      <a
+                        className="font-semibold text-[#176B3A] underline underline-offset-4"
+                        href={paymentProofs[item.payment_intent_id].signed_url!}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Abrir ficheiro
+                      </a>
+                    )}
                   </div>
                 ) : (
                   <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Aguardando comprovativo do comprador. Não é permitido confirmar o recebimento sem o ficheiro de prova.</p>
@@ -616,7 +663,7 @@ export default function AdminPaymentOperations() {
                 {!paymentProofs[item.payment_intent_id]?.proof_path || !paymentProofs[item.payment_intent_id]?.submitted_at || !paymentProofs[item.payment_intent_id]?.signed_url ? (
                   <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
                     {paymentProofs[item.payment_intent_id]?.proof_path
-                      ? "A consulta do comprovativo ainda não está disponível. Não confirme o recebimento até conseguir analisar o ficheiro."
+                      ? "Gere o acesso e abra o comprovativo antes de confirmar o crédito bancário."
                       : "Aguarda o comprovativo do comprador. A confirmação do receptor e a reconciliação estão bloqueadas até existir prova consultável."}
                   </p>
                 ) : !snapshot || !draft ? (
