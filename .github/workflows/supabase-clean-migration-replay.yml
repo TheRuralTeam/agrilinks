@@ -55,6 +55,8 @@ jobs:
           eval "$(supabase status -o env)"
           psql "$DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
           do $check$
+          declare
+            v_anon_definers text;
           begin
             if exists (
               select 1
@@ -67,14 +69,18 @@ jobs:
               raise exception 'Duplicate permissive public RLS policy definitions detected';
             end if;
 
-            if exists (
-              select 1
-              from pg_proc p
-              where p.pronamespace = 'public'::regnamespace
-                and p.prosecdef
-                and has_function_privilege('anon', p.oid, 'EXECUTE')
-            ) then
-              raise exception 'Public SECURITY DEFINER function executable by anon detected';
+            select string_agg(
+              format('%I(%s)', p.proname, pg_get_function_identity_arguments(p.oid)),
+              ', ' order by p.proname, p.oid
+            )
+            into v_anon_definers
+            from pg_proc p
+            where p.pronamespace = 'public'::regnamespace
+              and p.prosecdef
+              and has_function_privilege('anon', p.oid, 'EXECUTE');
+
+            if v_anon_definers is not null then
+              raise exception 'Public SECURITY DEFINER functions executable by anon: %', v_anon_definers;
             end if;
 
             if exists (
