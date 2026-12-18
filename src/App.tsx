@@ -12,6 +12,7 @@ import { GuestGateProvider } from './contexts/GuestGateContext';
 import { purgeExpiredGuestSession } from './lib/guestSession';
 import { AdminPermission } from './features/auth/authorization';
 import NotificationRuntime from './components/NotificationRuntime';
+import AdminRouteNavigation from './components/admin/AdminRouteNavigation';
 
 const Index = lazy(() => import('./pages/Index'));
 const HelpPage = lazy(() => import('./pages/HelpPage'));
@@ -242,6 +243,7 @@ const AppRoutes = () => {
   }
 
   return (
+    <AdminRouteNavigation>
     <Suspense fallback={<Loader />}>
       <Routes>
         <Route path="/" element={user ? <Navigate to="/app" replace /> : <Index />} />
@@ -658,6 +660,7 @@ const AppRoutes = () => {
         <Route path="*" element={<NotFound />} />
       </Routes>
     </Suspense>
+    </AdminRouteNavigation>
   );
 };
 
