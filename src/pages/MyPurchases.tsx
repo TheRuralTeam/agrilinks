@@ -147,6 +147,7 @@ const checkoutReasonLabel = (reason: string | null | undefined) => ({
   WAITING_FREIGHT_NEGOTIATION: 'O pagamento só será aberto depois de aprovares o preço do transporte proposto pelo motorista.',
   WAITING_PAYMENT_PROVIDER: 'A AgriLink ainda não configurou um meio de pagamento para esta compra.',
   WAITING_PAYMENT_RECIPIENT: 'A AgriLink ainda não configurou um beneficiário autorizado para transferência manual.',
+  FINANCIAL_TERMS_REQUIRED: 'A comissão desta operação ainda não foi configurada pela equipa financeira. O pagamento ficará disponível assim que a taxa de transporte for registada no painel de comissões.',
   WAITING_FREIGHT: 'A aguardar confirmação do transporte.',
 }[reason || ''] || reason || 'O checkout ainda não está pronto. Aguarda a confirmação das condições.')
 
