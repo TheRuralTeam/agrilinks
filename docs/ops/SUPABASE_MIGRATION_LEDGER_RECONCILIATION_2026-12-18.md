@@ -605,7 +605,7 @@ A branch não contém uma migration duplicada `20261218190000_revoke_anon_execut
 | Constraints não validadas em public/private | 0 |
 | Índices inválidos/não prontos em public/private | 0 |
 | Nomes de triggers duplicados por tabela em public/private | 0 |
-| Foreign keys sem índice correspondente em public/private | 0 |
+| Foreign keys sem índice B-tree correspondente em public/private | 130 (118 public, 12 private) |
 
 Foram também inspeccionadas as 48 tabelas com RLS activo e sem policies que originam o finding informativo do advisor: 28 em `public`, 12 em `private` e 8 em `security`. A verificação de privilégios efectivos confirmou **zero privilégios de tabela para anon e authenticated em todas as 48**. Os acessos existentes são backend/service-role quando aplicável; não foram criadas policies de cliente para silenciar o advisor.
 
@@ -636,3 +636,13 @@ Foi acrescentado ao workflow `.github/workflows/supabase-clean-migration-replay.
 Os fingerprints de produção são uma baseline, não uma declaração de paridade. A comparação só será concluída depois de o replay gerar os fingerprints da base vazia. Não foram aplicadas novas migrations de negócio, não foram alterados dados, não foi executado `migration repair`, não foram removidos registos do ledger e a Vercel não foi tocada.
 
 **Estado global: replay limpo e CI anteriores aprovados; invariantes de catálogo de produção verificadas; reconciliação histórica 132/128 ainda parcial; comparação estrutural por fingerprint em execução.**
+
+
+### Correcção da verificação de índices de foreign keys
+
+A primeira consulta usada para esta linha não verificava correctamente o prefixo das colunas do índice. Foi substituída por uma verificação explícita de índices B-tree válidos/prontos, não parciais, cujo prefixo de colunas coincide com a ordem das colunas da foreign key.
+
+Resultado corrigido:
+- **130 foreign keys sem índice B-tree correspondente**: 118 em `public` e 12 em `private`.
+- Isto é um finding de performance/manutenção, não uma falha de integridade referencial: as constraints continuam validadas e activas.
+- Não foram criados índices automaticamente. A lista deve ser priorizada por volume, selectividade, carga de escrita e queries reais; a criação em produção deve usar migrations concorrentes quando suportadas e validação pós-criação.
