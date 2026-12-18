@@ -1717,7 +1717,6 @@ ON CONFLICT (id) DO NOTHING;
 INSERT INTO public.map_geocoding_state (singleton) VALUES (true) ON CONFLICT (singleton) DO NOTHING;
 
 
--- Retire production-only legacy endpoints already removed from main.
-DROP FUNCTION IF EXISTS public.accept_freight_load(uuid);
-DROP FUNCTION IF EXISTS public.get_public_user_profile(uuid);
+-- Keep legacy production RPCs untouched until client usage and compatibility
+-- are independently verified; this migration only restores schema contracts.
 COMMIT;
