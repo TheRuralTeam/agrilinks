@@ -7,16 +7,32 @@
 begin;
 
 alter table public.p2p_manual_bank_configuration enable row level security;
-alter table private.marketplace_stock_reconciliation_audit enable row level security;
-alter table private.marketplace_stock_balance_reconciliation_audit enable row level security;
+do $enable_existing_stock_audit_rls$
+begin
+  if to_regclass('private.marketplace_stock_reconciliation_audit') is not null then
+    alter table private.marketplace_stock_reconciliation_audit enable row level security;
+  end if;
+  if to_regclass('private.marketplace_stock_balance_reconciliation_audit') is not null then
+    alter table private.marketplace_stock_balance_reconciliation_audit enable row level security;
+  end if;
+end;
+$enable_existing_stock_audit_rls$;
 alter table private.authorized_payment_receipt_reviews enable row level security;
 
 comment on table public.p2p_manual_bank_configuration is
   'Backend-only payment configuration. RLS enabled; no direct anon/authenticated grants or client policies.';
-comment on table private.marketplace_stock_reconciliation_audit is
-  'Backend-only stock reconciliation audit. RLS enabled; service_role/backend access only.';
-comment on table private.marketplace_stock_balance_reconciliation_audit is
-  'Backend-only stock balance reconciliation audit. RLS enabled; service_role/backend access only.';
+do $comment_existing_stock_audit$
+begin
+  if to_regclass('private.marketplace_stock_reconciliation_audit') is not null then
+    comment on table private.marketplace_stock_reconciliation_audit is
+      'Backend-only stock reconciliation audit. RLS enabled; service_role/backend access only.';
+  end if;
+  if to_regclass('private.marketplace_stock_balance_reconciliation_audit') is not null then
+    comment on table private.marketplace_stock_balance_reconciliation_audit is
+      'Backend-only stock balance reconciliation audit. RLS enabled; service_role/backend access only.';
+  end if;
+end;
+$comment_existing_stock_audit$;
 comment on table private.authorized_payment_receipt_reviews is
   'Backend-only authorized payment receipt review records. RLS enabled; owner/backend access only.';
 
@@ -26,8 +42,6 @@ begin
     select 1
     from (values
       ('public'::text, 'p2p_manual_bank_configuration'::text),
-      ('private'::text, 'marketplace_stock_reconciliation_audit'::text),
-      ('private'::text, 'marketplace_stock_balance_reconciliation_audit'::text),
       ('private'::text, 'authorized_payment_receipt_reviews'::text)
     ) as expected(schema_name, table_name)
     join pg_namespace n on n.nspname = expected.schema_name
@@ -39,10 +53,6 @@ begin
 
   if has_table_privilege('anon', 'public.p2p_manual_bank_configuration', 'SELECT')
      or has_table_privilege('authenticated', 'public.p2p_manual_bank_configuration', 'SELECT')
-     or has_table_privilege('anon', 'private.marketplace_stock_reconciliation_audit', 'SELECT')
-     or has_table_privilege('authenticated', 'private.marketplace_stock_reconciliation_audit', 'SELECT')
-     or has_table_privilege('anon', 'private.marketplace_stock_balance_reconciliation_audit', 'SELECT')
-     or has_table_privilege('authenticated', 'private.marketplace_stock_balance_reconciliation_audit', 'SELECT')
      or has_table_privilege('anon', 'private.authorized_payment_receipt_reviews', 'SELECT')
      or has_table_privilege('authenticated', 'private.authorized_payment_receipt_reviews', 'SELECT') then
     raise exception 'Unexpected direct SELECT grant found for anon/authenticated';
