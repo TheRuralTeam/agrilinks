@@ -14,9 +14,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: supabase-migration-replay-${{ github.ref }}
-  cancel-in-progress: false
 
 jobs:
   clean-replay:
