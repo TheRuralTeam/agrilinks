@@ -1040,6 +1040,7 @@ export default function MyPurchases() {
                     reference={`Compra ${purchase.id.slice(0, 8)} · ${Number(purchase.quantity).toLocaleString('pt-AO')} ${purchase.product_unit_snapshot || 'unidades'}`}
                     status={logisticsStatusLabel(receipt)}
                     state={receipt.journeyState}
+                    paymentStatus={purchase.payment_status}
                   >
                     <div className="space-y-3">
                       {receipt.status === 'in_transit' && receipt.journeyState?.inTransit && !receipt.journeyState.deliveryEvidence ? <BuyerFreightTracking load={receipt}/> : <p className="text-sm text-muted-foreground">Acompanha as acções do fornecedor e do motorista. Só confirma a recepção depois de verificares o produto entregue.</p>}
