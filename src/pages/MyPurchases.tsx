@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, ShoppingBag, Clock3, CheckCircle2, AlertCircle, RefreshCw, FileText } from 'lucide-react'
+import { ArrowLeft, ShoppingBag, Clock3, CheckCircle2, AlertCircle, RefreshCw, FileText, Truck, MapPin, XCircle } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Button } from '../components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../components/ui/dialog'
@@ -18,7 +18,7 @@ import MarketplaceJourneyDialog, { type MarketplaceJourneyState } from '../compo
 import PurchaseP2PDisputePanel from '../features/p2p/PurchaseP2PDisputePanel'
 import PurchaseConversationLinks from '../features/p2p/PurchaseConversationLinks'
 import PurchaseReviewPanel from '../features/marketplace/PurchaseReviewPanel'
-import { fetchMyFreightProposals, type FreightProposal } from '../features/freight/freightProposalService'
+import { fetchMyFreightProposals, selectFreightProposal, rejectFreightProposalByBuyer, type FreightProposal } from '../features/freight/freightProposalService'
 import {
   getMarketplaceCheckoutSummary,
   getMarketplacePaymentRecipients,
@@ -93,19 +93,27 @@ type PaymentDraft = { intentId: string; recipientName: string; accountIdentifier
 const money = (amount: number, currency = 'AOA') =>
   new Intl.NumberFormat('pt-AO', { style: 'currency', currency, maximumFractionDigits: 2 }).format(amount)
 
-type PurchaseGroup='pagamento_comunicado'|'aceites'|'a_aguardar_resposta'|'a_aguardar_proposta'|'recusadas'|'pagamento_confirmado'|'concluidas';
+type PurchaseGroup='pagamento_comunicado'|'propostas_recebidas'|'a_aguardar_fornecedor'|'aceites'|'a_aguardar_resposta'|'a_aguardar_proposta'|'recusadas'|'pagamento_confirmado'|'concluidas';
 const purchaseGroup=(p:Pick<Purchase,'id'|'status'|'payment_status'>,proposals:FreightProposal[]):PurchaseGroup=>{
  const s=(p.status||'').toLowerCase(),pay=(p.payment_status||'').toLowerCase();
+ const own=proposals.filter(x=>x.pre_order_id===p.id);
  if(pay==='processing')return'pagamento_comunicado';
  if(['rejected','cancelled','canceled','expired'].includes(s))return'recusadas';
  if(s==='completed'||s==='delivered')return'concluidas';
  if(pay==='paid')return'pagamento_confirmado';
  if(['pending','aguardando','awaiting','submitted'].includes(s))return'a_aguardar_resposta';
- if(s==='accepted')return proposals.some(x=>x.pre_order_id===p.id&&['selected','approved','legacy_assigned'].includes(x.status))?'aceites':'a_aguardar_proposta';
+ if(s==='accepted'){
+  if(own.some(x=>x.status==='approved'||x.status==='legacy_assigned'))return'aceites';
+  if(own.some(x=>x.status==='selected'))return'a_aguardar_fornecedor';
+  if(own.some(x=>x.status==='pending'))return'propostas_recebidas';
+  return'a_aguardar_proposta';
+ }
  return'a_aguardar_resposta';
 };
 const groupStyle:Record<PurchaseGroup,{label:string;card:string;badge:string}>={
  pagamento_comunicado:{label:'Pagamento comunicado',card:'border-[#D9CFBA] border-l-4 border-l-[#C28A2C] bg-[#FAF8F3]',badge:'border-[#E6D6B5] bg-[#F7F1E5] text-[#765018]'},
+ propostas_recebidas:{label:'Propostas recebidas',card:'border-[#C28A2C]/50 bg-[#FFF8E9]',badge:'border-[#E6D6B5] bg-[#F7F1E5] text-[#765018]'},
+ a_aguardar_fornecedor:{label:'A aguardar fornecedor',card:'border-[#C28A2C]/40 bg-[#FAF8F3]',badge:'border-[#E6D6B5] bg-[#F7F1E5] text-[#765018]'},
  aceites:{label:'Aceites',card:'border-[#08803C]/40 bg-[#E8F5EC]/50',badge:'border-[#08803C]/40 bg-[#E8F5EC] text-[#06582C]'},
  a_aguardar_resposta:{label:'A aguardar resposta',card:'border-[#D7E0D7] bg-background',badge:'border-[#D7E0D7] bg-background text-[#515A53]'},
  a_aguardar_proposta:{label:'A aguardar proposta',card:'border-[#D7E0D7] bg-background',badge:'border-[#D7E0D7] bg-background text-[#515A53]'},
@@ -472,6 +480,34 @@ export default function MyPurchases() {
     }
   }
 
+  const acceptFreightProposal = async (purchaseId: string, proposalId: string) => {
+    setBusyId(purchaseId)
+    try {
+      await selectFreightProposal(proposalId)
+      toast({ title: 'Proposta aceite', description: 'A tua aceitação foi registada. A atribuição só fica concluída depois da confirmação do fornecedor.' })
+      await loadPurchases(true)
+    } catch (error: any) {
+      toast({ title: 'Não foi possível aceitar a proposta', description: error?.message || 'A proposta pode ter sido actualizada. Actualiza a compra e tenta novamente.', variant: 'destructive' })
+      await loadPurchases(true)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const rejectFreightProposal = async (purchaseId: string, proposalId: string) => {
+    setBusyId(purchaseId)
+    try {
+      await rejectFreightProposalByBuyer(proposalId)
+      toast({ title: 'Proposta recusada', description: 'O motorista foi notificado e a carga continua disponível para novas propostas.' })
+      await loadPurchases(true)
+    } catch (error: any) {
+      toast({ title: 'Não foi possível recusar a proposta', description: error?.message || 'A proposta pode ter sido actualizada. Actualiza a compra e tenta novamente.', variant: 'destructive' })
+      await loadPurchases(true)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   const openPurchase = (purchase: Purchase) => {
     setOpenPurchaseId(purchase.id)
     const canPay = purchase.status === 'accepted' && ['unpaid', 'failed', null].includes(purchase.payment_status)
@@ -533,9 +569,15 @@ export default function MyPurchases() {
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-2 rounded-xl border bg-muted/30 p-1 sm:grid-cols-3 lg:grid-cols-4" role="tablist" aria-label="Filtrar compras">
             {([
-              {id:'pagamento_comunicado',label:'Pagamento comunicado'},{id:'aceites',label:'Aceites'},
-              {id:'a_aguardar_resposta',label:'A aguardar resposta'},{id:'a_aguardar_proposta',label:'A aguardar proposta'},
-              {id:'recusadas',label:'Recusadas'},{id:'pagamento_confirmado',label:'Pagamento confirmado'},{id:'concluidas',label:'Concluídas'}
+              {id:'pagamento_comunicado',label:'Pagamento comunicado'},
+              {id:'propostas_recebidas',label:'Propostas recebidas'},
+              {id:'a_aguardar_fornecedor',label:'A aguardar fornecedor'},
+              {id:'aceites',label:'Aceites'},
+              {id:'a_aguardar_resposta',label:'A aguardar resposta'},
+              {id:'a_aguardar_proposta',label:'A aguardar proposta'},
+              {id:'recusadas',label:'Recusadas'},
+              {id:'pagamento_confirmado',label:'Pagamento confirmado'},
+              {id:'concluidas',label:'Concluídas'}
             ] as const).map((tab) => {
               const count=purchases.filter(p=>purchaseGroup(p,freightProposals)===tab.id).length;
               const selected = activeTab === tab.id;
@@ -569,7 +611,11 @@ export default function MyPurchases() {
             const proof=proofRecords[purchase.id],group=purchaseGroup(purchase,freightProposals),style=groupStyle[group]
             const submittedAt=proof?.submitted_at?new Date(proof.submitted_at):null
             const canEditProof=Boolean(proof?.proof_path&&proof.status==='processing'&&!proof.review_started_at)
-            const canStartPayment = purchase.status === 'accepted' && ['unpaid', 'failed', null].includes(purchase.payment_status)
+            const purchaseProposals = freightProposals.filter((proposal) => proposal.pre_order_id === purchase.id)
+            const pendingProposals = purchaseProposals.filter((proposal) => proposal.status === 'pending')
+            const selectedProposal = purchaseProposals.find((proposal) => proposal.status === 'selected')
+            const approvedProposal = purchaseProposals.find((proposal) => proposal.status === 'approved' || proposal.status === 'legacy_assigned')
+            const freightAgreementConfirmed = Boolean(approvedProposal || (receipt?.driver_id && ['accepted', 'at_pickup', 'in_transit', 'delivered'].includes(receipt.status)))
             return (
               <Dialog key={purchase.id} open={openPurchaseId === purchase.id} onOpenChange={(open) => {
                 setOpenPurchaseId(open ? purchase.id : null);
@@ -595,28 +641,35 @@ export default function MyPurchases() {
                     || ['pending', 'processing', 'paid'].includes(purchase.payment_status || '');
                   const paymentCommunicated = ['processing', 'paid'].includes(purchase.payment_status || '');
                   const creditConfirmed = purchase.payment_status === 'paid';
+                  const freightAgreementReady = freightAgreementConfirmed;
                   const pickupConfirmed = Boolean(receipt?.driver_pickup_confirmed_at);
                   const deliveryEvidenceConfirmed = Boolean(receipt?.driver_delivery_confirmed_at && receipt?.evidence_submitted);
                   const buyerReceived = Boolean(receipt?.buyer_receipt_confirmed_at);
-                  const completed = [accepted, conditionsReady, paymentCommunicated, creditConfirmed, pickupConfirmed, deliveryEvidenceConfirmed, buyerReceived];
+                  const completed = [accepted, freightAgreementReady, conditionsReady, paymentCommunicated, creditConfirmed, pickupConfirmed, deliveryEvidenceConfirmed, buyerReceived];
                   const activeIndex = completed.findIndex((done) => !done);
-                  const currentIndex = activeIndex === -1 ? 6 : activeIndex;
+                  const currentIndex = activeIndex === -1 ? 7 : activeIndex;
                   const journeyMessage = !accepted
                     ? 'O pedido foi enviado e aguarda a resposta do fornecedor. Ainda não deves efectuar qualquer pagamento.'
-                    : !conditionsReady
-                      ? 'A compra foi aceite. Estamos a aguardar a confirmação das condições do produto e do transporte.'
-                      : !paymentCommunicated
-                        ? 'As condições estão disponíveis. Revê o total e escolhe um método de pagamento autorizado pela AgriLink.'
-                        : !creditConfirmed
-                          ? 'O comprovativo foi comunicado. A AgriLink aguarda a confirmação independente da entrada do dinheiro na conta.'
-                          : !pickupConfirmed
-                            ? 'O crédito foi confirmado. A recolha será actualizada quando o fornecedor e o motorista registarem os respectivos passos.'
-                            : !deliveryEvidenceConfirmed
-                              ? 'A recolha foi registada. Podes acompanhar o transporte e aguardar a evidência de entrega.'
-                              : !buyerReceived
-                                ? 'A entrega foi comunicada com evidência. Confirma a recepção apenas depois de verificares o produto.'
-                                : 'A recepção foi confirmada. O percurso desta compra está concluído.';
-                  const stages = ['Pedido', 'Condições', 'Pagamento', 'Crédito', 'Recolha', 'Entrega', 'Recepção'];
+                    : !freightAgreementReady
+                      ? pendingProposals.length
+                        ? 'Recebeste uma ou mais propostas de transporte. Compara o preço, o motorista e a janela de recolha; aceita ou rejeita cada proposta.'
+                        : 'A compra foi aceite pelo fornecedor. Aguardamos que um motorista apresente o preço e a disponibilidade para o transporte.'
+                      : !conditionsReady
+                        ? selectedProposal
+                          ? 'Aceitaste a proposta de transporte. O fornecedor ainda precisa de confirmar a atribuição antes de avançarmos para o pagamento.'
+                          : 'O transporte está confirmado. Estamos a preparar as condições finais da compra.'
+                        : !paymentCommunicated
+                          ? 'As condições estão disponíveis. Revê o total e escolhe um método de pagamento autorizado pela AgriLink.'
+                          : !creditConfirmed
+                            ? 'O comprovativo foi comunicado. A AgriLink aguarda a confirmação independente da entrada do dinheiro na conta.'
+                            : !pickupConfirmed
+                              ? 'O crédito foi confirmado. A recolha será actualizada quando o fornecedor e o motorista registarem os respectivos passos.'
+                              : !deliveryEvidenceConfirmed
+                                ? 'A recolha foi registada. Podes acompanhar o transporte e aguardar a evidência de entrega.'
+                                : !buyerReceived
+                                  ? 'A entrega foi comunicada com evidência. Confirma a recepção apenas depois de verificares o produto.'
+                                  : 'A recepção foi confirmada. O percurso desta compra está concluído.';
+                  const stages = ['Pedido', 'Transporte', 'Condições', 'Pagamento', 'Crédito', 'Recolha', 'Entrega', 'Recepção'];
                   return (
                     <section className="space-y-3 rounded-2xl border border-[#E1E9E1] bg-gradient-to-br from-[#F8FBF7] to-white p-4 sm:p-5" aria-label="Progresso da compra">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -628,7 +681,7 @@ export default function MyPurchases() {
                           {buyerReceived ? 'Concluída' : `Etapa ${currentIndex + 1} de 7`}
                         </Badge>
                       </div>
-                      <div className="grid grid-cols-7 gap-1.5 sm:gap-2" role="list" aria-label="Etapas do percurso">
+                      <div className="grid grid-cols-4 gap-2 sm:grid-cols-8 sm:gap-2" role="list" aria-label="Etapas do percurso">
                         {stages.map((label, index) => {
                           const done = completed[index];
                           const active = index === currentIndex;
@@ -648,6 +701,79 @@ export default function MyPurchases() {
                 })()}
 
                 <div className="space-y-4">
+                  {purchase.status === 'accepted' && (
+                    <section className="space-y-3 rounded-xl border border-[#E1E9E1] bg-white p-4" aria-live="polite">
+                      <div className="flex items-start gap-3">
+                        <Truck className="mt-0.5 h-5 w-5 shrink-0 text-[#397348]" />
+                        <div className="min-w-0">
+                          <h3 className="font-semibold">Propostas de transporte</h3>
+                          <p className="mt-1 text-sm text-muted-foreground">
+                            O motorista apresenta o preço e a disponibilidade. Tu decides se aceitas ou recusas; a atribuição só fica fechada após a confirmação do fornecedor.
+                          </p>
+                        </div>
+                      </div>
+                      {purchaseProposals.length === 0 ? (
+                        <div className="rounded-lg border border-dashed bg-muted/20 p-3 text-sm text-muted-foreground">
+                          Ainda não recebeste uma proposta. O fornecedor aceitou a compra e a carga está disponível para motoristas verificados. Assim que um motorista enviar o preço e a janela de recolha, a proposta aparecerá aqui.
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          {purchaseProposals
+                            .filter((proposal) => proposal.status !== 'withdrawn')
+                            .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+                            .map((proposal) => {
+                              const pending = proposal.status === 'pending'
+                              const selected = proposal.status === 'selected'
+                              const approved = proposal.status === 'approved' || proposal.status === 'legacy_assigned'
+                              const statusLabel = pending ? 'A aguardar a tua decisão'
+                                : selected ? 'Aceite por ti · A aguardar fornecedor'
+                                : approved ? 'Transporte confirmado'
+                                : proposal.status === 'rejected' ? 'Proposta recusada'
+                                : proposal.status === 'superseded' ? 'Substituída por outra proposta'
+                                : proposal.status === 'withdrawn' ? 'Retirada pelo motorista'
+                                : proposal.status
+                              return (
+                                <article key={proposal.id} className="space-y-3 rounded-xl border p-3 sm:p-4">
+                                  <div className="flex flex-wrap items-start justify-between gap-2">
+                                    <div className="min-w-0">
+                                      <p className="font-semibold">{proposal.driver_display_name || 'Motorista AgriLink'}</p>
+                                      <p className="mt-1 text-xs text-muted-foreground">{proposal.vehicle_display_name || 'Veículo não indicado'}</p>
+                                    </div>
+                                    <Badge variant="outline" className={pending || selected ? 'border-[#E6D6B5] bg-[#FFF8E9] text-[#765018]' : approved ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : ''}>
+                                      {statusLabel}
+                                    </Badge>
+                                  </div>
+                                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                                    <span className="text-2xl font-semibold tabular-nums">{Number(proposal.price).toLocaleString('pt-AO', { maximumFractionDigits: 2 })}</span>
+                                    <span className="text-sm font-medium text-muted-foreground">{proposal.currency || 'Kz'}</span>
+                                    <span className="text-xs text-muted-foreground">Preço {proposal.price_method === 'suggested' ? 'sugerido' : 'proposto pelo motorista'}</span>
+                                  </div>
+                                  <div className="grid gap-2 text-sm text-muted-foreground sm:grid-cols-2">
+                                    <p className="flex items-start gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0" />{proposal.origin_label} → {proposal.destination_label}</p>
+                                    <p className="flex items-start gap-2"><Truck className="mt-0.5 h-4 w-4 shrink-0" />{Number(proposal.weight_kg).toLocaleString('pt-AO')} kg · {proposal.route_distance_km ? Number(proposal.route_distance_km).toLocaleString('pt-AO') + ' km' : 'Distância não indicada'}</p>
+                                    <p className="flex items-start gap-2"><Clock3 className="mt-0.5 h-4 w-4 shrink-0" />{proposal.route_duration_minutes ? (Math.round(Number(proposal.route_duration_minutes) / 60 * 10) / 10) + ' h de viagem estimadas' : 'Duração não indicada'}</p>
+                                    <p className="flex items-start gap-2"><Clock3 className="mt-0.5 h-4 w-4 shrink-0" />Recolha: {proposal.pickup_window_start ? new Date(proposal.pickup_window_start).toLocaleString('pt-AO') : 'A combinar'}{proposal.pickup_window_end ? ' – ' + new Date(proposal.pickup_window_end).toLocaleTimeString('pt-AO', { hour: '2-digit', minute: '2-digit' }) : ''}</p>
+                                  </div>
+                                  {pending && (
+                                    <div className="flex flex-col-reverse gap-2 border-t pt-3 sm:flex-row sm:justify-end">
+                                      <Button type="button" variant="outline" className="min-h-11" onClick={() => void rejectFreightProposal(purchase.id, proposal.id)} disabled={busyId === purchase.id}>
+                                        <XCircle className="mr-2 h-4 w-4" />Recusar proposta
+                                      </Button>
+                                      <Button type="button" className="min-h-11" onClick={() => void acceptFreightProposal(purchase.id, proposal.id)} disabled={busyId === purchase.id}>
+                                        <CheckCircle2 className="mr-2 h-4 w-4" />{busyId === purchase.id ? 'A registar…' : 'Aceitar proposta'}
+                                      </Button>
+                                    </div>
+                                  )}
+                                  {selected && <p className="rounded-lg bg-[#FFF8E9] p-3 text-sm text-[#765018]">A tua aceitação foi registada. O fornecedor ainda tem de confirmar a atribuição; não efectues o pagamento nesta fase.</p>}
+                                  {approved && <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">O fornecedor confirmou. O motorista e o veículo estão atribuídos. Podes avançar para a confirmação das condições e do pagamento autorizado.</p>}
+                                  {proposal.status === 'rejected' && <p className="text-sm text-muted-foreground">Esta proposta foi recusada. A carga permanece disponível para novas propostas.</p>}
+                                </article>
+                              )
+                            })}
+                        </div>
+                      )}
+                    </section>
+                  )}
                   {purchase.status === 'accepted' && (checkoutStep[purchase.id] ?? (purchase.payment_status === 'paid' ? 6 : purchase.payment_status === 'processing' ? 5 : 1)) === 1 && (
                     <section className="space-y-3">
                       <div className="rounded-xl border border-[#E1E9E1] bg-[#F6F8F5] p-4">
@@ -659,7 +785,7 @@ export default function MyPurchases() {
                         <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Quantidade</p><p className="mt-1 font-semibold">{Number(purchase.quantity).toLocaleString('pt-AO')} {purchase.product_unit_snapshot || 'un.'}</p></div>
                         <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Entrega</p><p className="mt-1 text-sm font-semibold">{purchase.location || 'A combinar'}</p></div>
                       </div>
-                      <div className="flex justify-end"><Button onClick={()=>setCheckoutStep(current=>({...current,[purchase.id]:2}))}>Seguinte</Button></div>
+                      <div className="flex justify-end"><Button onClick={()=>setCheckoutStep(current=>({...current,[purchase.id]:2}))} disabled={!freightAgreementConfirmed && purchase.payment_status !== 'paid'}>Seguinte</Button></div>
                     </section>
                   )}
 
