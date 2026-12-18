@@ -15,9 +15,9 @@ Não executar migrations históricas apenas por diferença de timestamp. Não us
 
 | Elemento | Quantidade |
 |---|---:|
-| Ficheiros SQL em `main/supabase/migrations` | 380 |
-| Entradas no ledger remoto | 384 |
-| Ficheiros associados por versão exacta ou nome canónico normalizado | 252 |
+| Ficheiros SQL em `main/supabase/migrations` | 381 |
+| Entradas no ledger remoto | 385 |
+| Ficheiros associados por versão exacta ou nome canónico normalizado | 253 |
 | Ficheiros sem associação directa | 128 |
 | Entradas remotas sem associação directa | 132 |
 | Entradas remotas antigas com nome vazio | 63 |
@@ -69,14 +69,14 @@ O catálogo confirma `private.can_manage_driver_compliance()`, as policies de `p
 
 O projecto está `ACTIVE_HEALTHY`, PostgreSQL 17.6.1. O inventário de todos os schemas não-system identificou as tabelas de aplicação, Auth, Storage, Realtime, Cron, Vault e Security. Tabelas internas do Supabase (por exemplo, partições Realtime e tabelas de migrations) não devem ser tratadas como tabelas de negócio nem alteradas por esta reconciliação.
 
-O Supabase assinalou RLS desactivado em quatro tabelas:
+Na auditoria inicial, o Supabase assinalou RLS desactivado em quatro tabelas (situação corrigida nesta execução):
 
 - `public.p2p_manual_bank_configuration`
 - `private.marketplace_stock_reconciliation_audit`
 - `private.marketplace_stock_balance_reconciliation_audit`
 - `private.authorized_payment_receipt_reviews`
 
-A verificação independente de privilégios confirmou que `anon` e `authenticated` não têm SELECT/INSERT/UPDATE/DELETE directos nessas quatro tabelas. Isso reduz a exposição directa actual, mas não substitui RLS. Não foi activado RLS automaticamente: as policies e os acessos internos têm de ser definidos em conjunto para não interromper RPCs/rotinas legítimas.
+A verificação independente de privilégios confirmou que `anon` e `authenticated` não têm SELECT/INSERT/UPDATE/DELETE directos nessas quatro tabelas. A migration `20261218144710_enable_rls_on_privileged_internal_tables.sql` activou RLS nas quatro tabelas. A verificação pós-aplicação confirmou RLS activo e ausência de SELECT directo para `anon` e `authenticated`. Não foram criadas policies de cliente: as tabelas são backend-only e os grants existentes foram preservados.
 
 Outros avisos do Supabase detectados nesta leitura:
 - 5 funções SECURITY DEFINER executáveis por `anon`;
@@ -91,24 +91,24 @@ Estes avisos precisam de triagem individual. Não são autorização para revoga
 
 ## Aplicações e alterações nesta execução
 
-- Nenhuma migration foi aplicada em produção.
-- Nenhuma entrada do ledger foi inserida, apagada ou reparada.
+- Uma migration forward-only foi aplicada em produção: `20261218144710_enable_rls_on_privileged_internal_tables.sql`.
+- O ledger passou de 384 para 385 entradas e contém `20261218144710 / enable_rls_on_privileged_internal_tables`.
+- Nenhuma entrada histórica foi inserida, apagada ou reparada.
 - Nenhum dado operacional/financeiro foi alterado.
-- Nenhuma policy, grant ou função foi modificada.
+- Nenhuma policy, grant ou função foi modificada; apenas RLS foi activado nas quatro tabelas internas indicadas.
 - Nenhuma migration histórica foi reexecutada.
-- A branch `main` foi actualizada com esta auditoria; isto é documentação de reconciliação, não uma migration SQL.
 
 ## Gates ainda necessários antes de declarar a base de dados totalmente sincronizada
 
 1. Recuperar ou reconstruir com evidência as 20 migrations remotas de 17/12 ausentes do repositório.
 2. Resolver semanticamente os restantes 128 ficheiros e 132 registos não associados; confirmar efeitos por catálogo, SQL histórico e commits.
-3. Triar os avisos de segurança, começando pelas funções SECURITY DEFINER e pelas quatro tabelas sem RLS.
+3. Rever individualmente as 208 funções SECURITY DEFINER (cinco executáveis por `anon` e 203 por `authenticated`), preservando endpoints públicos intencionais e operações autenticadas legítimas. As quatro tabelas inicialmente sem RLS já foram corrigidas.
 4. Confirmar backup gerido actual, export lógico completo com manifest/checksums, restore isolado, Storage binaries e configuração externa de Auth/provedores.
 5. Só então aplicar migrations forward-only que corrijam diferenças reais e executar testes de contrato/runtime, advisors e verificações pós-aplicação.
 
 **Estado global: `PARTIAL — NÃO CERTIFICADO COMO TOTALMENTE SINCRONIZADO`.**
 
-A base de dados não pode ser declarada sem pendências com a evidência actualmente disponível. A produção tem 384 entradas de migration e o projecto está saudável, mas a origem de 20 migrations remotas recentes não está preservada na branch, há reconciliação semântica histórica pendente e os gates de backup/restore ainda não foram comprovados. Aplicar cegamente os ficheiros não associados seria inseguro e poderia duplicar operações já executadas.
+A base de dados não pode ser declarada sem pendências com a evidência actualmente disponível. A produção tem 385 entradas de migration e o projecto está saudável, mas a origem de 20 migrations remotas recentes não está preservada na branch, há reconciliação semântica histórica pendente e os gates de backup/restore ainda não foram comprovados. Aplicar cegamente os ficheiros não associados seria inseguro e poderia duplicar operações já executadas.
 
 ## Evidência
 
