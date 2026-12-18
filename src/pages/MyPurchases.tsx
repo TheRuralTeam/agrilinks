@@ -282,6 +282,7 @@ export default function MyPurchases() {
             orderAccepted: row.order_accepted === true,
             paymentConfirmed: row.payment_confirmed === true,
             pickupReady: row.pickup_ready === true,
+            driverArrived: row.driver_arrived === true,
             supplierHandover: row.supplier_handover === true,
             driverPickup: row.driver_pickup === true,
             inTransit: row.in_transit === true,
