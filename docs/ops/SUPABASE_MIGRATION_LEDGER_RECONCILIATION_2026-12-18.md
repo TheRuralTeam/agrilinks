@@ -117,3 +117,27 @@ A base de dados não pode ser declarada sem pendências com a evidência actualm
 - Histórico Git consultado para os caminhos das 20 migrations remotas sem ficheiro correspondente.
 - Catálogo PostgreSQL e privilégios directos consultados em produção.
 - Issues/advisors Supabase consultados em 2026-12-18.
+
+
+## Correcção aplicada em produção — 2026-12-18
+
+Foi criada e aplicada a migration `20261218155000_enable_rls_on_privileged_internal_tables.sql` (versão efectiva registada pelo Supabase: `20261218144710`, nome `enable_rls_on_privileged_internal_tables`).
+
+Tabelas protegidas:
+- `public.p2p_manual_bank_configuration`
+- `private.marketplace_stock_reconciliation_audit`
+- `private.marketplace_stock_balance_reconciliation_audit`
+- `private.authorized_payment_receipt_reviews`
+
+A migration activou RLS sem criar policies de cliente, porque a inspecção do catálogo confirmou ausência de grants directos a `anon` e `authenticated`; estas tabelas são backend-only. Foi executada uma verificação transaccional que falha se RLS não ficar activo ou se surgir SELECT directo para esses dois papéis.
+
+Verificação pós-aplicação em produção:
+- RLS activo nas quatro tabelas.
+- `anon` e `authenticated` sem SELECT directo nas quatro tabelas.
+- `service_role` manteve SELECT nas três tabelas onde já tinha esse grant; `private.authorized_payment_receipt_reviews` continua sem grant directo a `service_role`, preservando o modelo de acesso por proprietário/backend.
+- Ledger remoto: 385 entradas; a nova migration aparece como `20261218144710 / enable_rls_on_privileged_internal_tables`.
+- Advisors de segurança: 48 tabelas com RLS activo e sem policies (44 antes desta alteração; as quatro novas ocorrências são intencionais para tabelas backend-only), cinco funções SECURITY DEFINER executáveis por `anon`, 203 executáveis por `authenticated`, uma extensão em `public` e protecção de passwords comprometidas desactivada.
+
+A alteração foi commitada na `main` em `c363f28f0902a529ee8d2c9663f6d9bd6c389f0d`. CI e replay limpo estavam em execução no momento da actualização deste relatório; os resultados ainda não estavam disponíveis.
+
+**Estado global continua parcial.** Esta correcção não resolve a recuperação das 20 migrations remotas sem ficheiro, a reconciliação histórica semântica, a revisão individual das 208 funções SECURITY DEFINER, os avisos de performance nem os gates de backup/restore/Storage. Não foram feitas revogações em massa, alterações de funções ou alterações aos dados de negócio.
