@@ -492,3 +492,34 @@ Os 132/128 continuam a ser diferenças de proveniência/identidade, não uma ord
 No momento desta actualização, CI e clean replay do HEAD `b1ee8c9481885214a3df609b7748b29cebe9df4e` estavam em execução. A aprovação final desses workflows ainda não foi assumida nesta secção.
 
 **Estado actualizado:** divergências de políticas permissivas eliminadas e migrations correctivas aplicadas em produção/main; reconciliação histórica ainda parcial; configuração Auth e avisos SECURITY DEFINER/pg_net ainda pendentes de remediação segura. Não declarar sincronização histórica absoluta até recuperar e comparar a proveniência dos 132/128 casos.
+
+
+## Endurecimento dos endpoints públicos SECURITY DEFINER — 18-12-2026
+
+Foi aplicada e versionada a migration `20261218185000_move_public_definer_endpoints_to_private_wrappers.sql`.
+
+As implementações privilegiadas de:
+- `record_agrilink_ad_event(uuid,text,uuid)`
+- `record_product_share_event(uuid,text,uuid,uuid)`
+- `submit_public_contact(text,text,text,text)`
+- `validate_agent_code(text)`
+
+foram movidas para o schema não exposto `private`. Os nomes RPC públicos, argumentos, defaults e tipos de retorno foram preservados por wrappers `SECURITY INVOKER`. O uso do schema privado foi concedido a `anon` apenas para a chamada indirecta; os quatro corpos privados mantêm os seus grants explícitos e continuam fora dos schemas expostos pela API.
+
+Verificações em produção:
+- Os quatro wrappers públicos têm `prosecdef=false`.
+- Os quatro continuam executáveis por `anon` e `authenticated`.
+- O teste como papel `anon` executou os quatro endpoints com entradas inválidas; os três endpoints de escrita rejeitaram as entradas com o SQLSTATE esperado e a validação de código devolveu `false`. A transacção terminou em ROLLBACK, sem persistência de dados.
+- Advisor `anon_security_definer_function_executable`: **0 findings**.
+- Advisor `authenticated_security_definer_function_executable`: **198 findings**, abaixo dos 202 anteriores.
+- Multiple permissive policies: **0 findings**.
+- Tabelas de `public` com RLS desactivado: **0**.
+
+Warnings de segurança ainda presentes:
+- 198 funções SECURITY DEFINER executáveis por `authenticated`; continuam a exigir revisão individual e não serão convertidas em lote sem preservação de contratos, dependências e testes.
+- Leaked Password Protection desactivada (configuração Auth externa ao conjunto de acções Supabase disponível nesta sessão).
+- `pg_net` na schema `public`; extensão não relocatable e com dependências registadas, sem alteração destrutiva.
+
+No HEAD `4c34c788e305533fcead12ca53eedf37b61222f6`, a branch contém **401** ficheiros SQL e o ledger remoto **405** entradas. As associações históricas mantêm-se: 165 por versão exacta, 107 por nome exacto, 132 entradas remotas e 128 ficheiros locais sem associação directa. O novo registo de 18:50 está presente em ambos os lados por nome canónico.
+
+CI e replay limpo deste commit estavam em execução no momento desta actualização; a validação final do replay ainda não foi assumida.
