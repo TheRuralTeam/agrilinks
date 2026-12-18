@@ -16,7 +16,7 @@ create table storage.objects(id uuid primary key default gen_random_uuid(),bucke
 create or replace function storage.foldername(p_name text) returns text[] language sql immutable as
 $$ select string_to_array(regexp_replace(p_name,'/[^/]+$',''),'/') $$;
 create table public.users(id uuid primary key,full_name text,user_type text);
-create table public.p2p_beneficiaries(id uuid primary key,user_id uuid not null);
+create table public.p2p_beneficiaries(id uuid primary key,user_id uuid not null,status text,verification_level integer);
 create table public.p2p_beneficiary_accounts(
  id uuid primary key,beneficiary_id uuid not null,channel text,account_identifier text,account_holder text,
  currency character(3),instructions text,max_amount numeric,active boolean,verified_at timestamptz
