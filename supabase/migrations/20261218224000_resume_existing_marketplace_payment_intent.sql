@@ -29,7 +29,8 @@ declare
   v_load public.freight_loads%rowtype;
   v_rec public.payment_authorized_recipients%rowtype;
   v_intent public.payment_intents%rowtype;
-  v_terms public.marketplace_payment_terms%rowtype;
+  v_supplier_commission_rate numeric(4,2);
+  v_freight_commission_rate numeric(4,2);
   v_supplier_id uuid;
   v_product numeric(15,2);
   v_freight numeric(15,2);
@@ -122,9 +123,10 @@ begin
     raise exception 'APPROVED_FREIGHT_QUOTE_REQUIRED' using errcode = '22023';
   end if;
 
-  select * into v_terms
-  from public.marketplace_payment_terms
-  where pre_order_id = p_pre_order_id
+  select supplier_commission_rate, freight_commission_rate
+  into v_supplier_commission_rate, v_freight_commission_rate
+  from public.marketplace_commission_settings
+  where singleton is true
   for share;
   if not found then raise exception 'FINANCIAL_TERMS_REQUIRED' using errcode = '22023'; end if;
 
@@ -138,8 +140,8 @@ begin
   v_product := round(v_order.total_price, 2);
   v_freight := round(v_load.driver_offered_price, 2);
   v_total := v_product + v_freight;
-  v_supplier_fee := round(v_product * v_terms.supplier_commission_rate / 100, 2);
-  v_freight_fee := round(v_freight * v_terms.freight_commission_rate / 100, 2);
+  v_supplier_fee := round(v_product * v_supplier_commission_rate / 100, 2);
+  v_freight_fee := round(v_freight * v_freight_commission_rate / 100, 2);
   if v_product <= 0 or v_freight <= 0 or v_total <= 0
      or v_supplier_fee >= v_product or v_freight_fee >= v_freight then
     raise exception 'INVALID_FINANCIAL_TOTALS' using errcode = '22023';
@@ -178,10 +180,10 @@ begin
     'freight_gross', v_freight,
     'total_amount', v_total,
     'currency', 'AOA',
-    'supplier_commission_rate', v_terms.supplier_commission_rate,
+    'supplier_commission_rate', v_supplier_commission_rate,
     'supplier_commission_amount', v_supplier_fee,
     'supplier_net_amount', v_product - v_supplier_fee,
-    'freight_commission_rate', v_terms.freight_commission_rate,
+    'freight_commission_rate', v_freight_commission_rate,
     'freight_commission_amount', v_freight_fee,
     'driver_net_amount', v_freight - v_freight_fee,
     'platform_fee_amount', v_supplier_fee + v_freight_fee,
