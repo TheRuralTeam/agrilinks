@@ -395,7 +395,7 @@ export default function MyPurchases() {
       checkoutFreightRefreshStarted.current.delete(confirmedPurchaseId)
       toast({
         title: 'Transporte confirmado · pagamento disponível',
-        description: 'O fornecedor aprovou a proposta e o motorista foi atribuído. Abre-se agora o resumo do valor total para escolheres um meio de pagamento AgriLink.',
+        description: 'O comprador seleccionou a proposta; o motorista e o veículo foram atribuídos automaticamente. A confirmação financeira continua independente.',
       })
     } else if (newlySelected.length > 0) {
       setActiveTab(pending.length > 0 ? 'propostas_recebidas' : 'a_aguardar_fornecedor')
@@ -597,7 +597,12 @@ export default function MyPurchases() {
     setBusyId(purchaseId)
     try {
       await selectFreightProposal(proposalId)
-      toast({ title: 'Proposta aceite', description: 'A tua aceitação foi registada. A atribuição só fica concluída depois da confirmação do fornecedor.' })
+      freightProposalStatuses.current.set(proposalId, 'approved')
+      setActiveTab('aceites')
+      setOpenPurchaseId(purchaseId)
+      setCheckoutStep((current) => ({ ...current, [purchaseId]: 2 }))
+      checkoutFreightRefreshStarted.current.delete(purchaseId)
+      toast({ title: 'Motorista atribuído · pagamento disponível', description: 'A tua selecção foi confirmada e o motorista foi atribuído. Revê o total da compra e do transporte para prosseguir com um meio de pagamento AgriLink.' })
       await loadPurchases(true)
     } catch (error: any) {
       toast({ title: 'Não foi possível aceitar a proposta', description: error?.message || 'A proposta pode ter sido actualizada. Actualiza a compra e tenta novamente.', variant: 'destructive' })
