@@ -66,10 +66,18 @@ begin
       and policyname='Users read related financial receipt archives'
   ) then raise exception 'RECEIPT_ARCHIVE_RLS_POLICY_MISSING'; end if;
 
+  -- Storage object policies are consolidated by command/role. Assert the
+  -- effective private receipt predicate rather than the retired policy name.
   if not exists (
     select 1 from pg_policies
     where schemaname='storage' and tablename='objects'
-      and policyname='Related users read archived financial receipts'
+      and policyname='storage_objects_select_authenticated_consolidated'
+      and cmd='SELECT'
+      and 'authenticated'=any(roles)
+      and position('financial-receipts' in coalesce(qual,'')) > 0
+      and position('financial_receipt_archives' in coalesce(qual,'')) > 0
+      and position('can_access_financial_receipt' in coalesce(qual,'')) > 0
+      and position('a.storage_path = objects.name' in coalesce(qual,'')) > 0
   ) then raise exception 'RECEIPT_STORAGE_READ_POLICY_MISSING'; end if;
 
   if has_function_privilege('anon','public.get_my_p2p_operations_page(integer,timestamp with time zone,uuid)','EXECUTE') then
