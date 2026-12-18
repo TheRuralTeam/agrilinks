@@ -121,7 +121,7 @@ A base de dados não pode ser declarada sem pendências com a evidência actualm
 
 ## Correcção aplicada em produção — 2026-12-18
 
-Foi criada e aplicada a migration `20261218155000_enable_rls_on_privileged_internal_tables.sql` (versão efectiva registada pelo Supabase: `20261218144710`, nome `enable_rls_on_privileged_internal_tables`).
+Foi criada e aplicada a migration `20261218144710_enable_rls_on_privileged_internal_tables.sql` (versão efectiva registada pelo Supabase: `20261218144710`, nome `enable_rls_on_privileged_internal_tables`).
 
 Tabelas protegidas:
 - `public.p2p_manual_bank_configuration`
