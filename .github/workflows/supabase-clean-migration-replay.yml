@@ -318,6 +318,53 @@ jobs:
           order by category;
           SQL
 
+      - name: Emit application schema object keys for catalog diff
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          echo "SCHEMA_PARITY_KEYS_BEGIN"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -qAt <<'SQL'
+          with objects(category, object_key) as (
+            select 'relations', n.nspname || '.' || c.relname
+            from pg_class c join pg_namespace n on n.oid=c.relnamespace
+            where n.nspname in ('public','private') and c.relkind in ('r','p','v','m','f')
+            union all
+            select 'columns', n.nspname || '.' || c.relname || '.' || a.attnum::text
+            from pg_attribute a join pg_class c on c.oid=a.attrelid join pg_namespace n on n.oid=c.relnamespace
+            where n.nspname in ('public','private') and c.relkind in ('r','p') and a.attnum>0 and not a.attisdropped
+            union all
+            select 'constraints', n.nspname || '.' || c.relname || '.' || con.conname
+            from pg_constraint con join pg_class c on c.oid=con.conrelid join pg_namespace n on n.oid=c.relnamespace
+            where n.nspname in ('public','private')
+            union all
+            select 'indexes', n.nspname || '.' || t.relname || '.' || i.relname
+            from pg_index x join pg_class i on i.oid=x.indexrelid join pg_class t on t.oid=x.indrelid join pg_namespace n on n.oid=t.relnamespace
+            where n.nspname in ('public','private')
+            union all
+            select 'policies', n.nspname || '.' || c.relname || '.' || p.polname
+            from pg_policy p join pg_class c on c.oid=p.polrelid join pg_namespace n on n.oid=c.relnamespace
+            where n.nspname in ('public','private','storage','realtime')
+            union all
+            select 'functions', n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')'
+            from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+            where n.nspname in ('public','private') and p.prokind in ('f','p')
+            union all
+            select 'triggers', n.nspname || '.' || c.relname || '.' || t.tgname
+            from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace
+            where n.nspname in ('public','private') and not t.tgisinternal
+            union all
+            select 'views', n.nspname || '.' || c.relname
+            from pg_class c join pg_namespace n on n.oid=c.relnamespace
+            where n.nspname in ('public','private') and c.relkind in ('v','m')
+          )
+          select jsonb_object_agg(category, object_keys)
+          from (
+            select category, jsonb_agg(object_key order by object_key) object_keys
+            from objects group by category
+          ) grouped;
+          SQL
+          echo "SCHEMA_PARITY_KEYS_END"
+
       - name: Verify migration ledger after replay
         run: |
           supabase migration list
