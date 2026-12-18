@@ -58,10 +58,16 @@ export async function calculateFreightRoute(
 
   let response: Response;
   try {
-    response = await fetch(url, { signal: signal ?? AbortSignal.timeout(12000) });
+    // The public OSRM demo server can be slow under load. Allow a longer
+    // bounded window for route calculation while still respecting caller cancellation.
+    const requestSignal = signal ?? AbortSignal.timeout(30000);
+    response = await fetch(url, { signal: requestSignal });
   } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') {
-      throw new Error('O serviço de rotas demorou demasiado a responder. Tenta novamente.');
+    const abortError = error instanceof DOMException &&
+      (error.name === 'AbortError' || error.name === 'TimeoutError');
+    const message = error instanceof Error ? error.message.toLowerCase() : '';
+    if (abortError || message.includes('signal timed out') || message.includes('timed out')) {
+      throw new Error('O serviço de rotas excedeu o limite de 30 segundos. A proposta não foi enviada; aguarda um pouco e tenta novamente.');
     }
     throw new Error('Não foi possível contactar o serviço de rotas. Verifica a ligação e tenta novamente.');
   }
