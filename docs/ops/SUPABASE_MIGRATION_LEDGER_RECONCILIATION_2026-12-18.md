@@ -523,3 +523,48 @@ Warnings de segurança ainda presentes:
 No HEAD `4c34c788e305533fcead12ca53eedf37b61222f6`, a branch contém **401** ficheiros SQL e o ledger remoto **405** entradas. As associações históricas mantêm-se: 165 por versão exacta, 107 por nome exacto, 132 entradas remotas e 128 ficheiros locais sem associação directa. O novo registo de 18:50 está presente em ambos os lados por nome canónico.
 
 CI e replay limpo deste commit estavam em execução no momento desta actualização; a validação final do replay ainda não foi assumida.
+
+## Reconciliação adicional e replay limpo — 18-12-2026
+
+### Correcções adicionais aplicadas
+
+- `20261218163530_consolidate_last_two_permissive_rls_overlaps.sql`: a alteração da policy de `freight_loads` passou a verificar a existência da policy antes de a alterar. Isto evita depender de uma policy que só é criada por uma migration posterior na sequência limpa.
+- `20261218164222_remove_redundant_profile_storage_policies.sql`: removidas as três policies de avatar já cobertas pelas policies consolidadas de `storage.objects`; os `DROP POLICY` passaram a ser idempotentes.
+- `20261218175500_consolidate_freight_load_read_policy_after_creation.sql`: a expressão de leitura das cargas é aplicada depois da criação da policy em `20261218175000`, mantendo a visibilidade das cargas abertas e os predicados de participante/admin.
+- `20261218183000_resolve_remaining_application_policy_overlaps.sql`: as policies administrativas do módulo Green Point são agora aplicadas apenas quando as tabelas opcionais existem. A sequência histórica limpa não cria `green_points`/`green_point_products`; produção mantém as tabelas, dados e policies já existentes.
+
+### Verificação actual em produção
+
+- Grupos com múltiplas policies permissivas no mesmo escopo: **0**.
+- Tabelas em `public` com RLS desactivado: **0** (112 tabelas com RLS activo).
+- SECURITY DEFINER executáveis por `anon`: **0**.
+- SECURITY DEFINER executáveis por `authenticated`: **200**. A auditoria de catálogo confirmou `search_path` fixo nas 200 funções. O finding continua a ser tratado como inventário de RPCs privilegiadas; não se revogam permissões em massa nem se convertem funções de negócio sem verificar os contratos.
+- Os três avisos de segurança restantes são: leaked password protection desactivada, 200 SECURITY DEFINER para `authenticated` e `pg_net` no schema `public`.
+
+As policies do Storage foram novamente verificadas depois da remoção das policies redundantes: **0 grupos sobrepostos**. As policies de leitura pública de avatars e as verificações de propriedade para upload/delete permanecem nas policies consolidadas.
+
+### Proveniência e contagens actuais
+
+No HEAD `6959e0833810669e02d4f448a1fcb0c77c7fe2dc`:
+
+| Métrica | Valor |
+|---|---:|
+| Ficheiros SQL locais | 403 |
+| Entradas no ledger remoto | 408 |
+| Correspondências por versão | 167 |
+| Correspondências por nome normalizado | 270 |
+| Entradas remotas sem associação directa | 132 |
+| Ficheiros locais sem associação directa | 128 |
+
+A normalização do nome remove apenas o prefixo timestamp e a extensão `.sql`; não altera o ledger. Os 132/128 casos continuam sem proveniência suficiente para uma reconciliação destrutiva ou uma associação segura. Não foi executado `migration repair`, não foram criados no-op files e não foram apagados registos históricos.
+
+### Estado do replay
+
+O replay do HEAD `415a19ff9adaebd5364fc5af9069275ec6b6b46f` ultrapassou a falha de ordenação da policy de `freight_loads`, mas parou em `20261218183000` porque a sequência limpa não contém as tabelas opcionais Green Point. A migration foi corrigida condicionalmente no HEAD `6959e0833810669e02d4f448a1fcb0c77c7fe2dc`. A nova execução de clean replay e CI ainda precisa de ser confirmada; não se declara replay aprovado nesta actualização.
+
+### Bloqueios externos/estruturais ainda não resolvidos
+
+- Leaked Password Protection deve ser activada em Supabase Dashboard → Authentication → Password Security.
+- `pg_net` não é relocatable e tem dependências; não remover nem recriar com CASCADE.
+- As 200 funções SECURITY DEFINER autenticadas exigem revisão função a função; não há base segura para revogação global.
+- A proveniência dos 132/128 casos exige recuperar SQL original ou evidência histórica equivalente.
