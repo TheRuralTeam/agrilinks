@@ -1,9 +1,18 @@
 \set ON_ERROR_STOP on
 
 -- Unique fixture identities: the P2P history test runs earlier in this same replay.
+-- This fixture targets receipt authorization, not the Auth profile-sync triggers.
+-- Keep auth.users and public.users fixtures explicit so the test also runs in the
+-- isolated SQL harness, which intentionally loads only the required schema slice.
+ALTER TABLE auth.users DISABLE TRIGGER USER;
 INSERT INTO auth.users(id,email,raw_user_meta_data) VALUES
  ('00000000-0000-4000-8000-000000000021','receipt-buyer-021@test.invalid','{"user_type":"comprador","full_name":"Receipt Buyer"}'::jsonb),
  ('00000000-0000-4000-8000-000000000022','receipt-beneficiary-022@test.invalid','{"user_type":"comprador","full_name":"Receipt Beneficiary"}'::jsonb);
+ALTER TABLE auth.users ENABLE TRIGGER USER;
+
+INSERT INTO public.users(id,full_name,user_type) VALUES
+ ('00000000-0000-4000-8000-000000000021','Receipt Buyer','comprador'),
+ ('00000000-0000-4000-8000-000000000022','Receipt Beneficiary','comprador');
 
 INSERT INTO public.p2p_beneficiaries(id,user_id,status,verification_level)
 VALUES ('10000000-0000-4000-8000-000000000021','00000000-0000-4000-8000-000000000022','active',2);
