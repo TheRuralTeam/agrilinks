@@ -16,7 +16,7 @@ permissions:
 
 concurrency:
   group: supabase-migration-replay-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   clean-replay:
@@ -380,4 +380,5 @@ jobs:
 
       - name: Stop isolated stack
         if: always()
-        run: supabase stop --no-backup
+        timeout-minutes: 2
+        run: timeout 90s supabase stop --no-backup || echo 'Local Supabase stack stop timed out; runner cleanup will dispose of ephemeral containers.'
