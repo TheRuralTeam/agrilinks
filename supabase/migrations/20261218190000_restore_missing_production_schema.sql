@@ -1645,6 +1645,34 @@ CREATE TRIGGER trg_stage_p2p_application_payout_account AFTER INSERT OR UPDATE O
 DROP TRIGGER IF EXISTS "trg_payment_attempts_updated_at" ON "public"."payment_attempts";
 CREATE TRIGGER trg_payment_attempts_updated_at BEFORE UPDATE ON payment_attempts FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
+
+-- Restore operational triggers whose functions are already defined by main.
+DROP TRIGGER IF EXISTS set_freight_load_order_participants ON public.freight_loads;
+CREATE TRIGGER set_freight_load_order_participants
+BEFORE INSERT OR UPDATE OF pre_order_id ON public.freight_loads
+FOR EACH ROW EXECUTE FUNCTION public.set_freight_load_order_participants();
+
+DROP TRIGGER IF EXISTS update_freight_loads_updated_at ON public.freight_loads;
+CREATE TRIGGER update_freight_loads_updated_at
+BEFORE UPDATE ON public.freight_loads
+FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
+
+DROP TRIGGER IF EXISTS trigger_orders_updated_at ON public.orders;
+CREATE TRIGGER trigger_orders_updated_at
+BEFORE UPDATE ON public.orders
+FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
+
+-- Encrypted chat notifications and conversation previews never read plaintext content.
+DROP TRIGGER IF EXISTS notify_message_trigger ON public.messages;
+CREATE TRIGGER notify_message_trigger
+AFTER INSERT ON public.messages
+FOR EACH ROW EXECUTE FUNCTION public.notify_message_sent();
+
+DROP TRIGGER IF EXISTS trg_update_conversation_on_message ON public.messages;
+CREATE TRIGGER trg_update_conversation_on_message
+AFTER INSERT ON public.messages
+FOR EACH ROW EXECUTE FUNCTION public.update_conversation_on_message();
+
 -- Restore the invoker-secure driver compatibility view.
 CREATE OR REPLACE VIEW public.driver_freight_loads WITH (security_invoker=true) AS
  SELECT id,
