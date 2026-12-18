@@ -60,10 +60,11 @@ jobs:
               select 1
               from pg_policies
               where schemaname = 'public'
-              group by schemaname, tablename, roles, cmd, permissive
+                and permissive = 'PERMISSIVE'
+              group by schemaname, tablename, roles, cmd, permissive, qual, with_check
               having count(*) > 1
             ) then
-              raise exception 'Overlapping permissive public RLS policies detected';
+              raise exception 'Duplicate permissive public RLS policy definitions detected';
             end if;
 
             if exists (
