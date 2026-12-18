@@ -2216,6 +2216,16 @@ const ProximasCargas = () => {
                   </section>
                 ) : isAssignedDriver && load.status === 'accepted' ? (
                   <div style={{ display: 'grid', gap: 8, marginTop: 14 }}>
+                    <section role="status" style={{ display: 'grid', gap: 5, padding: 12, border: `1px solid ${load.payment_status === 'paid' ? T.g400 : T.gold}`, borderRadius: 12, background: load.payment_status === 'paid' ? T.g50 : T.goldBg }}>
+                      <strong style={{ fontSize: 12, color: T.ink }}>
+                        {load.payment_status === 'paid'
+                          ? 'Pagamento confirmado pela AgriLink.'
+                          : ['processing', 'pending'].includes(String(load.payment_status || ''))
+                            ? 'O comprador comunicou o pagamento. A equipa AgriLink está a validar o recebimento.'
+                            : 'A negociação do transporte foi confirmada. Aguardando pagamento do comprador.'}
+                      </strong>
+                      <span style={{ fontSize: 11, color: T.muted }}>A viagem só deve começar quando as condições operacionais e a confirmação financeira exigida estiverem concluídas.</span>
+                    </section>
                     <button
                       type="button"
                       onClick={() => {
