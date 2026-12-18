@@ -1704,7 +1704,7 @@ CREATE OR REPLACE VIEW public.driver_freight_loads WITH (security_invoker=true) 
     driver_delivery_confirmed_at,
     buyer_receipt_confirmed_at,
     accepted_at
-   FROM freight_loads;;
+   FROM freight_loads;
 REVOKE ALL ON TABLE public.driver_freight_loads FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON TABLE public.driver_freight_loads TO authenticated, service_role;
 
