@@ -66,6 +66,24 @@ describe('AgriLink business rules — pre-order', () => {
     expect(() => validatePreOrderSubmission({ product, buyer_id: 'buyer-1', quantity: 2, location: 'Viana' })).toThrow('quantidade mínima')
   })
 
+  it('allows buying the remaining stock when it is below the configured minimum', () => {
+    expect(
+      validatePreOrderSubmission({
+        product: { ...product, quantity: 5, min_order_quantity: 10 },
+        buyer_id: 'buyer-1',
+        quantity: 5,
+        location: 'Viana',
+      }),
+    ).toEqual({ valid: true, total_price: 25000 })
+  })
+
+  it('still rejects a purchase below the effective minimum when enough stock exists', () => {
+    expect(() => validatePreOrderSubmission({
+      product: { ...product, quantity: 20, min_order_quantity: 10 },
+      buyer_id: 'buyer-1', quantity: 5, location: 'Viana',
+    })).toThrow('quantidade mínima')
+  })
+
   it('rejects buying your own product', () => {
     expect(() =>
       validatePreOrderSubmission({
