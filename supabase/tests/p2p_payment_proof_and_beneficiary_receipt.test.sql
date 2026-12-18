@@ -54,12 +54,20 @@ BEGIN
     RAISE EXCEPTION 'Payment proof submission must fan out notifications to the related parties';
   END IF;
 
+  -- Storage object policies are consolidated by command/role. Assert the
+  -- effective private bucket predicate rather than the retired policy name.
   SELECT EXISTS (
     SELECT 1
     FROM pg_policies policy
     WHERE policy.schemaname = 'storage'
       AND policy.tablename = 'objects'
-      AND policy.policyname = 'P2P buyers upload payment proofs'
+      AND policy.policyname = 'storage_objects_insert_authenticated_consolidated'
+      AND policy.cmd = 'INSERT'
+      AND 'authenticated' = ANY(policy.roles)
+      AND position('p2p-payment-proofs' IN coalesce(policy.with_check, '')) > 0
+      AND position('order_row.buyer_id = auth.uid()' IN coalesce(policy.with_check, '')) > 0
+      AND position('order_row.status = ''payment_pending''' IN coalesce(policy.with_check, '')) > 0
+      AND position('order_row.buyer_payment_proof_path IS NULL' IN coalesce(policy.with_check, '')) > 0
   )
   INTO v_upload_policy;
   IF NOT v_upload_policy THEN
@@ -115,7 +123,12 @@ BEGIN
     FROM pg_policies policy
     WHERE policy.schemaname = 'storage'
       AND policy.tablename = 'objects'
-      AND policy.policyname = 'P2P participants read submitted payment proofs'
+      AND policy.policyname = 'storage_objects_select_authenticated_consolidated'
+      AND policy.cmd = 'SELECT'
+      AND 'authenticated' = ANY(policy.roles)
+      AND position('p2p-payment-proofs' IN coalesce(policy.qual, '')) > 0
+      AND position('order_row.buyer_payment_proof_path = objects.name' IN coalesce(policy.qual, '')) > 0
+      AND position('beneficiary.user_id = auth.uid()' IN coalesce(policy.qual, '')) > 0
   )
   INTO v_participant_link_policy;
   IF NOT v_participant_link_policy THEN
