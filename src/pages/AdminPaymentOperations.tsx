@@ -12,15 +12,6 @@ import {
   reconcileAndCompleteP2POrder,
 } from "../features/p2p/p2pService";
 
-type CommissionCandidate = {
-  pre_order_id: string;
-  product_total: number;
-  freight_total: number;
-  driver_id: string;
-  freight_commission_rate: number | null;
-  configured_at: string | null;
-};
-
 type ReconciliationCandidate = {
   payment_intent_id: string;
   pre_order_id: string;
@@ -124,7 +115,8 @@ const formatMoney = (value: number, currency = "AOA") =>
 
 export default function AdminPaymentOperations() {
   const navigate = useNavigate();
-  const [commissionCandidates, setCommissionCandidates] = useState<CommissionCandidate[]>([]);
+  const [commissionSettings, setCommissionSettings] = useState<{ supplier_commission_rate: number; freight_commission_rate: number; updated_at: string | null } | null>(null);
+  const [commissionRateInput, setCommissionRateInput] = useState("8.00");
   const [reconciliations, setReconciliations] = useState<ReconciliationCandidate[]>([]);
   const [p2pReconciliations, setP2PReconciliations] = useState<P2PReconciliationCandidate[]>([]);
   const [p2pEnabled, setP2pEnabled] = useState(false);
@@ -144,7 +136,7 @@ export default function AdminPaymentOperations() {
       const p2pGateEnabled = await fetchP2PManualBankEnabled().catch(() => false);
       setP2pEnabled(p2pGateEnabled);
       const [commissionResult, reconciliationResult] = await Promise.all([
-        supabase.rpc("admin_list_marketplace_commission_candidates"),
+        (supabase as any).rpc("admin_get_marketplace_commission_settings"),
         supabase.rpc("admin_list_pending_manual_payment_reconciliations"),
       ]);
       if (commissionResult.error) throw commissionResult.error;
@@ -178,7 +170,9 @@ export default function AdminPaymentOperations() {
         if (p2pResult.error) throw p2pResult.error;
         nextP2PReconciliations = (p2pResult.data ?? []) as P2PReconciliationCandidate[];
       }
-      setCommissionCandidates((commissionResult.data ?? []) as CommissionCandidate[]);
+      const commissionSettingsRow = commissionResult.data?.[0] ?? null;
+      setCommissionSettings(commissionSettingsRow);
+      if (commissionSettingsRow) setCommissionRateInput(Number(commissionSettingsRow.freight_commission_rate).toFixed(2));
       setReconciliations(nextReconciliations);
       setP2PReconciliations(nextP2PReconciliations);
       setDrafts((previous) => {
@@ -223,24 +217,25 @@ export default function AdminPaymentOperations() {
     void load();
   }, [load]);
 
-  const setCommissionRate = async (item: CommissionCandidate, rate: string) => {
-    const parsedRate = Number(rate);
-    if (!Number.isFinite(parsedRate) || parsedRate < 8 || parsedRate > 10) {
-      toast.error("A comissão de frete deve estar entre 8% e 10%.");
+  const saveGlobalCommissionRate = async () => {
+    const parsedRate = Number(commissionRateInput);
+    if (!Number.isFinite(parsedRate) || parsedRate < 8 || parsedRate > 10
+      || Math.round(parsedRate * 100) !== parsedRate * 100) {
+      toast.error("A comissão AgriLink deve estar entre 8% e 10%, com até duas casas decimais.");
       return;
     }
-    setSavingKey(item.pre_order_id);
+    setSavingKey("global-commission");
     try {
-      const { error } = await supabase.rpc("admin_set_marketplace_freight_commission_rate", {
-        p_pre_order_id: item.pre_order_id,
-        p_rate: parsedRate,
+      const { data, error } = await (supabase as any).rpc("admin_set_marketplace_commission_rate", {
+        p_freight_rate: parsedRate,
       });
       if (error) throw error;
-      toast.success("Taxa de frete registada. Ela será congelada na intenção de pagamento.");
+      if (data !== true) throw new Error("GLOBAL_COMMISSION_UPDATE_NOT_CONFIRMED");
+      toast.success("Comissão global actualizada. Será aplicada automaticamente às novas operações e aos checkouts ainda não iniciados.");
       await load();
     } catch (error) {
-      console.error("Falha ao definir a comissão de frete:", error);
-      toast.error("Não foi possível definir a comissão para esta operação.");
+      console.error("Falha ao actualizar a comissão global:", error);
+      toast.error("Não foi possível actualizar a comissão global.");
     } finally {
       setSavingKey("");
     }
@@ -422,45 +417,48 @@ export default function AdminPaymentOperations() {
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#56805D]">Controlo financeiro</p>
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Comissões e reconciliação</h1>
           <p className="max-w-3xl text-sm leading-6 text-gray-600">
-            A taxa do fornecedor é fixa em 10%. A taxa do motorista é definida por operação entre 8% e 10%,
-            antes do checkout, e ambas ficam congeladas no snapshot financeiro.
+            A comissão da AgriLink é configurada globalmente uma única vez: 10% sobre o produto e entre 8% e 10% sobre o transporte. A taxa vigente é aplicada automaticamente aos checkouts e fica congelada no snapshot quando o pagamento é iniciado.
           </p>
         </header>
 
         <section className="space-y-4 rounded-2xl border border-[#E1E9E1] bg-white p-4 shadow-sm sm:p-6">
-          <h2 className="text-lg font-semibold">Definir comissão de frete por operação</h2>
-          <p className="text-sm text-gray-600">Só aparecem pré-compras aceites com frete aprovado pelas partes e sem intenção de pagamento.</p>
-          {loading ? <p className="py-6 text-center text-sm text-gray-500">A carregar…</p> : commissionCandidates.length === 0 ? (
-            <p className="rounded-lg bg-gray-50 p-4 text-sm text-gray-600">Não há operações elegíveis para configurar.</p>
-          ) : commissionCandidates.map((item) => {
-            const rate = item.freight_commission_rate == null ? "8.00" : String(item.freight_commission_rate);
-            return (
-              <article key={item.pre_order_id} className="flex flex-col gap-3 rounded-xl border border-[#E5ECE5] p-4 sm:flex-row sm:items-end sm:justify-between">
-                <div className="space-y-1 text-sm">
-                  <p className="font-semibold">Pré-compra {item.pre_order_id}</p>
-                  <p>Produto: {formatMoney(item.product_total)} · Frete: {formatMoney(item.freight_total)}</p>
-                  <p className="text-xs text-gray-500">Comissão AgriLink sobre produto: 10% · motorista: {item.freight_commission_rate == null ? "por definir" : `${item.freight_commission_rate}%`}</p>
-                </div>
-                <form
-                  key={`${item.pre_order_id}:${rate}`}
-                  className="flex items-end gap-2"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    const formData = new FormData(event.currentTarget);
-                    void setCommissionRate(item, String(formData.get("rate") ?? ""));
-                  }}
-                >
-                  <label className="space-y-1 text-xs font-medium">
-                    Taxa do frete (%)
-                    <Input name="rate" type="number" min="8" max="10" step="0.01" defaultValue={rate} required />
-                  </label>
-                  <Button type="submit" disabled={savingKey === item.pre_order_id}>
-                    {savingKey === item.pre_order_id ? "A guardar…" : "Registar taxa"}
-                  </Button>
-                </form>
-              </article>
-            );
-          })}
+          <div className="space-y-1">
+            <h2 className="text-lg font-semibold">Comissão global da AgriLink</h2>
+            <p className="text-sm text-gray-600">Esta configuração é única e aplica-se automaticamente a todas as operações elegíveis. Não é necessário configurar a comissão em cada compra.</p>
+          </div>
+          {loading ? <p className="py-4 text-sm text-gray-500">A carregar configuração…</p> : (
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <div className="space-y-1 text-sm">
+                <p>Comissão sobre o produto: <strong>10%</strong></p>
+                <p>Comissão sobre o transporte: <strong>{commissionSettings ? `${Number(commissionSettings.freight_commission_rate).toFixed(2)}%` : "não configurada"}</strong></p>
+                {commissionSettings?.updated_at && <p className="text-xs text-gray-500">Última alteração: {new Date(commissionSettings.updated_at).toLocaleString("pt-AO")}</p>}
+              </div>
+              <form
+                className="flex items-end gap-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void saveGlobalCommissionRate();
+                }}
+              >
+                <label className="space-y-1 text-xs font-medium">
+                  Comissão sobre o transporte (%)
+                  <Input
+                    name="global-freight-rate"
+                    type="number"
+                    min="8"
+                    max="10"
+                    step="0.01"
+                    value={commissionRateInput}
+                    onChange={(event) => setCommissionRateInput(event.target.value)}
+                    required
+                  />
+                </label>
+                <Button type="submit" disabled={savingKey === "global-commission"}>
+                  {savingKey === "global-commission" ? "A guardar…" : "Guardar comissão global"}
+                </Button>
+              </form>
+            </div>
+          )}
         </section>
 
         {!p2pEnabled && (
