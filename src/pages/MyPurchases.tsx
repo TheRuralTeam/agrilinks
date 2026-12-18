@@ -399,7 +399,7 @@ export default function MyPurchases() {
     }
   }, [loadPurchases])
 
-  const openPaymentOptions = async (purchase: Purchase) => {
+  const openPaymentOptions = useCallback(async (purchase: Purchase) => {
     setCheckout((current) => ({ ...current, [purchase.id]: { summary: null, recipients: [], loading: true, error: null } }))
     try {
       const [summary, recipients] = await Promise.all([
@@ -425,7 +425,29 @@ export default function MyPurchases() {
       setCheckout((current) => ({ ...current, [purchase.id]: { summary: null, recipients: [], loading: false, error: error?.message || 'Não foi possível consultar o pagamento.' } }))
       toast({ title: 'Pagamento indisponível', description: error?.message || 'Não foi possível consultar as opções de pagamento.', variant: 'destructive' })
     }
-  }
+  }, [])
+
+  useEffect(() => {
+    if (!openPurchaseId) return
+    const purchase = purchases.find((item) => item.id === openPurchaseId)
+    if (!purchase || purchase.status !== 'accepted' || !['unpaid', 'failed', null].includes(purchase.payment_status)) return
+
+    const proposalApproved = freightProposals.some((proposal) =>
+      proposal.pre_order_id === purchase.id && ['approved', 'legacy_assigned'].includes(proposal.status)
+    )
+    const receipt = receiptStates[purchase.id]
+    const freightReady = proposalApproved || Boolean(
+      receipt?.driver_id && ['accepted', 'at_pickup', 'in_transit', 'delivered'].includes(receipt.status)
+    )
+    if (!freightReady) return
+
+    const current = checkout[purchase.id]
+    if (current?.loading || current?.summary?.payment_ready || current?.error) return
+    const freightWaitReasons = ['WAITING_FREIGHT_QUOTE', 'WAITING_FREIGHT_NEGOTIATION', 'WAITING_FREIGHT']
+    if (!current || freightWaitReasons.includes(current.summary?.reason || '')) {
+      void openPaymentOptions(purchase)
+    }
+  }, [openPurchaseId, purchases, freightProposals, receiptStates, checkout, openPaymentOptions])
 
   const createPayment = async (purchase: Purchase) => {
     const state = checkout[purchase.id]
@@ -534,10 +556,8 @@ export default function MyPurchases() {
 
   const openPurchase = (purchase: Purchase) => {
     setOpenPurchaseId(purchase.id)
-    const canPay = purchase.status === 'accepted' && ['unpaid', 'failed', null].includes(purchase.payment_status)
     const step = purchase.payment_status === 'paid' ? 6 : purchase.payment_status === 'processing' ? 5 : purchase.payment_status === 'pending' ? 7 : 1
     setCheckoutStep((current) => ({ ...current, [purchase.id]: step }))
-    if (canPay) void openPaymentOptions(purchase)
   }
 
   const downloadPaymentReceipt = async (purchaseId: string) => {
