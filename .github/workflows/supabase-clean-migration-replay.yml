@@ -245,7 +245,7 @@ jobs:
                    c.relkind::text || '|' || c.relpersistence::text
             from pg_class c
             join pg_namespace n on n.oid = c.relnamespace
-            where n.nspname in ('public', 'private')
+            where n.nspname in ('public', 'private', 'security')
               and c.relkind in ('r', 'p', 'v', 'm', 'f')
             union all
             select 'columns', n.nspname || '.' || c.relname || '.' || a.attname,
@@ -256,7 +256,7 @@ jobs:
             join pg_class c on c.oid = a.attrelid
             join pg_namespace n on n.oid = c.relnamespace
             left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
-            where n.nspname in ('public', 'private')
+            where n.nspname in ('public', 'private', 'security')
               and c.relkind in ('r', 'p')
               and a.attnum > 0 and not a.attisdropped
             union all
@@ -267,7 +267,7 @@ jobs:
             from pg_constraint con
             join pg_class c on c.oid = con.conrelid
             join pg_namespace n on n.oid = c.relnamespace
-            where n.nspname in ('public', 'private')
+            where n.nspname in ('public', 'private', 'security')
             union all
             select 'indexes', n.nspname || '.' || t.relname || '.' || i.relname,
                    concat_ws('|', pg_get_indexdef(i.oid), x.indisvalid::text, x.indisready::text)
@@ -275,7 +275,7 @@ jobs:
             join pg_class i on i.oid = x.indexrelid
             join pg_class t on t.oid = x.indrelid
             join pg_namespace n on n.oid = t.relnamespace
-            where n.nspname in ('public', 'private')
+            where n.nspname in ('public', 'private', 'security')
             union all
             select 'policies', n.nspname || '.' || c.relname || '.' || p.polname,
                    concat_ws('|', p.polcmd::text, p.polpermissive::text,
@@ -287,7 +287,7 @@ jobs:
             from pg_policy p
             join pg_class c on c.oid = p.polrelid
             join pg_namespace n on n.oid = c.relnamespace
-            where n.nspname in ('public', 'private', 'storage', 'realtime')
+            where n.nspname in ('public', 'private', 'security', 'storage', 'realtime')
             union all
             select 'functions', n.nspname || '.' || p.proname || '(' ||
                    pg_get_function_identity_arguments(p.oid) || ')',
@@ -295,20 +295,20 @@ jobs:
                      coalesce(array_to_string(p.proconfig, ','), ''))
             from pg_proc p
             join pg_namespace n on n.oid = p.pronamespace
-            where n.nspname in ('public', 'private') and p.prokind in ('f', 'p')
+            where n.nspname in ('public', 'private', 'security') and p.prokind in ('f', 'p')
             union all
             select 'triggers', n.nspname || '.' || c.relname || '.' || t.tgname,
                    concat_ws('|', pg_get_triggerdef(t.oid, true), t.tgenabled::text)
             from pg_trigger t
             join pg_class c on c.oid = t.tgrelid
             join pg_namespace n on n.oid = c.relnamespace
-            where n.nspname in ('public', 'private') and not t.tgisinternal
+            where n.nspname in ('public', 'private', 'security') and not t.tgisinternal
             union all
             select 'views', n.nspname || '.' || c.relname,
                    pg_get_viewdef(c.oid, true)
             from pg_class c
             join pg_namespace n on n.oid = c.relnamespace
-            where n.nspname in ('public', 'private') and c.relkind in ('v', 'm')
+            where n.nspname in ('public', 'private', 'security') and c.relkind in ('v', 'm')
           )
           select category, count(*) as object_count,
                  md5(coalesce(string_agg(object_key || '|' || definition, E'\\n'
@@ -327,38 +327,38 @@ jobs:
           with objects(category, object_key) as (
             select 'relations', n.nspname || '.' || c.relname
             from pg_class c join pg_namespace n on n.oid=c.relnamespace
-            where n.nspname in ('public','private') and c.relkind in ('r','p','v','m','f')
+            where n.nspname in ('public','private','security') and c.relkind in ('r','p','v','m','f')
             union all
-            select 'columns', n.nspname || '.' || c.relname || '.' || a.attnum::text
+            select 'columns', n.nspname || '.' || c.relname || '.' || a.attname
             from pg_attribute a join pg_class c on c.oid=a.attrelid join pg_namespace n on n.oid=c.relnamespace
-            where n.nspname in ('public','private') and c.relkind in ('r','p') and a.attnum>0 and not a.attisdropped
+            where n.nspname in ('public','private','security') and c.relkind in ('r','p') and a.attnum>0 and not a.attisdropped
             union all
             select 'constraints', n.nspname || '.' || c.relname || '.' || con.conname
             from pg_constraint con join pg_class c on c.oid=con.conrelid join pg_namespace n on n.oid=c.relnamespace
-            where n.nspname in ('public','private')
+            where n.nspname in ('public','private','security')
             union all
             select 'indexes', n.nspname || '.' || t.relname || '.' || i.relname
             from pg_index x join pg_class i on i.oid=x.indexrelid join pg_class t on t.oid=x.indrelid join pg_namespace n on n.oid=t.relnamespace
-            where n.nspname in ('public','private')
+            where n.nspname in ('public','private','security')
             union all
             select 'policies', n.nspname || '.' || c.relname || '.' || p.polname
             from pg_policy p join pg_class c on c.oid=p.polrelid join pg_namespace n on n.oid=c.relnamespace
-            where n.nspname in ('public','private','storage','realtime')
+            where n.nspname in ('public','private','security','storage','realtime')
             union all
             select 'functions', n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')'
             from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-            where n.nspname in ('public','private') and p.prokind in ('f','p')
+            where n.nspname in ('public','private','security') and p.prokind in ('f','p')
             union all
             select 'triggers', n.nspname || '.' || c.relname || '.' || t.tgname
             from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace
-            where n.nspname in ('public','private') and not t.tgisinternal
+            where n.nspname in ('public','private','security') and not t.tgisinternal
             union all
             select 'extensions', e.extname || '@' || n.nspname || ':' || e.extversion
             from pg_extension e join pg_namespace n on n.oid=e.extnamespace
             union all
             select 'views', n.nspname || '.' || c.relname
             from pg_class c join pg_namespace n on n.oid=c.relnamespace
-            where n.nspname in ('public','private') and c.relkind in ('v','m')
+            where n.nspname in ('public','private','security') and c.relkind in ('v','m')
           )
           select jsonb_object_agg(category, object_keys)
           from (
