@@ -397,3 +397,46 @@ A associação por nome não prova equivalência do conteúdo SQL: existem times
 **CI: PASSOU. REPLAY LIMPO: PASSOU. PRODUÇÃO: SAUDÁVEL. CHECKS CATALOGRÁFICOS: ZERO NOS SEIS ITENS INDICADOS.**
 
 Ainda não é tecnicamente correcto declarar “zero divergências absolutas”: o histórico do ledger continua parcialmente não associado, 134 avisos de sobreposição de policies permanecem, há 208 alertas de SECURITY DEFINER (5 anon + 203 authenticated), a protecção de passwords comprometidas está desactivada e `pg_net` permanece numa extensão não relocatable no schema `public`. Estes pontos estão explicitamente registados; não foram escondidos por manipulação do advisor, do ledger ou das permissões.
+
+
+## Actualização de preparação para encerramento — 18-12-2026, 17:04 (hora local)
+
+O plano detalhado e os critérios de fecho foram registados em [SUPABASE_ZERO_BLOCKER_REMEDIATION_PLAN_2026-12-18.md](./SUPABASE_ZERO_BLOCKER_REMEDIATION_PLAN_2026-12-18.md).
+
+### Baseline confirmada no HEAD `dbc822dd4061101811c25eee2f90d7dba4732ee2`
+
+- CI `50330109070`: **success**.
+- Replay limpo `50330109122`: **success**.
+- Supabase `ACTIVE_HEALTHY`, PostgreSQL `17.6.1.005`.
+- Advisor crítico: 0 findings; checks de security, performance e health completos.
+
+### Contagens recalculadas
+
+A listagem paginada do directório da `main` foi deduplicada por nome de ficheiro (a API devolveu a mesma listagem em cada página). Resultado: 389 ficheiros SQL únicos. O ledger remoto contém 393 entradas.
+
+| Métrica | Valor |
+|---|---:|
+| Associação por versão exacta | 165 |
+| Associação adicional por nome exacto | 74 |
+| Entradas remotas sem associação directa | 154 |
+| — nome vazio | 63 |
+| — nome UUID | 2 |
+| — nome legível sem ficheiro correspondente | 89 |
+| Ficheiros locais sem associação directa | 150 |
+
+Estes valores substituem snapshots anteriores. Associação nominal não prova equivalência do SQL; a comparação de conteúdo/efeitos continua obrigatória.
+
+### Advisors e objectos internos
+
+- Multiple permissive policies: 134 policies em 42 grupos (34 grupos `public`, 8 grupos `storage`), 92 policies acima de uma por grupo. São regras de autorização distintas e precisam de consolidação com equivalência lógica e testes por actor.
+- SECURITY DEFINER: 203 funções executáveis por `authenticated`, 5 por `anon`; 346 funções SECURITY DEFINER em `public` no total, das quais 81 ligadas a triggers.
+- Triagem adicional: 13 funções authenticated sem marcador directo óbvio de `auth.uid()`/guard foram inspeccionadas; as definições incluem wrappers/delegações, leituras limitadas e fail-closed. Isto não substitui testes funcionais de cada contrato.
+- Leaked Password Protection: 1 warning; endpoint Management API documentado, mas não existe acção de configuração Auth na integração disponível nesta sessão.
+- `pg_net`: versão `0.19.5`, schema `public`, `extrelocatable=false`, 28 objectos dependentes registados; não mover/desinstalar sem procedimento suportado.
+- Constraint `realtime.messages.messages_payload_exclusive`: única constraint `NOT VALID` encontrada, em tabela interna do Realtime; zero constraints não validadas em `public`.
+
+### Alterações desta preparação
+
+Foi criado o plano de remediação em `docs/ops/SUPABASE_ZERO_BLOCKER_REMEDIATION_PLAN_2026-12-18.md`. Nenhuma alteração de schema foi aplicada nesta preparação. A última migration de produção continua a ser `20261218154506_remove_duplicate_public_avatar_storage_read_policy.sql`.
+
+**Estado:** CI e replay aprovados; produção saudável; remediação dos avisos e reconciliação histórica ainda por executar. Não declarar zero absoluto enquanto os gates do plano não estiverem comprovados.
