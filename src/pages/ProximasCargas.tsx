@@ -925,37 +925,41 @@ const ProximasCargas = () => {
     }
     setBusyId(load.id);
     try {
-      let originPoint: FreightCoordinate | null =
-        load.origin_lat != null && load.origin_lng != null &&
-        Number.isFinite(load.origin_lat) && Number.isFinite(load.origin_lng) &&
-        Math.abs(load.origin_lat) <= 90 && Math.abs(load.origin_lng) <= 180
-          ? [load.origin_lat, load.origin_lng]
-          : null;
-      let destinationPoint: FreightCoordinate | null =
-        load.destination_lat != null && load.destination_lng != null &&
-        Number.isFinite(load.destination_lat) && Number.isFinite(load.destination_lng) &&
-        Math.abs(load.destination_lat) <= 90 && Math.abs(load.destination_lng) <= 180
-          ? [load.destination_lat, load.destination_lng]
-          : null;
-      let destinationText = load.destination_label?.trim() || '';
+      // Never calculate a quote from the card's potentially stale React state.
+      // Re-read the canonical freight load and the buyer's confirmed delivery point.
+      const { data: latestLoad, error: latestLoadError } = await supabase
+        .from('freight_loads')
+        .select('id,pre_order_id,origin_label,destination_label,origin_lat,origin_lng,destination_lat,destination_lng')
+        .eq('id', load.id)
+        .maybeSingle();
+      if (latestLoadError) throw latestLoadError;
+      if (!latestLoad) throw new Error('Esta carga já não está disponível. Actualiza a lista antes de propor o transporte.');
 
-      // Recover the buyer's original delivery details before geocoding, without asking the driver to fix the map.
-      if (load.pre_order_id && (!destinationPoint || !destinationText)) {
+      const validAngolaPoint = (latitude: unknown, longitude: unknown): FreightCoordinate | null => {
+        const lat = Number(latitude);
+        const lng = Number(longitude);
+        if (latitude == null || longitude == null || !Number.isFinite(lat) || !Number.isFinite(lng) ||
+            lat < -18.5 || lat > -4.2 || lng < 11.4 || lng > 24.2) return null;
+        return [lat, lng];
+      };
+
+      let originPoint = validAngolaPoint(latestLoad.origin_lat, latestLoad.origin_lng);
+      let destinationPoint = validAngolaPoint(latestLoad.destination_lat, latestLoad.destination_lng);
+      let resolvedOriginLabel = String(latestLoad.origin_label || '').trim();
+      let destinationText = String(latestLoad.destination_label || '').trim();
+
+      // The buyer's confirmed destination is authoritative over a stale freight-load snapshot.
+      if (latestLoad.pre_order_id) {
         const { data, error } = await supabase
           .from('pre_orders')
           .select('location,destination_lat,destination_lng')
-          .eq('id', load.pre_order_id)
+          .eq('id', latestLoad.pre_order_id)
           .maybeSingle();
         if (error) throw error;
         if (data) {
           if (typeof data.location === 'string' && data.location.trim()) destinationText = data.location.trim();
-          const latitude = Number(data.destination_lat);
-          const longitude = Number(data.destination_lng);
-          if (data.destination_lat != null && data.destination_lng != null &&
-              Number.isFinite(latitude) && Number.isFinite(longitude) &&
-              Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180) {
-            destinationPoint = [latitude, longitude];
-          }
+          const buyerDestination = validAngolaPoint(data.destination_lat, data.destination_lng);
+          if (buyerDestination) destinationPoint = buyerDestination;
         }
       }
 
@@ -976,7 +980,6 @@ const ProximasCargas = () => {
         return { point: [Number(item.lat), Number(item.lon)], label: String(item.display_name).trim() };
       };
 
-      let resolvedOriginLabel = load.origin_label?.trim() || '';
       if (!originPoint) {
         const resolved = await geocodeLabel(resolvedOriginLabel);
         if (resolved) {
@@ -1004,7 +1007,23 @@ const ProximasCargas = () => {
       if (!quotePickupDate || !quotePickupTime || Number.isNaN(pickupStart.getTime()) || pickupStart.getTime() < Date.now() + 15 * 60 * 1000 || pickupStart.getTime() > Date.now() + 180 * 24 * 60 * 60 * 1000) {
         throw new Error('Escolhe uma data e hora de recolha futura, entre 15 minutos e 180 dias.');
       }
+      const [originLat, originLng] = originPoint;
+      const [destinationLat, destinationLng] = destinationPoint;
+      const toRadians = (degrees: number) => degrees * Math.PI / 180;
+      const deltaLat = toRadians(destinationLat - originLat);
+      const deltaLng = toRadians(destinationLng - originLng);
+      const haversineA = Math.sin(deltaLat / 2) ** 2 +
+        Math.cos(toRadians(originLat)) * Math.cos(toRadians(destinationLat)) * Math.sin(deltaLng / 2) ** 2;
+      const straightLineKm = 6371 * 2 * Math.atan2(Math.sqrt(haversineA), Math.sqrt(1 - haversineA));
+      if (!Number.isFinite(straightLineKm) || straightLineKm < 0.1) {
+        throw new Error('A origem e o destino desta carga estão praticamente no mesmo ponto GPS. A proposta foi bloqueada para evitar um preço de transporte incorrecto. Corrige as coordenadas da carga.');
+      }
+
       const route = await calculateFreightRoute(originPoint, destinationPoint);
+      if (!Number.isFinite(route.distanceKm) || route.distanceKm <= 0 ||
+          !Number.isFinite(route.durationMinutes) || route.durationMinutes <= 0) {
+        throw new Error('O serviço de rotas não devolveu uma distância e duração rodoviária válidas. A proposta não foi enviada.');
+      }
       if (route.originSnapDistanceKm > 25 || route.destinationSnapDistanceKm > 25) {
         throw new Error('A estrada mais próxima está a mais de 25 km de um dos pontos GPS. Corrija a localização da recolha ou do destino antes de enviar a proposta.');
       }
