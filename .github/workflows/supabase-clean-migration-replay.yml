@@ -49,6 +49,49 @@ jobs:
       - name: Replay every migration against an empty database
         run: supabase db reset
 
+      - name: Verify public schema security invariants after clean replay
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          do $check$
+          begin
+            if exists (
+              select 1
+              from pg_policies
+              where schemaname = 'public'
+              group by schemaname, tablename, roles, cmd, permissive
+              having count(*) > 1
+            ) then
+              raise exception 'Overlapping permissive public RLS policies detected';
+            end if;
+
+            if exists (
+              select 1
+              from pg_proc p
+              where p.pronamespace = 'public'::regnamespace
+                and p.prosecdef
+                and has_function_privilege('anon', p.oid, 'EXECUTE')
+            ) then
+              raise exception 'Public SECURITY DEFINER function executable by anon detected';
+            end if;
+
+            if exists (
+              select 1
+              from pg_proc p
+              where p.pronamespace = 'public'::regnamespace
+                and p.prosecdef
+                and not exists (
+                  select 1 from unnest(coalesce(p.proconfig, '{}'::text[])) cfg
+                  where cfg like 'search_path=%'
+                )
+            ) then
+              raise exception 'Public SECURITY DEFINER function without fixed search_path detected';
+            end if;
+          end;
+          $check$;
+          SQL
+
       - name: Verify shared administrative approval event ledger
         run: |
           set -euo pipefail
