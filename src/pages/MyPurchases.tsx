@@ -388,10 +388,14 @@ export default function MyPurchases() {
         description: 'Revê o preço e a janela de recolha nas tuas compras para aceitar ou recusar.',
       })
     } else if (newlyApproved.length > 0) {
+      const confirmedPurchaseId = newlyApproved[newlyApproved.length - 1].pre_order_id
       setActiveTab('aceites')
+      setOpenPurchaseId(confirmedPurchaseId)
+      setCheckoutStep((current) => ({ ...current, [confirmedPurchaseId]: 2 }))
+      checkoutFreightRefreshStarted.current.delete(confirmedPurchaseId)
       toast({
-        title: 'Transporte confirmado',
-        description: 'O fornecedor aprovou a proposta. O motorista foi atribuído e as condições de pagamento podem ser consultadas.',
+        title: 'Transporte confirmado · pagamento disponível',
+        description: 'O fornecedor aprovou a proposta e o motorista foi atribuído. Abre-se agora o resumo do valor total para escolheres um meio de pagamento AgriLink.',
       })
     } else if (newlySelected.length > 0) {
       setActiveTab(pending.length > 0 ? 'propostas_recebidas' : 'a_aguardar_fornecedor')
