@@ -16,8 +16,8 @@ BEGIN
     SELECT schemaname, tablename, policyname, permissive, roles, cmd, qual, with_check
     FROM pg_policies
     WHERE schemaname = 'public'
-      AND (coalesce(qual, '') || ' ' || coalesce(with_check, '')) ~* 'auth\\.uid\\s*\\('
-      AND (coalesce(qual, '') || ' ' || coalesce(with_check, '')) !~* '\\(\\s*select\\s+auth\\.uid\\s*\\('
+      AND (coalesce(qual, '') || ' ' || coalesce(with_check, '')) ~* 'auth\.uid\s*\('
+      AND (coalesce(qual, '') || ' ' || coalesce(with_check, '')) !~* '\(\s*select\s+auth\.uid\s*\('
     ORDER BY tablename, policyname
   LOOP
     SELECT string_agg(quote_ident(role_name::text), ', ' ORDER BY role_name::text)
@@ -25,9 +25,9 @@ BEGIN
     FROM unnest(p.roles) AS role_name;
 
     v_qual := CASE WHEN p.qual IS NULL THEN NULL
-      ELSE regexp_replace(p.qual, 'auth\\.uid\\s*\\(\\s*\\)', '(select auth.uid())', 'gi') END;
+      ELSE regexp_replace(p.qual, 'auth\.uid\s*\(\s*\)', '(select auth.uid())', 'gi') END;
     v_check := CASE WHEN p.with_check IS NULL THEN NULL
-      ELSE regexp_replace(p.with_check, 'auth\\.uid\\s*\\(\\s*\\)', '(select auth.uid())', 'gi') END;
+      ELSE regexp_replace(p.with_check, 'auth\.uid\s*\(\s*\)', '(select auth.uid())', 'gi') END;
 
     EXECUTE format('DROP POLICY %I ON %I.%I', p.policyname, p.schemaname, p.tablename);
 
