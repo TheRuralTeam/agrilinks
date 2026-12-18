@@ -581,3 +581,47 @@ form input[type='submit'] {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+
+/* AgriLink admin experience — scoped refinements */
+@layer components {
+  .admin-nav-group {
+    display: grid;
+    gap: 3px;
+    margin-bottom: 1.25rem;
+  }
+
+  .admin-nav-label {
+    padding: 0.25rem 0.75rem 0.4rem;
+    color: var(--agri-text-disabled);
+    font-size: 0.625rem;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    line-height: 1.2;
+    text-transform: uppercase;
+  }
+
+  .admin-sidebar-nav {
+    scrollbar-width: thin;
+    scrollbar-color: var(--agri-border-strong) transparent;
+  }
+
+  .admin-sidebar-item {
+    min-height: var(--agri-touch-target);
+  }
+
+  .admin-topbar {
+    box-shadow: 0 1px 0 rgba(30, 42, 36, 0.02);
+  }
+
+  .admin-main {
+    min-height: calc(100vh - 76px);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .admin-sidebar-item,
+    .admin-topbar {
+      transition: none !important;
+    }
+  }
+}
