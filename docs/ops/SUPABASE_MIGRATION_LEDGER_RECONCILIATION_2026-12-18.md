@@ -205,3 +205,30 @@ Todas as cinco têm `SECURITY DEFINER` e `search_path = ''`; a exposição a `an
 As ferramentas ligadas nesta sessão permitem consultas SQL e migrations, mas não fornecem exportação binária de Storage, export lógico completo com checksum nem um ambiente de restauro isolado. Um `restore_project` actua sobre o projecto e não é um teste isolado seguro. Não foi iniciado qualquer restauro destrutivo. Para encerrar este gate é necessário produzir/exportar backups fora da base e executar o restauro num ambiente isolado com verificação de checksums e ficheiros Storage.
 
 **Decisão desta auditoria:** não foram aplicadas alterações especulativas para silenciar advisors. A migration de stock e a activação RLS já aplicadas continuam válidas; os bloqueios restantes estão agora quantificados e classificados. Estado: `PARTIAL — histórico remoto sem SQL recuperável, revisão completa de RPCs/policies/índices, configuração Auth e backup/restore ainda exigem fontes/ambiente que não estão disponíveis nesta sessão`.
+
+
+## Investigação adicional do histórico Git — 18-12-2026
+
+Foi consultado o histórico completo disponível para `main/supabase/migrations` (16 páginas de histórico). O commit inicial do repositório é de **2025-11-06**. O ledger remoto começa em **2025-10-22**; por isso, as 11 entradas sem nome anteriores a 2025-11-06 antecedem a existência deste repositório e não podem ser recuperadas a partir do seu histórico Git. Não foram tratadas como migrations por aplicar.
+
+A pesquisa também confirmou que o histórico Git conserva SQL de alguns ficheiros removidos/renomeados (por exemplo, a migration antiga de revisão de cartas), mas estes são versões históricas substituídas. Reintroduzi-los no conjunto activo criaria risco de duplicação e de replay divergente; não foram restaurados como migrations activas.
+
+Para os 20 registos remotos de 17/12 listados acima, a pesquisa de commits e do histórico de migrations não recuperou os respectivos ficheiros SQL originais. A pesquisa por identificadores individuais também não encontrou commits correspondentes para a maioria; uma correspondência ampla encontrada para um identificador apontava para um commit agregador sem prova de que o SQL em falta estivesse presente. Estes 20 registos continuam, portanto, sem fonte histórica verificável em `main`. Não foi criada uma migration vazia nem foi alterado o ledger para os fazer desaparecer.
+
+O ledger actual contém **386 entradas**; a primeira versão continua a ser `20251022110852` e as duas últimas são `20261218144710` e `20261218145447`. A branch `main` contém **382 ficheiros SQL** e o replay limpo dos 382 ficheiros já foi aprovado no commit `d13ca2bc2ac151fb322b50af80901befc474bfae`, juntamente com CI e CodeQL. Este replay valida a cadeia versionada actual, mas não substitui os SQL históricos ausentes nem prova equivalência byte-a-byte com cada entrada antiga do ledger.
+
+### Estado actual dos checks Supabase
+
+Consulta mais recente de `get_issues` (18-12-2026):
+
+- **0 issues críticas**; checks de segurança, desempenho e saúde concluídos.
+- Avisos de segurança: 5 funções `SECURITY DEFINER` executáveis por `anon`, 203 executáveis por `authenticated`, protecção de passwords comprometidas desactivada e uma extensão no schema `public`.
+- Avisos de desempenho: 145 policies com avaliação RLS não optimizada e 170 ocorrências de policies permissivas sobrepostas.
+
+As cinco funções expostas a `anon` já foram inspeccionadas individualmente e mantidas por implementarem endpoints públicos validados. As 203 funções autenticadas ainda precisam de classificação por função/contrato; não foi feita revogação em massa. A configuração de passwords comprometidas não é alterável por migration SQL e a conexão de gestão disponível não expõe uma operação para a activar. As policies de desempenho também não foram alteradas em lote, para evitar mudanças inadvertidas de autorização.
+
+### Decisão e trabalho restante
+
+A investigação Git não removeu o bloqueio da reconciliação histórica. A base de dados e a branch estão operacionais e o replay limpo está aprovado, mas **não é possível certificar equivalência histórica total** com os artefactos disponíveis. Para fechar esse último bloco é necessário obter uma fonte externa dos SQL históricos de 17/12 e dos artefactos anteriores à criação do repositório, ou aceitar formalmente que essas versões não serão reproduzidas e fazer uma reconciliação forward-only baseada numa comparação completa do schema e dos contratos actuais.
+
+Não houve alteração de dados de negócio, execução de migrations adicionais, `migration repair`, revogação de permissões em massa, alteração da configuração Auth ou deployment Vercel nesta investigação.
