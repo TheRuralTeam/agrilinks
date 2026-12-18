@@ -304,6 +304,11 @@ CREATE TABLE IF NOT EXISTS public.user_connections (
   CONSTRAINT user_connections_viewer_id_fkey FOREIGN KEY (viewer_id) REFERENCES auth.users(id) ON DELETE CASCADE
 );
 
+-- Restore auth-provider metadata columns required by the production auth sync trigger.
+ALTER TABLE public.users
+  ADD COLUMN IF NOT EXISTS auth_provider text,
+  ADD COLUMN IF NOT EXISTS email_provider text;
+
 -- Restore verified indexes.
 CREATE UNIQUE INDEX IF NOT EXISTS p2p_beneficiary_application_private_pkey ON private.p2p_beneficiary_application_private USING btree (application_id);
 CREATE INDEX IF NOT EXISTS api_rate_limits_updated_at_idx ON public.api_rate_limits USING btree (updated_at);
