@@ -9,6 +9,7 @@ export interface MarketplaceJourneyState {
   orderAccepted: boolean;
   paymentConfirmed: boolean;
   pickupReady: boolean;
+  driverArrived: boolean;
   supplierHandover: boolean;
   driverPickup: boolean;
   inTransit: boolean;
@@ -32,10 +33,11 @@ interface Props {
 const steps = [
   { key: 'orderAccepted', title: 'Pedido e condições', detail: 'O pedido e as condições comerciais são registados.', icon: Package },
   { key: 'paymentConfirmed', title: 'Confirmação financeira', detail: 'A AgriLink confirma o crédito de forma independente. O comprovativo do comprador, por si só, não confirma o recebimento.', icon: Wallet },
-  { key: 'pickupReady', title: 'Preparação para recolha', detail: 'A recolha só avança quando as condições financeiras e logísticas permitem.', icon: ClipboardCheck },
-  { key: 'supplierHandover', title: 'Entrega ao motorista', detail: 'O fornecedor regista a entrega da carga; o motorista confirma a recepção separadamente.', icon: Package },
-  { key: 'driverPickup', title: 'Recolha confirmada', detail: 'O motorista confirma a carga recebida antes de iniciar o transporte.', icon: Truck },
-  { key: 'inTransit', title: 'Transporte', detail: 'O percurso decorre com actualizações de localização quando disponíveis.', icon: MapPin },
+  { key: 'pickupReady', title: 'Condições para recolha', detail: 'O pagamento, a proposta de transporte e o veículo têm de estar validados antes da recolha.', icon: ClipboardCheck },
+  { key: 'driverArrived', title: 'Motorista no ponto de recolha', detail: 'O motorista regista a chegada ao local. Só depois desta confirmação o fornecedor pode emitir a nota de entrega.', icon: MapPin },
+  { key: 'supplierHandover', title: 'Fornecedor entrega a carga', detail: 'O fornecedor regista a quantidade, o estado, a fotografia e a sua assinatura na nota de entrega.', icon: Package },
+  { key: 'driverPickup', title: 'Motorista confirma recepção', detail: 'O motorista confirma na própria conta que recebeu a carga e a respectiva nota. Esta confirmação inicia o transporte.', icon: Truck },
+  { key: 'inTransit', title: 'Transporte iniciado', detail: 'A carga está sob custódia do motorista e o transporte decorre com actualizações de localização quando disponíveis.', icon: MapPin },
   { key: 'deliveryEvidence', title: 'Prova de entrega', detail: 'O motorista submete evidência de entrega com identificação e registos exigidos.', icon: ShieldCheck },
   { key: 'buyerReceipt', title: 'Recepção do comprador', detail: 'Só o comprador confirma a recepção final. Esta confirmação não é substituída pelo fornecedor ou motorista.', icon: CheckCircle2 },
 ] as const;
