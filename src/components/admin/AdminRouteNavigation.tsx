@@ -7,14 +7,34 @@ import {
   Star, Truck, Users, WalletCards, X, Megaphone,
 } from "lucide-react";
 import { Button } from "../components/ui/button";
+import { supabase } from "../integrations/supabase/client";
 import agrilinkLogo from "../assets/agrilink-logo.png";
 
 type AdminPermission = "manage_users" | "manage_products" | "manage_orders" | "manage_support" | "manage_sourcing" | "view_analytics" | "manage_admins" | "manage_payments";
 
 const AdminRouteNavigation = ({ children }: { children: React.ReactNode }) => {
   const location = useLocation();
-  const { isRootAdmin, isSuperRoot, isSupportAgent, hasPermission } = useAuth();
+  const { user, isRootAdmin, isSuperRoot, isSupportAgent, hasPermission } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [canViewFinance, setCanViewFinance] = useState(false);
+  React.useEffect(() => {
+    let active = true;
+    if (!user) {
+      setCanViewFinance(false);
+      return;
+    }
+    void (async () => {
+      const { data, error } = await (supabase as any).rpc("get_admin_finance_access");
+      if (!active) return;
+      if (error) {
+        setCanViewFinance(false);
+        return;
+      }
+      const access = Array.isArray(data) ? data[0] : data;
+      setCanViewFinance(Boolean(access?.can_view));
+    })();
+    return () => { active = false; };
+  }, [user?.id]);
   const showNavigation = location.pathname.startsWith("/admindashboard/") || location.pathname === "/admin-password-resets";
   if (!showNavigation) return <>{children}</>;
   const allowed = (permission: AdminPermission) => hasPermission(permission) || isRootAdmin || isSuperRoot;
@@ -44,7 +64,7 @@ const AdminRouteNavigation = ({ children }: { children: React.ReactNode }) => {
     {
       title: "Financeiro",
       links: [
-        { label: "Financeiro", path: "/admindashboard?tab=finance", icon: Landmark, show: allowed("manage_payments") },
+        { label: "Financeiro", path: "/admindashboard?tab=finance", icon: Landmark, show: canViewFinance || allowed("manage_payments") },
         { label: "Operações financeiras", path: "/admindashboard/financas", icon: WalletCards, show: allowed("manage_payments") },
         { label: "Contas AgriLink", path: "/admindashboard/contas-agrilink", icon: Landmark, show: allowed("manage_payments") },
         { label: "Reconciliação de pagamentos", path: "/admindashboard/reconciliacao-pagamentos", icon: CreditCard, show: allowed("manage_payments") },
