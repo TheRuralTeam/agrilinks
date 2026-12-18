@@ -2106,8 +2106,10 @@ const ProximasCargas = () => {
                   <section style={{ marginTop: 14, display: 'grid', gap: 10, padding: 12, border: `1px solid ${T.rule}`, borderRadius: 12, background: T.canvas }}>
                     {quoteDraftLoadId !== load.id ? (
                       <>
-                        {load.driver_quote_status === 'rejected' && load.driver_offered_price != null && (
-                          <p style={{ margin: 0, fontSize: 12, color: T.danger }}>A proposta anterior de {money(load.driver_offered_price, load.currency)} foi recusada. Podes rever o preço e enviar outra proposta.</p>
+                        {(myFreightProposals[load.id]?.status === 'rejected' || load.driver_quote_status === 'rejected') && (
+                          <p style={{ margin: 0, fontSize: 12, color: T.danger }}>
+                            A proposta anterior{myFreightProposals[load.id]?.price != null ? ' de ' + money(myFreightProposals[load.id].price, load.currency) : load.driver_offered_price != null ? ' de ' + money(load.driver_offered_price, load.currency) : ''} foi recusada. A carga continua disponível; revê as condições e envia uma nova proposta se ainda tiveres interesse.
+                          </p>
                         )}
                         <button
                           type="button"
