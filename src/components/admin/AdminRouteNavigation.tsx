@@ -17,9 +17,10 @@ const AdminRouteNavigation = ({ children }: { children: React.ReactNode }) => {
   const { user, isRootAdmin, isSuperRoot, isSupportAgent, hasPermission } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [canViewFinance, setCanViewFinance] = useState(false);
+  const showNavigation = location.pathname.startsWith("/admindashboard/") || location.pathname === "/admin-password-resets";
   React.useEffect(() => {
     let active = true;
-    if (!user) {
+    if (!showNavigation || !user) {
       setCanViewFinance(false);
       return;
     }
@@ -34,8 +35,7 @@ const AdminRouteNavigation = ({ children }: { children: React.ReactNode }) => {
       setCanViewFinance(Boolean(access?.can_view));
     })();
     return () => { active = false; };
-  }, [user?.id]);
-  const showNavigation = location.pathname.startsWith("/admindashboard/") || location.pathname === "/admin-password-resets";
+  }, [user?.id, showNavigation]);
   if (!showNavigation) return <>{children}</>;
   const allowed = (permission: AdminPermission) => hasPermission(permission) || isRootAdmin || isSuperRoot;
   const active = (path: string) => location.pathname === path;
@@ -106,7 +106,7 @@ const AdminRouteNavigation = ({ children }: { children: React.ReactNode }) => {
                 {visible.map((item) => {
                   const Icon = item.icon;
                   const [path, search] = item.path.split("?");
-                  const isActive = active(path) && (search ? location.search === `?${search}` : true);
+                  const isActive = active(path) && (search ? location.search === `?${search}` : path === "/admindashboard" ? location.search === "" : true);
                   return <Link key={item.path} to={item.path} onClick={() => setMenuOpen(false)} aria-current={isActive ? "page" : undefined}
                     className={`flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#477A4B] ${isActive ? "bg-[#E7EFE5] text-[#245B35]" : "text-[#526157] hover:bg-[#EEF2EA] hover:text-[#1E2A24]"}`}>
                     <Icon className="h-4 w-4 shrink-0" /><span>{item.label}</span>
