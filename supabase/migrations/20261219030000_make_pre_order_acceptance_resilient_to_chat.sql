@@ -20,8 +20,7 @@ BEGIN
   END IF;
 
   BEGIN
-    SELECT p.user_id
-      INTO v_supplier_id
+    SELECT p.user_id INTO v_supplier_id
     FROM public.products AS p
     WHERE p.id = NEW.product_id;
 
@@ -30,16 +29,13 @@ BEGIN
         USING ERRCODE = '23514';
     END IF;
 
-    v_low := pg_catalog.least(NEW.user_id, v_supplier_id);
-    v_high := pg_catalog.greatest(NEW.user_id, v_supplier_id);
+    v_low := LEAST(NEW.user_id, v_supplier_id);
+    v_high := GREATEST(NEW.user_id, v_supplier_id);
     v_pair_key := v_low::text || ':' || v_high::text;
 
-    PERFORM pg_catalog.pg_advisory_xact_lock(
-      pg_catalog.hashtextextended(v_pair_key, 0)
-    );
+    PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_pair_key, 0));
 
-    SELECT c.id
-      INTO v_conversation_id
+    SELECT c.id INTO v_conversation_id
     FROM public.conversations AS c
     WHERE
       (c.user_id = v_low AND c.participant_id = v_high)
@@ -47,8 +43,7 @@ BEGIN
       OR (c.user_id = v_low AND c.peer_user_id = v_high)
       OR (c.user_id = v_high AND c.peer_user_id = v_low)
       OR EXISTS (
-        SELECT 1
-        FROM public.messages AS m
+        SELECT 1 FROM public.messages AS m
         WHERE m.conversation_id = c.id
           AND (
             (m.sender_id = v_low AND m.receiver_id = v_high)
@@ -62,9 +57,7 @@ BEGIN
       INSERT INTO public.conversations (
         user_id, participant_id, peer_user_id, title, last_timestamp, unread_count
       )
-      VALUES (
-        v_low, v_high, v_high, 'Conversa', pg_catalog.now(), 0
-      )
+      VALUES (v_low, v_high, v_high, 'Conversa', pg_catalog.now(), 0)
       RETURNING id INTO v_conversation_id;
     END IF;
   EXCEPTION WHEN OTHERS THEN
