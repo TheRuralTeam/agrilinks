@@ -1475,36 +1475,6 @@ const Profile = () => {
     }
   };
 
-  const respondToFreightProposal = async (proposalId: string, approved: boolean) => {
-    if (!user?.id) {
-      requireAuth('responder à proposta de transporte seleccionada');
-      return;
-    }
-    setFreightQuoteBusyId(proposalId);
-    try {
-      const { error } = await supabase.rpc('respond_to_freight_proposal', {
-        p_proposal_id: proposalId,
-        p_approved: approved,
-      });
-      if (error) throw error;
-      toast({
-        title: approved ? 'Atribuição aprovada e motorista confirmado.' : 'Proposta recusada.',
-        description: approved
-          ? 'O motorista e o veículo foram atribuídos. A confirmação financeira continua independente.'
-          : 'O comprador pode agora seleccionar outra proposta.',
-      });
-      await Promise.all([fetchBuyerFreightQuotes(), fetchSupplierFreightProposals()]);
-    } catch (error: any) {
-      toast({
-        title: 'Não foi possível responder à proposta',
-        description: error.message,
-        variant: 'destructive',
-      } as any);
-    } finally {
-      setFreightQuoteBusyId(null);
-    }
-  };
-
   const submitSourcingRequest = async () => {
     if (!user) {
       requireAuth('enviar um pedido de sourcing');
@@ -3751,25 +3721,9 @@ const Profile = () => {
                           </div>
                         </div>
                         {proposal.status === 'selected' && (
-                          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 13, flexWrap: 'wrap' }}>
-                            <IconBtn
-                              icon={<Trash2 size={13} strokeWidth={1.75} />}
-                              title={freightQuoteBusyId === proposal.id ? 'A processar…' : 'Recusar proposta'}
-                              danger
-                              onClick={() => {
-                                if (freightQuoteBusyId !== proposal.id)
-                                  void respondToFreightProposal(proposal.id, false);
-                              }}
-                            />
-                            <IconBtn
-                              icon={<CheckCircle size={13} strokeWidth={1.75} />}
-                              title={freightQuoteBusyId === proposal.id ? 'A processar…' : 'Aprovar e atribuir motorista'}
-                              onClick={() => {
-                                if (freightQuoteBusyId !== proposal.id)
-                                  void respondToFreightProposal(proposal.id, true);
-                              }}
-                            />
-                          </div>
+                          <p style={{ margin: '10px 0 0', fontSize: 11, color: T.muted }}>
+                            O comprador está a concluir a selecção. A atribuição do motorista não depende de aprovação do fornecedor.
+                          </p>
                         )}
                         <p style={{ margin: '10px 0 0', fontSize: 11, color: T.muted }}>
                           {proposal.status === 'selected'
