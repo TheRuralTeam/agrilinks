@@ -411,6 +411,7 @@ const ProximasCargas = () => {
           orderAccepted: row.order_accepted === true,
           paymentConfirmed: row.payment_confirmed === true,
           pickupReady: row.pickup_ready === true,
+          driverArrived: row.driver_arrived === true,
           supplierHandover: row.supplier_handover === true,
           driverPickup: row.driver_pickup === true,
           inTransit: row.in_transit === true,
@@ -419,7 +420,7 @@ const ProximasCargas = () => {
         }])
       );
       setLoads(allLoads.map(load => ({ ...load, payment_status: paymentStatusByLoadId.get(load.id) ?? null, journeyState: journeyByLoadId.get(load.id) ?? {
-        orderAccepted: false, paymentConfirmed: false, pickupReady: false, supplierHandover: false,
+        orderAccepted: false, paymentConfirmed: false, pickupReady: false, driverArrived: false, supplierHandover: false,
         driverPickup: false, inTransit: false, deliveryEvidence: false, buyerReceipt: false,
       } })));
     } catch (e: any) {
@@ -2370,7 +2371,7 @@ const ProximasCargas = () => {
       {journeyLoadId && (() => {
         const load = loads.find(item => item.id === journeyLoadId);
         if (!load) return null;
-        const journeyState = load.journeyState ?? { orderAccepted: false, paymentConfirmed: false, pickupReady: false, supplierHandover: false, driverPickup: false, inTransit: false, deliveryEvidence: false, buyerReceipt: false };
+        const journeyState = load.journeyState ?? { orderAccepted: false, paymentConfirmed: false, pickupReady: false, driverArrived: false, supplierHandover: false, driverPickup: false, inTransit: false, deliveryEvidence: false, buyerReceipt: false };
         return <MarketplaceJourneyDialog
           open
           onOpenChange={open => { if (!open) setJourneyLoadId(null); }}
