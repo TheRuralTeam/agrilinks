@@ -2382,6 +2382,7 @@ const ProximasCargas = () => {
           reference={`Carga ${load.id.slice(0, 8)} · ${Number(load.weight_kg).toLocaleString('pt-AO')} kg`}
           status={STATUS_LABEL[load.status] || load.status}
           state={journeyState}
+          paymentStatus={load.payment_status}
         >
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">O motorista pode aceitar a carga, confirmar a recolha e submeter a prova de entrega. A confirmação bancária é independente; a recepção final só pode ser confirmada pelo comprador.</p>
