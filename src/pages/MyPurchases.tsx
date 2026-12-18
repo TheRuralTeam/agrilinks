@@ -725,7 +725,7 @@ export default function MyPurchases() {
             </CardContent></Card>
           ) : (
           <div className="space-y-4">
-          {purchases.filter((purchase) => purchaseGroup(purchase,freightProposals) === activeTab).map((purchase) => {
+          {purchases.filter((purchase) => purchaseGroup(purchase,freightProposals) === activeTab || purchase.id === openPurchaseId).map((purchase) => {
             const state = checkout[purchase.id]
             const draft = paymentDrafts[purchase.id]
             const receipt = receiptStates[purchase.id]
