@@ -7962,7 +7962,7 @@ export type Database = {
           p_logistics_access: string
           p_min_order_quantity: number
           p_municipality_id: string
-          p_package_weight_kg: number
+          p_package_weight_kg: number | null
           p_packaging_type: string
           p_price: number
           p_product_condition: string
@@ -9266,14 +9266,14 @@ export type Database = {
       }
       record_freight_load_location_sample: {
         Args: {
-          p_accuracy_m: number
+          p_accuracy_m: number | null
           p_freight_load_id: string
-          p_heading_deg: number
+          p_heading_deg: number | null
           p_latitude: number
           p_longitude: number
           p_sample_id: string
           p_sampled_at: string
-          p_speed_mps: number
+          p_speed_mps: number | null
         }
         Returns: string
       }
