@@ -280,8 +280,8 @@ jobs:
             select 'policies', n.nspname || '.' || c.relname || '.' || p.polname,
                    concat_ws('|', p.polcmd::text, p.polpermissive::text,
                      (select string_agg(r.rolname, ',' order by r.rolname)
-                      from unnest(p.polroles) role_id
-                      join pg_roles r on r.oid = role_id),
+                      from unnest(p.polroles) as role_ids(role_oid)
+                      join pg_roles r on r.oid = role_ids.role_oid),
                      coalesce(pg_get_expr(p.polqual, p.polrelid), ''),
                      coalesce(pg_get_expr(p.polwithcheck, p.polrelid), ''))
             from pg_policy p
@@ -295,7 +295,7 @@ jobs:
                      coalesce(array_to_string(p.proconfig, ','), ''))
             from pg_proc p
             join pg_namespace n on n.oid = p.pronamespace
-            where n.nspname in ('public', 'private')
+            where n.nspname in ('public', 'private') and p.prokind in ('f', 'p')
             union all
             select 'triggers', n.nspname || '.' || c.relname || '.' || t.tgname,
                    concat_ws('|', pg_get_triggerdef(t.oid, true), t.tgenabled::text)
