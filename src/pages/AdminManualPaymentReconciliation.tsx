@@ -109,28 +109,10 @@ export default function AdminManualPaymentReconciliation() {
     }
   };
 
-  const startReview = async (payment: PendingPayment) => {
-    const proof = proofs[payment.payment_intent_id];
-    if (!proof?.proof_path || !proof.signedUrl) {
-      toast.error("A revisão só pode começar depois de receber e consultar o comprovativo do comprador.");
-      return;
-    }
-    try {
-      const { data, error } = await (supabase as any).rpc("admin_start_marketplace_payment_proof_review", { p_intent_id: payment.payment_intent_id });
-      if(error)throw error;
-      if(data!==true)throw new Error("PAYMENT_PROOF_REVIEW_LOCK_FAILED");
-      setExpandedId(payment.payment_intent_id);
-      setProofs((previous) => ({
-        ...previous,
-        [payment.payment_intent_id]: {
-          ...proof,
-          review_started_at: new Date().toISOString(),
-        },
-      }));
-    } catch(error) {
-      console.error("Falha ao iniciar revisão do comprovativo:",error);
-      toast.error("Não foi possível iniciar a revisão. Confirme a permissão financeira e tente novamente.");
-    }
+  const startReview = (payment: PendingPayment) => {
+    // A revisão bancária é independente do ficheiro enviado pelo comprador.
+    // O administrador consulta o canal bancário oficial e regista a evidência do crédito.
+    setExpandedId(payment.payment_intent_id);
   };
 
   const updateForm = (id: string, patch: Partial<ReconciliationForm>) => {
@@ -143,11 +125,8 @@ export default function AdminManualPaymentReconciliation() {
   const reconcile = async (event: FormEvent<HTMLFormElement>, payment: PendingPayment) => {
     event.preventDefault();
     const form = forms[payment.payment_intent_id] ?? emptyForm(payment);
-    const proof = proofs[payment.payment_intent_id];
-    if (!proof?.proof_path || !proof.signedUrl) {
-      toast.error("A reconciliação exige um comprovativo do comprador disponível para consulta.");
-      return;
-    }
+    // Não bloquear a reconciliação por ausência do comprovativo do comprador:
+    // a confirmação exige evidência independente do crédito na conta AgriLink.
     const recipientId = payment.financial_snapshot?.recipient_id
       ?? payment.financial_snapshot?.recipient_snapshot?.recipient_id;
     if (!recipientId) {
@@ -208,14 +187,14 @@ export default function AdminManualPaymentReconciliation() {
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#56805D]">Controlo financeiro · P0</p>
             <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">Reconciliação de pagamentos</h1>
-            <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-600">Confirme o crédito directamente no extracto da conta AgriLink antes de aprovar uma intenção. O comprovativo do comprador não constitui confirmação bancária.</p>
+            <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-600">Consulte o saldo e, sobretudo, o movimento de crédito no canal bancário oficial da conta AgriLink. A confirmação é feita com base no crédito efectivamente registado, não no ficheiro enviado pelo comprador.</p>
           </div>
           <Button variant="outline" onClick={() => void load()} disabled={loading} className="gap-2"><RefreshCw className="h-4 w-4" /> Actualizar</Button>
         </div>
 
         <div role="alert" className="flex gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
-          <div><strong>Confirmação independente obrigatória.</strong> Consulte o extracto ou canal bancário oficial. Não utilize a referência indicada pelo comprador como referência de crédito do banco. A RPC valida montante, moeda, conta de destino, estado da intenção e permissão financeira.</div>
+          <div><strong>Verificação bancária independente obrigatória.</strong> Abra a aplicação/portal do banco ou o extracto da conta AgriLink, confirme o saldo e localize o movimento de entrada correspondente. Registe a referência do movimento e a evidência consultada. O comprovativo do comprador é apenas auxiliar e pode não existir; nunca substitui a confirmação do crédito no banco.</div>
         </div>
 
         {loading ? <p className="py-12 text-center text-sm text-gray-500">A carregar intenções pendentes…</p> : payments.length === 0 ? (
@@ -258,13 +237,14 @@ export default function AdminManualPaymentReconciliation() {
                     </div>
                   </div>
                   <div className="mt-4 flex justify-end">
-                    <Button variant={expanded ? "outline" : "default"} onClick={() => expanded ? setExpandedId(null) : void startReview(payment)} disabled={!expanded && (!proofs[payment.payment_intent_id]?.proof_path || !proofs[payment.payment_intent_id]?.signedUrl)}>
-                      {expanded ? "Fechar formulário" : proofs[payment.payment_intent_id]?.review_started_at ? "Continuar revisão" : "Iniciar revisão bancária"}
+                    <Button variant={expanded ? "outline" : "default"} onClick={() => expanded ? setExpandedId(null) : startReview(payment)}>
+                      {expanded ? "Fechar formulário" : "Consultar conta e confirmar crédito"}
                     </Button>
                   </div>
                   {expanded && (
                     <form onSubmit={(event) => void reconcile(event, payment)} className="mt-5 grid gap-3 border-t border-[#E7EDE7] pt-5 sm:grid-cols-2">
-                      <div className="sm:col-span-2 flex items-center gap-2 text-sm font-semibold text-[#246B3A]"><ShieldCheck className="h-4 w-4" /> Dados confirmados no banco</div>
+                      <div className="sm:col-span-2 flex items-center gap-2 text-sm font-semibold text-[#246B3A]"><ShieldCheck className="h-4 w-4" /> Registo do movimento confirmado no banco</div>
+                      <p className="sm:col-span-2 text-sm text-gray-600">O sistema não consulta directamente o saldo bancário. Confirme-o no portal/aplicação oficial e identifique o crédito desta operação antes de preencher os campos abaixo. Se não encontrar o movimento, não confirme o pagamento.</p>
                       <Input aria-label="Referência do crédito bancário" placeholder="Referência da transacção no banco" value={form.bankCreditReference} onChange={(event) => updateForm(payment.payment_intent_id, { bankCreditReference: event.target.value })} required />
                       <Input aria-label="Montante creditado" type="number" min="0.01" step="0.01" placeholder="Montante creditado" value={form.creditedAmount} onChange={(event) => updateForm(payment.payment_intent_id, { creditedAmount: event.target.value })} required />
                       <Input aria-label="Moeda" value={form.currency} onChange={(event) => updateForm(payment.payment_intent_id, { currency: event.target.value })} required />
