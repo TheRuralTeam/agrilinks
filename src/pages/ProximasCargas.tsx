@@ -73,6 +73,7 @@ interface FreightLoad {
   driver_pickup_confirmed_at: string | null;
   driver_delivery_confirmed_at: string | null;
   buyer_receipt_confirmed_at: string | null;
+  payment_status?: string | null;
   journeyState?: MarketplaceJourneyState;
 }
 
@@ -400,6 +401,21 @@ const ProximasCargas = () => {
         if (page.length < pageSize) break;
       }
 
+      const preOrderIds = [...new Set(allLoads.map(load => load.pre_order_id).filter((id): id is string => Boolean(id)))];
+      const paymentStatusByOrder = new Map<string, string | null>();
+      if (preOrderIds.length) {
+        const { data: paymentRows, error: paymentError } = await supabase
+          .from('pre_orders')
+          .select('id,payment_status')
+          .in('id', preOrderIds);
+        if (paymentError) throw paymentError;
+        for (const row of paymentRows ?? []) paymentStatusByOrder.set(row.id, row.payment_status ?? null);
+      }
+      const loadsWithPayment = allLoads.map(load => ({
+        ...load,
+        payment_status: load.pre_order_id ? paymentStatusByOrder.get(load.pre_order_id) ?? null : null,
+      }));
+
       const journeyResult = await (supabase as any).rpc('get_freight_journey_states', { p_freight_load_ids: allLoads.map(load => load.id) });
       if (journeyResult.error) throw journeyResult.error;
       const journeyByLoadId = new Map<string, MarketplaceJourneyState>(
@@ -414,7 +430,7 @@ const ProximasCargas = () => {
           buyerReceipt: row.buyer_receipt === true,
         }])
       );
-      setLoads(allLoads.map(load => ({ ...load, journeyState: journeyByLoadId.get(load.id) ?? {
+      setLoads(loadsWithPayment.map(load => ({ ...load, journeyState: journeyByLoadId.get(load.id) ?? {
         orderAccepted: false, paymentConfirmed: false, pickupReady: false, supplierHandover: false,
         driverPickup: false, inTransit: false, deliveryEvidence: false, buyerReceipt: false,
       } })));
@@ -489,6 +505,11 @@ const ProximasCargas = () => {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'freight_load_proposals', filter: `driver_id=eq.${user.id}` },
+        refreshVisibleLoads
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'pre_orders' },
         refreshVisibleLoads
       )
       .subscribe();
@@ -2064,7 +2085,7 @@ const ProximasCargas = () => {
                     <section style={{ marginTop: 14, display: 'grid', gap: 8, padding: 12, border: `1px solid ${T.gold}`, borderRadius: 12, background: T.goldBg }}>
                       <strong style={{ fontSize: 12, color: T.ink }}>
                         {myFreightProposals[load.id].status === 'selected'
-                          ? 'O comprador seleccionou a tua proposta. Aguarda a aprovação do fornecedor.'
+                          ? 'O comprador seleccionou a tua proposta. A atribuição está a ser actualizada.'
                           : 'A tua proposta está em análise pelo comprador.'}
                       </strong>
                       <span style={{ fontSize: 11, color: T.muted }}>
@@ -2181,13 +2202,17 @@ const ProximasCargas = () => {
                 ) : isAssignedDriver && load.status === 'accepted' && load.pre_order_id && load.driver_quote_status !== 'approved' ? (
                   <section role="status" style={{ display: 'grid', gap: 5, marginTop: 14, padding: 12, border: `1px solid ${T.gold}`, borderRadius: 12, background: T.goldBg }}>
                     <strong style={{ fontSize: 12, color: T.ink }}>
-                      {load.driver_quote_status === 'rejected'
-                        ? 'A proposta foi recusada. Reveja o preço para continuar.'
-                        : load.buyer_quote_approved
-                          ? 'Preço aprovado pelo comprador. Aguardando a etapa de pagamento.'
-                          : 'A aguardar decisão do comprador.'}
+                      {load.payment_status === 'paid'
+                        ? 'Pagamento recebido e confirmado pela AgriLink.'
+                        : ['processing', 'pending'].includes(String(load.payment_status || ''))
+                          ? 'O comprador comunicou o pagamento. A equipa AgriLink está a validar o recebimento.'
+                          : load.driver_quote_status === 'rejected'
+                            ? 'A proposta foi recusada. Reveja o preço para continuar.'
+                            : load.buyer_quote_approved
+                              ? 'Preço aprovado pelo comprador. Aguardando o pagamento e a validação da AgriLink.'
+                              : 'A aguardar decisão do comprador.'}
                     </strong>
-                    <span style={{ fontSize: 11, color: T.muted }}>Não inicies a viagem até o acordo estar fechado na AgriLink.</span>
+                    <span style={{ fontSize: 11, color: T.muted }}>Não inicies a viagem até o pagamento e as condições operacionais estarem confirmados na AgriLink.</span>
                   </section>
                 ) : isAssignedDriver && load.status === 'accepted' ? (
                   <div style={{ display: 'grid', gap: 8, marginTop: 14 }}>
