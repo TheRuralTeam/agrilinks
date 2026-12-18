@@ -458,7 +458,7 @@ Foram aplicadas em produção e versionadas na `main` as migrations forward-only
 - `20261218183000_resolve_remaining_application_policy_overlaps.sql`
 - `20261218184000_remove_final_application_rls_overlaps.sql`
 
-As consolidações RLS mantêm o mesmo conjunto de papéis e combinam as expressões permissivas por OR; onde uma policy ALL se sobrepunha a políticas por comando, foi dividida em políticas específicas para preservar os limites de INSERT/SELECT/UPDATE/DELETE. As policies de Storage foram consolidadas por operação e papel, mantendo as condições de bucket, pasta, propriedade, participante, estado e revisão.
+As consolidações RLS combinam as expressões permissivas por OR. Nos grupos originalmente limitados a `authenticated`, o âmbito foi mantido; nos casos em que policies `public` e `authenticated` se sobrepunham, as condições autenticadas foram incorporadas na policy `public` apenas quando dependem de `auth.uid()` ou de verificadores de papel/admin que falham sem identidade autenticada. Policies `ALL` foram divididas em políticas por comando para preservar os limites de INSERT/SELECT/UPDATE/DELETE. As policies de Storage foram consolidadas por operação e âmbito, mantendo as condições de bucket, pasta, propriedade, participante, estado e revisão.
 
 ### Resultado verificado no catálogo/advisors
 
