@@ -337,13 +337,14 @@ const AppHome = () => {
     if (!requireAct('fazer uma pré-compra')) return;
     preOrderIdempotencyKey.current = crypto.randomUUID();
     setSelectedProduct(p);
-    setOrderData({ quantity: p.min_order_quantity ?? 1, location: '' });
+    setOrderData({ quantity: Math.min(p.min_order_quantity ?? 1, p.quantity), location: '' });
     setDeliveryCoordinates(null);
     setModalOpen(true);
   };
 
-  const minQty = selectedProduct?.min_order_quantity ?? 1;
   const maxQty = selectedProduct?.quantity ?? Number.POSITIVE_INFINITY;
+  const configuredMinQty = selectedProduct?.min_order_quantity ?? 1;
+  const minQty = Math.min(configuredMinQty, maxQty);
   const qtyError =
     orderData.quantity > 0 && orderData.quantity < minQty
       ? `O mínimo desta publicação é ${minQty} ${selectedProduct?.sale_unit || 'kg'}.`
@@ -425,7 +426,7 @@ const AppHome = () => {
         }
         if (raw.includes('MIN_ORDER_QUANTITY'))
           throw new Error(
-            `A quantidade está abaixo do mínimo desta publicação (${selectedProduct.min_order_quantity ?? 1} ${selectedProduct.sale_unit || 'kg'}).`
+            `A quantidade está abaixo do mínimo efectivo desta publicação (${Math.min(selectedProduct.min_order_quantity ?? 1, selectedProduct.quantity)} ${selectedProduct.sale_unit || 'kg'}).`
           );
         if (raw.includes('PRODUCT_NOT_AVAILABLE'))
           throw new Error('Este produto já não está disponível.');
@@ -1098,7 +1099,7 @@ const AppHome = () => {
                     </strong>
                     {selectedProduct?.min_order_quantity != null && (
                       <span style={{ marginLeft: 6 }}>
-                        · Mínimo: {selectedProduct.min_order_quantity}
+                        · Mínimo efectivo: {Math.min(selectedProduct.min_order_quantity, selectedProduct.quantity)}
                       </span>
                     )}
                   </>
