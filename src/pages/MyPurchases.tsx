@@ -347,12 +347,17 @@ export default function MyPurchases() {
 
   useEffect(() => { void loadPurchases() }, [loadPurchases])
 
+  // Only the route parameter controls modal visibility. Refreshing purchases or
+  // freight proposals must never close an in-progress checkout dialog.
   useEffect(() => {
-    setOpenPurchaseId(purchaseId ?? null);
-    if (purchaseId) {
-      const linkedPurchase = purchases.find((purchase) => purchase.id === purchaseId);
-      if (linkedPurchase) setActiveTab(purchaseGroup(linkedPurchase,freightProposals));
-    }
+    if (purchaseId) setOpenPurchaseId(purchaseId);
+    else setOpenPurchaseId((current) => current && purchases.some((purchase) => purchase.id === current) ? current : null);
+  }, [purchaseId]);
+
+  useEffect(() => {
+    if (!purchaseId) return;
+    const linkedPurchase = purchases.find((purchase) => purchase.id === purchaseId);
+    if (linkedPurchase) setActiveTab(purchaseGroup(linkedPurchase, freightProposals));
   }, [purchaseId, purchases, freightProposals])
 
   useEffect(() => {
