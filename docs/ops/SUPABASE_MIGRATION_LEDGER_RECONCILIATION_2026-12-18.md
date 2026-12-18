@@ -232,3 +232,26 @@ As cinco funções expostas a `anon` já foram inspeccionadas individualmente e 
 A investigação Git não removeu o bloqueio da reconciliação histórica. A base de dados e a branch estão operacionais e o replay limpo está aprovado, mas **não é possível certificar equivalência histórica total** com os artefactos disponíveis. Para fechar esse último bloco é necessário obter uma fonte externa dos SQL históricos de 17/12 e dos artefactos anteriores à criação do repositório, ou aceitar formalmente que essas versões não serão reproduzidas e fazer uma reconciliação forward-only baseada numa comparação completa do schema e dos contratos actuais.
 
 Não houve alteração de dados de negócio, execução de migrations adicionais, `migration repair`, revogação de permissões em massa, alteração da configuração Auth ou deployment Vercel nesta investigação.
+
+
+## Correcção segura de policies duplicadas — 18-12-2026
+
+Na auditoria de policies de `public.users`, foram encontrados dois pares com igualdade exacta de schema, tabela, roles, comando e predicado:
+
+- INSERT: `Users can insert own row` e `Usuários podem inserir seus próprios dados`, ambos com `auth.uid() = id`.
+- SELECT: `Users can read own data` e `Usuários podem ver seus próprios dados`, ambos com `auth.uid() = id`.
+
+Foi criada a migration `20261218152250_remove_exact_duplicate_users_policies.sql` na `main` e aplicada em produção. Em cada par foi preservada a policy inglesa e removida apenas a policy portuguesa rigorosamente equivalente. As restantes policies de `public.users`, incluindo UPDATE, administração e suporte, foram preservadas.
+
+Verificação pós-aplicação:
+- O ledger remoto contém a versão `20261218152250` com o nome `remove_exact_duplicate_users_policies`.
+- O ficheiro SQL com o mesmo timestamp e nome existe na `main`.
+- As duas policies duplicadas já não aparecem no catálogo `pg_policies`; as policies canónicas continuam presentes.
+- Os advisors passaram de 145 para **143** ocorrências de `Auth RLS Initialization Plan` e de 170 para **163** ocorrências de `Multiple Permissive Policies`.
+- Não foram alteradas as condições de autorização efectivas dos dois casos tratados.
+
+A contagem de redução dos advisors é global; não se atribui toda a redução exclusivamente a esta migration sem uma análise isolada de cada ocorrência. Os restantes avisos continuam a exigir revisão individual.
+
+### Estado de validação
+
+A aplicação da migration e a verificação directa do catálogo/ledger em produção foram concluídas. O replay limpo e CI para este novo commit ainda não têm execução confirmada nesta etapa; por isso, não são declarados aprovados para esta alteração específica.
