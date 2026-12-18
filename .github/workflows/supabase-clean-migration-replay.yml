@@ -154,7 +154,7 @@ jobs:
         run: |
           set -euo pipefail
           eval "$(supabase status -o env)"
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/financial_receipt_archive.test.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/financial_receipt_archive_schema_replay.test.sql
       - name: Verify marketplace history deletion guards
         run: |
           set -euo pipefail
