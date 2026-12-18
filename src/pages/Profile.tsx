@@ -3621,11 +3621,11 @@ const Profile = () => {
                         }}>
                           {quote.status === 'approved' ? 'Atribuição confirmada'
                             : quote.status === 'selected' ? 'Seleccionada · aguarda aprovação do fornecedor'
-                              : quote.status === 'rejected' ? 'Proposta recusada'
+                              : quote.status === 'rejected' ? (quote.supplier_responded_at ? 'Recusada pelo fornecedor' : 'Recusada por ti')
                                 : quote.status === 'superseded' ? 'Encerrada · selecção alterada ou carga reaberta'
                                   : quote.status === 'withdrawn' ? 'Retirada pelo motorista'
                                     : quote.status === 'legacy_assigned' ? 'Atribuição anterior preservada'
-                                      : 'Disponível para comparação'}
+                                      : 'A aguardar a tua decisão'}
                         </div>
                       </div>
                     </div>
@@ -3721,7 +3721,7 @@ const Profile = () => {
                             <div style={{ fontSize: 13, fontWeight: 800, color: T.ink }}>
                               {proposal.status === 'legacy_assigned' ? 'Atribuição anterior'
                                 : proposal.status === 'approved' ? 'Atribuição confirmada'
-                                  : proposal.status === 'rejected' ? 'Proposta recusada'
+                                  : proposal.status === 'rejected' ? (proposal.supplier_responded_at ? 'Recusada por ti' : 'Recusada pelo comprador')
                                     : proposal.status === 'superseded' ? 'Atribuição anterior encerrada'
                                       : 'Proposta seleccionada'} · {proposal.product_name}
                             </div>
@@ -3777,7 +3777,7 @@ const Profile = () => {
                             : proposal.status === 'approved'
                               ? 'A atribuição logística está concluída. A confirmação bancária e a prova de entrega continuam a ser etapas independentes.'
                               : proposal.status === 'rejected'
-                                ? 'A recusa não atribuiu o motorista; o comprador pode seleccionar outra proposta.'
+                                ? (proposal.supplier_responded_at ? 'Recusaste a proposta. A carga continua disponível para novas ofertas.' : 'O comprador recusou esta proposta. A carga continua disponível para novas ofertas.')
                                 : proposal.status === 'superseded'
                                   ? 'A atribuição anterior foi encerrada após a reabertura da carga; o histórico foi preservado.'
                                   : 'Este registo pertence ao modelo anterior e foi preservado sem alterar o histórico.'}
