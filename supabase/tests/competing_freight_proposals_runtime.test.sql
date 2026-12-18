@@ -19,6 +19,7 @@ DECLARE
   v_proposal_two uuid;
   v_proposal_three uuid;
   v_proposal_four uuid;
+  v_proposal_five uuid;
   v_result record;
   v_generic_accepted uuid;
   v_load_row public.freight_loads%ROWTYPE;
@@ -194,11 +195,38 @@ BEGIN
     RAISE EXCEPTION 'TWO_DRIVERS_MUST_HAVE_INDEPENDENT_PENDING_PROPOSALS';
   END IF;
 
+  -- The buyer can reject an individual pending offer without assigning the load.
+  PERFORM set_config('request.jwt.claim.sub', v_buyer::text, true);
+  PERFORM * FROM public.reject_freight_proposal_by_buyer(v_proposal_two);
+  IF (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_two) <> 'rejected'
+    OR NOT EXISTS (
+      SELECT 1 FROM public.freight_load_proposal_events
+      WHERE proposal_id = v_proposal_two AND actor_id = v_buyer AND event_type = 'buyer_rejected'
+    ) THEN
+    RAISE EXCEPTION 'BUYER_REJECTION_MUST_BE_RECORDED_IN_PROPOSAL_HISTORY';
+  END IF;
+  SELECT * INTO v_load_row FROM public.freight_loads WHERE id = v_load;
+  IF v_load_row.driver_id IS NOT NULL OR v_load_row.status <> 'available' THEN
+    RAISE EXCEPTION 'BUYER_REJECTION_MUST_KEEP_LOAD_AVAILABLE';
+  END IF;
+
+  -- The same driver may submit a fresh offer after a buyer rejection.
+  PERFORM set_config('request.jwt.claim.sub', v_driver_two::text, true);
+  SELECT * INTO v_result FROM public.submit_freight_quote(
+    v_load, 'manual', 11200, 12, 30,
+    -8.8383, 13.2344, -8.9150, 13.1900,
+    v_vehicle_two, -8.8383, 13.2344, -8.9150, 13.1900, v_pickup_start, v_pickup_end, true
+  );
+  v_proposal_five := v_result.id;
+  IF v_proposal_five = v_proposal_two THEN
+    RAISE EXCEPTION 'DRIVER_RESUBMISSION_AFTER_BUYER_REJECTION_MUST_CREATE_NEW_PROPOSAL';
+  END IF;
+
   -- Supplier cannot respond before the buyer selects a proposal.
   PERFORM set_config('request.jwt.claim.sub', v_supplier::text, true);
   v_rejected := false;
   BEGIN
-    PERFORM * FROM public.respond_to_freight_proposal(v_proposal_two, true);
+    PERFORM * FROM public.respond_to_freight_proposal(v_proposal_five, true);
   EXCEPTION WHEN SQLSTATE '40001' THEN
     v_rejected := true;
   END;
@@ -209,10 +237,10 @@ BEGIN
   -- Buyer can switch the selected offer; the previous selection is superseded.
   PERFORM set_config('request.jwt.claim.sub', v_buyer::text, true);
   PERFORM * FROM public.select_freight_proposal(v_proposal_one);
-  PERFORM * FROM public.select_freight_proposal(v_proposal_two);
+  PERFORM * FROM public.select_freight_proposal(v_proposal_five);
 
   IF (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_one) <> 'superseded'
-    OR (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_two) <> 'selected' THEN
+    OR (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_five) <> 'selected' THEN
     RAISE EXCEPTION 'BUYER_SELECTION_MUST_SUPERSEDE_PREVIOUS_SELECTION';
   END IF;
   SELECT * INTO v_load_row FROM public.freight_loads WHERE id = v_load;
@@ -222,8 +250,8 @@ BEGIN
 
   -- Supplier rejection leaves the load unassigned and available for another offer.
   PERFORM set_config('request.jwt.claim.sub', v_supplier::text, true);
-  PERFORM * FROM public.respond_to_freight_proposal(v_proposal_two, false);
-  IF (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_two) <> 'rejected' THEN
+  PERFORM * FROM public.respond_to_freight_proposal(v_proposal_five, false);
+  IF (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_five) <> 'rejected' THEN
     RAISE EXCEPTION 'SUPPLIER_REJECTION_STATUS_NOT_RECORDED';
   END IF;
   SELECT * INTO v_load_row FROM public.freight_loads WHERE id = v_load;
@@ -270,6 +298,7 @@ BEGIN
   IF (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_three) <> 'approved'
     OR (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_one) <> 'superseded'
     OR (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_two) <> 'rejected'
+    OR (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_five) <> 'rejected'
     OR EXISTS (
       SELECT 1 FROM public.freight_load_proposals
       WHERE freight_load_id = v_load AND status IN ('pending', 'selected')
@@ -309,7 +338,10 @@ BEGIN
     WHERE proposal_id = v_proposal_three AND event_type = 'assigned'
   ) OR NOT EXISTS (
     SELECT 1 FROM public.freight_load_proposal_events
-    WHERE proposal_id = v_proposal_two AND event_type = 'supplier_rejected'
+    WHERE proposal_id = v_proposal_five AND event_type = 'supplier_rejected'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM public.freight_load_proposal_events
+    WHERE proposal_id = v_proposal_two AND event_type = 'buyer_rejected'
   ) THEN
     RAISE EXCEPTION 'PROPOSAL_AUDIT_EVENTS_MISSING';
   END IF;
@@ -392,7 +424,7 @@ SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000101
 SET LOCAL ROLE authenticated;
 DO $buyer_rls$
 BEGIN
-  IF (SELECT count(*) FROM public.get_my_freight_proposals()) <> 4 THEN
+  IF (SELECT count(*) FROM public.get_my_freight_proposals()) <> 5 THEN
     RAISE EXCEPTION 'BUYER_RLS_MUST_RETURN_ALL_COMPETING_PROPOSALS';
   END IF;
 END;
@@ -403,7 +435,7 @@ SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000102
 SET LOCAL ROLE authenticated;
 DO $supplier_rls$
 BEGIN
-  IF (SELECT count(*) FROM public.get_my_freight_proposals()) <> 3 THEN
+  IF (SELECT count(*) FROM public.get_my_freight_proposals()) <> 4 THEN
     RAISE EXCEPTION 'SUPPLIER_RLS_MUST_RETURN_DECIDED_AND_RESPONDED_HISTORY';
   END IF;
 END;
@@ -425,7 +457,7 @@ SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000104
 SET LOCAL ROLE authenticated;
 DO $driver_two_rls$
 BEGIN
-  IF (SELECT count(*) FROM public.get_my_freight_proposals()) <> 2 THEN
+  IF (SELECT count(*) FROM public.get_my_freight_proposals()) <> 3 THEN
     RAISE EXCEPTION 'SECOND_DRIVER_RLS_MUST_RETURN_ONLY_OWN_PROPOSALS';
   END IF;
 END;
