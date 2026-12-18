@@ -173,7 +173,7 @@ export default function MyPurchases() {
   const [receiptStates, setReceiptStates] = useState<Record<string, FreightReceiptState>>({})
   const [journeyLoadId, setJourneyLoadId] = useState<string | null>(null)
   const [freightProposals, setFreightProposals] = useState<FreightProposal[]>([])
-  const [, setFreightProposalError] = useState<string | null>(null)
+  const [freightProposalError, setFreightProposalError] = useState<string | null>(null)
   const [confirmedPaymentReceiptIds, setConfirmedPaymentReceiptIds] = useState<string[]>([])
   const [paymentReceiptEligibilityError, setPaymentReceiptEligibilityError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -712,7 +712,12 @@ export default function MyPurchases() {
                           </p>
                         </div>
                       </div>
-                      {purchaseProposals.length === 0 ? (
+                      {freightProposalError ? (
+                        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                          <span>Não foi possível consultar as propostas de transporte: {freightProposalError}</span>
+                          <Button type="button" variant="outline" size="sm" onClick={() => void loadPurchases(true)}>Tentar novamente</Button>
+                        </div>
+                      ) : purchaseProposals.length === 0 ? (
                         <div className="rounded-lg border border-dashed bg-muted/20 p-3 text-sm text-muted-foreground">
                           Ainda não recebeste uma proposta. O fornecedor aceitou a compra e a carga está disponível para motoristas verificados. Assim que um motorista enviar o preço e a janela de recolha, a proposta aparecerá aqui.
                         </div>
