@@ -47,8 +47,8 @@ begin
     where p.polrelid = 'public.freight_load_location_history'::regclass
       and p.polcmd in ('r', '*')
       and v_authenticated_oid = any(p.polroles)
-      and coalesce(p.polqual, '') ilike '%freight_loads%'
-      and coalesce(p.polqual, '') ilike '%freight_load_id%'
+      and pg_get_expr(p.polqual, p.polrelid) ilike '%freight_loads%'
+      and pg_get_expr(p.polqual, p.polrelid) ilike '%freight_load_id%'
   ) into v_policy_exists;
 
   if not v_policy_exists then
