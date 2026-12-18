@@ -568,3 +568,71 @@ O replay do HEAD `415a19ff9adaebd5364fc5af9069275ec6b6b46f` ultrapassou a falha 
 - `pg_net` não é relocatable e tem dependências; não remover nem recriar com CASCADE.
 - As 200 funções SECURITY DEFINER autenticadas exigem revisão função a função; não há base segura para revogação global.
 - A proveniência dos 132/128 casos exige recuperar SQL original ou evidência histórica equivalente.
+
+
+## Actualização de auditoria — replay aprovado e catálogo de produção (18-12-2026)
+
+Esta secção é o snapshot mais recente desta execução; os números históricos acima são preservados como registos de auditorias anteriores, não como valores actuais.
+
+### Estado de main, replay e ledger
+
+- HEAD verificado antes da instrumentação de paridade: `0d1bb06af31d4347f173764c4317a99830d22635`.
+- Clean migration replay `50355220665`: `completed / success`.
+- CI `50355220702`: `completed / success`.
+- Ficheiros SQL na árvore actual de `main`: **405**.
+- Entradas actuais no ledger de produção: **409**.
+- Correspondências por versão exacta: **168**.
+- Correspondências por nome normalizado: **272**.
+- Correspondências pela união (versão OU nome): **277**.
+- Entradas remotas sem associação directa: **132** — 63 sem nome, 2 com UUID no campo name e 67 com nome legível sem ficheiro correspondente.
+- Ficheiros locais sem associação directa: **128**.
+- Entre as 63 entradas remotas sem nome, 41 têm um ficheiro local a até cinco segundos de distância; 36 têm um único candidato e 5 têm candidatos ambíguos. **Proximidade temporal não é prova de identidade** e nenhuma destas entradas foi associada automaticamente.
+
+A pesquisa de histórico Git pelos caminhos de três migrations representativas sem ficheiro (`api_rate_limits`, `freight_load_location_history`, `integrate_p2p_payment_lifecycle_20261008`) não encontrou commits para esses caminhos. Não foram recuperados corpos SQL históricos adicionais nesta etapa.
+
+A branch não contém uma migration duplicada `20261218190000_revoke_anon_execute_from_public_security_definers.sql`. O ficheiro presente é `20261218174100_revoke_anon_execute_from_public_security_definers.sql`, alinhado com o registo remoto `20261218174100`. A árvore tem zero versões de migration repetidas; existe apenas o stem histórico `orders_baseline` em dois ficheiros diferentes, ambos idempotentes e preservados por fazerem parte da sequência de replay.
+
+### Verificações directas do catálogo de produção
+
+| Verificação | Resultado |
+|---|---:|
+| Tabelas públicas com RLS | 112 |
+| Tabelas públicas sem RLS | 0 |
+| Policies públicas | 163 |
+| Grupos de policies duplicadas | 0 |
+| Funções SECURITY DEFINER públicas executáveis por anon | 0 |
+| Funções SECURITY DEFINER públicas sem search_path fixo | 0 |
+| Constraints não validadas em public/private | 0 |
+| Índices inválidos/não prontos em public/private | 0 |
+| Nomes de triggers duplicados por tabela em public/private | 0 |
+| Foreign keys sem índice correspondente em public/private | 0 |
+
+Foram também inspeccionadas as 48 tabelas com RLS activo e sem policies que originam o finding informativo do advisor: 28 em `public`, 12 em `private` e 8 em `security`. A verificação de privilégios efectivos confirmou **zero privilégios de tabela para anon e authenticated em todas as 48**. Os acessos existentes são backend/service-role quando aplicável; não foram criadas policies de cliente para silenciar o advisor.
+
+### Findings que continuam abertos
+
+- 200 funções SECURITY DEFINER executáveis por `authenticated`: exigem revisão individual de autorização/contrato; não foram revogadas em massa.
+- `pg_net` continua instalado em `public`; a extensão não é relocatable e não foi movida nem recriada.
+- Leaked Password Protection continua desactivada; é uma configuração de Supabase Auth, não uma migration SQL.
+- Os findings informativos de RLS sem policies correspondem às tabelas backend-only acima, sem grants efectivos para clientes.
+
+### Próxima validação: fingerprint de schema
+
+Foi acrescentado ao workflow `.github/workflows/supabase-clean-migration-replay.yml` um passo para calcular fingerprints determinísticos de relações, colunas, constraints, índices, policies, funções, triggers e views na base limpa. O objectivo é executar a mesma consulta read-only em produção e comparar as categorias, identificando diferenças reais de catálogo sem depender dos nomes/timestamps do ledger.
+
+- Commit da instrumentação inicial: `432cc802b310f8ac1361e97b433ab3c99932f5b2`.
+- Correcção da agregação de roles no SQL do fingerprint: `a5d6949eca11d02a5829e6d6a469506563f9f9d9`.
+- Replay do commit `a5d6949`: em execução no momento desta actualização; o fingerprint da base limpa ainda não foi obtido.
+- Fingerprint já recolhido em produção:
+  - relations: 127 / `f2710e40e567763328f8620081983229`
+  - columns: 1.437 / `c18fcd6090c71677cdd17650acd2a2d7`
+  - constraints: 815 / `339440960a611cc5e60466b39286b1ba`
+  - indexes: 380 / `ea51f7bd10fcf9140cc85610e8f8f134`
+  - policies: 173 / `8c0a9c7189c167dbb567a2f80dc57dab`
+  - functions: 394 / `226a3a28fa6e55f6c709054df43d0f67`
+  - triggers: 137 / `9349636e765df2c8cacc92d168995cdc`
+  - views: 3 / `0080eba8d27bd9ebe299b84405847a93`
+
+Os fingerprints de produção são uma baseline, não uma declaração de paridade. A comparação só será concluída depois de o replay gerar os fingerprints da base vazia. Não foram aplicadas novas migrations de negócio, não foram alterados dados, não foi executado `migration repair`, não foram removidos registos do ledger e a Vercel não foi tocada.
+
+**Estado global: replay limpo e CI anteriores aprovados; invariantes de catálogo de produção verificadas; reconciliação histórica 132/128 ainda parcial; comparação estrutural por fingerprint em execução.**
