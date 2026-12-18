@@ -31,3 +31,5 @@ END
 $migration$;
 
 COMMIT;
+
+-- Ledger version is aligned with the production migration record (20261218174100).
