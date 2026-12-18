@@ -120,38 +120,6 @@ begin
   end if;
   execute v_definition;
 
-  v_definition := pg_get_functiondef('public.get_marketplace_payment_recipients(uuid)'::regprocedure);
-  v_original := v_definition;
-  v_definition := regexp_replace(
-    v_definition,
-    '[[:space:]]*or not exists \([[:space:]]*select 1 from public\.marketplace_payment_terms t where t\.pre_order_id=v_order\.id[[:space:]]*\)',
-    '',
-    'i'
-  );
-  if v_definition = v_original then
-    raise exception 'PAYMENT_RECIPIENTS_GLOBAL_COMMISSION_REWRITE_FAILED';
-  end if;
-  execute v_definition;
-
-  v_definition := pg_get_functiondef('public.create_authorized_recipient_payment_intent(uuid,uuid,uuid)'::regprocedure);
-  v_original := v_definition;
-  v_definition := replace(
-    v_definition,
-    'v_terms public.marketplace_payment_terms%rowtype;',
-    'v_supplier_commission_rate numeric(4,2);' || chr(10) || '  v_freight_commission_rate numeric(4,2);'
-  );
-  v_definition := regexp_replace(
-    v_definition,
-    'select \* into v_terms[[:space:]]*from public\.marketplace_payment_terms as mt[[:space:]]*where mt\.pre_order_id = p_pre_order_id[[:space:]]*for share;[[:space:]]*if not found then raise exception ''FINANCIAL_TERMS_REQUIRED'' using errcode = ''22023''; end if;',
-    'select supplier_commission_rate, freight_commission_rate into v_supplier_commission_rate, v_freight_commission_rate from public.marketplace_commission_settings where singleton is true for share; if not found then raise exception ''FINANCIAL_TERMS_REQUIRED'' using errcode = ''22023''; end if;',
-    'i'
-  );
-  v_definition := replace(v_definition, 'v_terms.supplier_commission_rate', 'v_supplier_commission_rate');
-  v_definition := replace(v_definition, 'v_terms.freight_commission_rate', 'v_freight_commission_rate');
-  if v_definition = v_original or position('v_terms' in v_definition) > 0 then
-    raise exception 'PAYMENT_INTENT_GLOBAL_COMMISSION_REWRITE_FAILED';
-  end if;
-  execute v_definition;
 end;
 $migration$;
 
