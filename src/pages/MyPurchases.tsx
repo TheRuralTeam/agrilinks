@@ -182,6 +182,7 @@ export default function MyPurchases() {
   const [checkoutStep, setCheckoutStep] = useState<Record<string, number>>({})
   const seenFreightProposalIds = useRef<Set<string>>(new Set())
   const proposalFeedInitialized = useRef(false)
+  const checkoutFreightRefreshStarted = useRef<Set<string>>(new Set())
 
   const loadPurchases = useCallback(async (quiet = false) => {
     if (!user?.id) {
@@ -444,7 +445,9 @@ export default function MyPurchases() {
     const current = checkout[purchase.id]
     if (current?.loading || current?.summary?.payment_ready || current?.error) return
     const freightWaitReasons = ['WAITING_FREIGHT_QUOTE', 'WAITING_FREIGHT_NEGOTIATION', 'WAITING_FREIGHT']
-    if (!current || freightWaitReasons.includes(current.summary?.reason || '')) {
+    const needsRefresh = !current || freightWaitReasons.includes(current.summary?.reason || '')
+    if (needsRefresh && !checkoutFreightRefreshStarted.current.has(purchase.id)) {
+      checkoutFreightRefreshStarted.current.add(purchase.id)
       void openPaymentOptions(purchase)
     }
   }, [openPurchaseId, purchases, freightProposals, receiptStates, checkout, openPaymentOptions])
@@ -556,6 +559,10 @@ export default function MyPurchases() {
 
   const openPurchase = (purchase: Purchase) => {
     setOpenPurchaseId(purchase.id)
+    checkoutFreightRefreshStarted.current.delete(purchase.id)
+    setCheckout((current) => current[purchase.id]?.error
+      ? { ...current, [purchase.id]: { summary: null, recipients: [], loading: false, error: null } }
+      : current)
     const step = purchase.payment_status === 'paid' ? 6 : purchase.payment_status === 'processing' ? 5 : purchase.payment_status === 'pending' ? 7 : 1
     setCheckoutStep((current) => ({ ...current, [purchase.id]: step }))
   }
