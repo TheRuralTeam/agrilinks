@@ -69,7 +69,7 @@ const AdminRouteNavigation = ({ children }: { children: React.ReactNode }) => {
         { label: "Contas AgriLink", path: "/admindashboard/contas-agrilink", icon: Landmark, show: allowed("manage_payments") },
         { label: "Reconciliação de pagamentos", path: "/admindashboard/reconciliacao-pagamentos", icon: CreditCard, show: allowed("manage_payments") },
         { label: "Pagamentos", path: "/admindashboard/pagamentos", icon: CreditCard, show: allowed("manage_payments") },
-        { label: "Transacções", path: "/admindashboard/transacoes", icon: CreditCard, show: allowed("manage_payments") || allowed("view_analytics") },
+        { label: "Transacções", path: "/admindashboard?tab=transactions", icon: CreditCard, show: true },
       ],
     },
     {
