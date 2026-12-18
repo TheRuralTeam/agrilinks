@@ -844,7 +844,7 @@ export default function MyPurchases() {
                               const statusLabel = pending ? 'A aguardar a tua decisão'
                                 : selected ? 'Aceite por ti · A aguardar fornecedor'
                                 : approved ? 'Transporte confirmado'
-                                : proposal.status === 'rejected' ? 'Proposta recusada'
+                                : proposal.status === 'rejected' ? (proposal.supplier_responded_at ? 'Recusada pelo fornecedor' : 'Recusada por ti')
                                 : proposal.status === 'superseded' ? 'Substituída por outra proposta'
                                 : proposal.status === 'withdrawn' ? 'Retirada pelo motorista'
                                 : proposal.status
@@ -882,7 +882,7 @@ export default function MyPurchases() {
                                   )}
                                   {selected && <p className="rounded-lg bg-[#FFF8E9] p-3 text-sm text-[#765018]">A tua aceitação foi registada. O fornecedor ainda tem de confirmar a atribuição; não efectues o pagamento nesta fase.</p>}
                                   {approved && <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">O fornecedor confirmou. O motorista e o veículo estão atribuídos. Podes avançar para a confirmação das condições e do pagamento autorizado.</p>}
-                                  {proposal.status === 'rejected' && <p className="text-sm text-muted-foreground">Esta proposta foi recusada. A carga permanece disponível para novas propostas.</p>}
+                                  {proposal.status === 'rejected' && <p className="text-sm text-muted-foreground">{proposal.supplier_responded_at ? 'O fornecedor recusou a proposta seleccionada. Podes aguardar novas propostas ou escolher outra oferta pendente.' : 'Recusaste esta proposta. A carga permanece disponível para novas propostas.'}</p>}
                                 </article>
                               )
                             })}
