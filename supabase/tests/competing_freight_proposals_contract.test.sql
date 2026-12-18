@@ -70,9 +70,9 @@ BEGIN
     WHERE table_schema = 'public'
       AND table_name = 'freight_loads'
       AND column_name = 'supplier_quote_approved'
-      AND lower(column_default) LIKE 'false%'
+      AND lower(column_default) LIKE 'true%'
   ) THEN
-    RAISE EXCEPTION 'SUPPLIER_APPROVAL_DEFAULT_MUST_BE_FALSE';
+    RAISE EXCEPTION 'SUPPLIER_APPROVAL_COMPATIBILITY_FLAG_DEFAULT_MUST_BE_TRUE';
   END IF;
 
   IF to_regprocedure('public.respond_to_freight_quote(uuid,boolean)') IS NOT NULL THEN
@@ -177,7 +177,9 @@ BEGIN
   END IF;
   v_select := lower(pg_get_functiondef(v_function));
   IF position('only the buyer' IN v_select) = 0
-    OR position('status = ''selected''' IN v_select) = 0
+    OR position('status = ''approved''' IN v_select) = 0
+    OR position('set driver_id = v_proposal.driver_id' IN v_select) = 0
+    OR position('supplier_responded_at = coalesce' IN v_select) = 0
     OR position('for update of fl' IN v_select) = 0 THEN
     RAISE EXCEPTION 'BUYER_SELECTION_MUST_BE_AUTHORIZED_AND_SERIALIZED';
   END IF;
@@ -189,11 +191,10 @@ BEGIN
     RAISE EXCEPTION 'SUPPLIER_RESPONSE_SECURITY_CONTEXT_INVALID';
   END IF;
   v_respond := lower(regexp_replace(pg_get_functiondef(v_function), '[[:space:]]+', ' ', 'g'));
-  IF position('only the supplier' IN v_respond) = 0
-    OR position('status is distinct from ''selected''' IN v_respond) = 0
-    OR position('set driver_id = v_proposal.driver_id' IN v_respond) = 0
-    OR position('status = ''accepted''' IN v_respond) = 0 THEN
-    RAISE EXCEPTION 'SUPPLIER_APPROVAL_MUST_BE_REQUIRED_BEFORE_ASSIGNMENT';
+  IF position('supplier rejection of a buyer-selected driver is not permitted' IN v_respond) = 0
+    OR position('only the supplier' IN v_respond) > 0
+    OR position('set driver_id = v_proposal.driver_id' IN v_respond) > 0 THEN
+    RAISE EXCEPTION 'SUPPLIER_MUST_NOT_HAVE_DRIVER_REJECTION_OR_ASSIGNMENT_AUTHORITY';
   END IF;
 
   v_function := 'public.reject_freight_proposal_by_buyer(uuid)'::regprocedure;
