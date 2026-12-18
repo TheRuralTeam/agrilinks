@@ -6,6 +6,7 @@ DECLARE
   v_submit text;
   v_select text;
   v_respond text;
+  v_buyer_reject text;
   v_config text[];
   v_function regprocedure;
   v_guard text;
@@ -80,7 +81,8 @@ BEGIN
 
   IF to_regprocedure('public.submit_freight_quote(uuid,text,numeric,numeric,integer,double precision,double precision,double precision,double precision,uuid,double precision,double precision,double precision,double precision,timestamptz,timestamptz,boolean)') IS NULL
     OR to_regprocedure('public.select_freight_proposal(uuid)') IS NULL
-    OR to_regprocedure('public.respond_to_freight_proposal(uuid,boolean)') IS NULL THEN
+    OR to_regprocedure('public.respond_to_freight_proposal(uuid,boolean)') IS NULL
+    OR to_regprocedure('public.reject_freight_proposal_by_buyer(uuid)') IS NULL THEN
     RAISE EXCEPTION 'COMPETING_FREIGHT_PROPOSAL_RPC_MISSING';
   END IF;
 
@@ -143,13 +145,15 @@ BEGIN
 
   IF has_function_privilege('anon', 'public.submit_freight_quote(uuid,text,numeric,numeric,integer,double precision,double precision,double precision,double precision,uuid,double precision,double precision,double precision,double precision,timestamptz,timestamptz,boolean)', 'EXECUTE')
     OR has_function_privilege('anon', 'public.select_freight_proposal(uuid)', 'EXECUTE')
-    OR has_function_privilege('anon', 'public.respond_to_freight_proposal(uuid,boolean)', 'EXECUTE') THEN
+    OR has_function_privilege('anon', 'public.respond_to_freight_proposal(uuid,boolean)', 'EXECUTE')
+    OR has_function_privilege('anon', 'public.reject_freight_proposal_by_buyer(uuid)', 'EXECUTE') THEN
     RAISE EXCEPTION 'ANON_MUST_NOT_EXECUTE_FREIGHT_PROPOSAL_RPCS';
   END IF;
 
   IF NOT has_function_privilege('authenticated', 'public.submit_freight_quote(uuid,text,numeric,numeric,integer,double precision,double precision,double precision,double precision,uuid,double precision,double precision,double precision,double precision,timestamptz,timestamptz,boolean)', 'EXECUTE')
     OR NOT has_function_privilege('authenticated', 'public.select_freight_proposal(uuid)', 'EXECUTE')
-    OR NOT has_function_privilege('authenticated', 'public.respond_to_freight_proposal(uuid,boolean)', 'EXECUTE') THEN
+    OR NOT has_function_privilege('authenticated', 'public.respond_to_freight_proposal(uuid,boolean)', 'EXECUTE')
+    OR NOT has_function_privilege('authenticated', 'public.reject_freight_proposal_by_buyer(uuid)', 'EXECUTE') THEN
     RAISE EXCEPTION 'AUTHENTICATED_FREIGHT_PROPOSAL_RPC_GRANTS_MISSING';
   END IF;
 
@@ -190,6 +194,20 @@ BEGIN
     OR position('set driver_id = v_proposal.driver_id' IN v_respond) = 0
     OR position('status = ''accepted''' IN v_respond) = 0 THEN
     RAISE EXCEPTION 'SUPPLIER_APPROVAL_MUST_BE_REQUIRED_BEFORE_ASSIGNMENT';
+  END IF;
+
+  v_function := 'public.reject_freight_proposal_by_buyer(uuid)'::regprocedure;
+  SELECT p.proconfig INTO v_config FROM pg_proc p WHERE p.oid = v_function;
+  IF NOT (SELECT p.prosecdef FROM pg_proc p WHERE p.oid = v_function)
+    OR NOT (coalesce(v_config, ARRAY[]::text[]) @> ARRAY['search_path=""']) THEN
+    RAISE EXCEPTION 'BUYER_REJECTION_SECURITY_CONTEXT_INVALID';
+  END IF;
+  v_buyer_reject := lower(regexp_replace(pg_get_functiondef(v_function), '[[:space:]]+', ' ', 'g'));
+  IF position('only the buyer' IN v_buyer_reject) = 0
+    OR position('status is distinct from ''pending''' IN v_buyer_reject) = 0
+    OR position('buyer_rejected' IN v_buyer_reject) = 0
+    OR position('for update of fl' IN v_buyer_reject) = 0 THEN
+    RAISE EXCEPTION 'BUYER_REJECTION_MUST_BE_AUTHORIZED_SERIALIZED_AND_AUDITED';
   END IF;
 
   v_function := 'private.enforce_approved_driver_freight_assignment()'::regprocedure;
