@@ -58,20 +58,35 @@ BEGIN
     RAISE EXCEPTION 'Driving licence review bypass must be restored before the RPC returns';
   END IF;
 
+  -- Storage policies are intentionally consolidated by command/role. Validate
+  -- the effective predicates, not the retired pre-consolidation policy names.
   IF NOT EXISTS (
-    SELECT 1 FROM pg_policies
-    WHERE schemaname='storage' AND tablename='objects'
-      AND policyname='Driving licence owners and admins read evidence'
+    SELECT 1 FROM pg_policies p
+    WHERE p.schemaname='storage' AND p.tablename='objects'
+      AND p.policyname='storage_objects_select_authenticated_consolidated'
+      AND p.cmd='SELECT' AND 'authenticated'=ANY(p.roles)
+      AND position('driver-vehicle-documents' IN coalesce(p.qual,'')) > 0
+      AND position('license' IN coalesce(p.qual,'')) > 0
+      AND position('can_manage_driver_compliance' IN coalesce(p.qual,'')) > 0
   ) OR NOT EXISTS (
-    SELECT 1 FROM pg_policies
-    WHERE schemaname='storage' AND tablename='objects'
-      AND policyname='Drivers upload own licence evidence'
+    SELECT 1 FROM pg_policies p
+    WHERE p.schemaname='storage' AND p.tablename='objects'
+      AND p.policyname='storage_objects_insert_authenticated_consolidated'
+      AND p.cmd='INSERT' AND 'authenticated'=ANY(p.roles)
+      AND position('driver-vehicle-documents' IN coalesce(p.with_check,'')) > 0
+      AND position('license' IN coalesce(p.with_check,'')) > 0
+      AND position('application/pdf' IN coalesce(p.with_check,'')) > 0
+      AND position('motorista' IN coalesce(p.with_check,'')) > 0
   ) OR NOT EXISTS (
-    SELECT 1 FROM pg_policies
-    WHERE schemaname='storage' AND tablename='objects'
-      AND policyname='Drivers delete unreferenced licence evidence'
+    SELECT 1 FROM pg_policies p
+    WHERE p.schemaname='storage' AND p.tablename='objects'
+      AND p.policyname='storage_objects_delete_authenticated_consolidated'
+      AND p.cmd='DELETE' AND 'authenticated'=ANY(p.roles)
+      AND position('driver-vehicle-documents' IN coalesce(p.qual,'')) > 0
+      AND position('license' IN coalesce(p.qual,'')) > 0
+      AND position('driver_licenses' IN coalesce(p.qual,'')) > 0
   ) THEN
-    RAISE EXCEPTION 'Private driving licence Storage policies are incomplete';
+    RAISE EXCEPTION 'Consolidated private driving licence Storage predicates are incomplete';
   END IF;
 
   SELECT (
