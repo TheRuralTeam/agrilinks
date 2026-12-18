@@ -440,3 +440,55 @@ Estes valores substituem snapshots anteriores. Associação nominal não prova e
 Foi criado o plano de remediação em `docs/ops/SUPABASE_ZERO_BLOCKER_REMEDIATION_PLAN_2026-12-18.md`. Nenhuma alteração de schema foi aplicada nesta preparação. A última migration de produção continua a ser `20261218154506_remove_duplicate_public_avatar_storage_read_policy.sql`.
 
 **Estado:** CI e replay aprovados; produção saudável; remediação dos avisos e reconciliação histórica ainda por executar. Não declarar zero absoluto enquanto os gates do plano não estiverem comprovados.
+
+
+## Execução correctiva aplicada em produção — 18-12-2026 (actualização final)
+
+Foram aplicadas em produção e versionadas na `main` as migrations forward-only abaixo:
+
+- `20261218170000_harden_public_legal_documents_rpc_invoker.sql`: a função pública de leitura de documentos legais passou para SECURITY INVOKER. A tabela já concede SELECT a anon/authenticated e a policy RLS limita o resultado a documentos publicados. Verificação de catálogo: `prosecdef=false`, execução pública preservada.
+- `20261218171000_consolidate_equivalent_role_rls_policies.sql`
+- `20261218172000_consolidate_role_scoped_read_write_rls_policies.sql`
+- `20261218173000_consolidate_authenticated_read_rls_policies.sql`
+- `20261218174000_consolidate_public_role_rls_policies.sql`
+- `20261218175000_consolidate_remaining_application_rls_policies.sql`
+- `20261218180000_remove_fully_covered_freight_load_read_policy.sql`
+- `20261218181000_consolidate_public_storage_read_and_profile_update_policies.sql`
+- `20261218182000_consolidate_storage_object_policies.sql`
+- `20261218183000_resolve_remaining_application_policy_overlaps.sql`
+- `20261218184000_remove_final_application_rls_overlaps.sql`
+
+As consolidações RLS mantêm o mesmo conjunto de papéis e combinam as expressões permissivas por OR; onde uma policy ALL se sobrepunha a políticas por comando, foi dividida em políticas específicas para preservar os limites de INSERT/SELECT/UPDATE/DELETE. As policies de Storage foram consolidadas por operação e papel, mantendo as condições de bucket, pasta, propriedade, participante, estado e revisão.
+
+### Resultado verificado no catálogo/advisors
+
+- Multiple permissive policies: **0 findings** no Supabase advisor.
+- Grupos com mais de uma policy permissiva no mesmo escopo de papel/operação: **0**.
+- Tabelas de `public` com RLS desactivado: **0**.
+- O finding de SECURITY DEFINER executável por anon baixou de 5 para **4**.
+- Os restantes warnings actuais de segurança são: 4 funções anon, 202 funções authenticated, leaked password protection desactivada e `pg_net` em `public`.
+- Não foram revogados em massa os RPCs autenticados nem desactivadas funções públicas legítimas.
+
+### Recontagem do ledger e da branch
+
+No HEAD `b1ee8c9481885214a3df609b7748b29cebe9df4e`:
+
+| Métrica | Valor |
+|---|---:|
+| Ficheiros SQL em main | 400 |
+| Entradas no ledger remoto | 404 |
+| Correspondências exactas por versão | 165 |
+| Correspondências adicionais por nome exacto | 107 |
+| Entradas remotas sem associação directa | 132 |
+| Ficheiros locais sem associação directa | 128 |
+| Registos remotos com nome vazio | 63 |
+| Registos remotos com nome UUID | 6 |
+| Registos remotos com nome legível sem ficheiro correspondente | 67 |
+
+Os 132/128 continuam a ser diferenças de proveniência/identidade, não uma ordem para reaplicar SQL. O ledger não contém os corpos SQL históricos e há versões antigas com timestamps diferentes. Não foram inventados ficheiros vazios, não foi usado `migration repair`, e nenhuma entrada histórica foi apagada ou reescrita.
+
+### CI e replay
+
+No momento desta actualização, CI e clean replay do HEAD `b1ee8c9481885214a3df609b7748b29cebe9df4e` estavam em execução. A aprovação final desses workflows ainda não foi assumida nesta secção.
+
+**Estado actualizado:** divergências de políticas permissivas eliminadas e migrations correctivas aplicadas em produção/main; reconciliação histórica ainda parcial; configuração Auth e avisos SECURITY DEFINER/pg_net ainda pendentes de remediação segura. Não declarar sincronização histórica absoluta até recuperar e comparar a proveniência dos 132/128 casos.
