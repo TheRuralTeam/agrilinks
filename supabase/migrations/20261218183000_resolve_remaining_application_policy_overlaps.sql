@@ -181,20 +181,31 @@ USING (
   )
 );
 
-DROP POLICY IF EXISTS "Admins manage green point products" ON public.green_point_products;
-CREATE POLICY "Admins insert green point products" ON public.green_point_products
-FOR INSERT TO authenticated WITH CHECK (is_agrilink_admin());
-CREATE POLICY "Admins update green point products" ON public.green_point_products
-FOR UPDATE TO authenticated USING (is_agrilink_admin()) WITH CHECK (is_agrilink_admin());
-CREATE POLICY "Admins delete green point products" ON public.green_point_products
-FOR DELETE TO authenticated USING (is_agrilink_admin());
+-- Green Point is a legacy/optional module: production has these tables,
+-- while the clean migration history may not. Apply admin policies only
+-- when the corresponding relation is present.
+DO $optional_green_point_policies$
+BEGIN
+  IF to_regclass('public.green_point_products') IS NOT NULL THEN
+    EXECUTE $sql$DROP POLICY IF EXISTS "Admins manage green point products" ON public.green_point_products$sql$;
+    EXECUTE $sql$CREATE POLICY "Admins insert green point products" ON public.green_point_products
+      FOR INSERT TO authenticated WITH CHECK (is_agrilink_admin())$sql$;
+    EXECUTE $sql$CREATE POLICY "Admins update green point products" ON public.green_point_products
+      FOR UPDATE TO authenticated USING (is_agrilink_admin()) WITH CHECK (is_agrilink_admin())$sql$;
+    EXECUTE $sql$CREATE POLICY "Admins delete green point products" ON public.green_point_products
+      FOR DELETE TO authenticated USING (is_agrilink_admin())$sql$;
+  END IF;
 
-DROP POLICY IF EXISTS "Admins manage green points" ON public.green_points;
-CREATE POLICY "Admins insert green points" ON public.green_points
-FOR INSERT TO authenticated WITH CHECK (is_agrilink_admin());
-CREATE POLICY "Admins update green points" ON public.green_points
-FOR UPDATE TO authenticated USING (is_agrilink_admin()) WITH CHECK (is_agrilink_admin());
-CREATE POLICY "Admins delete green points" ON public.green_points
-FOR DELETE TO authenticated USING (is_agrilink_admin());
+  IF to_regclass('public.green_points') IS NOT NULL THEN
+    EXECUTE $sql$DROP POLICY IF EXISTS "Admins manage green points" ON public.green_points$sql$;
+    EXECUTE $sql$CREATE POLICY "Admins insert green points" ON public.green_points
+      FOR INSERT TO authenticated WITH CHECK (is_agrilink_admin())$sql$;
+    EXECUTE $sql$CREATE POLICY "Admins update green points" ON public.green_points
+      FOR UPDATE TO authenticated USING (is_agrilink_admin()) WITH CHECK (is_agrilink_admin())$sql$;
+    EXECUTE $sql$CREATE POLICY "Admins delete green points" ON public.green_points
+      FOR DELETE TO authenticated USING (is_agrilink_admin())$sql$;
+  END IF;
+END
+$optional_green_point_policies$;
 
 COMMIT;
