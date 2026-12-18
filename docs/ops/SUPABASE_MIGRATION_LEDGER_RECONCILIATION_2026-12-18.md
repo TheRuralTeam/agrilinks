@@ -162,3 +162,46 @@ A segunda migration reconstrói, de forma idempotente, as tabelas `private.marke
 Os advisors continuam a sinalizar 48 tabelas com RLS sem policies (incluindo tabelas privadas/backend-only), cinco funções SECURITY DEFINER executáveis por `anon`, 203 por `authenticated`, e avisos de performance/policies. Estes itens exigem classificação por tabela/função e validação dos contratos de acesso; não foram feitas revogações ou alterações em lote. Os gates de backup lógico, checksums, restore isolado, binários de Storage e configuração externa de Auth continuam sem evidência suficiente nesta execução.
 
 **Estado global actualizado: `PARTIAL — REPLAY LIMPO E CI APROVADOS; PRODUÇÃO COM 386 MIGRATIONS; RECONCILIAÇÃO HISTÓRICA, ADVISORS E BACKUP/RESTORE AINDA PENDENTES`.**
+
+
+## Auditoria aprofundada de bloqueios — 18-12-2026 (15:xx UTC)
+
+Esta secção corrige a contagem simplificada anterior de migrations históricas em falta. A comparação foi refeita a partir do ledger de produção e da árvore completa da branch `main`, usando primeiro a versão exacta e depois o nome exacto da migration:
+
+| Verificação | Resultado |
+|---|---:|
+| Ficheiros SQL locais | 382 |
+| Entradas no ledger de produção | 386 |
+| Correspondências exactas por versão | 158 |
+| Correspondências por nome, com timestamp diferente | 74 |
+| Entradas remotas sem nome | 63 |
+| Entradas remotas cujo campo name é UUID | 6 |
+| Entradas remotas sem ficheiro local identificável por versão ou nome | 154 |
+| Destas, entradas com nome não encontrado localmente | 91 |
+
+As 154 entradas sem correspondência identificável **não significam automaticamente 154 migrations que devem ser reaplicadas**. O ledger guarda apenas versões/nomes, não o SQL histórico. O repositório tem histórico de reconciliação anterior que documenta divergências reais de conteúdo e correspondências lexicais não confirmadas. Por isso, não é seguro gerar migrations vazias, renomear ficheiros, executar `migration repair` ou reaplicar DDL por tentativa. Para fechar este bloco é necessário recuperar os SQLs históricos exactos (por backup de repositório/artefacto anterior ou exportação controlada do histórico) e compará-los com o schema actual, função por função e objecto por objecto. Os 63 registos sem nome não podem ser identificados apenas pelo ledger actual.
+
+### SECURITY DEFINER expostas a anon
+
+As cinco funções assinaladas pelo advisor foram inspeccionadas individualmente:
+
+- `get_current_legal_documents()`: devolve apenas versões publicadas e campos de leitura pública.
+- `record_agrilink_ad_event(uuid,text,uuid)`: regista eventos de anúncios activos, valida tipo e deduplica.
+- `record_product_share_event(uuid,text,uuid,uuid)`: valida produto público; conversão exige utilizador autenticado, pré-compra paga/aceite e atribuição.
+- `submit_public_contact(text,text,text,text)`: valida entradas, aplica rate limit e grava contacto público.
+- `validate_agent_code(text)`: valida formato e aplica rate limit.
+
+Todas as cinco têm `SECURITY DEFINER` e `search_path = ''`; a exposição a `anon` é coerente com as rotas públicas que implementam. Não foi revogado EXECUTE porque isso quebraria funcionalidades públicas; não foi alterada a semântica. A presença de 203 funções acessíveis a `authenticated` continua a exigir auditoria por definição e autorização interna — o alerta do advisor, isoladamente, não prova que cada função seja vulnerável nem autoriza revogação em lote.
+
+### Performance e Auth
+
+- Os avisos de `auth_rls_initplan` (145) e `multiple_permissive_policies` (170) não foram corrigidos em massa: a optimização de cada policy deve preservar a expressão de autorização, o conjunto de roles e a semântica OR de policies permissivas. A alteração mecânica sem testes por perfil pode abrir ou fechar indevidamente dados.
+- Os avisos de índices em foreign keys devem ser tratados com inventário exacto de colunas, índices existentes (incluindo índices compostos com prefixo compatível), volume e janela operacional. Não foram criados índices em lote em produção, pois DDL convencional pode bloquear escrita; a estratégia segura exige migrações concorrentes e validação pós-criação.
+- O alerta de protecção contra palavras-passe comprometidas é uma configuração do Supabase Auth, não uma migration PostgreSQL. As ferramentas de gestão disponíveis nesta sessão não expõem uma operação de alteração desta configuração. Não foi possível alterá-la com segurança através de SQL.
+- A extensão `pg_net` permanece no schema `public`; movê-la sem inspeccionar triggers, jobs e referências qualificadas pode quebrar webhooks e cron. Não foi movida.
+
+### Backups e recuperação
+
+As ferramentas ligadas nesta sessão permitem consultas SQL e migrations, mas não fornecem exportação binária de Storage, export lógico completo com checksum nem um ambiente de restauro isolado. Um `restore_project` actua sobre o projecto e não é um teste isolado seguro. Não foi iniciado qualquer restauro destrutivo. Para encerrar este gate é necessário produzir/exportar backups fora da base e executar o restauro num ambiente isolado com verificação de checksums e ficheiros Storage.
+
+**Decisão desta auditoria:** não foram aplicadas alterações especulativas para silenciar advisors. A migration de stock e a activação RLS já aplicadas continuam válidas; os bloqueios restantes estão agora quantificados e classificados. Estado: `PARTIAL — histórico remoto sem SQL recuperável, revisão completa de RPCs/policies/índices, configuração Auth e backup/restore ainda exigem fontes/ambiente que não estão disponíveis nesta sessão`.
