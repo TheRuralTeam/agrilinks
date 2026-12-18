@@ -120,7 +120,13 @@ export default function AdminManualPaymentReconciliation() {
       if(error)throw error;
       if(data!==true)throw new Error("PAYMENT_PROOF_REVIEW_LOCK_FAILED");
       setExpandedId(payment.payment_intent_id);
-      await load();
+      setProofs((previous) => ({
+        ...previous,
+        [payment.payment_intent_id]: {
+          ...proof,
+          review_started_at: new Date().toISOString(),
+        },
+      }));
     } catch(error) {
       console.error("Falha ao iniciar revisão do comprovativo:",error);
       toast.error("Não foi possível iniciar a revisão. Confirme a permissão financeira e tente novamente.");
