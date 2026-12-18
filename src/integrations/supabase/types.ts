@@ -8626,6 +8626,7 @@ export type Database = {
           payment_confirmed: boolean
           payment_status: string
           pickup_ready: boolean
+          driver_arrived: boolean
           supplier_handover: boolean
         }[]
       }
