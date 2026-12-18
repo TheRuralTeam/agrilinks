@@ -74,11 +74,12 @@ BEGIN
     RAISE EXCEPTION 'DRIVER_QUOTE_MUST_VALIDATE_PICKUP_WINDOW_AND_CAPACITY';
   END IF;
 
-  v_supplier := lower(pg_get_functiondef('public.respond_to_freight_proposal(uuid,boolean)'::regprocedure));
+  v_supplier := lower(pg_get_functiondef('public.select_freight_proposal(uuid)'::regprocedure));
   IF position('assert_driver_freight_schedule_available' IN v_supplier)=0
     OR position('pickup_window_start = v_proposal.pickup_window_start' IN v_supplier)=0
-    OR position('pickup_window_end = v_proposal.pickup_window_end' IN v_supplier)=0 THEN
-    RAISE EXCEPTION 'SUPPLIER_APPROVAL_MUST_RECHECK_CAPACITY_AND_ASSIGN_THE_PROPOSED_WINDOW';
+    OR position('pickup_window_end = v_proposal.pickup_window_end' IN v_supplier)=0
+    OR position('set driver_id = v_proposal.driver_id' IN v_supplier)=0 THEN
+    RAISE EXCEPTION 'BUYER_SELECTION_MUST_RECHECK_CAPACITY_AND_ASSIGN_THE_PROPOSED_WINDOW';
   END IF;
 
   v_accept := lower(pg_get_functiondef('public.accept_freight_load(uuid,uuid,boolean)'::regprocedure));
