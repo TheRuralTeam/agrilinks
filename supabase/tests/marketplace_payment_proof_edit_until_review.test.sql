@@ -15,11 +15,18 @@ begin
   into v_definition
   from pg_policy pol
   where pol.polrelid='storage.objects'::regclass
-    and pol.polname='Marketplace buyers upload payment proofs';
+    and pol.polname='storage_objects_insert_authenticated_consolidated'
+    and pol.polcmd='a'
+    and exists (
+      select 1
+      from unnest(pol.polroles) as policy_role(role_oid)
+      where policy_role.role_oid = 'authenticated'::regrole
+    );
 
   if v_definition is null
-     or position('10 minutes' in lower(v_definition))>0
-     or position('payment_proof_review_started_at' in lower(v_definition))=0 then
+     or position('marketplace-payment-proofs' in lower(v_definition))=0
+     or position('payment_proof_review_started_at' in lower(v_definition))=0
+     or position('payment_intents' in lower(v_definition))=0 then
     raise exception 'BUYER_PROOF_STORAGE_POLICY_MUST_ALLOW_REPLACEMENT_UNTIL_REVIEW';
   end if;
 end;
