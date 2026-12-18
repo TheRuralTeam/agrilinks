@@ -62,13 +62,9 @@ export default function AdminManualPaymentReconciliation() {
         const { data: proofRows, error: proofError } = await (supabase as any).rpc("admin_get_marketplace_payment_proofs", { p_intent_ids: rows.map(row=>row.payment_intent_id) });
         if (proofError) throw proofError;
         const proofRecords=(proofRows??[]) as PaymentProofAdminRecord[];
-        const paths=proofRecords.flatMap(item=>item.proof_path?[item.proof_path]:[]);
-        const { data: signedFiles, error: signedError } = paths.length
-          ? await supabase.storage.from("marketplace-payment-proofs").createSignedUrls(paths,60)
-          : { data: [], error: null };
-        if(signedError)throw signedError;
-        const urls=new Map((signedFiles??[]).filter(file=>file.path&&file.signedUrl).map(file=>[file.path!,file.signedUrl!]));
-        setProofs(Object.fromEntries(proofRecords.map(item=>[item.payment_intent_id,{...item,signedUrl:item.proof_path?urls.get(item.proof_path)??null:null}])));
+        // Acesso aos comprovativos é emitido sob pedido, não em lote no carregamento.
+        // Assim o URL temporário não expira enquanto o administrador analisa a fila.
+        setProofs(Object.fromEntries(proofRecords.map(item=>[item.payment_intent_id,{...item,signedUrl:null}])));
       } catch(proofError) {
         console.error("Falha ao carregar comprovativos anexados:",proofError);
         setProofs({});
@@ -89,6 +85,29 @@ export default function AdminManualPaymentReconciliation() {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+
+  const openPaymentProof = async (payment: PendingPayment) => {
+    const current = proofs[payment.payment_intent_id];
+    if (!current?.proof_path) {
+      toast.error("Esta intenção ainda não tem comprovativo anexado.");
+      return;
+    }
+    try {
+      const { data, error } = await supabase.storage
+        .from("marketplace-payment-proofs")
+        .createSignedUrl(current.proof_path, 300);
+      if (error) throw error;
+      if (!data?.signedUrl) throw new Error("SIGNED_PROOF_URL_NOT_CREATED");
+      setProofs((previous) => ({
+        ...previous,
+        [payment.payment_intent_id]: { ...current, signedUrl: data.signedUrl },
+      }));
+      toast.success("Acesso temporário ao comprovativo preparado. Abra o ficheiro para o analisar.");
+    } catch (error) {
+      console.error("Falha ao gerar acesso ao comprovativo:", error);
+      toast.error("Não foi possível abrir o comprovativo. Actualize a fila e tente novamente.");
+    }
+  };
 
   const startReview = async (payment: PendingPayment) => {
     const proof = proofs[payment.payment_intent_id];
@@ -214,9 +233,14 @@ export default function AdminManualPaymentReconciliation() {
                       <p className="break-all font-mono text-xs text-gray-500">Intenção: {payment.payment_intent_id}</p>
                       <p className="text-xs text-gray-500">Referência comunicada pelo comprador: {payment.buyer_transfer_reference}</p>
                       {proofs[payment.payment_intent_id]?.proof_path ? (
-                        <div className="mt-2 space-y-1">
-                          {proofs[payment.payment_intent_id]?.signedUrl ? <a className="inline-flex min-h-10 items-center rounded-md border border-[#08803C]/40 px-3 text-sm font-semibold text-[#06582C] underline-offset-4 hover:underline" href={proofs[payment.payment_intent_id]?.signedUrl??undefined} target="_blank" rel="noreferrer">Ver comprovativo do comprador</a> : <p className="text-xs text-amber-700">O ficheiro está registado, mas não foi possível gerar o acesso temporário.</p>}
-                          {proofs[payment.payment_intent_id]?.note&&<p className="text-xs text-gray-600">Nota do comprador: {proofs[payment.payment_intent_id]?.note}</p>}
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <Button type="button" variant="outline" size="sm" onClick={() => void openPaymentProof(payment)}>
+                            {proofs[payment.payment_intent_id]?.signedUrl ? "Renovar acesso ao comprovativo" : "Consultar comprovativo"}
+                          </Button>
+                          {proofs[payment.payment_intent_id]?.signedUrl && (
+                            <a className="inline-flex min-h-9 items-center rounded-md border border-[#08803C]/40 px-3 text-sm font-semibold text-[#06582C] underline-offset-4 hover:underline" href={proofs[payment.payment_intent_id]?.signedUrl??undefined} target="_blank" rel="noreferrer">Abrir ficheiro</a>
+                          )}
+                          {proofs[payment.payment_intent_id]?.note&&<p className="w-full text-xs text-gray-600">Nota do comprador: {proofs[payment.payment_intent_id]?.note}</p>}
                         </div>
                       ) : <p className="text-xs text-amber-700">Sem ficheiro de comprovativo anexado a esta intenção.</p>}
                     </div>
