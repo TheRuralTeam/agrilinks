@@ -141,3 +141,24 @@ Verificação pós-aplicação em produção:
 A alteração foi commitada na `main` em `c363f28f0902a529ee8d2c9663f6d9bd6c389f0d`. CI e replay limpo estavam em execução no momento da actualização deste relatório; os resultados ainda não estavam disponíveis.
 
 **Estado global continua parcial.** Esta correcção não resolve a recuperação das 20 migrations remotas sem ficheiro, a reconciliação histórica semântica, a revisão individual das 208 funções SECURITY DEFINER, os avisos de performance nem os gates de backup/restore/Storage. Não foram feitas revogações em massa, alterações de funções ou alterações aos dados de negócio.
+
+
+## Actualização de execução — replay limpo e segunda migration (2026-12-18 14:55 UTC)
+
+O estado desta secção substitui qualquer indicação anterior de que o replay ainda estava em execução:
+
+- Commit validado: `d13ca2bc2ac151fb322b50af80901befc474bfae`.
+- Workflow **Supabase clean migration replay**: `success`. Todas as migrations foram aplicadas numa base vazia; os controlos de contrato incluídos no workflow também passaram.
+- Workflow **CI** no mesmo commit: `success`.
+- Workflow **CodeQL / Push on main** no mesmo commit: `success`.
+- Inventário actual da branch `main`: **382 ficheiros SQL** em `supabase/migrations`.
+- Migration `20261218150000_reconstruct_private_stock_audit_tables.sql` aplicada em produção com sucesso. O Supabase registou-a como versão `20261218145447`, nome `reconstruct_private_stock_audit_tables`.
+- Ledger remoto após aplicação: **386 entradas**, última versão `20261218145447`.
+
+A segunda migration reconstrói, de forma idempotente, as tabelas `private.marketplace_stock_reconciliation_audit` e `private.marketplace_stock_balance_reconciliation_audit`, preservando as relações existentes em produção através de `IF NOT EXISTS`. A verificação posterior confirmou ambas as tabelas presentes, RLS activo e ausência de SELECT directo para `anon` e `authenticated`. A mesma verificação confirmou estes controlos também em `public.p2p_manual_bank_configuration` e `private.authorized_payment_receipt_reviews`. Não foram alterados registos de negócio.
+
+**Limite importante:** o sucesso do replay demonstra que os 382 ficheiros versionados conseguem reconstruir uma base vazia e passar os contratos automatizados existentes. Não prova que cada um dos 386 registos do ledger remoto tenha SQL histórico correspondente preservado, nem que todos os fluxos reais de produção tenham sido testados ponta a ponta.
+
+Os advisors continuam a sinalizar 48 tabelas com RLS sem policies (incluindo tabelas privadas/backend-only), cinco funções SECURITY DEFINER executáveis por `anon`, 203 por `authenticated`, e avisos de performance/policies. Estes itens exigem classificação por tabela/função e validação dos contratos de acesso; não foram feitas revogações ou alterações em lote. Os gates de backup lógico, checksums, restore isolado, binários de Storage e configuração externa de Auth continuam sem evidência suficiente nesta execução.
+
+**Estado global actualizado: `PARTIAL — REPLAY LIMPO E CI APROVADOS; PRODUÇÃO COM 386 MIGRATIONS; RECONCILIAÇÃO HISTÓRICA, ADVISORS E BACKUP/RESTORE AINDA PENDENTES`.**
