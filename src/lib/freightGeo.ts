@@ -56,10 +56,26 @@ export async function calculateFreightRoute(
   url.searchParams.set('overview', 'full');
   url.searchParams.set('geometries', 'geojson');
 
-  const response = await fetch(url, { signal: signal ?? AbortSignal.timeout(12000) });
-  if (!response.ok) throw new Error('Não foi possível calcular a rota neste momento.');
+  let response: Response;
+  try {
+    response = await fetch(url, { signal: signal ?? AbortSignal.timeout(12000) });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw new Error('O serviço de rotas demorou demasiado a responder. Tenta novamente.');
+    }
+    throw new Error('Não foi possível contactar o serviço de rotas. Verifica a ligação e tenta novamente.');
+  }
 
-  const payload = (await response.json()) as OsrmResponse;
+  let payload: OsrmResponse & { message?: string };
+  try {
+    payload = (await response.json()) as OsrmResponse & { message?: string };
+  } catch {
+    throw new Error(`O serviço de rotas devolveu uma resposta inválida (HTTP ${response.status}).`);
+  }
+  if (!response.ok) {
+    const reason = payload.code || payload.message || `HTTP ${response.status}`;
+    throw new Error(`O serviço de rotas rejeitou as coordenadas (${reason}). Confirma a origem e o destino da carga.`);
+  }
   const route = payload.routes?.[0];
   const geometry = route?.geometry?.coordinates;
   const originWaypoint = payload.waypoints?.[0];
