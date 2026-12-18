@@ -1430,13 +1430,43 @@ const Profile = () => {
       });
       if (error) throw error;
       toast({
-        title: 'Proposta seleccionada',
+        title: 'Proposta aceite',
         description: 'O fornecedor foi notificado. A atribuição só fica concluída após a sua aprovação.',
       });
       await Promise.all([fetchBuyerFreightQuotes(), fetchSupplierFreightProposals()]);
     } catch (error: any) {
       toast({
         title: 'Não foi possível seleccionar a proposta',
+        description: error.message,
+        variant: 'destructive',
+      } as any);
+    } finally {
+      setFreightQuoteBusyId(null);
+    }
+  };
+
+  const rejectBuyerFreightProposal = async (proposalId: string) => {
+    if (!user?.id) {
+      requireAuth('recusar uma proposta de transporte');
+      return;
+    }
+    setFreightQuoteBusyId(proposalId);
+    try {
+      const { data, error } = await (supabase as any).rpc('reject_freight_proposal_by_buyer', {
+        p_proposal_id: proposalId,
+      });
+      if (error) throw error;
+      if (!Array.isArray(data) || data.length !== 1 || data[0]?.status !== 'rejected') {
+        throw new Error('A recusa da proposta não foi confirmada.');
+      }
+      toast({
+        title: 'Proposta recusada',
+        description: 'O motorista foi notificado e a carga continua disponível para novas propostas.',
+      });
+      await Promise.all([fetchBuyerFreightQuotes(), fetchSupplierFreightProposals()]);
+    } catch (error: any) {
+      toast({
+        title: 'Não foi possível recusar a proposta',
         description: error.message,
         variant: 'destructive',
       } as any);
@@ -3591,7 +3621,7 @@ const Profile = () => {
                         }}>
                           {quote.status === 'approved' ? 'Atribuição confirmada'
                             : quote.status === 'selected' ? 'Seleccionada · aguarda aprovação do fornecedor'
-                              : quote.status === 'rejected' ? 'Recusada pelo fornecedor'
+                              : quote.status === 'rejected' ? 'Proposta recusada'
                                 : quote.status === 'superseded' ? 'Encerrada · selecção alterada ou carga reaberta'
                                   : quote.status === 'withdrawn' ? 'Retirada pelo motorista'
                                     : quote.status === 'legacy_assigned' ? 'Atribuição anterior preservada'
@@ -3600,7 +3630,19 @@ const Profile = () => {
                       </div>
                     </div>
                     {quote.status === 'pending' && (
-                      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 13 }}>
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 13, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          disabled={freightQuoteBusyId === quote.id}
+                          onClick={() => void rejectBuyerFreightProposal(quote.id)}
+                          style={{
+                            border: `1px solid ${T.danger}`, borderRadius: 10, padding: '10px 14px',
+                            background: T.white, color: T.danger, fontWeight: 800,
+                            cursor: 'pointer', opacity: freightQuoteBusyId === quote.id ? 0.6 : 1,
+                          }}
+                        >
+                          {freightQuoteBusyId === quote.id ? 'A processar…' : 'Recusar proposta'}
+                        </button>
                         <button
                           type="button"
                           disabled={freightQuoteBusyId === quote.id}
@@ -3611,13 +3653,18 @@ const Profile = () => {
                             cursor: 'pointer', opacity: freightQuoteBusyId === quote.id ? 0.6 : 1,
                           }}
                         >
-                          {freightQuoteBusyId === quote.id ? 'A seleccionar…' : 'Seleccionar motorista'}
+                          {freightQuoteBusyId === quote.id ? 'A processar…' : 'Aceitar proposta'}
                         </button>
                       </div>
                     )}
                     {quote.status === 'selected' && (
                       <p style={{ margin: '10px 0 0', fontSize: 11, color: T.muted }}>
-                        A proposta foi encaminhada ao fornecedor. Ainda não existe atribuição logística nem autorização para iniciar a viagem.
+                        Aceitaste esta proposta. O fornecedor ainda precisa de confirmar a atribuição; o motorista só fica atribuído depois dessa confirmação.
+                      </p>
+                    )}
+                    {quote.status === 'rejected' && (
+                      <p style={{ margin: '10px 0 0', fontSize: 11, color: T.muted }}>
+                        Esta proposta foi recusada. A carga continua disponível para novas propostas de transporte.
                       </p>
                     )}
                   </section>
