@@ -302,7 +302,7 @@ jobs:
             from pg_trigger t
             join pg_class c on c.oid = t.tgrelid
             join pg_namespace n on n.oid = c.relnamespace
-            where n.nspname in ('public', 'private', 'security') and not t.tgisinternal
+            where n.nspname in ('public', 'private', 'security', 'auth') and not t.tgisinternal
             union all
             select 'views', n.nspname || '.' || c.relname,
                    pg_get_viewdef(c.oid, true)
@@ -351,7 +351,7 @@ jobs:
             union all
             select 'triggers', n.nspname || '.' || c.relname || '.' || t.tgname
             from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace
-            where n.nspname in ('public','private','security') and not t.tgisinternal
+            where n.nspname in ('public','private','security','auth') and not t.tgisinternal
             union all
             select 'extensions', e.extname || '@' || n.nspname || ':' || e.extversion
             from pg_extension e join pg_namespace n on n.oid=e.extnamespace
