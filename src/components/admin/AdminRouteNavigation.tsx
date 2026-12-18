@@ -106,7 +106,8 @@ const AdminRouteNavigation = ({ children }: { children: React.ReactNode }) => {
                 {visible.map((item) => {
                   const Icon = item.icon;
                   const [path, search] = item.path.split("?");
-                  const isActive = active(path) && (search ? location.search === `?${search}` : path === "/admindashboard" ? location.search === "" : true);
+                  const isTransactionsRoute = item.label === "Transacções" && location.pathname === "/admindashboard/transacoes";
+                  const isActive = isTransactionsRoute || (active(path) && (search ? location.search === `?${search}` : path === "/admindashboard" ? location.search === "" : true));
                   return <Link key={item.path} to={item.path} onClick={() => setMenuOpen(false)} aria-current={isActive ? "page" : undefined}
                     className={`flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#477A4B] ${isActive ? "bg-[#E7EFE5] text-[#245B35]" : "text-[#526157] hover:bg-[#EEF2EA] hover:text-[#1E2A24]"}`}>
                     <Icon className="h-4 w-4 shrink-0" /><span>{item.label}</span>
