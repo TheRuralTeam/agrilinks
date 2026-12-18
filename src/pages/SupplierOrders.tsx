@@ -787,6 +787,7 @@ export default function SupplierOrders() {
           reference={`Pedido ${order.id.slice(0, 8)} · ${Number(order.quantity).toLocaleString('pt-AO')} ${order.product_unit_snapshot || 'unidades'}`}
           status={statusLabel[order.status] || order.status}
           state={journeyState}
+          paymentStatus={order.payment_status}
         >
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">As acções do fornecedor limitam-se à aceitação do pedido e à preparação/entrega documentada da carga. A confirmação de recolha pertence ao motorista e a recepção final pertence ao comprador.</p>
