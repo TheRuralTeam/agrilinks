@@ -17,7 +17,10 @@ ALTER TABLE public.freight_load_proposal_events
     'withdrawn'::text,
     'assigned'::text,
     'legacy_imported'::text
-  ]));
+  ])) NOT VALID;
+
+ALTER TABLE public.freight_load_proposal_events
+  VALIDATE CONSTRAINT freight_load_proposal_events_event_type_check;
 
 CREATE OR REPLACE FUNCTION public.reject_freight_proposal_by_buyer(
   p_proposal_id uuid
