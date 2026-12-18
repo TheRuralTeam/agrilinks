@@ -45,9 +45,10 @@ begin
     select 1
     from pg_policy p
     where p.polrelid = 'public.freight_load_location_history'::regclass
-      and p.polname = 'Freight parties can view GPS history'
       and p.polcmd in ('r', '*')
       and v_authenticated_oid = any(p.polroles)
+      and coalesce(p.polqual, '') ilike '%freight_loads%'
+      and coalesce(p.polqual, '') ilike '%freight_load_id%'
   ) into v_policy_exists;
 
   if not v_policy_exists then
