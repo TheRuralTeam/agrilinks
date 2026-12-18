@@ -235,34 +235,6 @@ export type Database = {
             referencedRelation: "users_public"
             referencedColumns: ["id"]
           },
-          {
-            foreignKeyName: "fk_agent_referrals_agent"
-            columns: ["agent_id"]
-            isOneToOne: false
-            referencedRelation: "users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "fk_agent_referrals_agent"
-            columns: ["agent_id"]
-            isOneToOne: false
-            referencedRelation: "users_public"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "fk_agent_referrals_referred_user"
-            columns: ["referred_user_id"]
-            isOneToOne: false
-            referencedRelation: "users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "fk_agent_referrals_referred_user"
-            columns: ["referred_user_id"]
-            isOneToOne: false
-            referencedRelation: "users_public"
-            referencedColumns: ["id"]
-          },
         ]
       }
       agent_tasks: {
@@ -870,13 +842,6 @@ export type Database = {
           },
           {
             foreignKeyName: "commissions_transaction_id_fkey"
-            columns: ["transaction_id"]
-            isOneToOne: false
-            referencedRelation: "transactions"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "fk_commissions_transaction"
             columns: ["transaction_id"]
             isOneToOne: false
             referencedRelation: "transactions"
@@ -1710,6 +1675,13 @@ export type Database = {
             foreignKeyName: "freight_delivery_evidence_freight_load_id_fkey"
             columns: ["freight_load_id"]
             isOneToOne: true
+            referencedRelation: "driver_freight_loads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "freight_delivery_evidence_freight_load_id_fkey"
+            columns: ["freight_load_id"]
+            isOneToOne: true
             referencedRelation: "freight_loads"
             referencedColumns: ["id"]
           },
@@ -1790,6 +1762,13 @@ export type Database = {
             foreignKeyName: "freight_handover_evidence_freight_load_id_fkey"
             columns: ["freight_load_id"]
             isOneToOne: true
+            referencedRelation: "driver_freight_loads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "freight_handover_evidence_freight_load_id_fkey"
+            columns: ["freight_load_id"]
+            isOneToOne: true
             referencedRelation: "freight_loads"
             referencedColumns: ["id"]
           },
@@ -1840,6 +1819,13 @@ export type Database = {
           id?: never
         }
         Relationships: [
+          {
+            foreignKeyName: "freight_load_events_freight_load_id_fkey"
+            columns: ["freight_load_id"]
+            isOneToOne: false
+            referencedRelation: "driver_freight_loads"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "freight_load_events_freight_load_id_fkey"
             columns: ["freight_load_id"]
@@ -1904,6 +1890,13 @@ export type Database = {
             foreignKeyName: "freight_load_location_history_freight_load_id_fkey"
             columns: ["freight_load_id"]
             isOneToOne: false
+            referencedRelation: "driver_freight_loads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "freight_load_location_history_freight_load_id_fkey"
+            columns: ["freight_load_id"]
+            isOneToOne: false
             referencedRelation: "freight_loads"
             referencedColumns: ["id"]
           },
@@ -1948,6 +1941,13 @@ export type Database = {
           speed_mps?: number | null
         }
         Relationships: [
+          {
+            foreignKeyName: "freight_load_locations_freight_load_id_fkey"
+            columns: ["freight_load_id"]
+            isOneToOne: true
+            referencedRelation: "driver_freight_loads"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "freight_load_locations_freight_load_id_fkey"
             columns: ["freight_load_id"]
@@ -2008,6 +2008,13 @@ export type Database = {
             foreignKeyName: "freight_load_proposal_events_freight_load_id_fkey"
             columns: ["freight_load_id"]
             isOneToOne: false
+            referencedRelation: "driver_freight_loads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "freight_load_proposal_events_freight_load_id_fkey"
+            columns: ["freight_load_id"]
+            isOneToOne: false
             referencedRelation: "freight_loads"
             referencedColumns: ["id"]
           },
@@ -2032,12 +2039,12 @@ export type Database = {
           freight_load_id: string
           id: string
           origin_label: string
+          pickup_window_end: string | null
+          pickup_window_start: string | null
           pre_order_id: string
           price: number
           price_method: string
           product_name: string
-          pickup_window_start: string | null
-          pickup_window_end: string | null
           resolved_destination_lat: number | null
           resolved_destination_lng: number | null
           resolved_origin_lat: number | null
@@ -2070,12 +2077,12 @@ export type Database = {
           freight_load_id: string
           id?: string
           origin_label: string
+          pickup_window_end?: string | null
+          pickup_window_start?: string | null
           pre_order_id: string
           price: number
           price_method: string
           product_name: string
-          pickup_window_start?: string | null
-          pickup_window_end?: string | null
           resolved_destination_lat?: number | null
           resolved_destination_lng?: number | null
           resolved_origin_lat?: number | null
@@ -2107,12 +2114,12 @@ export type Database = {
           freight_load_id?: string
           id?: string
           origin_label?: string
+          pickup_window_end?: string | null
+          pickup_window_start?: string | null
           pre_order_id?: string
           price?: number
           price_method?: string
           product_name?: string
-          pickup_window_start?: string | null
-          pickup_window_end?: string | null
           resolved_destination_lat?: number | null
           resolved_destination_lng?: number | null
           resolved_origin_lat?: number | null
@@ -2166,6 +2173,13 @@ export type Database = {
             foreignKeyName: "freight_load_proposals_freight_load_id_fkey"
             columns: ["freight_load_id"]
             isOneToOne: false
+            referencedRelation: "driver_freight_loads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "freight_load_proposals_freight_load_id_fkey"
+            columns: ["freight_load_id"]
+            isOneToOne: false
             referencedRelation: "freight_loads"
             referencedColumns: ["id"]
           },
@@ -2210,7 +2224,6 @@ export type Database = {
           created_by: string
           currency: string
           delivered_at: string | null
-          expected_arrival_at: string | null
           destination_label: string
           destination_lat: number | null
           destination_lng: number | null
@@ -2222,6 +2235,7 @@ export type Database = {
           driver_pickup_confirmed_at: string | null
           driver_price_method: string | null
           driver_quote_status: string
+          expected_arrival_at: string | null
           id: string
           in_transit_at: string | null
           notes: string | null
@@ -2231,18 +2245,18 @@ export type Database = {
           origin_lat: number | null
           origin_lng: number | null
           pickup_date: string | null
-          pickup_window_start: string | null
           pickup_window_end: string | null
-          schedule_buffer_before_minutes: number
-          schedule_buffer_after_minutes: number
-          schedule_updated_at: string | null
-          schedule_updated_by: string | null
+          pickup_window_start: string | null
           pre_order_id: string | null
           product_id: string | null
           product_name: string
           qr_token: string
           route_distance_km: number | null
           route_duration_minutes: number | null
+          schedule_buffer_after_minutes: number
+          schedule_buffer_before_minutes: number
+          schedule_updated_at: string | null
+          schedule_updated_by: string | null
           status: string
           supplier_handover_confirmed_at: string | null
           supplier_id: string | null
@@ -2262,7 +2276,6 @@ export type Database = {
           created_by: string
           currency?: string
           delivered_at?: string | null
-          expected_arrival_at?: string | null
           destination_label: string
           destination_lat?: number | null
           destination_lng?: number | null
@@ -2274,6 +2287,7 @@ export type Database = {
           driver_pickup_confirmed_at?: string | null
           driver_price_method?: string | null
           driver_quote_status?: string
+          expected_arrival_at?: string | null
           id?: string
           in_transit_at?: string | null
           notes?: string | null
@@ -2283,18 +2297,18 @@ export type Database = {
           origin_lat?: number | null
           origin_lng?: number | null
           pickup_date?: string | null
-          pickup_window_start?: string | null
           pickup_window_end?: string | null
-          schedule_buffer_before_minutes?: number
-          schedule_buffer_after_minutes?: number
-          schedule_updated_at?: string | null
-          schedule_updated_by?: string | null
+          pickup_window_start?: string | null
           pre_order_id?: string | null
           product_id?: string | null
           product_name: string
           qr_token?: string
           route_distance_km?: number | null
           route_duration_minutes?: number | null
+          schedule_buffer_after_minutes?: number
+          schedule_buffer_before_minutes?: number
+          schedule_updated_at?: string | null
+          schedule_updated_by?: string | null
           status?: string
           supplier_handover_confirmed_at?: string | null
           supplier_id?: string | null
@@ -2324,6 +2338,7 @@ export type Database = {
           driver_pickup_confirmed_at?: string | null
           driver_price_method?: string | null
           driver_quote_status?: string
+          expected_arrival_at?: string | null
           id?: string
           in_transit_at?: string | null
           notes?: string | null
@@ -2333,18 +2348,18 @@ export type Database = {
           origin_lat?: number | null
           origin_lng?: number | null
           pickup_date?: string | null
-          pickup_window_start?: string | null
           pickup_window_end?: string | null
-          schedule_buffer_before_minutes?: number
-          schedule_buffer_after_minutes?: number
-          schedule_updated_at?: string | null
-          schedule_updated_by?: string | null
+          pickup_window_start?: string | null
           pre_order_id?: string | null
           product_id?: string | null
           product_name?: string
           qr_token?: string
           route_distance_km?: number | null
           route_duration_minutes?: number | null
+          schedule_buffer_after_minutes?: number
+          schedule_buffer_before_minutes?: number
+          schedule_updated_at?: string | null
+          schedule_updated_by?: string | null
           status?: string
           supplier_handover_confirmed_at?: string | null
           supplier_id?: string | null
@@ -2524,6 +2539,13 @@ export type Database = {
             foreignKeyName: "freight_settlements_freight_load_id_fkey"
             columns: ["freight_load_id"]
             isOneToOne: true
+            referencedRelation: "driver_freight_loads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "freight_settlements_freight_load_id_fkey"
+            columns: ["freight_load_id"]
+            isOneToOne: true
             referencedRelation: "freight_loads"
             referencedColumns: ["id"]
           },
@@ -2556,6 +2578,13 @@ export type Database = {
           recorded_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "freight_tracking_locations_freight_load_id_fkey"
+            columns: ["freight_load_id"]
+            isOneToOne: false
+            referencedRelation: "driver_freight_loads"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "freight_tracking_locations_freight_load_id_fkey"
             columns: ["freight_load_id"]
@@ -3520,41 +3549,6 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "fk_messages_conversation"
-            columns: ["conversation_id"]
-            isOneToOne: false
-            referencedRelation: "conversations"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "fk_messages_receiver"
-            columns: ["receiver_id"]
-            isOneToOne: false
-            referencedRelation: "users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "fk_messages_receiver"
-            columns: ["receiver_id"]
-            isOneToOne: false
-            referencedRelation: "users_public"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "fk_messages_sender"
-            columns: ["sender_id"]
-            isOneToOne: false
-            referencedRelation: "users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "fk_messages_sender"
-            columns: ["sender_id"]
-            isOneToOne: false
-            referencedRelation: "users_public"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "messages_conversation_id_fkey"
             columns: ["conversation_id"]
             isOneToOne: false
@@ -3744,6 +3738,13 @@ export type Database = {
             foreignKeyName: "order_transaction_events_freight_load_id_restrict_fkey"
             columns: ["freight_load_id"]
             isOneToOne: false
+            referencedRelation: "driver_freight_loads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_transaction_events_freight_load_id_restrict_fkey"
+            columns: ["freight_load_id"]
+            isOneToOne: false
             referencedRelation: "freight_loads"
             referencedColumns: ["id"]
           },
@@ -3820,41 +3821,6 @@ export type Database = {
           user_id?: string
         }
         Relationships: [
-          {
-            foreignKeyName: "fk_orders_pre_order"
-            columns: ["pre_order_id"]
-            isOneToOne: false
-            referencedRelation: "pre_orders"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "fk_orders_product"
-            columns: ["product_id"]
-            isOneToOne: false
-            referencedRelation: "products"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "fk_orders_product"
-            columns: ["product_id"]
-            isOneToOne: false
-            referencedRelation: "products_public"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "fk_orders_user"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "fk_orders_user"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "users_public"
-            referencedColumns: ["id"]
-          },
           {
             foreignKeyName: "orders_pre_order_id_fkey"
             columns: ["pre_order_id"]
@@ -5103,6 +5069,11 @@ export type Database = {
           currency: string
           custody_authorization_reference: string | null
           custody_created_by: string | null
+          custody_first_review_note: string | null
+          custody_first_review_reference: string | null
+          custody_first_review_status: string | null
+          custody_first_reviewed_at: string | null
+          custody_first_reviewed_by: string | null
           custody_model: string
           custody_owner_legal_name: string | null
           custody_partner_name: string | null
@@ -5112,6 +5083,11 @@ export type Database = {
           custody_review_status: string
           custody_reviewed_at: string | null
           custody_reviewed_by: string | null
+          custody_second_review_note: string | null
+          custody_second_review_reference: string | null
+          custody_second_review_status: string | null
+          custody_second_reviewed_at: string | null
+          custody_second_reviewed_by: string | null
           custody_verified_at: string | null
           custody_verified_by: string | null
           display_name: string
@@ -5141,6 +5117,11 @@ export type Database = {
           currency?: string
           custody_authorization_reference?: string | null
           custody_created_by?: string | null
+          custody_first_review_note?: string | null
+          custody_first_review_reference?: string | null
+          custody_first_review_status?: string | null
+          custody_first_reviewed_at?: string | null
+          custody_first_reviewed_by?: string | null
           custody_model?: string
           custody_owner_legal_name?: string | null
           custody_partner_name?: string | null
@@ -5150,6 +5131,11 @@ export type Database = {
           custody_review_status?: string
           custody_reviewed_at?: string | null
           custody_reviewed_by?: string | null
+          custody_second_review_note?: string | null
+          custody_second_review_reference?: string | null
+          custody_second_review_status?: string | null
+          custody_second_reviewed_at?: string | null
+          custody_second_reviewed_by?: string | null
           custody_verified_at?: string | null
           custody_verified_by?: string | null
           display_name: string
@@ -5178,6 +5164,11 @@ export type Database = {
           currency?: string
           custody_authorization_reference?: string | null
           custody_created_by?: string | null
+          custody_first_review_note?: string | null
+          custody_first_review_reference?: string | null
+          custody_first_review_status?: string | null
+          custody_first_reviewed_at?: string | null
+          custody_first_reviewed_by?: string | null
           custody_model?: string
           custody_owner_legal_name?: string | null
           custody_partner_name?: string | null
@@ -5187,6 +5178,11 @@ export type Database = {
           custody_review_status?: string
           custody_reviewed_at?: string | null
           custody_reviewed_by?: string | null
+          custody_second_review_note?: string | null
+          custody_second_review_reference?: string | null
+          custody_second_review_status?: string | null
+          custody_second_reviewed_at?: string | null
+          custody_second_reviewed_by?: string | null
           custody_verified_at?: string | null
           custody_verified_by?: string | null
           display_name?: string
@@ -5338,6 +5334,10 @@ export type Database = {
           last_status_check_at: string | null
           order_id: string | null
           payer_phone: string | null
+          payment_proof_path: string | null
+          payment_proof_review_started_at: string | null
+          payment_proof_review_started_by: string | null
+          payment_proof_submitted_at: string | null
           pre_order_id: string | null
           provider_id: string
           provider_payload: NonNullable<Json>
@@ -5368,6 +5368,10 @@ export type Database = {
           last_status_check_at?: string | null
           order_id?: string | null
           payer_phone?: string | null
+          payment_proof_path?: string | null
+          payment_proof_review_started_at?: string | null
+          payment_proof_review_started_by?: string | null
+          payment_proof_submitted_at?: string | null
           pre_order_id?: string | null
           provider_id: string
           provider_payload?: NonNullable<Json>
@@ -5397,6 +5401,10 @@ export type Database = {
           last_status_check_at?: string | null
           order_id?: string | null
           payer_phone?: string | null
+          payment_proof_path?: string | null
+          payment_proof_review_started_at?: string | null
+          payment_proof_review_started_by?: string | null
+          payment_proof_submitted_at?: string | null
           pre_order_id?: string | null
           provider_id?: string
           provider_payload?: NonNullable<Json>
@@ -5742,34 +5750,6 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "fk_pre_orders_product"
-            columns: ["product_id"]
-            isOneToOne: false
-            referencedRelation: "products"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "fk_pre_orders_product"
-            columns: ["product_id"]
-            isOneToOne: false
-            referencedRelation: "products_public"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "fk_pre_orders_user"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "fk_pre_orders_user"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "users_public"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "pre_orders_cart_order_id_fkey"
             columns: ["cart_order_id"]
             isOneToOne: false
@@ -5873,20 +5853,6 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "fk_product_comments_product"
-            columns: ["product_id"]
-            isOneToOne: false
-            referencedRelation: "products"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "fk_product_comments_product"
-            columns: ["product_id"]
-            isOneToOne: false
-            referencedRelation: "products_public"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "fk_product_comments_user"
             columns: ["user_id"]
             isOneToOne: false
@@ -5937,20 +5903,6 @@ export type Database = {
           user_id?: string
         }
         Relationships: [
-          {
-            foreignKeyName: "fk_product_likes_product"
-            columns: ["product_id"]
-            isOneToOne: false
-            referencedRelation: "products"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "fk_product_likes_product"
-            columns: ["product_id"]
-            isOneToOne: false
-            referencedRelation: "products_public"
-            referencedColumns: ["id"]
-          },
           {
             foreignKeyName: "fk_product_likes_user"
             columns: ["user_id"]
@@ -6187,20 +6139,6 @@ export type Database = {
           user_id?: string
         }
         Relationships: [
-          {
-            foreignKeyName: "fk_products_user"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "fk_products_user"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "users_public"
-            referencedColumns: ["id"]
-          },
           {
             foreignKeyName: "products_user_id_fkey"
             columns: ["user_id"]
@@ -6860,13 +6798,6 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "fk_transactions_wallet"
-            columns: ["wallet_id"]
-            isOneToOne: false
-            referencedRelation: "wallets"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "transactions_payment_intent_id_fkey"
             columns: ["payment_intent_id"]
             isOneToOne: false
@@ -7151,6 +7082,103 @@ export type Database = {
       }
     }
     Views: {
+      driver_freight_loads: {
+        Row: {
+          accepted_at: string | null
+          buyer_receipt_confirmed_at: string | null
+          currency: string | null
+          destination_label: string | null
+          destination_lat: number | null
+          destination_lng: number | null
+          driver_delivery_confirmed_at: string | null
+          driver_id: string | null
+          driver_pickup_confirmed_at: string | null
+          expected_arrival_at: string | null
+          id: string | null
+          offered_price: number | null
+          origin_label: string | null
+          origin_lat: number | null
+          origin_lng: number | null
+          pickup_date: string | null
+          pickup_window_end: string | null
+          pickup_window_start: string | null
+          product_name: string | null
+          route_distance_km: number | null
+          route_duration_minutes: number | null
+          status: string | null
+          supplier_handover_confirmed_at: string | null
+          weight_kg: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          accepted_at?: string | null
+          buyer_receipt_confirmed_at?: string | null
+          currency?: string | null
+          destination_label?: string | null
+          destination_lat?: number | null
+          destination_lng?: number | null
+          driver_delivery_confirmed_at?: string | null
+          driver_id?: string | null
+          driver_pickup_confirmed_at?: string | null
+          expected_arrival_at?: string | null
+          id?: string | null
+          offered_price?: number | null
+          origin_label?: string | null
+          origin_lat?: number | null
+          origin_lng?: number | null
+          pickup_date?: string | null
+          pickup_window_end?: string | null
+          pickup_window_start?: string | null
+          product_name?: string | null
+          route_distance_km?: number | null
+          route_duration_minutes?: number | null
+          status?: string | null
+          supplier_handover_confirmed_at?: string | null
+          weight_kg?: number | null
+        }
+        Update: {
+          accepted_at?: string | null
+          buyer_receipt_confirmed_at?: string | null
+          currency?: string | null
+          destination_label?: string | null
+          destination_lat?: number | null
+          destination_lng?: number | null
+          driver_delivery_confirmed_at?: string | null
+          driver_id?: string | null
+          driver_pickup_confirmed_at?: string | null
+          expected_arrival_at?: string | null
+          id?: string | null
+          offered_price?: number | null
+          origin_label?: string | null
+          origin_lat?: number | null
+          origin_lng?: number | null
+          pickup_date?: string | null
+          pickup_window_end?: string | null
+          pickup_window_start?: string | null
+          product_name?: string | null
+          route_distance_km?: number | null
+          route_duration_minutes?: number | null
+          status?: string | null
+          supplier_handover_confirmed_at?: string | null
+          weight_kg?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "freight_loads_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "freight_loads_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: false
+            referencedRelation: "users_public"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       products_public: {
         Row: {
           created_at: string | null
@@ -7209,20 +7237,6 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "fk_products_user"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "users"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "fk_products_user"
-            columns: ["user_id"]
-            isOneToOne: false
-            referencedRelation: "users_public"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "products_user_id_fkey"
             columns: ["user_id"]
             isOneToOne: false
@@ -7274,14 +7288,16 @@ export type Database = {
       }
     }
     Functions: {
-      accept_freight_load: {
-        Args: {
-          p_driver_commitment_confirmed: boolean
-          p_freight_load_id: string
-          p_vehicle_id: string
-        }
-        Returns: string
-      }
+      accept_freight_load:
+        | { Args: { p_freight_load_id: string }; Returns: string }
+        | {
+            Args: {
+              p_driver_commitment_confirmed: boolean
+              p_freight_load_id: string
+              p_vehicle_id: string
+            }
+            Returns: string
+          }
       accept_legal_document: {
         Args: {
           p_content_sha256: string
@@ -7402,6 +7418,32 @@ export type Database = {
       admin_delete_product: { Args: { p_product_id: string }; Returns: boolean }
       admin_delete_user: { Args: { p_user_id: string }; Returns: boolean }
       admin_demote_root_admin: { Args: { p_user_id: string }; Returns: boolean }
+      admin_get_marketplace_payment_proofs: {
+        Args: { p_intent_ids: string[] }
+        Returns: {
+          note: string
+          payment_intent_id: string
+          proof_path: string
+          review_started_at: string
+          submitted_at: string
+        }[]
+      }
+      admin_get_p2p_application_private_data: {
+        Args: { p_application_id: string }
+        Returns: {
+          application_id: string
+          bank_name: string
+          bank_proof_path: string
+          identity_document_expiry: string
+          identity_document_number: string
+          identity_document_path: string
+          identity_document_type: string
+          payout_account_holder: string
+          payout_channel: string
+          payout_identifier: string
+          user_id: string
+        }[]
+      }
       admin_get_payment_recipient_workflow_settings: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -7413,6 +7455,36 @@ export type Database = {
           updated_at: string
           updated_by: string
           verification_method: string
+        }[]
+      }
+      admin_list_approval_events: {
+        Args: { p_entity_id?: string; p_entity_type?: string; p_limit?: number }
+        Returns: {
+          actor_id: string
+          actor_name: string
+          entity_id: string
+          entity_type: string
+          evidence_reference: string
+          id: string
+          new_state: string
+          occurred_at: string
+          previous_state: string
+          reason: string
+          stage: string
+        }[]
+      }
+      admin_list_financial_transactions: {
+        Args: { p_limit?: number }
+        Returns: {
+          amount: number
+          currency: string
+          occurred_at: string
+          participant_name: string
+          reference_id: string
+          source: string
+          status: string
+          transaction_code: string
+          transaction_type: string
         }[]
       }
       admin_list_identity_verification_cases: {
@@ -7570,6 +7642,11 @@ export type Database = {
           channel: string
           custody_authorization_reference: string
           custody_created_by: string
+          custody_first_review_note: string
+          custody_first_review_reference: string
+          custody_first_review_status: string
+          custody_first_reviewed_at: string
+          custody_first_reviewed_by: string
           custody_model: string
           custody_owner_legal_name: string
           custody_partner_name: string
@@ -7579,6 +7656,11 @@ export type Database = {
           custody_review_status: string
           custody_reviewed_at: string
           custody_reviewed_by: string
+          custody_second_review_note: string
+          custody_second_review_reference: string
+          custody_second_review_status: string
+          custody_second_reviewed_at: string
+          custody_second_reviewed_by: string
           custody_verified_at: string
           custody_verified_by: string
           display_name: string
@@ -7620,10 +7702,6 @@ export type Database = {
           verified_at: string
           verified_by: string
         }[]
-      }
-      admin_record_authorized_recipient_payment_not_received: {
-        Args: { p_intent_id: string; p_reviewer_note: string }
-        Returns: boolean
       }
       admin_list_pending_manual_payment_reconciliations: {
         Args: Record<PropertyKey, never>
@@ -7688,6 +7766,10 @@ export type Database = {
           p_reviewer_note?: string
         }
         Returns: string
+      }
+      admin_record_authorized_recipient_payment_not_received: {
+        Args: { p_intent_id: string; p_reviewer_note: string }
+        Returns: boolean
       }
       admin_register_marketplace_payout_beneficiary: {
         Args: {
@@ -7819,6 +7901,10 @@ export type Database = {
           user_type: Database["public"]["Enums"]["user_type_enum"]
         }[]
       }
+      admin_start_marketplace_payment_proof_review: {
+        Args: { p_intent_id: string }
+        Returns: boolean
+      }
       admin_transition_marketplace_payout: {
         Args: {
           p_action: string
@@ -7876,7 +7962,7 @@ export type Database = {
           p_logistics_access: string
           p_min_order_quantity: number
           p_municipality_id: string
-          p_package_weight_kg: number | null
+          p_package_weight_kg: number
           p_packaging_type: string
           p_price: number
           p_product_condition: string
@@ -7974,6 +8060,14 @@ export type Database = {
           p_user_id: string
         }
         Returns: string
+      }
+      buyer_update_accepted_pre_order_destination: {
+        Args: { p_location: string; p_pre_order_id: string }
+        Returns: {
+          destination_label: string
+          freight_load_id: string
+          pre_order_id: string
+        }[]
       }
       can_access_financial_receipt: {
         Args: { p_entity_id: string; p_receipt_type: string; p_user_id: string }
@@ -8415,6 +8509,15 @@ export type Database = {
         Args: { p_email: string; p_user_id: string }
         Returns: string
       }
+      get_active_p2p_payment_institutions: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          channel: string
+          code: string
+          institution_type: string
+          name: string
+        }[]
+      }
       get_admin_finance_access: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -8485,9 +8588,46 @@ export type Database = {
           version: string
         }[]
       }
+      get_driver_freight_schedule: {
+        Args: { p_from?: string; p_to?: string }
+        Returns: {
+          destination_label: string
+          driver_id: string
+          expected_arrival_at: string
+          id: string
+          origin_label: string
+          pickup_date: string
+          pickup_window_end: string
+          pickup_window_start: string
+          product_name: string
+          route_duration_minutes: number
+          schedule_buffer_after_minutes: number
+          schedule_buffer_before_minutes: number
+          status: string
+          vehicle_id: string
+          weight_kg: number
+        }[]
+      }
       get_freight_delivery_evidence: {
         Args: { p_freight_load_id: string }
         Returns: Json
+      }
+      get_freight_journey_states: {
+        Args: { p_freight_load_ids: string[] }
+        Returns: {
+          buyer_receipt: boolean
+          delivery_evidence: boolean
+          driver_pickup: boolean
+          driver_quote_status: string
+          freight_load_id: string
+          in_transit: boolean
+          load_status: string
+          order_accepted: boolean
+          payment_confirmed: boolean
+          payment_status: string
+          pickup_ready: boolean
+          supplier_handover: boolean
+        }[]
       }
       get_freight_load_qr_details: {
         Args: { p_qr_token: string }
@@ -8615,74 +8755,6 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string[]
       }
-      get_my_freight_proposals_with_schedule: {
-        Args: Record<PropertyKey, never>
-        Returns: {
-          buyer_id: string
-          created_at: string
-          currency: string
-          destination_label: string
-          driver_commitment_confirmed_at: string
-          driver_display_name: string
-          driver_id: string
-          freight_load_id: string
-          id: string
-          origin_label: string
-          pickup_window_start: string | null
-          pickup_window_end: string | null
-          pre_order_id: string
-          price: number
-          price_method: string
-          product_name: string
-          resolved_destination_lat: number | null
-          resolved_destination_lng: number | null
-          resolved_origin_lat: number | null
-          resolved_origin_lng: number | null
-          revision: number
-          route_distance_km: number | null
-          route_duration_minutes: number | null
-          selected_at: string | null
-          snapped_destination_lat: number | null
-          snapped_destination_lng: number | null
-          snapped_origin_lat: number | null
-          snapped_origin_lng: number | null
-          status: string
-          supplier_id: string
-          supplier_responded_at: string | null
-          updated_at: string
-          vehicle_display_name: string
-          vehicle_id: string | null
-          weight_kg: number
-        }[]
-      }
-      get_driver_freight_schedule: {
-        Args: { p_from?: string; p_to?: string }
-        Returns: {
-          id: string
-          driver_id: string
-          vehicle_id: string | null
-          product_name: string
-          origin_label: string
-          destination_label: string
-          weight_kg: number
-          status: string
-          pickup_date: string | null
-          pickup_window_start: string | null
-          pickup_window_end: string | null
-          expected_arrival_at: string | null
-          route_duration_minutes: number | null
-          schedule_buffer_before_minutes: number
-          schedule_buffer_after_minutes: number
-        }[]
-      }
-      update_driver_freight_schedule: {
-        Args: { p_freight_load_id: string; p_pickup_window_start: string; p_pickup_window_end: string }
-        Returns: { freight_load_id: string; pickup_window_start: string; pickup_window_end: string; expected_arrival_at: string }[]
-      }
-      process_freight_schedule_reminders: {
-        Args: Record<PropertyKey, never>
-        Returns: number
-      }
       get_my_freight_proposals: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -8721,6 +8793,46 @@ export type Database = {
           weight_kg: number
         }[]
       }
+      get_my_freight_proposals_with_schedule: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          buyer_id: string
+          created_at: string
+          currency: string
+          destination_label: string
+          driver_commitment_confirmed_at: string
+          driver_display_name: string
+          driver_id: string
+          freight_load_id: string
+          id: string
+          origin_label: string
+          pickup_window_end: string
+          pickup_window_start: string
+          pre_order_id: string
+          price: number
+          price_method: string
+          product_name: string
+          resolved_destination_lat: number
+          resolved_destination_lng: number
+          resolved_origin_lat: number
+          resolved_origin_lng: number
+          revision: number
+          route_distance_km: number
+          route_duration_minutes: number
+          selected_at: string
+          snapped_destination_lat: number
+          snapped_destination_lng: number
+          snapped_origin_lat: number
+          snapped_origin_lng: number
+          status: string
+          supplier_id: string
+          supplier_responded_at: string
+          updated_at: string
+          vehicle_display_name: string
+          vehicle_id: string
+          weight_kg: number
+        }[]
+      }
       get_my_identity_verification_status: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -8734,6 +8846,19 @@ export type Database = {
           risk_level: string
           status: string
           updated_at: string
+        }[]
+      }
+      get_my_marketplace_payment_proofs: {
+        Args: { p_pre_order_ids: string[] }
+        Returns: {
+          note: string
+          payment_intent_id: string
+          pre_order_id: string
+          proof_path: string
+          review_started_at: string
+          status: string
+          submitted_at: string
+          transfer_reference: string
         }[]
       }
       get_my_marketplace_payout_beneficiary_status: {
@@ -9076,6 +9201,10 @@ export type Database = {
         Args: { p_amount: number; p_description?: string; p_user_id: string }
         Returns: string
       }
+      process_freight_schedule_reminders: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       process_internal_transfer:
         | {
             Args: {
@@ -9117,13 +9246,13 @@ export type Database = {
       }
       record_freight_load_location: {
         Args: {
-          p_accuracy_m: number | null
+          p_accuracy_m: number
           p_freight_load_id: string
-          p_heading_deg: number | null
+          p_heading_deg: number
           p_latitude: number
           p_longitude: number
           p_record_history: boolean
-          p_speed_mps: number | null
+          p_speed_mps: number
         }
         Returns: string
       }
@@ -9137,14 +9266,14 @@ export type Database = {
       }
       record_freight_load_location_sample: {
         Args: {
-          p_accuracy_m: number | null
+          p_accuracy_m: number
           p_freight_load_id: string
-          p_heading_deg: number | null
+          p_heading_deg: number
           p_latitude: number
           p_longitude: number
           p_sample_id: string
           p_sampled_at: string
-          p_speed_mps: number | null
+          p_speed_mps: number
         }
         Returns: string
       }
@@ -9202,6 +9331,15 @@ export type Database = {
       release_marketplace_reservation: {
         Args: { p_expired?: boolean; p_order_id: string }
         Returns: undefined
+      }
+      replace_authorized_recipient_payment_proof: {
+        Args: {
+          p_intent_id: string
+          p_new_proof_path?: string
+          p_note: string
+          p_transfer_reference: string
+        }
+        Returns: boolean
       }
       request_email_confirmation: {
         Args: { user_email: string }
@@ -9404,6 +9542,15 @@ export type Database = {
         }
         Returns: boolean
       }
+      submit_authorized_recipient_payment_proof_with_file: {
+        Args: {
+          p_intent_id: string
+          p_note: string
+          p_proof_path: string
+          p_transfer_reference: string
+        }
+        Returns: boolean
+      }
       submit_freight_delivery_evidence: {
         Args: {
           p_accuracy_m?: number
@@ -9421,6 +9568,8 @@ export type Database = {
           p_driver_commitment_confirmed: boolean
           p_freight_load_id: string
           p_manual_price: number
+          p_pickup_window_end: string
+          p_pickup_window_start: string
           p_price_method: string
           p_resolved_destination_lat: number
           p_resolved_destination_lng: number
@@ -9432,8 +9581,6 @@ export type Database = {
           p_snapped_destination_lng: number
           p_snapped_origin_lat: number
           p_snapped_origin_lng: number
-          p_pickup_window_start: string
-          p_pickup_window_end: string
           p_vehicle_id: string
         }
         Returns: {
@@ -9470,6 +9617,67 @@ export type Database = {
           p_legal_name: string
           p_notes?: string
           p_phone: string
+          p_requested_channels: string[]
+        }
+        Returns: string
+      }
+      submit_p2p_beneficiary_application_complete:
+        | {
+            Args: {
+              p_application_id: string
+              p_bank_name: string
+              p_bank_proof_path: string
+              p_identity_document_expiry: string
+              p_identity_document_number: string
+              p_identity_document_path: string
+              p_identity_document_type: string
+              p_legal_name: string
+              p_notes: string
+              p_payout_account_holder: string
+              p_payout_channel: string
+              p_payout_identifier: string
+              p_phone: string
+              p_requested_channels: string[]
+            }
+            Returns: string
+          }
+        | {
+            Args: {
+              p_application_id: string
+              p_bank_name: string
+              p_bank_proof_path: string
+              p_consent_confirmed: boolean
+              p_identity_document_expiry: string
+              p_identity_document_number: string
+              p_identity_document_path: string
+              p_identity_document_type: string
+              p_legal_name: string
+              p_notes: string
+              p_payout_account_holder: string
+              p_payout_channel: string
+              p_payout_identifier: string
+              p_phone: string
+              p_requested_channels: string[]
+            }
+            Returns: string
+          }
+      submit_p2p_beneficiary_application_complete_v2: {
+        Args: {
+          p_application_id: string
+          p_bank_name: string
+          p_bank_proof_path: string
+          p_consent_confirmed: boolean
+          p_identity_document_expiry: string
+          p_identity_document_number: string
+          p_identity_document_path: string
+          p_identity_document_type: string
+          p_legal_name: string
+          p_notes: string
+          p_payout_account_holder: string
+          p_payout_channel: string
+          p_payout_identifier: string
+          p_phone: string
+          p_public_payment_note: string
           p_requested_channels: string[]
         }
         Returns: string
@@ -9555,6 +9763,19 @@ export type Database = {
         Returns: boolean
       }
       touch_chat_presence: { Args: Record<PropertyKey, never>; Returns: string }
+      update_driver_freight_schedule: {
+        Args: {
+          p_freight_load_id: string
+          p_pickup_window_end: string
+          p_pickup_window_start: string
+        }
+        Returns: {
+          expected_arrival_at: string
+          freight_load_id: string
+          pickup_window_end: string
+          pickup_window_start: string
+        }[]
+      }
       update_freight_tracking_location: {
         Args: {
           p_freight_load_id: string
