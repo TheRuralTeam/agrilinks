@@ -3720,6 +3720,15 @@ const Profile = () => {
                                   : proposal.status === 'legacy_assigned' ? 'Atribuição anterior preservada'
                                     : 'A aguardar a tua decisão'}
                             </div>
+                            <div style={{ marginTop: 5, fontSize: 11, fontWeight: 700, color: ['processing', 'pending'].includes(String(receivedOrders.find(order => order.id === proposal.pre_order_id)?.payment_status || '')) ? T.gold : receivedOrders.find(order => order.id === proposal.pre_order_id)?.payment_status === 'paid' ? T.g600 : T.muted }}>
+                              {receivedOrders.find(order => order.id === proposal.pre_order_id)?.payment_status === 'paid'
+                                ? 'Pagamento recebido e confirmado pela AgriLink'
+                                : ['processing', 'pending'].includes(String(receivedOrders.find(order => order.id === proposal.pre_order_id)?.payment_status || ''))
+                                  ? 'Comprador comunicou o pagamento · validação AgriLink'
+                                  : proposal.status === 'approved'
+                                    ? 'A aguardar pagamento do comprador'
+                                    : 'Aguardando evolução da negociação'}
+                            </div>
                           </div>
                         </div>
                         {proposal.status === 'selected' && (
