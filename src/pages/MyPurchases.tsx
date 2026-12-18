@@ -399,7 +399,9 @@ export default function MyPurchases() {
   // Only the route parameter controls modal visibility. Refreshing purchases or
   // freight proposals must never close an in-progress checkout dialog.
   useEffect(() => {
-    setOpenPurchaseId(purchaseId ?? null);
+    // A route-specific purchase takes precedence, but the absence of a route
+    // parameter must not erase a restored in-session checkout.
+    if (purchaseId) setOpenPurchaseId(purchaseId);
   }, [purchaseId]);
 
   useEffect(() => {
