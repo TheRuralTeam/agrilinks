@@ -1083,7 +1083,7 @@ const AdminDashboard = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#F7F9F7]">
+    <div className="admin-shell min-h-screen bg-[#FAF8F3] text-[#1E2A24]">
       {Object.keys(dataLoadErrors).length > 0 && (
         <div role="alert" className="mx-4 mt-4 flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
           <div>
@@ -1095,8 +1095,8 @@ const AdminDashboard = () => {
       )}
 
       {/* ═══ SIDEBAR (navegação vertical) ═══════════════════════════════════ */}
-      <aside className={`fixed top-0 left-0 h-screen w-64 bg-white border-r border-gray-100 z-40 flex flex-col transition-transform duration-300 ease-out ${menuOpen ? "translate-x-0" : "-translate-x-full"} md:translate-x-0`}>
-        <div className="h-16 flex items-center gap-3 px-5 border-b border-gray-100 flex-shrink-0">
+      <aside aria-label="Painel administrativo AgriLink" className={`admin-sidebar fixed top-0 left-0 h-screen w-64 bg-[#FAF8F3] border-r border-[#D7E0D7] z-40 flex flex-col transition-transform duration-300 ease-out ${menuOpen ? "translate-x-0" : "-translate-x-full"} md:translate-x-0`}>
+        <div className="h-[76px] flex items-center gap-3 px-5 border-b border-[#D7E0D7] flex-shrink-0">
           <img src={agrilinkLogo} alt="AgriLink" className="h-8 w-auto object-contain" />
           <div className="min-w-0">
             <p className="text-sm font-bold text-gray-900 leading-tight truncate">Painel Admin</p>
@@ -1107,109 +1107,124 @@ const AdminDashboard = () => {
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-          {(isRootAdmin || hasPermission("manage_products") || hasPermission("manage_users") || hasPermission("manage_payments")) && (
-            <SidebarItem active={activeTab === "approvalHistory"} onClick={() => { setActiveTab("approvalHistory"); setMenuOpen(false); }} icon={<History className="h-4 w-4" />}>
-              Histórico de Aprovações
+        <nav aria-label="Navegação administrativa" className="admin-sidebar-nav flex-1 overflow-y-auto px-3 py-4">
+          <div className="admin-nav-group">
+            <p className="admin-nav-label">Visão geral</p>
+            <SidebarItem active={activeTab === "dashboard"} onClick={() => { setActiveTab("dashboard"); setMenuOpen(false); }} icon={<Activity className="h-4 w-4" />}>
+              Dashboard
             </SidebarItem>
-          )}
-          <SidebarItem active={activeTab === "dashboard"} onClick={() => { setActiveTab("dashboard"); setMenuOpen(false); }} icon={<Activity className="h-4 w-4" />}>
-            Dashboard
-          </SidebarItem>
-          {hasPermission("manage_orders") && (
-            <SidebarItem active={activeTab === "orders"} onClick={() => { setActiveTab("orders"); setMenuOpen(false); }} icon={<ShoppingCart className="h-4 w-4" />}>
-              Pedidos
-            </SidebarItem>
-          )}
-          {hasPermission("manage_products") && (
-            <SidebarItem active={activeTab === "products"} onClick={() => { setActiveTab("products"); setMenuOpen(false); }} icon={<Package className="h-4 w-4" />}>
-              Produtos
-            </SidebarItem>
-          )}
-          {hasPermission("manage_users") && (
-            <SidebarItem active={activeTab === "users"} onClick={() => { setActiveTab("users"); setMenuOpen(false); }} icon={<Users className="h-4 w-4" />}>
-              Usuários
-            </SidebarItem>
-          )}
-          {(isRootAdmin || hasPermission("manage_users")) && (
-            <>
-              <SidebarItem active={location.pathname === "/admindashboard/motoristas/veiculos"} onClick={() => { navigate("/admindashboard/motoristas/veiculos"); setMenuOpen(false); }} icon={<Truck className="h-4 w-4" />}>
-                Verificação de veículos
+            {(isRootAdmin || hasPermission("manage_products") || hasPermission("manage_users") || hasPermission("manage_payments")) && (
+              <SidebarItem active={activeTab === "approvalHistory"} onClick={() => { setActiveTab("approvalHistory"); setMenuOpen(false); }} icon={<History className="h-4 w-4" />}>
+                Histórico de Aprovações
               </SidebarItem>
-              <SidebarItem active={location.pathname === "/admindashboard/motoristas/cartas"} onClick={() => { navigate("/admindashboard/motoristas/cartas"); setMenuOpen(false); }} icon={<ShieldCheck className="h-4 w-4" />}>
-                Cartas de condução
+            )}
+          </div>
+
+          <div className="admin-nav-group">
+            <p className="admin-nav-label">Operação</p>
+            {hasPermission("manage_orders") && (
+              <SidebarItem active={activeTab === "orders"} onClick={() => { setActiveTab("orders"); setMenuOpen(false); }} icon={<ShoppingCart className="h-4 w-4" />}>
+                Pedidos
               </SidebarItem>
-            </>
-          )}
-          {hasPermission("manage_users") && (
-            <SidebarItem active={false} onClick={() => navigate("/admin-password-resets")} icon={<KeyRound className="h-4 w-4" />}>
-              Redefinir senhas
+            )}
+            {hasPermission("manage_products") && (
+              <SidebarItem active={activeTab === "products"} onClick={() => { setActiveTab("products"); setMenuOpen(false); }} icon={<Package className="h-4 w-4" />}>
+                Produtos
+              </SidebarItem>
+            )}
+            {hasPermission("manage_users") && (
+              <SidebarItem active={activeTab === "users"} onClick={() => { setActiveTab("users"); setMenuOpen(false); }} icon={<Users className="h-4 w-4" />}>
+                Utilizadores
+              </SidebarItem>
+            )}
+            {(isRootAdmin || hasPermission("manage_users")) && (
+              <>
+                <SidebarItem active={location.pathname === "/admindashboard/motoristas/veiculos"} onClick={() => { navigate("/admindashboard/motoristas/veiculos"); setMenuOpen(false); }} icon={<Truck className="h-4 w-4" />}>
+                  Verificação de veículos
+                </SidebarItem>
+                <SidebarItem active={location.pathname === "/admindashboard/motoristas/cartas"} onClick={() => { navigate("/admindashboard/motoristas/cartas"); setMenuOpen(false); }} icon={<ShieldCheck className="h-4 w-4" />}>
+                  Cartas de condução
+                </SidebarItem>
+              </>
+            )}
+            {hasPermission("manage_users") && (
+              <SidebarItem active={location.pathname === "/admin-password-resets"} onClick={() => { navigate("/admin-password-resets"); setMenuOpen(false); }} icon={<KeyRound className="h-4 w-4" />}>
+                Redefinir senhas
+              </SidebarItem>
+            )}
+            {hasPermission("manage_sourcing") && (
+              <SidebarItem active={activeTab === "sourcing"} onClick={() => { setActiveTab("sourcing"); setMenuOpen(false); }} icon={<TrendingUp className="h-4 w-4" />} badge={sourcingRequests.filter(s => s.status === 'pending').length}>
+                Sourcing
+              </SidebarItem>
+            )}
+            {(isSupportAgent || hasPermission("manage_orders")) && (
+              <SidebarItem active={activeTab === "deliveries"} onClick={() => { setActiveTab("deliveries"); setMenuOpen(false); }} icon={<Truck className="h-4 w-4" />}>
+                Entregas
+              </SidebarItem>
+            )}
+            {hasPermission("manage_orders") && (
+              <SidebarItem active={activeTab === "freight"} onClick={() => { setActiveTab("freight"); setMenuOpen(false); }} icon={<Settings2 className="h-4 w-4" />}>
+                Configuração do frete
+              </SidebarItem>
+            )}
+          </div>
+
+          <div className="admin-nav-group">
+            <p className="admin-nav-label">Financeiro</p>
+            {canViewFinance && (
+              <SidebarItem active={activeTab === "finance"} onClick={() => { setActiveTab("finance"); setMenuOpen(false); }} icon={<Landmark className="h-4 w-4" />}>
+                Financeiro
+              </SidebarItem>
+            )}
+            {hasPermission("manage_payments") && (
+              <SidebarItem
+                active={location.pathname.startsWith("/admindashboard/financas") || location.pathname === "/admindashboard/contas-agrilink" || location.pathname === "/admindashboard/pagamentos"}
+                onClick={() => { navigate("/admindashboard/financas"); setMenuOpen(false); }}
+                icon={<Landmark className="h-4 w-4" />}
+              >
+                Administração financeira
+              </SidebarItem>
+            )}
+            <SidebarItem active={activeTab === "transactions"} onClick={() => { setActiveTab("transactions"); setMenuOpen(false); }} icon={<DollarSign className="h-4 w-4" />}>
+              Transacções
             </SidebarItem>
-          )}
-          {canViewFinance && (
-            <SidebarItem active={activeTab === "finance"} onClick={() => { setActiveTab("finance"); setMenuOpen(false); }} icon={<Landmark className="h-4 w-4" />}>
-              Financeiro
+          </div>
+
+          <div className="admin-nav-group">
+            <p className="admin-nav-label">Plataforma</p>
+            <SidebarItem active={activeTab === "notifications"} onClick={() => { setActiveTab("notifications"); setMenuOpen(false); }} icon={<Bell className="h-4 w-4" />} badge={unreadCount}>
+              Notificações
             </SidebarItem>
-          )}
-          {hasPermission("manage_payments") && (
-            <SidebarItem
-              active={location.pathname.startsWith("/admindashboard/financas") || location.pathname === "/admindashboard/contas-agrilink" || location.pathname === "/admindashboard/pagamentos"}
-              onClick={() => { navigate("/admindashboard/financas"); setMenuOpen(false); }}
-              icon={<Landmark className="h-4 w-4" />}
-            >
-              Administração financeira
+            <SidebarItem active={activeTab === "fichas"} onClick={() => { setActiveTab("fichas"); setMenuOpen(false); }} icon={<FileText className="h-4 w-4" />}>
+              Fichas de recebimento
             </SidebarItem>
-          )}
-          <SidebarItem active={activeTab === "transactions"} onClick={() => { setActiveTab("transactions"); setMenuOpen(false); }} icon={<DollarSign className="h-4 w-4" />}>
-            Transações
-          </SidebarItem>
-          <SidebarItem active={activeTab === "notifications"} onClick={() => { setActiveTab("notifications"); setMenuOpen(false); }} icon={<Bell className="h-4 w-4" />} badge={unreadCount}>
-            Notificações
-          </SidebarItem>
-          <SidebarItem active={activeTab === "fichas"} onClick={() => { setActiveTab("fichas"); setMenuOpen(false); }} icon={<FileText className="h-4 w-4" />}>
-            Fichas
-          </SidebarItem>
-          {hasPermission("manage_sourcing") && (
-            <SidebarItem active={activeTab === "sourcing"} onClick={() => { setActiveTab("sourcing"); setMenuOpen(false); }} icon={<TrendingUp className="h-4 w-4" />} badge={sourcingRequests.filter(s => s.status === 'pending').length}>
-              Sourcing
+            {hasPermission("view_analytics") && (
+              <SidebarItem active={activeTab === "routes"} onClick={() => { setActiveTab("routes"); setMenuOpen(false); }} icon={<RouteIcon className="h-4 w-4" />}>
+                Rotas da aplicação
+              </SidebarItem>
+            )}
+            {hasPermission("view_analytics") && (
+              <SidebarItem active={activeTab === "market"} onClick={() => { setActiveTab("market"); setMenuOpen(false); }} icon={<Activity className="h-4 w-4" />}>
+                Mercado
+              </SidebarItem>
+            )}
+            <SidebarItem active={activeTab === "prices"} onClick={() => { setActiveTab("prices"); setMenuOpen(false); }} icon={<DollarSign className="h-4 w-4" />}>
+              Preços de mercado
             </SidebarItem>
-          )}
-          {hasPermission("view_analytics") && (
-            <SidebarItem active={activeTab === "routes"} onClick={() => { setActiveTab("routes"); setMenuOpen(false); }} icon={<RouteIcon className="h-4 w-4" />}>
-              Rotas da aplicação
-            </SidebarItem>
-          )}
-          {hasPermission("view_analytics") && (
-            <SidebarItem active={activeTab === "market"} onClick={() => { setActiveTab("market"); setMenuOpen(false); }} icon={<Activity className="h-4 w-4" />}>
-              Mercado
-            </SidebarItem>
-          )}
-          <SidebarItem active={activeTab === "prices"} onClick={() => { setActiveTab("prices"); setMenuOpen(false); }} icon={<DollarSign className="h-4 w-4" />}>
-            Preços de Mercado
-          </SidebarItem>
-          {(isRootAdmin || hasPermission("manage_admins")) && (
-            <SidebarItem active={activeTab === "admins"} onClick={() => { setActiveTab("admins"); setMenuOpen(false); }} icon={<Crown className="h-4 w-4" />}>
-              Admins
-            </SidebarItem>
-          )}
-          {hasPermission("view_analytics") && (
-            <SidebarItem active={activeTab === "referrals"} onClick={() => { setActiveTab("referrals"); setMenuOpen(false); }} icon={<Star className="h-4 w-4" />} badge={allReferrals.length}>
-              Indicações
-            </SidebarItem>
-          )}
-          {(isSupportAgent || hasPermission("manage_orders")) && (
-            <SidebarItem active={activeTab === "deliveries"} onClick={() => { setActiveTab("deliveries"); setMenuOpen(false); }} icon={<Truck className="h-4 w-4" />}>
-              Entregas
-            </SidebarItem>
-          )}
-          {hasPermission("manage_orders") && (
-            <SidebarItem active={activeTab === "freight"} onClick={() => { setActiveTab("freight"); setMenuOpen(false); }} icon={<Settings2 className="h-4 w-4" />}>
-              Configuração do Frete
-            </SidebarItem>
-          )}
+            {(isRootAdmin || hasPermission("manage_admins")) && (
+              <SidebarItem active={activeTab === "admins"} onClick={() => { setActiveTab("admins"); setMenuOpen(false); }} icon={<Crown className="h-4 w-4" />}>
+                Administradores
+              </SidebarItem>
+            )}
+            {hasPermission("view_analytics") && (
+              <SidebarItem active={activeTab === "referrals"} onClick={() => { setActiveTab("referrals"); setMenuOpen(false); }} icon={<Star className="h-4 w-4" />} badge={allReferrals.length}>
+                Indicações
+              </SidebarItem>
+            )}
+          </div>
         </nav>
 
-        <div className="p-3 border-t border-gray-100 flex-shrink-0">
+        <div className="p-3 border-t border-[#D7E0D7] flex-shrink-0">
           {isRootAdmin && (
             <div className="flex items-center gap-2 px-3 py-2 mb-1 rounded-xl bg-amber-50 border border-amber-100">
               <Crown className="h-3.5 w-3.5 text-amber-500 flex-shrink-0" />
@@ -1224,20 +1239,20 @@ const AdminDashboard = () => {
 
       {/* Overlay para fechar a sidebar em mobile */}
       {menuOpen && (
-        <div className="fixed inset-0 bg-black/25 z-30 md:hidden" onClick={() => setMenuOpen(false)} />
+        <button type="button" aria-label="Fechar menu administrativo" className="fixed inset-0 bg-[#1E2A24]/35 backdrop-blur-[2px] z-30 md:hidden" onClick={() => setMenuOpen(false)} />
       )}
 
       {/* ═══ CONTEÚDO PRINCIPAL ═══════════════════════════════════════════════ */}
-      <div className="md:pl-64">
+      <div className="md:pl-64 min-h-screen">
 
         {/* Top bar fina */}
-        <header className="sticky top-0 z-20 bg-white/85 backdrop-blur-md border-b border-gray-100">
-          <div className="flex items-center justify-between px-4 sm:px-6 h-16">
+        <header className="admin-topbar sticky top-0 z-20 bg-[#FAF8F3]/95 backdrop-blur-md border-b border-[#D7E0D7]">
+          <div className="flex items-center justify-between px-4 sm:px-6 h-[76px]">
             <div className="flex items-center gap-3 min-w-0">
               <button className="md:hidden p-2 hover:bg-gray-100 rounded-xl flex-shrink-0" onClick={() => setMenuOpen(true)}>
                 <Menu className="h-5 w-5 text-gray-600" />
               </button>
-              <h1 className="text-base sm:text-lg font-bold text-gray-900 truncate">{TAB_TITLES[activeTab]}</h1>
+              <div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#69736C]">AgriLink · Administração</p><h1 className="mt-0.5 text-base sm:text-lg font-extrabold text-[#1E2A24] truncate">{TAB_TITLES[activeTab]}</h1></div>
             </div>
             <button
               onClick={() => setActiveTab("notifications")}
@@ -1253,7 +1268,7 @@ const AdminDashboard = () => {
           </div>
         </header>
 
-      <main className="max-w-7xl mx-auto p-4 space-y-6">
+      <main className="admin-main max-w-[1600px] mx-auto px-4 py-6 sm:px-6 lg:px-8 space-y-6">
         {/* Support Agent Work Timer */}
         {isSupportAgent && (
           <WorkSessionTimer
@@ -1271,12 +1286,12 @@ const AdminDashboard = () => {
         {/* DASHBOARD */}
         {activeTab === "dashboard" && (
           <>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
+            <section aria-label="Indicadores gerais" className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
               <MetricCard title="Produtos" value={products.length} icon={<Package className="h-5 w-5 sm:h-6 sm:w-6" />} trend={productTrend} color="bg-primary" />
               <MetricCard title="Usuários" value={users.length} icon={<Users className="h-5 w-5 sm:h-6 sm:w-6" />} trend={userTrend} color="bg-primary" />
               <MetricCard title="Pedidos" value={orders.length} icon={<ShoppingCart className="h-5 w-5 sm:h-6 sm:w-6" />} trend={orderTrend} color="bg-primary" />
               <MetricCard title="Transações" value={transactions.length} icon={<DollarSign className="h-5 w-5 sm:h-6 sm:w-6" />} trend={transactionTrend} color="bg-primary" />
-            </div>
+            </section>
 
             {/* Top 3 Agentes Leaderboard */}
             <Card className="border border-border shadow-soft bg-card">
