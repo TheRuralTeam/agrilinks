@@ -180,8 +180,10 @@ export default function MyPurchases() {
   const [activeTab,setActiveTab]=useState<PurchaseGroup>('a_aguardar_resposta')
   const [openPurchaseId, setOpenPurchaseId] = useState<string | null>(purchaseId ?? null)
   const [checkoutStep, setCheckoutStep] = useState<Record<string, number>>({})
-  const seenFreightProposalIds = useRef<Set<string>>(new Set())
+  const freightProposalStatuses = useRef<Map<string, string>>(new Map())
   const proposalFeedInitialized = useRef(false)
+  const seenAcceptedOrderIds = useRef<Set<string>>(new Set())
+  const acceptedOrderFeedInitialized = useRef(false)
   const checkoutFreightRefreshStarted = useRef<Set<string>>(new Set())
 
   const loadPurchases = useCallback(async (quiet = false) => {
@@ -356,23 +358,81 @@ export default function MyPurchases() {
     if (loading) return
     const pending = freightProposals.filter((proposal) => proposal.status === 'pending')
     if (!proposalFeedInitialized.current) {
-      freightProposals.forEach((proposal) => seenFreightProposalIds.current.add(proposal.id))
+      freightProposals.forEach((proposal) => freightProposalStatuses.current.set(proposal.id, proposal.status))
       proposalFeedInitialized.current = true
-      if (pending.length > 0 && ['a_aguardar_resposta', 'a_aguardar_proposta'].includes(activeTab)) {
-        setActiveTab('propostas_recebidas')
+      if (['a_aguardar_resposta', 'a_aguardar_proposta'].includes(activeTab)) {
+        if (pending.length > 0) setActiveTab('propostas_recebidas')
+        else if (freightProposals.some((proposal) => proposal.status === 'selected')) setActiveTab('a_aguardar_fornecedor')
+        else if (freightProposals.some((proposal) => ['approved', 'legacy_assigned'].includes(proposal.status))) setActiveTab('aceites')
       }
       return
     }
-    const incoming = pending.filter((proposal) => !seenFreightProposalIds.current.has(proposal.id))
-    freightProposals.forEach((proposal) => seenFreightProposalIds.current.add(proposal.id))
+
+    const incoming = pending.filter((proposal) => !freightProposalStatuses.current.has(proposal.id))
+    const newlySelected = freightProposals.filter((proposal) =>
+      proposal.status === 'selected' && freightProposalStatuses.current.get(proposal.id) !== 'selected'
+    )
+    const newlyApproved = freightProposals.filter((proposal) =>
+      ['approved', 'legacy_assigned'].includes(proposal.status) &&
+      !['approved', 'legacy_assigned'].includes(freightProposalStatuses.current.get(proposal.id) || '')
+    )
+    const newlyRejected = freightProposals.filter((proposal) =>
+      proposal.status === 'rejected' && freightProposalStatuses.current.get(proposal.id) !== 'rejected'
+    )
+    freightProposals.forEach((proposal) => freightProposalStatuses.current.set(proposal.id, proposal.status))
+
     if (incoming.length > 0) {
       setActiveTab('propostas_recebidas')
       toast({
         title: incoming.length === 1 ? 'Recebeste uma proposta de transporte' : 'Recebeste novas propostas de transporte',
         description: 'Revê o preço e a janela de recolha nas tuas compras para aceitar ou recusar.',
       })
+    } else if (newlyApproved.length > 0) {
+      setActiveTab('aceites')
+      toast({
+        title: 'Transporte confirmado',
+        description: 'O fornecedor aprovou a proposta. O motorista foi atribuído e as condições de pagamento podem ser consultadas.',
+      })
+    } else if (newlySelected.length > 0) {
+      setActiveTab('a_aguardar_fornecedor')
+      toast({
+        title: 'Proposta aceite por ti',
+        description: 'A tua decisão foi enviada ao fornecedor. A atribuição aguarda confirmação.',
+      })
+    } else if (newlyRejected.length > 0) {
+      setActiveTab(pending.length > 0 ? 'propostas_recebidas' : 'a_aguardar_proposta')
+      toast({
+        title: 'Proposta de transporte recusada',
+        description: 'A carga continua disponível para novas propostas.',
+      })
     }
   }, [freightProposals, loading, activeTab])
+
+  useEffect(() => {
+    if (loading || freightProposalError) return
+    const waitingForQuote = purchases.filter((purchase) =>
+      purchase.status === 'accepted' && purchaseGroup(purchase, freightProposals) === 'a_aguardar_proposta'
+    )
+    if (!acceptedOrderFeedInitialized.current) {
+      purchases.filter((purchase) => purchase.status === 'accepted')
+        .forEach((purchase) => seenAcceptedOrderIds.current.add(purchase.id))
+      acceptedOrderFeedInitialized.current = true
+      if (waitingForQuote.length > 0 && activeTab === 'a_aguardar_resposta') {
+        setActiveTab('a_aguardar_proposta')
+      }
+      return
+    }
+    const newlyAccepted = waitingForQuote.filter((purchase) => !seenAcceptedOrderIds.current.has(purchase.id))
+    purchases.filter((purchase) => purchase.status === 'accepted')
+      .forEach((purchase) => seenAcceptedOrderIds.current.add(purchase.id))
+    if (newlyAccepted.length > 0) {
+      setActiveTab('a_aguardar_proposta')
+      toast({
+        title: newlyAccepted.length === 1 ? 'O fornecedor aceitou a tua compra' : 'Os fornecedores aceitaram as tuas compras',
+        description: 'Agora aguardamos a proposta de preço e disponibilidade do motorista.',
+      })
+    }
+  }, [purchases, freightProposals, loading, freightProposalError, activeTab])
 
   useEffect(() => {
     if (!user?.id) return
