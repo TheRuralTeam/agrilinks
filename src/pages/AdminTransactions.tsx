@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, RefreshCw, Search, ReceiptText } from 'lucide-react';
+import { ArrowLeft, RefreshCw, Search, ReceiptText, ShieldCheck } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
@@ -122,6 +122,23 @@ export default function AdminTransactions() {
             <RefreshCw className={`mr-2 h-4 w-4 ${loading?'animate-spin':''}`}/> Actualizar
           </Button>
         </header>
+
+        <Card className="border-[#B8D7BE] bg-[#F3F8F2]">
+          <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+            <div className="flex items-start gap-3">
+              <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#176B3A]" />
+              <div>
+                <h2 className="font-semibold text-[#174D2B]">Confirmar recebimento de fundos</h2>
+                <p className="mt-1 max-w-2xl text-sm text-[#526157]">
+                  Consulte o comprovativo submetido pelo comprador, confirme o crédito no canal bancário oficial e registe a referência bancária, o montante, a data e a evidência independente. O comprovativo, por si só, não confirma o recebimento.
+                </p>
+              </div>
+            </div>
+            <Button className="shrink-0" onClick={() => navigate('/admindashboard/reconciliacao-pagamentos')}>
+              Abrir reconciliação bancária
+            </Button>
+          </CardContent>
+        </Card>
 
         <Card>
           <CardContent className="grid gap-3 p-4 sm:grid-cols-[1fr_220px]">
