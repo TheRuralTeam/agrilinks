@@ -26,6 +26,7 @@ interface Props {
   reference: string;
   status: string;
   state: MarketplaceJourneyState;
+  paymentStatus?: string | null;
   children?: ReactNode;
 }
 const steps = [
@@ -38,7 +39,7 @@ const steps = [
   { key: 'deliveryEvidence', title: 'Prova de entrega', detail: 'O motorista submete evidência de entrega com identificação e registos exigidos.', icon: ShieldCheck },
   { key: 'buyerReceipt', title: 'Recepção do comprador', detail: 'Só o comprador confirma a recepção final. Esta confirmação não é substituída pelo fornecedor ou motorista.', icon: CheckCircle2 },
 ] as const;
-export default function MarketplaceJourneyDialog({ open, onOpenChange, role, freightLoadId, preOrderId, onRefresh, title, reference, status, state, children }: Props) {
+export default function MarketplaceJourneyDialog({ open, onOpenChange, role, freightLoadId, preOrderId, onRefresh, title, reference, status, state, paymentStatus, children }: Props) {
   const [active, setActive] = useState(0);
   useEffect(() => {
     if (!open || !freightLoadId) return;
@@ -62,6 +63,11 @@ export default function MarketplaceJourneyDialog({ open, onOpenChange, role, fre
   const current = steps[active];
   const Icon = current.icon;
   const buyerLiveTracking = role === 'buyer' && state.inTransit && !state.deliveryEvidence && !state.buyerReceipt;
+  const financialStatus = paymentStatus === 'paid'
+    ? 'Pagamento confirmado pela AgriLink.'
+    : ['processing', 'pending'].includes(String(paymentStatus || ''))
+      ? 'O comprador comunicou o pagamento. A equipa AgriLink está a validar o recebimento.'
+      : 'Pagamento ainda não confirmado. Aguarda a validação independente da AgriLink.';
   return <Dialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className={`max-h-[94vh] w-[calc(100%-1rem)] ${buyerLiveTracking ? 'max-w-5xl' : 'max-w-2xl'} overflow-y-auto rounded-2xl p-0`}>
       <div className="bg-gradient-to-br from-[#075B35] to-[#0B7A45] px-5 py-5 text-white sm:px-7">
@@ -75,6 +81,11 @@ export default function MarketplaceJourneyDialog({ open, onOpenChange, role, fre
           <DialogTitle className="text-left text-xl font-extrabold text-white">{title}</DialogTitle>
           <DialogDescription className="text-left text-white/75">{reference} · {status}</DialogDescription>
         </DialogHeader>
+      </div>
+      <div role="status" aria-live="polite" className={`mx-5 mt-5 rounded-xl border p-3 sm:mx-7 ${paymentStatus === 'paid' ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-amber-200 bg-amber-50 text-amber-950'}`}>
+        <p className="text-xs font-extrabold uppercase tracking-wide">Estado do pagamento</p>
+        <p className="mt-1 text-sm font-semibold">{financialStatus}</p>
+        <p className="mt-1 text-xs opacity-80">A prova enviada pelo comprador não substitui a confirmação do crédito bancário pela AgriLink.</p>
       </div>
       {buyerLiveTracking ? <div className="space-y-4 p-4 sm:p-6">{children}</div> : <div className="grid gap-5 p-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] sm:p-7">
         <nav aria-label="Etapas da operação" className="space-y-2">
