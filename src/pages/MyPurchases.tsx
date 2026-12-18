@@ -183,6 +183,7 @@ export default function MyPurchases() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [checkout, setCheckout] = useState<Record<string, CheckoutState>>({})
   const [persistedCheckoutState] = useState(() => readBuyerCheckoutState(user?.id))
+  const [checkoutStateRestoredForUser, setCheckoutStateRestoredForUser] = useState<string | null>(user?.id ?? null)
   const [selectedRecipients, setSelectedRecipients] = useState<Record<string, string>>(persistedCheckoutState.selectedRecipients ?? {})
   const [paymentDrafts, setPaymentDrafts] = useState<Record<string, PaymentDraft>>({})
   const [proofReferences, setProofReferences] = useState<Record<string, string>>(persistedCheckoutState.proofReferences ?? {})
@@ -377,7 +378,21 @@ export default function MyPurchases() {
   const refreshJourney = useCallback(() => loadPurchases(true), [loadPurchases])
 
   useEffect(() => {
-    if (!user?.id) return
+    if (!user?.id || checkoutStateRestoredForUser === user.id) return
+    const saved = readBuyerCheckoutState(user.id)
+    if (saved.activeTab && Object.prototype.hasOwnProperty.call(groupStyle, saved.activeTab)) setActiveTab(saved.activeTab)
+    if (!purchaseId && saved.openPurchaseId) setOpenPurchaseId(saved.openPurchaseId)
+    if (saved.checkoutStep) {
+      setCheckoutStep(Object.fromEntries(Object.entries(saved.checkoutStep).map(([id, step]) => [id, step >= 4 ? 3 : step])))
+    }
+    if (saved.selectedRecipients) setSelectedRecipients(saved.selectedRecipients)
+    if (saved.proofReferences) setProofReferences(saved.proofReferences)
+    if (saved.proofNotes) setProofNotes(saved.proofNotes)
+    setCheckoutStateRestoredForUser(user.id)
+  }, [user?.id, purchaseId, checkoutStateRestoredForUser])
+
+  useEffect(() => {
+    if (!user?.id || checkoutStateRestoredForUser !== user.id) return
     try {
       window.sessionStorage.setItem(`agrilink:buyer-checkout:${user.id}`, JSON.stringify({
         activeTab,
@@ -391,7 +406,7 @@ export default function MyPurchases() {
       // Storage can be unavailable in private browsing; in-memory checkout remains usable.
       console.warn('Não foi possível guardar o estado local do checkout.', error)
     }
-  }, [user?.id, activeTab, openPurchaseId, checkoutStep, selectedRecipients, proofReferences, proofNotes])
+  }, [user?.id, checkoutStateRestoredForUser, activeTab, openPurchaseId, checkoutStep, selectedRecipients, proofReferences, proofNotes])
 
 
   useEffect(() => { void loadPurchases() }, [loadPurchases])
