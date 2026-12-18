@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ShoppingBag, Clock3, CheckCircle2, AlertCircle, RefreshCw, FileText, Truck, MapPin, XCircle } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Button } from '../components/ui/button'
@@ -180,6 +180,8 @@ export default function MyPurchases() {
   const [activeTab,setActiveTab]=useState<PurchaseGroup>('a_aguardar_resposta')
   const [openPurchaseId, setOpenPurchaseId] = useState<string | null>(purchaseId ?? null)
   const [checkoutStep, setCheckoutStep] = useState<Record<string, number>>({})
+  const seenFreightProposalIds = useRef<Set<string>>(new Set())
+  const proposalFeedInitialized = useRef(false)
 
   const loadPurchases = useCallback(async (quiet = false) => {
     if (!user?.id) {
@@ -348,6 +350,28 @@ export default function MyPurchases() {
       if (linkedPurchase) setActiveTab(purchaseGroup(linkedPurchase,freightProposals));
     }
   }, [purchaseId, purchases, freightProposals])
+
+  useEffect(() => {
+    if (loading) return
+    const pending = freightProposals.filter((proposal) => proposal.status === 'pending')
+    if (!proposalFeedInitialized.current) {
+      freightProposals.forEach((proposal) => seenFreightProposalIds.current.add(proposal.id))
+      proposalFeedInitialized.current = true
+      if (pending.length > 0 && ['a_aguardar_resposta', 'a_aguardar_proposta'].includes(activeTab)) {
+        setActiveTab('propostas_recebidas')
+      }
+      return
+    }
+    const incoming = pending.filter((proposal) => !seenFreightProposalIds.current.has(proposal.id))
+    freightProposals.forEach((proposal) => seenFreightProposalIds.current.add(proposal.id))
+    if (incoming.length > 0) {
+      setActiveTab('propostas_recebidas')
+      toast({
+        title: incoming.length === 1 ? 'Recebeste uma proposta de transporte' : 'Recebeste novas propostas de transporte',
+        description: 'Revê o preço e a janela de recolha nas tuas compras para aceitar ou recusar.',
+      })
+    }
+  }, [freightProposals, loading, activeTab])
 
   useEffect(() => {
     if (!user?.id) return
