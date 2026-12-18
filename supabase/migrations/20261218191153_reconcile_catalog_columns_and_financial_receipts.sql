@@ -4,7 +4,7 @@ ALTER TABLE public.payment_intents ADD COLUMN IF NOT EXISTS order_id uuid, ADD C
 ALTER TABLE public.payment_webhook_events ADD COLUMN IF NOT EXISTS headers jsonb NOT NULL DEFAULT '{}'::jsonb, ADD COLUMN IF NOT EXISTS received_ip inet, ADD COLUMN IF NOT EXISTS signature_valid boolean, ADD COLUMN IF NOT EXISTS raw_body text;
 ALTER TABLE public.products ADD COLUMN IF NOT EXISTS is_processed boolean NOT NULL DEFAULT false;
 ALTER TABLE public.transactions ADD COLUMN IF NOT EXISTS operation_id uuid;
-ALTER TABLE public.users ADD COLUMN IF NOT EXISTS cover_url text;
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS email text, ADD COLUMN IF NOT EXISTS cover_url text;
 ALTER TABLE public.users DROP COLUMN IF EXISTS verification_code, DROP COLUMN IF EXISTS verification_code_expires_at;
 DO $archive_columns$ BEGIN
  IF to_regclass('public.financial_receipt_archives') IS NULL THEN RAISE EXCEPTION 'financial_receipt_archives table is required'; END IF;
