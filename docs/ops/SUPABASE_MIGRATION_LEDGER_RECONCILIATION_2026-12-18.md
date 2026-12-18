@@ -326,3 +326,74 @@ Os avisos de RLS/permissões exigem análise individual das expressões e dos co
 **Estado: `CI PASSOU; REPLAY LIMPO PASSOU; PRODUÇÃO VALIDADA NOS CHECKS CATALOGRÁFICOS INDICADOS; RECONCILIAÇÃO HISTÓRICA E ADVISORS AINDA PARCIAIS`.**
 
 A base actual e os ficheiros activos da `main` conseguem reconstruir uma base vazia e passar os testes de contrato existentes. Isso não demonstra equivalência byte-a-byte com os 132 registos remotos ainda sem associação directa, nem certifica os fluxos externos de Auth, Storage binaries, backup/restore ou todas as operações reais de utilizadores. Não houve alteração de dados de negócio, reparação artificial do ledger, revogação em massa de permissões ou deployment Vercel nesta execução.
+
+
+## Actualização de fecho — 18-12-2026, 15:43 UTC
+
+Esta secção é a referência mais recente e substitui todos os snapshots anteriores desta auditoria.
+
+### CI e replay
+
+- Commit validado na `main`: `a61eb62497eac12fb8d81d76f1456fc3d0b3505f`.
+- CI `50328943723`: **success** — testes SQL de integração, verificações de Edge Functions, VAPID, Vault, dados bancários, QR de frete, custódia/GPS, lint, TypeScript, testes e build de produção.
+- Replay limpo `50328943661`: **success** — stack isolada iniciada, todas as migrações aplicadas numa base vazia e todos os contratos de aprovação, P2P, comprovativos, veículos, histórico, pagamentos, fretes, stock, GPS, custódia e agendamento passaram.
+- Projecto Supabase: `ACTIVE_HEALTHY`; PostgreSQL `17.6.1.005`.
+
+### Migrations recentes aplicadas em produção e alinhadas com main
+
+| Versão do ledger | Ficheiro em main | Alteração |
+|---|---|---|
+| `20261218153701` | `20261218153701_optimize_auth_uid_rls_policy_initplans.sql` | Optimização de 140 policies públicas: `auth.uid()` passa a ser avaliado como subconsulta escalar. |
+| `20261218153734` | `20261218153734_optimize_realtime_presence_policy.sql` | Optimização da policy de presença do chat em `realtime.messages`. |
+| `20261218153909` | `20261218153909_remove_redundant_public_read_admin_policies.sql` | Remoção de quatro policies administrativas SELECT já integralmente cobertas por SELECT público com predicado `true`. |
+
+As três migrations foram aplicadas em produção. Os nomes dos ficheiros foram alinhados com as versões efectivamente atribuídas pelo ledger. A limpeza das quatro policies públicas não alterou a autorização efectiva: as policies públicas de leitura foram mantidas; as policies de escrita e as restantes regras permaneceram intactas.
+
+### Verificações directas de produção
+
+| Verificação | Resultado |
+|---|---:|
+| Tabelas em `public` sem RLS | 0 |
+| Policies RLS exactamente duplicadas | 0 |
+| Constraints não validadas | 0 |
+| Índices inválidos/não prontos | 0 |
+| Triggers de utilizador desactivados | 0 |
+| Policies com `auth.uid()` sem optimização escalar em `public`/`realtime` | 0 |
+| Findings críticos Supabase | 0 |
+| Auth RLS Initialization Plan | 0 |
+
+O aviso de Multiple Permissive Policies caiu de 162 para 134 após remover apenas as quatro policies comprovadamente redundantes. As 134 ocorrências restantes envolvem, em grande parte, regras distintas de acesso por proprietário, administrador, suporte, comprador, fornecedor ou motorista; não foram fundidas ou removidas em massa, pois isso poderia alterar a união de permissões RLS.
+
+### Estado actual dos avisos
+
+| Advisor | Findings | Tratamento |
+|---|---:|---|
+| Public SECURITY DEFINER executável por anon | 5 | Endpoints públicos intencionais já analisados; manter as protecções e limites existentes. |
+| SECURITY DEFINER executável por authenticated | 203 | RPCs de aplicação; requerem revisão individual, não revogação em massa. |
+| Leaked Password Protection desactivada | 1 | Configuração de Supabase Auth, não SQL. A integração disponível nesta execução não expõe a operação Management API para alterar Auth config. |
+| Extension in public | 1 | `pg_net` está em `public` e declara `extrelocatable=false`; não pode ser movida com `ALTER EXTENSION SET SCHEMA`. |
+| Multiple Permissive Policies | 134 | Sobreposições remanescentes analisadas como regras distintas; requerem revisão por contrato antes de qualquer consolidação. |
+| Auth RLS Initialization Plan | 0 | Resolvido. |
+
+Auditoria complementar: existem 346 funções SECURITY DEFINER no schema `public`; todas têm `search_path` explicitamente definido. As 97 funções com `search_path = public, pg_temp` não permitem CREATE no schema `public` a `anon` nem `authenticated`; as restantes usam `search_path = ''` ou `security, pg_temp`. Isto não substitui a revisão funcional individual dos 203 RPCs expostos a utilizadores autenticados.
+
+### Reconciliação do histórico — snapshot actual
+
+| Elemento | Quantidade |
+|---|---:|
+| Ficheiros SQL em `main/supabase/migrations` | 388 |
+| Entradas remotas no ledger | 392 |
+| Entradas remotas associadas por versão ou nome normalizado | 255 |
+| Entradas remotas sem associação directa | 137 |
+| Dessas, nome vazio | 63 |
+| Dessas, nome UUID não associado | 2 |
+| Dessas, nome legível sem ficheiro correspondente | 72 |
+| Ficheiros locais sem associação directa | 128 |
+
+A associação por nome não prova equivalência do conteúdo SQL: existem timestamps diferentes e nomes históricos reutilizados. Os 137 registos remotos sem associação directa não foram apagados nem recriados artificialmente. Os 128 ficheiros locais sem associação directa também não foram inseridos no ledger sem prova de que o respectivo efeito já está representado. A recuperação dos SQL originais ainda ausentes e a comparação semântica de todo o catálogo continuam pendentes.
+
+### Estado de fecho
+
+**CI: PASSOU. REPLAY LIMPO: PASSOU. PRODUÇÃO: SAUDÁVEL. CHECKS CATALOGRÁFICOS: ZERO NOS SEIS ITENS INDICADOS.**
+
+Ainda não é tecnicamente correcto declarar “zero divergências absolutas”: o histórico do ledger continua parcialmente não associado, 134 avisos de sobreposição de policies permanecem, há 208 alertas de SECURITY DEFINER (5 anon + 203 authenticated), a protecção de passwords comprometidas está desactivada e `pg_net` permanece numa extensão não relocatable no schema `public`. Estes pontos estão explicitamente registados; não foram escondidos por manipulação do advisor, do ledger ou das permissões.
