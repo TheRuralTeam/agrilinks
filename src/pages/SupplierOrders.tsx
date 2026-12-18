@@ -8,7 +8,7 @@ import { respondToPreOrder } from '../features/orders/adminPreOrderService';
 import { R, T } from '../lib/brand';
 import SupplierHandoverEvidenceForm from '../components/SupplierHandoverEvidenceForm';
 import MarketplaceJourneyDialog, { type MarketplaceJourneyState } from '../components/marketplace/MarketplaceJourneyDialog';
-import { fetchMyFreightProposals, respondToFreightProposal, type FreightProposal } from '../features/freight/freightProposalService';
+import { fetchMyFreightProposals, type FreightProposal } from '../features/freight/freightProposalService';
 
 interface SupplierHandoverLoad {
   id: string;
@@ -212,22 +212,6 @@ export default function SupplierOrders() {
       void supabase.removeChannel(channel);
     };
   }, [user?.id, loadOrders]);
-
-  const decideFreightProposal = async (orderId: string, proposalId: string, approved: boolean) => {
-    if (busyId) return;
-    setBusyId(orderId);
-    try {
-      await respondToFreightProposal(proposalId, approved);
-      toast.success(approved
-        ? 'Proposta de transporte aprovada. O motorista e o veículo foram atribuídos.'
-        : 'Proposta recusada. O comprador já pode seleccionar outra oferta.');
-      await loadOrders();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'A resposta à proposta não foi confirmada.');
-    } finally {
-      setBusyId(null);
-    }
-  };
 
   const respond = async (order: SupplierOrder, status: 'accepted' | 'rejected') => {
     if (busyId) return;
@@ -450,23 +434,17 @@ export default function SupplierOrders() {
         </div>
 
         {selectedFreightProposals.length > 0 && (
-          <section aria-label="Propostas de transporte seleccionadas" style={{ display: 'grid', gap: 10, padding: 12, border: `1px solid ${T.rule}`, borderRadius: R.md }}>
+          <section aria-label="Motorista seleccionado pelo comprador" style={{ display: 'grid', gap: 10, padding: 12, border: `1px solid ${T.rule}`, borderRadius: R.md }}>
             <div>
-              <strong style={{ color: T.ink, fontSize: 14 }}>Proposta de transporte à tua aprovação</strong>
-              <p style={{ margin: '4px 0 0', color: T.mid, fontSize: 12.5, lineHeight: 1.5 }}>O comprador escolheu esta oferta. Aprova apenas se concordares com o preço e as condições. A atribuição do motorista só acontece depois desta decisão.</p>
+              <strong style={{ color: T.ink, fontSize: 14 }}>Transporte seleccionado pelo comprador</strong>
+              <p style={{ margin: '4px 0 0', color: T.mid, fontSize: 12.5, lineHeight: 1.5 }}>A escolha do motorista e a aceitação do preço são decisões do comprador. A atribuição é automática; prepara a carga e aguarda a confirmação do pagamento antes da recolha.</p>
             </div>
             {selectedFreightProposals.map((proposal) => (
-              <div key={proposal.id} style={{ display: 'grid', gap: 8, padding: 10, background: T.g50, borderRadius: R.md }}>
-                <div>
-                  <p style={{ margin: 0, color: T.ink, fontWeight: 800 }}>{proposal.driver_display_name} · {proposal.vehicle_display_name}</p>
-                  <p style={{ margin: '3px 0 0', color: T.mid, fontSize: 12 }}>{proposal.origin_label} → {proposal.destination_label}</p>
-                  <p style={{ margin: '3px 0 0', color: T.mid, fontSize: 12 }}>{Number(proposal.weight_kg).toLocaleString('pt-AO')} kg · {Number(proposal.route_distance_km).toLocaleString('pt-AO')} km · {Number(proposal.route_duration_minutes).toLocaleString('pt-AO')} min</p>
-                  <p style={{ margin: '5px 0 0', color: T.g900, fontWeight: 900 }}>{Number(proposal.price).toLocaleString('pt-AO')} {proposal.currency}</p>
-                </div>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <button type="button" disabled={busy} onClick={() => void decideFreightProposal(order.id, proposal.id, false)} style={{ flex: '1 1 160px', minWidth: 0, minHeight: 44, border: 0, borderRadius: R.md, background: T.dangerBg, color: T.danger, fontWeight: 800, cursor: busy ? 'wait' : 'pointer' }}>Recusar proposta</button>
-                  <button type="button" disabled={busy} onClick={() => void decideFreightProposal(order.id, proposal.id, true)} style={{ flex: '1 1 190px', minWidth: 0, minHeight: 44, border: 0, borderRadius: R.md, background: T.g600, color: T.white, fontWeight: 800, cursor: busy ? 'wait' : 'pointer' }}>{busy ? 'A confirmar…' : 'Aprovar transporte'}</button>
-                </div>
+              <div key={proposal.id} style={{ display: 'grid', gap: 4, padding: 10, background: T.g50, borderRadius: R.md }}>
+                <p style={{ margin: 0, color: T.ink, fontWeight: 800 }}>{proposal.driver_display_name} · {proposal.vehicle_display_name}</p>
+                <p style={{ margin: '3px 0 0', color: T.mid, fontSize: 12 }}>{proposal.origin_label} → {proposal.destination_label}</p>
+                <p style={{ margin: '3px 0 0', color: T.mid, fontSize: 12 }}>{Number(proposal.weight_kg).toLocaleString('pt-AO')} kg · {Number(proposal.route_distance_km).toLocaleString('pt-AO')} km · {Number(proposal.route_duration_minutes).toLocaleString('pt-AO')} min</p>
+                <p style={{ margin: '5px 0 0', color: T.g900, fontWeight: 900 }}>{Number(proposal.price).toLocaleString('pt-AO')} {proposal.currency}</p>
               </div>
             ))}
           </section>
