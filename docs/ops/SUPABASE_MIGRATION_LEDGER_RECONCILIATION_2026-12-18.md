@@ -262,3 +262,67 @@ A aplicação da migration e a verificação directa do catálogo/ledger em prod
 Após adicionar a migration `20261218152250_remove_exact_duplicate_users_policies.sql`, o inventário esperado da `main` passa a **383 ficheiros SQL** e o ledger remoto contém **387 entradas**. A versão `20261218152250` tem correspondência exacta de nome e timestamp entre ficheiro e ledger. As contagens históricas de 382/386 nas secções anteriores referem-se ao snapshot anterior à nova migration.
 
 A execução GitHub Actions associada ao commit `7da6c0e1099a8988ff2116b7d99f6a13061de545` está em curso nesta actualização: os testes SQL de integração isolados concluíram com sucesso; o job de build ainda está a executar validações TypeScript/testes/build; o replay limpo ainda está a iniciar o ambiente isolado e não concluiu o replay integral. Não declarar CI nem clean replay aprovados para esta nova migration até os respectivos jobs terminarem com sucesso.
+
+
+## Actualização final — 18-12-2026 (15:xx UTC)
+
+Esta secção substitui os snapshots anteriores de 383/387 e 382/386. A comparação foi refeita depois das duas migrations mais recentes, normalizando também o prefixo timestamp quando este aparece dentro do campo `name` do ledger.
+
+### Estado confirmado
+
+| Elemento | Resultado |
+|---|---:|
+| Ficheiros SQL em `main/supabase/migrations` | 385 |
+| Entradas no ledger remoto | 389 |
+| Entradas associadas por versão exacta ou nome normalizado | 257 |
+| Ficheiros locais sem associação directa | 128 |
+| Entradas remotas sem associação directa | 132 |
+| Entradas remotas com nome vazio | 63 |
+| Entradas remotas cujo nome é UUID | 6 |
+
+As 132 entradas remotas sem associação directa não devem ser reaplicadas por tentativa. A diferença histórica continua a exigir recuperação de SQL antigo ou reconciliação forward-only com comparação do catálogo; não foi ocultada nem removida do ledger.
+
+### Duas migrations adicionais aplicadas e versionadas
+
+1. `20261218152706_validate_existing_bank_and_user_type_constraints.sql`
+   - Antes da validação, a consulta de dados confirmou zero linhas incompatíveis em ambas as tabelas.
+   - `payment_authorized_recipients_bank_name_length` e `users_user_type_check` ficaram com `convalidated = true`.
+2. `20261218152808_remove_redundant_payment_select_policies.sql`
+   - Removida `payment_allocations_select_own`, já coberta por `Payment participants can read allocations`.
+   - Removida `payment_intents_select_own`, duplicada semanticamente por `Users can view their payment intents`.
+   - As policies de administração e as condições de acesso remanescentes foram preservadas.
+
+Ambas foram aplicadas em produção, e as versões/nome exactos constam no ledger remoto. Os ficheiros com os mesmos nomes e timestamps estão na branch `main`.
+
+### Validação de produção e automação
+
+- Projecto Supabase: `ACTIVE_HEALTHY`, PostgreSQL 17.6.1.
+- Ledger remoto: 389 entradas; últimas versões: `20261218152250`, `20261218152706`, `20261218152808`.
+- CI no commit `768c4465c3eac8efe795ca689fec2c38eb1747a9`: **success**.
+- Replay Supabase desde uma base vazia no mesmo commit: **success**.
+- O replay aplicou todas as migrations e passou os contratos de aprovação administrativa, P2P, comprovativos, consentimento, histórico financeiro, exclusão de histórico, propostas de frete, snapshot comercial, reserva de stock, GPS, reconciliação, custódia e agendamento de motoristas.
+
+Verificações adicionais directas em produção:
+- 0 tabelas do schema `public` sem RLS.
+- 0 pares de policies RLS exactamente duplicadas.
+- 0 constraints não validadas.
+- 0 índices inválidos/não prontos.
+- 0 triggers de utilizador desactivados.
+
+### Avisos Supabase ainda abertos
+
+A leitura mais recente dos advisors reportou:
+- 5 funções SECURITY DEFINER executáveis por `anon`;
+- 203 funções SECURITY DEFINER executáveis por `authenticated`;
+- protecção de passwords comprometidas desactivada;
+- 141 ocorrências de Auth RLS Initialization Plan;
+- 162 ocorrências de Multiple Permissive Policies;
+- uma extensão no schema `public`.
+
+Os avisos de RLS/permissões exigem análise individual das expressões e dos contratos de acesso; não são motivo para revogar EXECUTE ou substituir policies em massa. As cinco funções públicas já foram analisadas em secção anterior e são endpoints públicos intencionais. A configuração de passwords comprometidas é uma definição de Supabase Auth e não pode ser alterada por migration SQL; a conexão de gestão disponível não expõe uma operação para a activar. A extensão `pg_net` não foi movida sem análise de dependências.
+
+### Conclusão actualizada
+
+**Estado: `CI PASSOU; REPLAY LIMPO PASSOU; PRODUÇÃO VALIDADA NOS CHECKS CATALOGRÁFICOS INDICADOS; RECONCILIAÇÃO HISTÓRICA E ADVISORS AINDA PARCIAIS`.**
+
+A base actual e os ficheiros activos da `main` conseguem reconstruir uma base vazia e passar os testes de contrato existentes. Isso não demonstra equivalência byte-a-byte com os 132 registos remotos ainda sem associação directa, nem certifica os fluxos externos de Auth, Storage binaries, backup/restore ou todas as operações reais de utilizadores. Não houve alteração de dados de negócio, reparação artificial do ledger, revogação em massa de permissões ou deployment Vercel nesta execução.
