@@ -14,6 +14,10 @@ INSERT INTO public.users(id,full_name,user_type) VALUES
  ('00000000-0000-4000-8000-000000000021','Receipt Buyer','comprador'),
  ('00000000-0000-4000-8000-000000000022','Receipt Beneficiary','comprador');
 
+INSERT INTO public.p2p_manual_bank_configuration(singleton,enabled)
+VALUES (true,true)
+ON CONFLICT (singleton) DO UPDATE SET enabled=true;
+
 INSERT INTO public.p2p_beneficiaries(id,user_id,status,verification_level)
 VALUES ('10000000-0000-4000-8000-000000000021','00000000-0000-4000-8000-000000000022','active',2);
 
