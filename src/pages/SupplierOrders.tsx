@@ -269,7 +269,7 @@ export default function SupplierOrders() {
   const orderCard = (order: SupplierOrder) => {
     const t = tone(order.status);
     const busy = busyId === order.id;
-    const selectedFreightProposals = freightProposals.filter((proposal) => proposal.pre_order_id === order.id && proposal.status === 'selected');
+    const selectedFreightProposals = freightProposals.filter((proposal) => proposal.pre_order_id === order.id && ['selected', 'approved', 'legacy_assigned'].includes(proposal.status));
     return (
       <article
         key={order.id}
