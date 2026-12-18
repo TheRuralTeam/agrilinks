@@ -104,8 +104,8 @@ const purchaseGroup=(p:Pick<Purchase,'id'|'status'|'payment_status'>,proposals:F
  if(['pending','aguardando','awaiting','submitted'].includes(s))return'a_aguardar_resposta';
  if(s==='accepted'){
   if(own.some(x=>x.status==='approved'||x.status==='legacy_assigned'))return'aceites';
-  if(own.some(x=>x.status==='selected'))return'a_aguardar_fornecedor';
   if(own.some(x=>x.status==='pending'))return'propostas_recebidas';
+  if(own.some(x=>x.status==='selected'))return'a_aguardar_fornecedor';
   return'a_aguardar_proposta';
  }
  return'a_aguardar_resposta';
@@ -394,7 +394,7 @@ export default function MyPurchases() {
         description: 'O fornecedor aprovou a proposta. O motorista foi atribuído e as condições de pagamento podem ser consultadas.',
       })
     } else if (newlySelected.length > 0) {
-      setActiveTab('a_aguardar_fornecedor')
+      setActiveTab(pending.length > 0 ? 'propostas_recebidas' : 'a_aguardar_fornecedor')
       toast({
         title: 'Proposta aceite por ti',
         description: 'A tua decisão foi enviada ao fornecedor. A atribuição aguarda confirmação.',
