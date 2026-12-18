@@ -29,7 +29,7 @@ DROP POLICY IF EXISTS "financial receipts participant read" ON storage.objects;
 DROP POLICY IF EXISTS "financial receipts owner upload" ON storage.objects;
 DROP FUNCTION IF EXISTS public.can_view_financial_receipt(text,uuid,uuid);
 DROP POLICY IF EXISTS "Users read related financial receipt archives" ON public.financial_receipt_archives;
-CREATE POLICY "Users read related financial receipt archives" ON public.financial_receipt_archives FOR SELECT TO authenticated USING (public.can_access_financial_receipt(receipt_type,entity_id,(SELECT auth.uid()));
+CREATE POLICY "Users read related financial receipt archives" ON public.financial_receipt_archives FOR SELECT TO authenticated USING (public.can_access_financial_receipt(receipt_type,entity_id,(SELECT auth.uid())));
 DO $constraints$ BEGIN
  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.digital_contracts'::regclass AND conname='digital_contracts_agent_id_fkey') THEN ALTER TABLE public.digital_contracts ADD CONSTRAINT digital_contracts_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES public.users(id); END IF;
  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.digital_contracts'::regclass AND conname='digital_contracts_driver_id_fkey') THEN ALTER TABLE public.digital_contracts ADD CONSTRAINT digital_contracts_driver_id_fkey FOREIGN KEY (driver_id) REFERENCES public.users(id); END IF;
