@@ -1,14 +1,14 @@
 import React, { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { useAuth } from "../contexts/AuthContext";
+import { useAuth } from "../../contexts/AuthContext";
 import {
   Activity, ArrowLeft, Bell, CreditCard, FileText, KeyRound, Landmark,
   Menu, Package, Route as RouteIcon, Settings2, ShieldCheck, ShoppingCart,
   Star, Truck, Users, WalletCards, X, Megaphone,
 } from "lucide-react";
-import { Button } from "../components/ui/button";
-import { supabase } from "../integrations/supabase/client";
-import agrilinkLogo from "../assets/agrilink-logo.png";
+import { Button } from "../ui/button";
+import { supabase } from "../../integrations/supabase/client";
+import agrilinkLogo from "../../assets/agrilink-logo.png";
 
 type AdminPermission = "manage_users" | "manage_products" | "manage_orders" | "manage_support" | "manage_sourcing" | "view_analytics" | "manage_admins" | "manage_payments";
 
