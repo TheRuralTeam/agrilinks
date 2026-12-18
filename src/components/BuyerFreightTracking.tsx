@@ -3,6 +3,11 @@ import { AlertTriangle, Clock3, MapPin, RadioTower } from 'lucide-react';
 import { supabase } from '../integrations/supabase/client';
 import { FreightRouteMap } from './FreightRouteMap';
 import { calculateFreightRoute, type FreightRoute } from '../lib/freightGeo';
+import { T } from '../lib/brand';
+
+const TOMATO = '#E5482F';
+const TOMATO_TEXT = '#B8341E';
+const TOMATO_SOFT = '#FBE9E5';
 
 type Load = {
   id: string;
@@ -21,6 +26,7 @@ type Load = {
   pickup_window_end?: string | null;
   expected_arrival_at?: string | null;
   route_duration_minutes?: number | null;
+  route_distance_km?: number | null;
 };
 type Position = {
   latitude: number;
@@ -48,29 +54,46 @@ export default function BuyerFreightTracking({ load }: { load: Load }) {
   const [readError, setReadError] = useState(false);
   const [roadRoute, setRoadRoute] = useState<FreightRoute | null>(null);
   const [routeError, setRouteError] = useState(false);
-  const lastRouteRequest = useRef<{ loadId: string; origin: [number, number]; destination: [number, number] } | null>(null);
+  const lastRouteRequest = useRef<{
+    loadId: string;
+    origin: [number, number];
+    destination: [number, number];
+  } | null>(null);
   const routeAbortController = useRef<AbortController | null>(null);
   const positionLatitude = position?.latitude ?? null;
   const positionLongitude = position?.longitude ?? null;
-  const liveDriverPoint = useMemo<[number, number] | null>(() => positionLatitude != null && positionLongitude != null ? [positionLatitude, positionLongitude] : null, [positionLatitude, positionLongitude]);
+  const liveDriverPoint = useMemo<[number, number] | null>(
+    () =>
+      positionLatitude != null && positionLongitude != null
+        ? [positionLatitude, positionLongitude]
+        : null,
+    [positionLatitude, positionLongitude]
+  );
 
   useEffect(() => {
     let active = true;
-    const liveTrackingAllowed = load.status === 'in_transit'
-      && Boolean(load.supplier_handover_confirmed_at)
-      && Boolean(load.driver_pickup_confirmed_at)
-      && !load.driver_delivery_confirmed_at;
-    const readFinalPosition = load.status === 'delivered' || Boolean(load.driver_delivery_confirmed_at);
+    const liveTrackingAllowed =
+      load.status === 'in_transit' &&
+      Boolean(load.supplier_handover_confirmed_at) &&
+      Boolean(load.driver_pickup_confirmed_at) &&
+      !load.driver_delivery_confirmed_at;
+    const readFinalPosition =
+      load.status === 'delivered' || Boolean(load.driver_delivery_confirmed_at);
     if (!liveTrackingAllowed && !readFinalPosition) {
       setPosition(null);
       setLoading(false);
       setReadError(false);
-      return () => { active = false; };
+      return () => {
+        active = false;
+      };
     }
 
     const refresh = async () => {
-      const { data, error } = await (supabase as any).from('freight_load_locations')
-        .select('latitude,longitude,accuracy_m,speed_mps,heading_deg,recorded_at,captured_at,received_at')
+      const { data, error } = await (supabase as any)
+        .from('freight_load_locations')
+        .select(
+          'latitude,longitude,accuracy_m,speed_mps,heading_deg,recorded_at,captured_at,received_at'
+        )
         .eq('freight_load_id', load.id)
         .maybeSingle();
       if (!active) return;
@@ -87,18 +110,27 @@ export default function BuyerFreightTracking({ load }: { load: Load }) {
     setLoading(true);
     void refresh();
     if (!liveTrackingAllowed) {
-      return () => { active = false; };
+      return () => {
+        active = false;
+      };
     }
-    const channel = supabase.channel('buyer-freight-location-' + load.id)
-      .on('postgres_changes', {
-        event: '*', schema: 'public', table: 'freight_load_locations',
-        filter: 'freight_load_id=eq.' + load.id,
-      }, (payload) => {
-        if (payload.new && typeof payload.new === 'object' && 'latitude' in payload.new) {
-          setPosition(payload.new as Position);
-          setReadError(false);
+    const channel = supabase
+      .channel('buyer-freight-location-' + load.id)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'freight_load_locations',
+          filter: 'freight_load_id=eq.' + load.id,
+        },
+        (payload) => {
+          if (payload.new && typeof payload.new === 'object' && 'latitude' in payload.new) {
+            setPosition(payload.new as Position);
+            setReadError(false);
+          }
         }
-      })
+      )
       .subscribe();
     const timer = window.setInterval(() => void refresh(), 30000);
     return () => {
@@ -106,16 +138,32 @@ export default function BuyerFreightTracking({ load }: { load: Load }) {
       window.clearInterval(timer);
       void supabase.removeChannel(channel);
     };
-  }, [load.id, load.status, load.supplier_handover_confirmed_at, load.driver_pickup_confirmed_at, load.driver_delivery_confirmed_at]);
+  }, [
+    load.id,
+    load.status,
+    load.supplier_handover_confirmed_at,
+    load.driver_pickup_confirmed_at,
+    load.driver_delivery_confirmed_at,
+  ]);
 
-  useEffect(() => () => { routeAbortController.current?.abort(); }, []);
+  useEffect(
+    () => () => {
+      routeAbortController.current?.abort();
+    },
+    []
+  );
 
   useEffect(() => {
-    const plannedOrigin: [number, number] | null = load.origin_lat != null && load.origin_lng != null ? [load.origin_lat, load.origin_lng] : null;
-    const destinationPoint: [number, number] | null = load.destination_lat != null && load.destination_lng != null ? [load.destination_lat, load.destination_lng] : null;
-    const liveOrigin: [number, number] | null = load.status === 'in_transit' && liveDriverPoint
-      ? liveDriverPoint
-      : plannedOrigin;
+    const plannedOrigin: [number, number] | null =
+      load.origin_lat != null && load.origin_lng != null
+        ? [load.origin_lat, load.origin_lng]
+        : null;
+    const destinationPoint: [number, number] | null =
+      load.destination_lat != null && load.destination_lng != null
+        ? [load.destination_lat, load.destination_lng]
+        : null;
+    const liveOrigin: [number, number] | null =
+      load.status === 'in_transit' && liveDriverPoint ? liveDriverPoint : plannedOrigin;
     if (!liveOrigin || !destinationPoint) {
       routeAbortController.current?.abort();
       routeAbortController.current = null;
@@ -126,76 +174,303 @@ export default function BuyerFreightTracking({ load }: { load: Load }) {
     }
     const previous = lastRouteRequest.current;
     const distanceKm = (a: [number, number], b: [number, number]) => {
-      const rad = (value: number) => value * Math.PI / 180;
+      const rad = (value: number) => (value * Math.PI) / 180;
       const dLat = rad(b[0] - a[0]);
       const dLng = rad(b[1] - a[1]);
-      const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLng / 2) ** 2;
+      const h =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLng / 2) ** 2;
       return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
     };
-    if (previous && previous.loadId === load.id &&
+    if (
+      previous &&
+      previous.loadId === load.id &&
       distanceKm(previous.origin, liveOrigin) < 0.75 &&
-      distanceKm(previous.destination, destinationPoint) < 0.05) return;
+      distanceKm(previous.destination, destinationPoint) < 0.05
+    )
+      return;
 
-    lastRouteRequest.current = { loadId: load.id, origin: liveOrigin, destination: destinationPoint };
+    lastRouteRequest.current = {
+      loadId: load.id,
+      origin: liveOrigin,
+      destination: destinationPoint,
+    };
     routeAbortController.current?.abort();
     const controller = new AbortController();
     routeAbortController.current = controller;
     void calculateFreightRoute(liveOrigin, destinationPoint, controller.signal)
-      .then(route => { setRoadRoute(route); setRouteError(false); })
-      .catch(() => { if (!controller.signal.aborted) setRouteError(true); });
-  }, [load.id, load.status, load.origin_lat, load.origin_lng, load.destination_lat, load.destination_lng, liveDriverPoint]);
+      .then((route) => {
+        setRoadRoute(route);
+        setRouteError(false);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setRouteError(true);
+      });
+  }, [
+    load.id,
+    load.status,
+    load.origin_lat,
+    load.origin_lng,
+    load.destination_lat,
+    load.destination_lng,
+    liveDriverPoint,
+  ]);
 
   const capturedAt = position ? new Date(position.captured_at || position.recorded_at) : null;
-  const receivedAt = position ? new Date(position.received_at || position.recorded_at) : null;
   const ageMs = capturedAt ? Math.max(0, Date.now() - capturedAt.getTime()) : null;
   const stale = ageMs != null && ageMs > 120000;
-  const driverPoint: [number, number] | null = position ? [position.latitude, position.longitude] : null;
-  const origin: [number, number] | null = load.origin_lat != null && load.origin_lng != null ? [load.origin_lat, load.origin_lng] : null;
-  const destination: [number, number] | null = load.destination_lat != null && load.destination_lng != null ? [load.destination_lat, load.destination_lng] : null;
+  const driverPoint: [number, number] | null = position
+    ? [position.latitude, position.longitude]
+    : null;
+  const origin: [number, number] | null =
+    load.origin_lat != null && load.origin_lng != null ? [load.origin_lat, load.origin_lng] : null;
+  const destination: [number, number] | null =
+    load.destination_lat != null && load.destination_lng != null
+      ? [load.destination_lat, load.destination_lng]
+      : null;
+  const isLiveTracking =
+    load.status === 'in_transit' &&
+    Boolean(load.supplier_handover_confirmed_at) &&
+    Boolean(load.driver_pickup_confirmed_at) &&
+    !load.driver_delivery_confirmed_at;
+  const statusText = isLiveTracking
+    ? !position
+      ? 'A aguardar GPS'
+      : stale
+        ? 'GPS desactualizado'
+        : 'Ao vivo'
+    : statusLabel[load.status] || load.status;
+  const distanceText = roadRoute
+    ? `${roadRoute.distanceKm.toFixed(1)} km`
+    : load.route_distance_km != null
+      ? `${Math.round(load.route_distance_km)} km`
+      : 'A calcular';
+  const arrivalText =
+    load.status === 'in_transit' && roadRoute
+      ? new Date(Date.now() + roadRoute.durationMinutes * 60000).toLocaleTimeString('pt-AO', {
+          timeZone: 'Africa/Luanda',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : load.expected_arrival_at
+        ? new Date(load.expected_arrival_at).toLocaleString('pt-AO', {
+            timeZone: 'Africa/Luanda',
+            day: '2-digit',
+            month: 'short',
+            hour: '2-digit',
+            minute: '2-digit',
+          })
+        : 'A calcular';
+  const pickupText = load.pickup_window_start
+    ? new Date(load.pickup_window_start).toLocaleString('pt-AO', {
+        timeZone: 'Africa/Luanda',
+        day: '2-digit',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : 'A combinar';
+  const gpsUpdateText = position
+    ? `${capturedAt?.toLocaleTimeString('pt-AO') ?? 'Hora indisponível'}${stale ? ' · desactualizado' : ''}`
+    : lastCheck
+      ? `Consulta às ${new Date(lastCheck).toLocaleTimeString('pt-AO')}; sem posição GPS`
+      : isLiveTracking
+        ? 'À espera da primeira posição'
+        : 'GPS após início do transporte';
+
+  const hasMap = Boolean(origin || destination || driverPoint);
+  const live = isLiveTracking && Boolean(position) && !stale;
+  const note = readError
+    ? 'Não foi possível actualizar a posição. O último registo pode estar desactualizado.'
+    : routeError
+      ? 'Trajecto rodoviário temporariamente indisponível; os pontos GPS continuam visíveis.'
+      : loading
+        ? 'A actualizar a localização…'
+        : load.status === 'in_transit' && roadRoute
+          ? 'A rota e a chegada estimada actualizam-se com o avanço do GPS.'
+          : null;
+  const warn = readError || routeError || stale;
 
   return (
-    <section className="mt-4 space-y-3 rounded-xl border p-4" aria-label="Acompanhamento do transporte">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div><p className="text-xs font-bold uppercase tracking-wide text-primary">Acompanhamento AgriLink</p><h3 className="mt-1 font-semibold">Localização do motorista</h3></div>
-        <span className="rounded-full border px-2.5 py-1 text-xs font-semibold">{statusLabel[load.status] || load.status}</span>
-      </div>
-      {(load.pickup_window_start || load.expected_arrival_at) && (
-        <div className="grid gap-2 rounded-xl border border-emerald-900/10 bg-emerald-50/60 p-3 text-sm sm:grid-cols-2">
-          <div><p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800/70">Janela de recolha</p><p className="mt-1 font-semibold text-emerald-950">{load.pickup_window_start ? new Date(load.pickup_window_start).toLocaleString('pt-AO',{timeZone:'Africa/Luanda',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) : 'A confirmar'}{load.pickup_window_end ? ' – ' + new Date(load.pickup_window_end).toLocaleTimeString('pt-AO',{timeZone:'Africa/Luanda',hour:'2-digit',minute:'2-digit'}) : ''}</p></div>
-          <div><p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-800/70">Chegada estimada</p><p className="mt-1 font-semibold text-emerald-950">{load.expected_arrival_at ? new Date(load.expected_arrival_at).toLocaleString('pt-AO',{timeZone:'Africa/Luanda',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) : 'A calcular após definição da rota'}</p></div>
-        </div>
-      )}
-      {load.status === 'in_transit' && load.supplier_handover_confirmed_at && load.driver_pickup_confirmed_at && (
-        <div className="flex items-start gap-2 rounded-lg bg-muted/60 p-3 text-sm">
-          {stale ? <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" /> : <RadioTower className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />}
-          <div>
-            <p className="font-semibold">{!position ? 'A aguardar primeira posição GPS' : stale ? 'Sem atualização recente' : 'Posição recebida recentemente'}</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              {!position ? 'O mapa será atualizado assim que o dispositivo do motorista enviar uma posição válida.' :
-                'Última captura: ' + capturedAt?.toLocaleString('pt-AO') + '. Recebida pelo servidor: ' + receivedAt?.toLocaleString('pt-AO') + '.'}
-            </p>
+    <section
+      className="min-w-0 w-full"
+      aria-label="Acompanhamento do transporte"
+      style={{ display: 'grid', gap: 12 }}
+    >
+      {hasMap ? (
+        <>
+          <div
+            role="status"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              minHeight: 44,
+              padding: '0 14px',
+              borderRadius: 12,
+              background: warn ? TOMATO_SOFT : live ? T.g50 : T.white,
+              color: warn ? TOMATO_TEXT : T.ink,
+              fontSize: 14,
+              fontWeight: 800,
+            }}
+          >
+            {live ? (
+              <RadioTower
+                size={18}
+                className="fu-dot"
+                style={{ color: TOMATO, flexShrink: 0 }}
+                aria-hidden="true"
+              />
+            ) : stale ? (
+              <AlertTriangle
+                size={18}
+                style={{ color: TOMATO_TEXT, flexShrink: 0 }}
+                aria-hidden="true"
+              />
+            ) : (
+              <Clock3 size={18} style={{ color: T.g600, flexShrink: 0 }} aria-hidden="true" />
+            )}
+            <span style={{ overflowWrap: 'anywhere' }}>{statusText}</span>
+          </div>
+
+          <div
+            className="min-w-0 w-full overflow-hidden"
+            style={{ background: T.g50, borderRadius: 12 }}
+          >
+            <FreightRouteMap
+              origin={origin}
+              destination={destination}
+              route={roadRoute}
+              driverLocation={driverPoint}
+              driverLocationActive={isLiveTracking && !stale}
+              animatedMarkers
+              height="clamp(360px, 62dvh, 680px)"
+            />
+          </div>
+
+          <p
+            style={{ margin: 0, textAlign: 'right', color: T.faint, fontSize: 12, lineHeight: 1.4 }}
+          >
+            Map data ©{' '}
+            <a
+              href="https://www.openstreetmap.org/copyright"
+              target="_blank"
+              rel="noreferrer"
+              style={{ color: T.g600, textDecoration: 'none' }}
+            >
+              OpenStreetMap contributors
+            </a>
+          </p>
+
+          <div style={{ padding: 14, borderRadius: 12, background: T.white, color: T.ink }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)',
+                alignItems: 'center',
+                gap: 10,
+                marginBottom: 12,
+              }}
+            >
+              <div style={{ minWidth: 0 }}>
+                <p style={{ margin: 0, color: T.mid, fontSize: 12, fontWeight: 700 }}>Origem</p>
+                <p
+                  style={{
+                    margin: '3px 0 0',
+                    fontSize: 14,
+                    fontWeight: 800,
+                    overflowWrap: 'anywhere',
+                  }}
+                >
+                  {load.origin_label}
+                </p>
+              </div>
+              <MapPin size={18} style={{ color: T.g600 }} aria-hidden="true" />
+              <div style={{ minWidth: 0, textAlign: 'right' }}>
+                <p style={{ margin: 0, color: T.mid, fontSize: 12, fontWeight: 700 }}>Destino</p>
+                <p
+                  style={{
+                    margin: '3px 0 0',
+                    fontSize: 14,
+                    fontWeight: 800,
+                    overflowWrap: 'anywhere',
+                  }}
+                >
+                  {/^GPS/i.test(load.destination_label ?? '')
+                    ? 'Confirmado por GPS'
+                    : load.destination_label}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <MapMetric label="Recolha" value={pickupText} />
+              <MapMetric label="Distância" value={distanceText} />
+              <MapMetric label="Chegada estimada" value={arrivalText} />
+              <MapMetric label="Último GPS" value={gpsUpdateText} />
+            </div>
+
+            {note && (
+              <p
+                style={{
+                  margin: '12px 0 0',
+                  color: warn ? TOMATO_TEXT : T.mid,
+                  fontSize: 12,
+                  lineHeight: 1.5,
+                  overflowWrap: 'anywhere',
+                }}
+              >
+                {note}
+              </p>
+            )}
+          </div>
+        </>
+      ) : (
+        <div
+          style={{
+            display: 'grid',
+            minHeight: 256,
+            placeItems: 'center',
+            padding: 16,
+            textAlign: 'center',
+            borderRadius: 12,
+            background: T.white,
+            color: T.mid,
+            fontSize: 14,
+          }}
+        >
+          <div style={{ display: 'grid', justifyItems: 'center', gap: 8 }}>
+            <MapPin size={24} aria-hidden="true" />
+            <span>Coordenadas da rota ainda não disponíveis.</span>
           </div>
         </div>
       )}
-      {origin || destination || driverPoint ? (
-        <FreightRouteMap origin={origin} destination={destination} route={roadRoute} driverLocation={driverPoint} height={420} />
-      ) : (
-        <div className="grid min-h-36 place-items-center rounded-lg bg-muted/40 text-center text-sm text-muted-foreground"><MapPin className="mb-2 h-5 w-5" />Coordenadas da rota ainda não disponíveis.</div>
+      {load.status === 'delivered' && (
+        <p style={{ margin: 0, color: T.mid, fontSize: 12, lineHeight: 1.5 }}>
+          A localização deixou de ser actualizada após a confirmação de entrega. A posição
+          apresentada é o último registo recebido.
+        </p>
       )}
-      {load.status === 'in_transit' && roadRoute && <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3"><div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">{position ? 'Distância restante' : 'Distância da rota'}</p><p className="mt-1 font-semibold">{roadRoute.distanceKm.toFixed(1)} km</p></div><div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Tempo restante estimado</p><p className="mt-1 font-semibold">{Math.floor(roadRoute.durationMinutes / 60) ? Math.floor(roadRoute.durationMinutes / 60) + ' h ' : ''}{roadRoute.durationMinutes % 60} min</p></div><div className="col-span-2 rounded-lg bg-muted/40 p-3 sm:col-span-1"><p className="text-xs text-muted-foreground">Chegada estimada</p><p className="mt-1 font-semibold">{new Date(Date.now() + roadRoute.durationMinutes * 60000).toLocaleTimeString('pt-AO',{timeZone:'Africa/Luanda',hour:'2-digit',minute:'2-digit'})}</p></div></div>}
-      {load.status === 'in_transit' && roadRoute && <p className="text-[10px] text-muted-foreground">A rota e o tempo restante são recalculados quando o GPS avança cerca de 750 m. A estimativa usa o perfil rodoviário, sem dados de trânsito em directo.</p>}
-      {routeError && <p className="text-xs text-muted-foreground">Não foi possível calcular o trajecto rodoviário agora. O mapa mantém os pontos reais de origem, destino e GPS sem desenhar um percurso estimado.</p>}
-      {position && (
-        <div className="grid gap-2 text-sm sm:grid-cols-3">
-          <div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Última posição</p><p className="mt-1 font-medium tabular-nums">{position.latitude.toFixed(5)}, {position.longitude.toFixed(5)}</p></div>
-          <div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Precisão GPS</p><p className="mt-1 font-medium">{position.accuracy_m != null ? '±' + Math.round(position.accuracy_m) + ' m' : 'Não informada'}</p></div>
-          <div className="rounded-lg bg-muted/40 p-3"><p className="text-xs text-muted-foreground">Velocidade reportada</p><p className="mt-1 font-medium">{position.speed_mps != null ? (position.speed_mps * 3.6).toFixed(0) + ' km/h' : 'Não disponível'}</p></div>
-        </div>
-      )}
-      {readError && <p role="status" className="text-xs text-amber-700">Não foi possível atualizar a posição agora. A última posição apresentada, se existir, não deve ser considerada atual.</p>}
-      {loading && <p className="text-xs text-muted-foreground">A consultar posição do motorista…</p>}
-      {lastCheck && <p className="flex items-center gap-1 text-[11px] text-muted-foreground"><Clock3 size={12} /> Consulta verificada: {new Date(lastCheck).toLocaleTimeString('pt-AO')}</p>}
-      {load.status === 'delivered' && <p className="text-xs text-muted-foreground">A localização deixou de ser actualizada após a confirmação de entrega pelo motorista. A posição apresentada é apenas o último registo recebido; a confirmação de recepção pelo comprador continua a ser uma etapa independente.</p>}
     </section>
+  );
+}
+
+function MapMetric({ label, value }: { label: string; value: string }) {
+  return (
+    <div style={{ minWidth: 0, borderRadius: 10, background: T.g50, padding: '8px 10px' }}>
+      <p style={{ margin: 0, color: T.mid, fontSize: 12, fontWeight: 600 }}>{label}</p>
+      <p
+        style={{
+          margin: '3px 0 0',
+          fontSize: 13,
+          fontWeight: 800,
+          lineHeight: 1.35,
+          color: T.ink,
+          overflowWrap: 'anywhere',
+        }}
+      >
+        {value}
+      </p>
+    </div>
   );
 }

@@ -89,6 +89,7 @@ export const T = {
 
 /** Shared radii / spacing scale */
 export const R = {
+  button: 10,
   sm: radius.control,
   md: radius.card,
   lg: radius.panel,

@@ -1,35 +1,23 @@
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { useLocation as useRouterLocation, useNavigate } from 'react-router-dom';
-import {
-  MapContainer,
-  TileLayer,
-  Marker,
-  Polyline,
-  Circle,
-  Tooltip,
-  useMap,
-  useMapEvents,
-} from 'react-leaflet';
+import { MapContainer, Marker, Polyline, Circle, Tooltip, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import Loader from '../components/ui/Loader';
 import {
   MapPin,
-  Filter,
   Calendar,
   Package,
   Search,
   X,
   Leaf,
-  TrendingUp,
   Phone,
   Mail,
   Star,
   Heart,
-  ArrowRight,
   ArrowLeft,
   Navigation,
-  ChevronDown,
+  ChevronRight,
   CheckCircle,
   AlertCircle,
   User,
@@ -42,6 +30,18 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import SatelliteMonitor from '../components/SatelliteMonitor';
+import MapTileLayer from '../components/MapTileLayer';
+import {
+  Btn,
+  Chip,
+  CountUp,
+  FreightUIStyles,
+  IconBtn,
+  Notice,
+  Pill,
+  Sheet,
+  Tile,
+} from '../components/freight/FreightUI';
 import { supabase } from '../integrations/supabase/client';
 import axios from 'axios';
 import agrilinkLogoMark from '../assets/LogoAgriLinkOfficiallNoBackground.png';
@@ -49,21 +49,6 @@ import agrilinkLogoMark from '../assets/LogoAgriLinkOfficiallNoBackground.png';
 import { FONT, T as Brand } from '../lib/brand';
 
 const T = { ...Brand, mid: Brand.muted };
-
-/* ─── Fornecedores de mapa: se um falhar, passa ao seguinte ─────────────────── */
-const TILE_PROVIDERS = [
-  {
-    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    subdomains: 'abc',
-    attribution: '&copy; OpenStreetMap contributors',
-  },
-  {
-    url: 'https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',
-    subdomains: 'abc',
-    attribution: '&copy; OpenStreetMap contributors, HOT',
-  },
-] as const;
-const TILE_MAX_ZOOM = 19;
 
 /* Timeout compatível com navegadores sem AbortSignal.timeout */
 function timeoutSignal(ms: number): AbortSignal {
@@ -76,11 +61,10 @@ function timeoutSignal(ms: number): AbortSignal {
 
 const PRODUCTS_CACHE_KEY = 'agrilink:map:products';
 const REFRESH_MS = 60_000;
+const QUICK_PRODUCTS = ['Milho', 'Feijão', 'Banana', 'Mandioca'];
+const LIST_PAGE = 20;
 
-// Fix defensivo do bug clássico de bundlers com os ícones default do Leaflet
-// (não usamos ícones default em lado nenhum — todos os markers abaixo levam
-// divIcon próprio — mas isto evita o quadrado-partido caso algum marker
-// futuro seja adicionado sem icon próprio).
+// Fix defensivo do bug clássico de bundlers com os ícones default do Leaflet.
 delete (L.Icon.Default.prototype as any)._getIconUrl;
 L.Icon.Default.mergeOptions({
   iconRetinaUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png',
@@ -126,6 +110,7 @@ interface FilterOptions {
 }
 
 type RouteInfo = { coords: [number, number][]; km: number; mins: number | null };
+type Snap = 'peek' | 'half' | 'full';
 
 /* ─── Retry helper genérico com backoff exponencial ─────────────────────────── */
 async function retryWithBackoff<T>(
@@ -139,15 +124,14 @@ async function retryWithBackoff<T>(
       return await fn(attempt);
     } catch (err) {
       lastErr = err;
-      if (attempt < maxRetries) {
+      if (attempt < maxRetries)
         await new Promise((r) => setTimeout(r, baseDelayMs * Math.pow(2, attempt)));
-      }
     }
   }
   throw lastErr;
 }
 
-/* ─── Cache de rotas OSRM (evita recalcular a mesma rota várias vezes) ──────── */
+/* ─── Cache de rotas OSRM ───────────────────────────────────────────────────── */
 const ROUTE_CACHE_TTL = 10 * 60 * 1000; // 10 min
 const routeCache = new Map<
   string,
@@ -155,7 +139,7 @@ const routeCache = new Map<
 >();
 
 function routeCacheKey(from: [number, number], to: [number, number]) {
-  const r = (n: number) => n.toFixed(4); // ~11m de precisão — suficiente para cache
+  const r = (n: number) => n.toFixed(4);
   return `${r(from[0])},${r(from[1])}|${r(to[0])},${r(to[1])}`;
 }
 
@@ -189,8 +173,7 @@ async function fetchRoadRouteFull(
       1,
       400
     );
-    const withTs = { ...result, ts: Date.now() };
-    routeCache.set(key, withTs);
+    routeCache.set(key, { ...result, ts: Date.now() });
     return result;
   } catch {
     const fallback = { coords: [from, to] as [number, number][], distance: null, duration: null };
@@ -275,20 +258,6 @@ const trackDestIcon = L.divIcon({
   iconAnchor: [8, 8],
 });
 
-/* ─── Micro components ──────────────────────────────────────────────────────── */
-const Label = ({ children }: { children: React.ReactNode }) => (
-  <span
-    style={{
-      fontSize: 12,
-      fontWeight: 700,
-      color: T.muted,
-      fontFamily: FONT,
-    }}
-  >
-    {children}
-  </span>
-);
-
 /* ─── Controlador do mapa (acede à instância do Leaflet via useMap) ────────── */
 const MapController: React.FC<{
   flyToTarget: { lat: number; lng: number; zoom: number } | null;
@@ -310,403 +279,6 @@ const MapController: React.FC<{
   return null;
 };
 
-/* ─── Product Card (popup) ──────────────────────────────────────────────────── */
-interface ProductCardProps {
-  product: Product;
-  onClose: () => void;
-  onContact: (p: Product) => void;
-  onFavorite: (id: string) => void;
-  onTrack?: (p: Product) => void;
-  distanceLabel?: string;
-}
-
-const ProductCard: React.FC<ProductCardProps> = ({
-  product,
-  onClose,
-  onContact,
-  onFavorite,
-  onTrack,
-  distanceLabel,
-}) => {
-  const [isFavorited, setIsFavorited] = useState(false);
-  const displayUnit = product.sale_unit || 'kg';
-
-  return (
-    <div
-      className="al-product-card"
-      style={{
-        position: 'absolute',
-        bottom: 24,
-        right: 24,
-        zIndex: 40,
-        width: 340,
-        maxWidth: 'calc(100vw - 24px)',
-        fontFamily: FONT,
-        animation: 'slideInRight 0.25s cubic-bezier(0.22,1,0.36,1)',
-      }}
-    >
-      <div
-        style={{
-          background: T.white,
-          borderRadius: 12,
-          boxShadow: `0 20px 48px ${T.shadowMd}`,
-          overflow: 'hidden',
-        }}
-      >
-        <div style={{ position: 'relative', padding: '16px 16px 0' }}>
-          <button
-            type="button"
-            aria-label="Fechar detalhes do produto"
-            onClick={onClose}
-            style={{
-              position: 'absolute',
-              top: 14,
-              right: 14,
-              width: 44,
-              height: 44,
-              borderRadius: '50%',
-              background: T.soft,
-              border: 'none',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-            }}
-          >
-            <X size={13} color={T.mid} />
-          </button>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
-            <div
-              style={{
-                width: 40,
-                height: 40,
-                borderRadius: 12,
-                background: T.g50,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: 19,
-                flexShrink: 0,
-              }}
-            >
-              🌿
-            </div>
-            <div style={{ minWidth: 0 }}>
-              <h3
-                style={{
-                  fontFamily: FONT,
-                  fontSize: 17,
-                  fontWeight: 800,
-                  color: T.ink,
-                  margin: 0,
-                  letterSpacing: '-0.02em',
-                }}
-              >
-                {product.product_type}
-              </h3>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                <User size={10} color={T.faint} />
-                <span style={{ fontSize: 12, color: T.muted, fontWeight: 600, fontFamily: FONT }}>
-                  {product.farmer_name}
-                </span>
-                {product.farmer_rating && (
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 2, marginLeft: 4 }}>
-                    <Star size={12} color={T.goldL} fill={T.goldL} />
-                    <span
-                      style={{ fontSize: 12, color: T.muted, fontFamily: FONT, fontWeight: 700 }}
-                    >
-                      {product.farmer_rating.toFixed(1)}
-                    </span>
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div style={{ padding: '12px 16px 16px' }}>
-          <div
-            style={{ padding: '12px 14px', borderRadius: 12, background: T.g50, marginBottom: 10 }}
-          >
-            <div
-              style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}
-            >
-              <div>
-                <Label>Preço total</Label>
-                <div
-                  style={{
-                    fontFamily: FONT,
-                    fontSize: 21,
-                    fontWeight: 800,
-                    color: T.g700,
-                    letterSpacing: '-0.03em',
-                    lineHeight: 1.1,
-                  }}
-                >
-                  {product.price.toLocaleString()}{' '}
-                  <span style={{ fontSize: 11, fontWeight: 600, color: T.faint }}>Kz</span>
-                </div>
-                <div style={{ fontSize: 12, color: T.muted, fontFamily: FONT, marginTop: 2 }}>
-                  {product.price.toLocaleString('pt-AO')} Kz/{displayUnit}
-                </div>
-              </div>
-              <div style={{ textAlign: 'right' }}>
-                <Label>Quantidade</Label>
-                <div
-                  style={{
-                    fontFamily: FONT,
-                    fontSize: 21,
-                    fontWeight: 800,
-                    color: T.ink,
-                    letterSpacing: '-0.03em',
-                    lineHeight: 1.1,
-                  }}
-                >
-                  {product.quantity}
-                </div>
-                <div style={{ fontSize: 12, color: T.muted, fontFamily: FONT, marginTop: 2 }}>
-                  {product.sale_unit || 'kg'}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div
-            style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 10 }}
-          >
-            {[
-              { icon: <MapPin size={12} />, label: 'Localização', value: product.municipality_id },
-              {
-                icon: <Calendar size={12} />,
-                label: 'Colheita',
-                value: new Date(product.harvest_date).toLocaleDateString('pt-AO', {
-                  day: '2-digit',
-                  month: 'short',
-                }),
-              },
-            ].map((item) => (
-              <div
-                key={item.label}
-                style={{ padding: '9px 11px', borderRadius: 12, background: T.canvas }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 4 }}>
-                  {React.cloneElement(item.icon, { color: T.g600 })}
-                  <Label>{item.label}</Label>
-                </div>
-                <div
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 700,
-                    color: T.ink,
-                    fontFamily: FONT,
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {item.value}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {(product.farmer_phone || product.farmer_email) && (
-            <div
-              style={{
-                padding: '10px 12px',
-                borderRadius: 12,
-                background: T.canvas,
-                marginBottom: 10,
-              }}
-            >
-              <Label>Contacto</Label>
-              <div style={{ marginTop: 7, display: 'flex', flexDirection: 'column', gap: 5 }}>
-                {product.farmer_phone && (
-                  <a
-                    href={`tel:${product.farmer_phone}`}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      minHeight: 44,
-                      gap: 7,
-                      fontSize: 12,
-                      fontWeight: 700,
-                      color: T.g700,
-                      fontFamily: FONT,
-                      textDecoration: 'none',
-                    }}
-                  >
-                    <Phone size={11} color={T.faint} /> {product.farmer_phone}
-                  </a>
-                )}
-                {product.farmer_email && (
-                  <a
-                    href={`mailto:${product.farmer_email}`}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      minHeight: 44,
-                      gap: 7,
-                      fontSize: 12,
-                      fontWeight: 700,
-                      color: T.g700,
-                      fontFamily: FONT,
-                      textDecoration: 'none',
-                    }}
-                  >
-                    <Mail size={11} color={T.faint} /> {product.farmer_email}
-                  </a>
-                )}
-              </div>
-            </div>
-          )}
-
-          {(distanceLabel || onTrack) && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-              {distanceLabel && (
-                <div
-                  style={{
-                    flex: 1,
-                    padding: '8px 11px',
-                    borderRadius: 12,
-                    background: T.g50,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
-                  }}
-                >
-                  <Navigation size={14} color={T.g600} />
-                  <span style={{ fontSize: 12, fontWeight: 700, color: T.g600, fontFamily: FONT }}>
-                    {distanceLabel}
-                  </span>
-                </div>
-              )}
-              {onTrack && (
-                <button
-                  type="button"
-                  aria-label="Rastrear este produto"
-                  onClick={() => onTrack(product)}
-                  style={{
-                    minHeight: 44,
-                    padding: '0 14px',
-                    borderRadius: 999,
-                    border: 'none',
-                    background: T.soft,
-                    color: T.g700,
-                    cursor: 'pointer',
-                    fontSize: 11,
-                    fontWeight: 700,
-                    fontFamily: FONT,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 6,
-                  }}
-                >
-                  <Navigation size={12} /> Rastrear
-                </button>
-              )}
-            </div>
-          )}
-
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button
-              type="button"
-              onClick={() => onContact(product)}
-              style={{
-                flex: 1,
-                minHeight: 44,
-                borderRadius: 999,
-                border: 'none',
-                background: T.g700,
-                color: T.white,
-                cursor: 'pointer',
-                fontSize: 13,
-                fontWeight: 700,
-                fontFamily: FONT,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 7,
-              }}
-            >
-              <MessageSquare size={14} /> Contactar
-            </button>
-            <button
-              type="button"
-              aria-label={isFavorited ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
-              onClick={() => {
-                setIsFavorited(!isFavorited);
-                onFavorite(product.id);
-              }}
-              style={{
-                width: 44,
-                height: 44,
-                borderRadius: '50%',
-                cursor: 'pointer',
-                background: isFavorited ? T.dangerBg : T.soft,
-                border: 'none',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Heart
-                size={15}
-                color={isFavorited ? T.danger : T.mid}
-                fill={isFavorited ? T.danger : 'none'}
-              />
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-/* ─── Stats Panel ───────────────────────────────────────────────────────────── */
-const StatsPanel: React.FC<{ count: number; avgPrice: number; unitTypes: number }> = ({
-  count,
-  avgPrice,
-  unitTypes,
-}) => (
-  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
-    {[
-      { label: 'Produtos', value: count, color: T.g700 },
-      { label: 'Preço médio', value: `${avgPrice.toLocaleString()}`, color: T.g600 },
-      { label: 'Unidades comerciais', value: unitTypes.toLocaleString(), color: T.gold },
-    ].map((s) => (
-      <div
-        key={s.label}
-        style={{ padding: '10px 9px', borderRadius: 12, background: T.canvas, textAlign: 'center' }}
-      >
-        <div
-          style={{
-            color: T.faint,
-            fontWeight: 700,
-            fontFamily: FONT,
-            marginBottom: 4,
-            fontSize: 12,
-          }}
-        >
-          {s.label}
-        </div>
-        <div
-          style={{
-            fontSize: 15,
-            fontWeight: 800,
-            color: s.color,
-            fontFamily: FONT,
-            letterSpacing: '-0.02em',
-            fontVariantNumeric: 'tabular-nums',
-          }}
-        >
-          {s.value}
-        </div>
-      </div>
-    ))}
-  </div>
-);
-
 /* ════════════════════════════════════════════════════════════════════════════
    MAIN COMPONENT
    ════════════════════════════════════════════════════════════════════════════ */
@@ -718,17 +290,17 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
   const [products, setProducts] = useState<Product[]>([]);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [mapError, setMapError] = useState<string | null>(null);
-  const [tileIndex, setTileIndex] = useState(0);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [userAccuracy, setUserAccuracy] = useState<number | null>(null);
   const fittedRef = useRef(false);
-  const tileErrorCountRef = useRef(0);
 
   const [searchText, setSearchText] = useState('');
   const [searchResults, setSearchResults] = useState<NominatimResult[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [showProductsList, setShowProductsList] = useState(true);
+  const [snap, setSnap] = useState<Snap>('half');
+  const [visibleCount, setVisibleCount] = useState(LIST_PAGE);
 
   const [filters, setFilters] = useState<FilterOptions>({
     productType: '',
@@ -763,11 +335,9 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
   const [freightLoads, setFreightLoads] = useState<FreightLoad[]>([]);
   const [freightLocations, setFreightLocations] = useState<Record<string, FreightLocation>>({});
 
-  // Estado de rede — pausa chamadas externas (rotas, geocoding) quando offline
-  // e refaz o fetch de produtos assim que a ligação volta.
+  // Estado de rede — pausa chamadas externas quando offline e refaz o fetch quando a ligação volta.
   const [isOnline, setIsOnline] = useState(navigator.onLine);
 
-  // Rotas calculadas (substituem os refs imperativos de polyline)
   const [allRoutes, setAllRoutes] = useState<Record<string, RouteInfo>>({});
   const [selectedRoute, setSelectedRoute] = useState<[number, number][] | null>(null);
 
@@ -818,11 +388,7 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
             if (error) throw error;
             products.push(
               ...(page || []).map(
-                (product) =>
-                  ({
-                    ...product,
-                    farmer_id: product.user_id,
-                  }) as Product
+                (product) => ({ ...product, farmer_id: product.user_id }) as Product
               )
             );
             if (!page || page.length < pageSize) break;
@@ -1026,16 +592,40 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
     [products, filters, userLocation]
   );
 
+  // Lista ordenada por proximidade quando a localização está disponível.
+  const sortedProducts = useMemo(() => {
+    if (!userLocation) return filteredProducts;
+    const d = (p: Product) =>
+      p.location_lat != null && p.location_lng != null
+        ? distanceKm(userLocation, [p.location_lng, p.location_lat])
+        : Number.POSITIVE_INFINITY;
+    return [...filteredProducts].sort((a, b) => d(a) - d(b));
+  }, [filteredProducts, userLocation]);
+
+  useEffect(() => {
+    setVisibleCount(LIST_PAGE);
+  }, [filters.productType, filters.radius]);
+
   const statsData = useMemo(() => {
-    if (!filteredProducts.length) return { count: 0, avgPrice: 0, unitTypes: 0 };
+    if (!filteredProducts.length) return { count: 0, avgPrice: 0 };
     return {
       count: filteredProducts.length,
       avgPrice: Math.round(
         filteredProducts.reduce((s, p) => s + p.price, 0) / filteredProducts.length
       ),
-      unitTypes: new Set(filteredProducts.map((p) => p.sale_unit || 'kg')).size,
     };
   }, [filteredProducts]);
+
+  const inTransitCount = freightLoads.filter((load) =>
+    ['in_transit', 'em_transito'].includes(load.status)
+  ).length;
+  const nearestKm = useMemo(() => {
+    if (!userLocation) return null;
+    const dists = filteredProducts
+      .filter((p) => p.location_lat && p.location_lng)
+      .map((p) => distanceKm(userLocation, [p.location_lng!, p.location_lat!]));
+    return dists.length ? Math.min(...dists) : null;
+  }, [filteredProducts, userLocation]);
 
   /* ── Geocoding (Nominatim) — com debounce + cancelamento de pedidos antigos ── */
   const searchAbortRef = useRef<AbortController | null>(null);
@@ -1067,9 +657,7 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
         });
         setSearchResults(r.data as NominatimResult[]);
       } catch (e: any) {
-        if (e?.code !== 'ERR_CANCELED' && e?.name !== 'CanceledError') {
-          setSearchResults([]);
-        }
+        if (e?.code !== 'ERR_CANCELED' && e?.name !== 'CanceledError') setSearchResults([]);
       } finally {
         if (searchAbortRef.current === controller) setSearchLoading(false);
       }
@@ -1101,7 +689,7 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
     console.log('Contactar:', product.farmer_name);
   }, []);
 
-  /* ── Rotas: utilizador → todos os produtos filtrados (até 8 mais próximos) ── */
+  /* ── Rotas: utilizador → todos os produtos filtrados (até 4 mais próximos) ── */
   useEffect(() => {
     if (!userLocation || !isOnline) {
       if (!isOnline) return; // mantém as últimas rotas conhecidas em memória
@@ -1196,27 +784,512 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
     mapInstanceRef.current.fitBounds(L.latLngBounds(points), { padding: [80, 80], maxZoom: 12 });
   }, [products, flyTarget, userLocation]);
 
-  const clickProductInList = useCallback((p: Product) => {
+  const selectProduct = useCallback((p: Product) => {
     setSelectedProduct(p);
-    if (p.location_lat && p.location_lng) {
-      setFlyTarget({ lat: p.location_lat, lng: p.location_lng, zoom: 14 });
-    }
+    setTrackedProduct(null);
+    setSnap((current) => (current === 'full' ? 'half' : current === 'peek' ? 'half' : current));
   }, []);
 
+  const clickProductInList = useCallback(
+    (p: Product) => {
+      selectProduct(p);
+      if (p.location_lat && p.location_lng)
+        setFlyTarget({ lat: p.location_lat, lng: p.location_lng, zoom: 14 });
+    },
+    [selectProduct]
+  );
+
   const recenterOnUser = useCallback(() => {
-    if (userLocation && mapInstanceRef.current) {
+    if (userLocation && mapInstanceRef.current)
       setFlyTarget({ lat: userLocation[1], lng: userLocation[0], zoom: 13 });
-    }
   }, [userLocation]);
 
+  const handleMapReady = useCallback((map: L.Map) => {
+    if (mapInstanceRef.current === map) return;
+    mapInstanceRef.current = map;
+    L.control.zoom({ position: 'topright' }).addTo(map);
+  }, []);
+
+  /* ── Painel arrastável: toque alterna, arrastar sobe/desce entre estados ── */
+  const dragStartY = useRef<number | null>(null);
+  const SNAPS: Snap[] = ['peek', 'half', 'full'];
+  const moveSnap = (direction: 1 | -1) =>
+    setSnap((current) => SNAPS[Math.min(2, Math.max(0, SNAPS.indexOf(current) + direction))]);
+
+  const panelMode: 'track' | 'product' | 'list' = trackedProduct
+    ? 'track'
+    : selectedProduct
+      ? 'product'
+      : 'list';
+  const panelHidden = panelMode === 'list' && !showProductsList;
+
+  const distanceText = (p: Product): string | null => {
+    const route = allRoutes[p.id];
+    if (route)
+      return `${route.km.toFixed(1)} km${route.mins ? ` · ${formatDuration(route.mins * 60)}` : ''}`;
+    if (userLocation && p.location_lat != null && p.location_lng != null)
+      return `${distanceKm(userLocation, [p.location_lng, p.location_lat])} km`;
+    return null;
+  };
+
+  const productImage = (p: Product) => p.images?.[0] || p.image_url;
+
+  /* ── Conteúdo do painel: rastreio ────────────────────────────────────────── */
+  const renderTracking = (product: Product) => {
+    const freight = freightLoads.find((load) => load.product_id === product.id);
+    const location = freight ? freightLocations[freight.id] : undefined;
+    const hasLiveLocation = Boolean(location);
+    const isDelivered = freight?.status === 'delivered' || Boolean(freight?.delivered_at);
+    const isInTransit = ['in_transit', 'em_transito'].includes(freight?.status || '');
+    const eta =
+      freight?.route_duration_minutes != null
+        ? formatDuration(freight.route_duration_minutes * 60)
+        : null;
+    const steps = [
+      {
+        state: 'done',
+        icon: <Leaf size={14} aria-hidden="true" />,
+        title: 'Colhido',
+        date: new Date(product.harvest_date).toLocaleDateString('pt-AO'),
+        sub: `Machamba · ${product.farmer_name}`,
+      },
+      {
+        state: freight ? 'done' : 'pending',
+        icon: <User size={14} aria-hidden="true" />,
+        title: 'Recolhido pelo agente',
+        date: freight ? 'Operação registada' : 'Ainda não registado',
+        sub: freight?.origin_label || 'Sem frete associado a este produto',
+      },
+      {
+        state: isDelivered ? 'done' : isInTransit ? 'active' : 'pending',
+        icon: <Package size={14} aria-hidden="true" />,
+        title: 'Em trânsito',
+        date: isInTransit
+          ? eta
+            ? `Duração prevista da rota: ${eta}`
+            : 'Duração da rota indisponível'
+          : isDelivered
+            ? 'Concluído'
+            : 'A aguardar transporte',
+        sub: hasLiveLocation
+          ? 'Localização GPS do motorista recebida'
+          : 'Sem localização GPS registada',
+      },
+      {
+        state: isDelivered ? 'done' : 'pending',
+        icon: <CheckCircle size={14} aria-hidden="true" />,
+        title: 'Entrega',
+        date:
+          isDelivered && freight?.delivered_at
+            ? new Date(freight.delivered_at).toLocaleString('pt-AO')
+            : 'Ainda não concluída',
+        sub: freight?.destination_label || 'Destino não registado',
+      },
+    ];
+    return (
+      <>
+        <ol
+          aria-label="Etapas da rastreabilidade"
+          style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid' }}
+        >
+          {steps.map((s, i) => {
+            const color = s.state === 'pending' ? T.faint : s.state === 'active' ? T.goldL : T.g600;
+            return (
+              <li
+                key={s.title}
+                aria-current={s.state === 'active' ? 'step' : undefined}
+                style={{
+                  display: 'flex',
+                  gap: 12,
+                  position: 'relative',
+                  paddingBottom: i < steps.length - 1 ? 18 : 0,
+                }}
+              >
+                {i < steps.length - 1 && (
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      position: 'absolute',
+                      left: 15,
+                      top: 32,
+                      bottom: 0,
+                      width: 3,
+                      borderRadius: 2,
+                      background: s.state === 'done' ? T.g600 : T.rule,
+                    }}
+                  />
+                )}
+                <span
+                  className={s.state === 'active' ? 'fu-ring' : undefined}
+                  style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: '50%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                    color: s.state === 'pending' ? color : T.white,
+                    background:
+                      s.state === 'pending' ? T.canvas : s.state === 'active' ? T.goldL : T.g600,
+                    border: s.state === 'pending' ? `2px solid ${T.rule}` : 'none',
+                  }}
+                >
+                  {s.icon}
+                </span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 14, fontWeight: 800, color: T.ink }}>{s.title}</div>
+                  <div style={{ fontSize: 13, color: T.mid, marginTop: 2 }}>{s.date}</div>
+                  <div style={{ fontSize: 12.5, color: T.faint, marginTop: 1 }}>{s.sub}</div>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+        {freight && (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+            <Tile
+              label="Estado da rota"
+              value={isDelivered ? '100%' : hasLiveLocation ? 'GPS actualizado' : 'Sem GPS'}
+            />
+            <Tile
+              label="Rota prevista"
+              value={
+                freight.route_distance_km != null
+                  ? `${Number(freight.route_distance_km).toFixed(1)} km`
+                  : 'Indisponível'
+              }
+            />
+            {location && (
+              <div style={{ gridColumn: '1 / -1' }}>
+                <Tile
+                  label="Última posição"
+                  value={new Date(location.recorded_at).toLocaleString('pt-AO')}
+                />
+              </div>
+            )}
+          </div>
+        )}
+      </>
+    );
+  };
+
+  /* ── Conteúdo do painel: detalhe do produto ──────────────────────────────── */
+  const renderProduct = (p: Product) => {
+    const unit = p.sale_unit || 'kg';
+    const route = allRoutes[p.id];
+    const km =
+      route?.km ??
+      (userLocation && p.location_lat && p.location_lng
+        ? distanceKm(userLocation, [p.location_lng, p.location_lat])
+        : null);
+    const isFav = favorites.has(p.id);
+    const image = productImage(p);
+    return (
+      <>
+        {image && (
+          <div
+            style={{
+              borderRadius: 16,
+              overflow: 'hidden',
+              height: 150,
+              background: T.g50,
+              flexShrink: 0,
+            }}
+          >
+            <img
+              src={image}
+              alt={p.product_type}
+              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            />
+          </div>
+        )}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+          <Tile label="Preço" value={`${p.price.toLocaleString('pt-AO')} Kz/${unit}`} />
+          <Tile label="Quantidade" value={`${p.quantity} ${unit}`} />
+          <Tile
+            label="Colheita"
+            value={new Date(p.harvest_date).toLocaleDateString('pt-AO', {
+              day: '2-digit',
+              month: 'short',
+            })}
+          />
+          <Tile label="Localização" value={p.municipality_id || '—'} />
+        </div>
+        {km != null && (
+          <div
+            className="fu-reveal"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              padding: '12px 14px',
+              borderRadius: 14,
+              background: T.g50,
+              color: T.g700,
+              fontWeight: 800,
+              fontSize: 14,
+            }}
+          >
+            <Navigation size={17} color={T.g600} aria-hidden="true" />A {km} km de ti
+            {route?.mins ? ` · ${formatDuration(route.mins * 60)}` : ''}
+          </div>
+        )}
+        {(p.farmer_phone || p.farmer_email) && (
+          <div
+            style={{
+              display: 'grid',
+              gap: 2,
+              padding: '4px 14px',
+              borderRadius: 14,
+              background: T.canvas,
+            }}
+          >
+            {p.farmer_phone && (
+              <a
+                href={`tel:${p.farmer_phone}`}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  minHeight: 44,
+                  gap: 10,
+                  fontSize: 14,
+                  fontWeight: 700,
+                  color: T.g700,
+                  textDecoration: 'none',
+                }}
+              >
+                <Phone size={15} color={T.g600} aria-hidden="true" /> {p.farmer_phone}
+              </a>
+            )}
+            {p.farmer_email && (
+              <a
+                href={`mailto:${p.farmer_email}`}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  minHeight: 44,
+                  gap: 10,
+                  fontSize: 14,
+                  fontWeight: 700,
+                  color: T.g700,
+                  textDecoration: 'none',
+                  overflowWrap: 'anywhere',
+                }}
+              >
+                <Mail size={15} color={T.g600} aria-hidden="true" /> {p.farmer_email}
+              </a>
+            )}
+          </div>
+        )}
+        <div style={{ display: 'flex', gap: 8 }}>
+          <Btn
+            block
+            onClick={() => handleContact(p)}
+            icon={<MessageSquare size={16} aria-hidden="true" />}
+          >
+            Contactar
+          </Btn>
+          <IconBtn
+            label={isFav ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
+            onClick={() => handleFavorite(p.id)}
+          >
+            <Heart
+              size={18}
+              color={isFav ? T.danger : T.g900}
+              fill={isFav ? T.danger : 'none'}
+              aria-hidden="true"
+            />
+          </IconBtn>
+        </div>
+        <Btn
+          variant="soft"
+          block
+          onClick={() => setTrackedProduct(p)}
+          icon={<Navigation size={16} aria-hidden="true" />}
+        >
+          Rastrear este produto
+        </Btn>
+      </>
+    );
+  };
+
+  /* ── Conteúdo do painel: lista ───────────────────────────────────────────── */
+  const renderList = () => (
+    <>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+        <Tile
+          label="Preço médio"
+          value={statsData.count ? `${statsData.avgPrice.toLocaleString('pt-AO')} Kz` : '—'}
+        />
+        <Tile label="Mais próximo" value={nearestKm != null ? `${nearestKm} km` : '—'} />
+      </div>
+      {sortedProducts.length === 0 ? (
+        <div style={{ padding: '28px 12px', textAlign: 'center' }}>
+          <Package
+            size={28}
+            color={T.faint}
+            aria-hidden="true"
+            style={{ display: 'block', margin: '0 auto 10px' }}
+          />
+          <p style={{ margin: '0 0 4px', fontSize: 15, fontWeight: 800 }}>Sem resultados</p>
+          <p style={{ margin: '0 0 12px', fontSize: 13.5, color: T.mid }}>
+            Ajusta os filtros e tenta novamente.
+          </p>
+          {(filters.productType || filters.radius < 2000) && (
+            <Btn
+              variant="soft"
+              onClick={() => setFilters({ ...filters, productType: '', radius: 2000 })}
+            >
+              Limpar filtros
+            </Btn>
+          )}
+        </div>
+      ) : (
+        <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 4 }}>
+          {sortedProducts.slice(0, visibleCount).map((p) => {
+            const image = productImage(p);
+            const dist = distanceText(p);
+            return (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  className="fu-press"
+                  onClick={() => clickProductInList(p)}
+                  style={{
+                    width: '100%',
+                    textAlign: 'left',
+                    padding: '10px 8px',
+                    border: 0,
+                    borderRadius: 14,
+                    background: 'transparent',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 12,
+                    fontFamily: FONT,
+                    color: T.ink,
+                  }}
+                >
+                  <span
+                    style={{
+                      width: 52,
+                      height: 52,
+                      borderRadius: 14,
+                      overflow: 'hidden',
+                      background: T.g50,
+                      flexShrink: 0,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    {image ? (
+                      <img
+                        src={image}
+                        alt=""
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      />
+                    ) : (
+                      <Leaf size={22} color={T.g600} aria-hidden="true" />
+                    )}
+                  </span>
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <span
+                      style={{
+                        display: 'block',
+                        fontSize: 15,
+                        fontWeight: 800,
+                        letterSpacing: '-0.01em',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {p.product_type}
+                    </span>
+                    <span
+                      style={{
+                        display: 'block',
+                        marginTop: 2,
+                        fontSize: 13,
+                        color: T.mid,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {p.farmer_name} · {p.quantity} {p.sale_unit || 'kg'}
+                    </span>
+                    {dist && (
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          marginTop: 4,
+                          fontSize: 12.5,
+                          fontWeight: 700,
+                          color: T.g600,
+                        }}
+                      >
+                        <Navigation size={12} aria-hidden="true" /> {dist}
+                      </span>
+                    )}
+                  </span>
+                  <span style={{ textAlign: 'right', flexShrink: 0 }}>
+                    <span
+                      style={{ display: 'block', fontSize: 16, fontWeight: 800, color: T.g700 }}
+                    >
+                      {p.price.toLocaleString('pt-AO')} Kz
+                    </span>
+                    <span style={{ display: 'block', fontSize: 12, color: T.faint }}>
+                      /{p.sale_unit || 'kg'}
+                    </span>
+                  </span>
+                  <ChevronRight
+                    size={16}
+                    color={T.faint}
+                    aria-hidden="true"
+                    style={{ flexShrink: 0 }}
+                  />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {sortedProducts.length > visibleCount && (
+        <Btn variant="soft" onClick={() => setVisibleCount((count) => count + LIST_PAGE)}>
+          Mostrar mais ({sortedProducts.length - visibleCount})
+        </Btn>
+      )}
+    </>
+  );
+
   /* ── Render ─────────────────────────────────────────────────────────────── */
+  const panelTitle =
+    panelMode === 'track'
+      ? 'Rastreabilidade'
+      : panelMode === 'product'
+        ? selectedProduct!.product_type
+        : 'Produtos perto de ti';
+  const panelSubtitle =
+    panelMode === 'track'
+      ? trackedProduct!.product_type
+      : panelMode === 'product'
+        ? `${selectedProduct!.farmer_name}${selectedProduct!.farmer_rating ? ` · ★ ${selectedProduct!.farmer_rating.toFixed(1)}` : ''}`
+        : null;
+
   return (
     <div
-      className="al-map-root relative w-full h-screen overflow-hidden"
+      className="mv-root relative w-full h-screen overflow-hidden"
       role="region"
       aria-label="Mapa de produtos agrícolas"
       aria-disabled={readOnly || undefined}
       ref={(element) => element?.toggleAttribute('inert', readOnly)}
+      data-snap={snap}
+      data-hidden={panelHidden ? 'true' : 'false'}
       style={{
         background: T.white,
         fontFamily: FONT,
@@ -1239,34 +1312,8 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
           maxBoundsViscosity={1}
           style={{ width: '100%', height: '100%' }}
         >
-          <MapController
-            flyToTarget={flyTarget}
-            onReady={(map) => {
-              mapInstanceRef.current = map;
-              L.control.zoom({ position: 'topright' }).addTo(map);
-            }}
-          />
-          <TileLayer
-            key={tileIndex}
-            url={TILE_PROVIDERS[tileIndex].url}
-            attribution={TILE_PROVIDERS[tileIndex].attribution}
-            maxZoom={TILE_MAX_ZOOM}
-            subdomains={TILE_PROVIDERS[tileIndex].subdomains}
-            crossOrigin="anonymous"
-            eventHandlers={{
-              tileload: () => {
-                tileErrorCountRef.current = 0;
-              },
-              tileerror: () => {
-                tileErrorCountRef.current += 1;
-                // várias falhas seguidas: muda para o fornecedor seguinte
-                if (tileErrorCountRef.current > 6 && tileIndex < TILE_PROVIDERS.length - 1) {
-                  tileErrorCountRef.current = 0;
-                  setTileIndex((index) => index + 1);
-                }
-              },
-            }}
-          />
+          <MapController flyToTarget={flyTarget} onReady={handleMapReady} />
+          <MapTileLayer />
 
           {/* Utilizador */}
           {userLocation && userAccuracy != null && userAccuracy > 25 && (
@@ -1310,7 +1357,7 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
                   position={[p.location_lat, p.location_lng]}
                   icon={selectedProduct?.id === p.id ? productIconSelected : productIcon}
                   zIndexOffset={selectedProduct?.id === p.id ? 1000 : 0}
-                  eventHandlers={{ click: () => setSelectedProduct(p) }}
+                  eventHandlers={{ click: () => selectProduct(p) }}
                 >
                   <Tooltip direction="top" offset={[0, -34]}>
                     {p.product_type} · {Number(p.price).toLocaleString('pt-AO')} Kz/
@@ -1320,7 +1367,7 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
               )
           )}
 
-          {/* Linhas utilizador → todos os produtos próximos */}
+          {/* Linhas utilizador → produtos próximos */}
           {Object.entries(allRoutes).map(([id, route]) => {
             const product = filteredProducts.find((p) => p.id === id);
             return (
@@ -1328,7 +1375,7 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
                 key={id}
                 positions={route.coords}
                 pathOptions={{ color: T.g600, weight: 2, opacity: 0.45, dashArray: '4 6' }}
-                eventHandlers={{ click: () => product && setSelectedProduct(product) }}
+                eventHandlers={{ click: () => product && selectProduct(product) }}
               >
                 <Tooltip sticky direction="top" className="al-route-tip">
                   {route.km.toFixed(1)} km · {route.mins ? formatDuration(route.mins * 60) : '—'}
@@ -1370,1047 +1417,475 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
         </MapContainer>
       </div>
 
-      {/* ══ OFFLINE BANNER ═══════════════════════════════════════════════════ */}
-      {!isOnline && (
-        <div
-          style={{
-            position: 'absolute',
-            top: 56,
-            left: 0,
-            right: 0,
-            zIndex: 35,
-            background: T.dangerBg,
-            borderBottom: `1px solid ${T.danger}33`,
-            padding: '6px 16px',
-            textAlign: 'center',
-          }}
-        >
-          <span
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              fontSize: 12,
-              fontWeight: 700,
-              color: T.danger,
-              fontFamily: FONT,
-            }}
-          >
-            <WifiOff size={12} /> Sem ligação à internet — a mostrar dados em cache
-          </span>
-        </div>
-      )}
-
-      {/* ══ AVISO DE ERRO (não bloqueia o mapa) ═════════════════════════════ */}
-      {mapError && isOnline && (
-        <div
-          role="status"
-          style={{
-            position: 'absolute',
-            top: 56,
-            left: 0,
-            right: 0,
-            zIndex: 35,
-            background: T.dangerBg,
-            borderBottom: `1px solid ${T.danger}33`,
-            padding: '6px 16px',
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
-            gap: 10,
-          }}
-        >
-          <span style={{ fontSize: 12, fontWeight: 700, color: T.danger, fontFamily: FONT }}>
-            {mapError}
-          </span>
-          <button
-            type="button"
-            onClick={() => fetchProducts()}
-            style={{
-              fontSize: 12,
-              fontWeight: 800,
-              color: T.g700,
-              background: 'transparent',
-              border: 'none',
-              cursor: 'pointer',
-              textDecoration: 'underline',
-              fontFamily: FONT,
-            }}
-          >
-            Tentar novamente
-          </button>
-        </div>
-      )}
-
-      {/* ══ HEADER ══════════════════════════════════════════════════════════ */}
-      <header
-        className="al-header absolute top-0 left-0 right-0 z-30"
-        style={{
-          background: 'rgba(255,255,255,0.8)',
-          backdropFilter: 'saturate(180%) blur(20px)',
-          WebkitBackdropFilter: 'saturate(180%) blur(20px)',
-          borderBottom: `1px solid ${T.rule}`,
-        }}
-      >
-        <div className="mx-auto px-4" style={{ maxWidth: 1320, height: 56 }}>
-          <div className="h-full flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <button
-                type="button"
-                aria-label="Voltar"
-                onClick={() => navigate('/app')}
-                style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: '50%',
-                  background: T.soft,
-                  border: 'none',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: 'pointer',
-                  color: T.mid,
-                  flexShrink: 0,
-                }}
-              >
-                <ArrowLeft size={18} />
-              </button>
-              <div style={{ minWidth: 0 }}>
-                <p
-                  style={{
-                    fontSize: 14,
-                    fontWeight: 700,
-                    color: T.ink,
-                    margin: 0,
-                    letterSpacing: '-0.01em',
-                    fontFamily: FONT,
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  Mapa de produtos
-                </p>
-                <p
-                  style={{
-                    fontSize: 12,
-                    color: T.faint,
-                    margin: 0,
-                    fontWeight: 600,
-                    fontFamily: FONT,
-                  }}
-                >
-                  AgriLink
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 flex-shrink-0">
-              {[
-                {
-                  icon: <LocateFixed size={15} />,
-                  onClick: recenterOnUser,
-                  title: userLocation ? 'Centrar na minha localização' : 'Localização indisponível',
-                  active: false,
-                  disabled: !userLocation,
-                },
-                {
-                  icon: showProductsList ? <EyeOff size={15} /> : <Eye size={15} />,
-                  onClick: () => setShowProductsList(!showProductsList),
-                  title: showProductsList ? 'Ocultar lista' : 'Mostrar lista',
-                  active: false,
-                  disabled: false,
-                },
-                {
-                  icon: <Sliders size={15} />,
-                  onClick: () => setShowFilters(!showFilters),
-                  title: 'Filtros',
-                  active: showFilters,
-                  disabled: false,
-                },
-              ].map((btn, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  title={btn.title}
-                  aria-label={btn.title}
-                  onClick={btn.onClick}
-                  disabled={btn.disabled}
-                  className="h-11 w-11 rounded-full flex items-center justify-center"
-                  style={{
-                    background: btn.active ? T.g700 : T.soft,
-                    color: btn.active ? T.white : T.mid,
-                    opacity: btn.disabled ? 0.4 : 1,
-                    cursor: btn.disabled ? 'not-allowed' : 'pointer',
-                  }}
-                >
-                  {btn.icon}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      </header>
-
-      {/* ══ SEARCH BAR ═══════════════════════════════════════════════════════ */}
-      <div className="al-search absolute left-1/2 transform -translate-x-1/2 z-30 w-[92%] max-w-[560px] top-16">
-        <div
-          className="bg-white rounded-[12px] shadow-md overflow-hidden"
-          style={{ boxShadow: `0 10px 32px ${T.shadowMd}` }}
-        >
-          <div className="flex items-center gap-2.5 px-3 py-1.5">
-            <Search size={15} color={T.faint} className="flex-shrink-0" />
+      {/* ══ BARRA SUPERIOR: voltar, pesquisa, filtros, avisos ═══════════════ */}
+      <div className="mv-top">
+        <div className="mv-bar">
+          <IconBtn label="Voltar" onClick={() => navigate('/app')}>
+            <ArrowLeft size={19} aria-hidden="true" />
+          </IconBtn>
+          <div className="mv-search">
+            <Search size={17} color={T.faint} aria-hidden="true" style={{ flexShrink: 0 }} />
             <input
               type="text"
               value={searchText}
               onChange={(e) => handleSearch(e.target.value)}
               aria-label="Pesquisar localização em Angola"
-              placeholder="Pesquisar localização em Angola..."
-              className="flex-1 bg-transparent border-none outline-none text-sm"
-              style={{ color: T.ink, fontFamily: FONT, fontWeight: 500, padding: '10px 0' }}
+              placeholder="Para onde queres ver produtos?"
             />
             {searchLoading && (
-              <div
+              <span
+                className="fu-spin"
+                aria-hidden="true"
                 style={{
-                  width: 15,
-                  height: 15,
+                  width: 16,
+                  height: 16,
                   borderRadius: '50%',
                   border: `2px solid ${T.g100}`,
                   borderTopColor: T.g600,
-                  animation: 'spin 0.8s linear infinite',
+                  flexShrink: 0,
                 }}
-                className="al-search-spinner flex-shrink-0"
               />
             )}
             {searchText && (
               <button
                 type="button"
                 aria-label="Limpar pesquisa"
+                className="mv-clear"
                 onClick={() => {
                   setSearchText('');
                   setSearchResults([]);
                 }}
-                className="min-h-11 min-w-11 rounded-full flex items-center justify-center"
-                style={{ background: T.soft }}
               >
-                <X size={12} color={T.muted} />
+                <X size={14} aria-hidden="true" />
               </button>
             )}
-          </div>
-          <div className="flex items-center gap-2.5 px-3 pb-2 overflow-x-auto hide-scrollbar">
-            {['Milho', 'Feijão', 'Banana', 'Mandioca'].map((item) => (
-              <button
-                key={item}
-                type="button"
-                onClick={() =>
-                  setFilters({ ...filters, productType: filters.productType === item ? '' : item })
-                }
-                className="min-h-11 px-4 rounded-full whitespace-nowrap font-semibold text-sm"
-                style={{
-                  background: filters.productType === item ? T.g700 : T.soft,
-                  color: filters.productType === item ? T.white : T.mid,
-                }}
+            {searchResults.length > 0 && (
+              <div
+                className="mv-results fu-reveal"
+                role="listbox"
+                aria-label="Resultados da pesquisa"
               >
-                {item}
-              </button>
-            ))}
-            {filters.productType &&
-              !['Milho', 'Feijão', 'Banana', 'Mandioca'].includes(filters.productType) && (
-                <button
-                  type="button"
-                  onClick={() => setFilters({ ...filters, productType: '' })}
-                  className="min-h-11 px-4 rounded-full flex items-center gap-1 font-bold text-sm"
-                  style={{ background: T.dangerBg, color: T.danger }}
-                >
-                  <X size={10} /> Limpar
-                </button>
-              )}
-          </div>
-        </div>
-        {searchResults.length > 0 && (
-          <div
-            style={{
-              position: 'absolute',
-              top: '100%',
-              left: 0,
-              right: 0,
-              marginTop: 8,
-              background: T.white,
-              borderRadius: 12,
-              boxShadow: `0 16px 48px ${T.shadowLg}`,
-              overflow: 'hidden',
-              zIndex: 50,
-            }}
-          >
-            {searchResults.map((r, i) => (
-              <button
-                key={r.place_id || i}
-                type="button"
-                onClick={() => selectSearchResult(r)}
-                style={{
-                  width: '100%',
-                  textAlign: 'left',
-                  padding: '12px 14px',
-                  borderBottom: i < searchResults.length - 1 ? `1px solid ${T.rule}` : 'none',
-                  background: 'transparent',
-                  border: 'none',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                }}
-              >
-                <div
-                  style={{
-                    width: 30,
-                    height: 30,
-                    borderRadius: '50%',
-                    background: T.g50,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                  }}
-                >
-                  <MapPin size={13} color={T.g600} />
-                </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div
-                    style={{
-                      fontSize: 13,
-                      fontWeight: 700,
-                      color: T.ink,
-                      fontFamily: FONT,
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {r.display_name.split(',')[0]}
-                  </div>
-                  <div
-                    style={{
-                      fontSize: 12,
-                      color: T.muted,
-                      fontFamily: FONT,
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {r.display_name}
-                  </div>
-                </div>
-                <ArrowRight size={13} color={T.faint} />
-              </button>
-            ))}
-          </div>
-        )}
-        {locationError && (
-          <div
-            style={{
-              marginTop: 8,
-              padding: '7px 12px',
-              borderRadius: 12,
-              background: T.goldBg,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 7,
-            }}
-          >
-            <AlertCircle size={12} color={T.goldL} />
-            <span style={{ fontSize: 12, color: T.ink, fontFamily: FONT, fontWeight: 600 }}>
-              {locationError}
-            </span>
-          </div>
-        )}
-      </div>
-
-      {/* ══ FILTERS PANEL ════════════════════════════════════════════════════ */}
-      {showFilters && (
-        <div
-          className="al-filters-panel absolute z-40"
-          style={{
-            top: 68,
-            left: 16,
-            background: T.white,
-            borderRadius: 12,
-            boxShadow: `0 20px 48px ${T.shadowLg}`,
-            width: 320,
-            overflow: 'hidden',
-            animation: 'slideInLeft 0.2s cubic-bezier(0.22,1,0.36,1)',
-          }}
-        >
-          <div className="px-4 py-3 flex items-center justify-between">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-              <Filter size={15} color={T.g600} />
-              <span style={{ fontSize: 14, fontWeight: 700, color: T.ink, fontFamily: FONT }}>
-                Filtros
-              </span>
-            </div>
-            <button
-              type="button"
-              aria-label="Fechar filtros"
-              onClick={() => setShowFilters(false)}
-              style={{
-                width: 44,
-                height: 44,
-                borderRadius: '50%',
-                background: T.soft,
-                border: 'none',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <X size={12} color={T.mid} />
-            </button>
-          </div>
-          <div className="px-4 pb-4 flex flex-col gap-4">
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-                <Leaf size={12} color={T.g600} />
-                <Label>Tipo de produto</Label>
-              </div>
-              <input
-                type="text"
-                aria-label="Tipo de produto"
-                placeholder="Ex: Milho, Feijão..."
-                value={filters.productType}
-                onChange={(e) => setFilters({ ...filters, productType: e.target.value })}
-                className="w-full h-11 rounded-full px-4 text-sm outline-none"
-                style={{ background: T.soft, color: T.ink, fontFamily: FONT }}
-              />
-            </div>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-                <Navigation size={12} color={T.g600} />
-                <Label>Raio de busca</Label>
-              </div>
-              <div style={{ padding: '12px 14px', borderRadius: 12, background: T.canvas }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                  <span style={{ fontSize: 11, color: T.faint, fontFamily: FONT, fontWeight: 600 }}>
-                    5 km
-                  </span>
-                  <span style={{ fontSize: 14, fontWeight: 700, color: T.g700, fontFamily: FONT }}>
-                    {filters.radius} km
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  aria-label="Raio de pesquisa em quilómetros"
-                  min="5"
-                  max="2000"
-                  step="5"
-                  value={filters.radius}
-                  onChange={(e) => setFilters({ ...filters, radius: parseInt(e.target.value) })}
-                  style={{ width: '100%', accentColor: T.g600 }}
-                />
-                {!userLocation && (
-                  <p style={{ fontSize: 12, color: T.faint, fontFamily: FONT, marginTop: 8 }}>
-                    Ativa a localização para usar o raio.
-                  </p>
-                )}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowFilters(false)}
-              style={{
-                width: '100%',
-                height: 44,
-                borderRadius: 999,
-                border: 'none',
-                background: T.g700,
-                color: T.white,
-                cursor: 'pointer',
-                fontSize: 14,
-                fontWeight: 700,
-                fontFamily: FONT,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 7,
-              }}
-            >
-              <CheckCircle size={14} /> Aplicar
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* ══ PRODUCTS LIST ════════════════════════════════════════════════════ */}
-      {showProductsList && (
-        <div
-          className={`al-products-list absolute bottom-4 left-4 z-30 w-[320px] max-h-[400px]${selectedProduct ? ' al-products-list-detail-open' : ''}`}
-          style={{ animation: 'slideInBottom 0.25s cubic-bezier(0.22,1,0.36,1)' }}
-        >
-          <div
-            className="bg-white rounded-[12px] overflow-hidden"
-            style={{ boxShadow: `0 20px 48px ${T.shadowLg}` }}
-          >
-            <div
-              style={{
-                padding: '14px 18px 10px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-                <Package size={15} color={T.g600} />
-                <span style={{ fontSize: 14, fontWeight: 700, color: T.ink, fontFamily: FONT }}>
-                  Produtos
-                </span>
-              </div>
-              <span style={{ fontSize: 13, fontWeight: 700, color: T.g700, fontFamily: FONT }}>
-                {filteredProducts.length}
-              </span>
-            </div>
-            <div style={{ padding: '0 14px 12px' }}>
-              <StatsPanel
-                count={statsData.count}
-                avgPrice={statsData.avgPrice}
-                unitTypes={statsData.unitTypes}
-              />
-            </div>
-            <div style={{ maxHeight: 220, overflowY: 'auto', borderTop: `1px solid ${T.rule}` }}>
-              {filteredProducts.length === 0 ? (
-                <div style={{ padding: '36px 20px', textAlign: 'center' }}>
-                  <Package
-                    size={26}
-                    color={T.faint}
-                    style={{ display: 'block', margin: '0 auto 10px' }}
-                  />
-                  <p
-                    style={{
-                      fontFamily: FONT,
-                      fontSize: 13,
-                      fontWeight: 700,
-                      color: T.ink,
-                      margin: '0 0 4px',
-                    }}
-                  >
-                    Sem resultados
-                  </p>
-                  <p style={{ fontSize: 12, color: T.faint, fontFamily: FONT }}>
-                    Ajusta os filtros e tenta novamente.
-                  </p>
-                </div>
-              ) : (
-                filteredProducts.slice(0, 8).map((p, i) => (
+                {searchResults.map((r, i) => (
                   <button
-                    key={p.id}
+                    key={r.place_id || i}
                     type="button"
-                    onClick={() => clickProductInList(p)}
-                    style={{
-                      width: '100%',
-                      textAlign: 'left',
-                      padding: '11px 14px',
-                      borderBottom:
-                        i < Math.min(filteredProducts.length, 8) - 1
-                          ? `1px solid ${T.rule}`
-                          : 'none',
-                      background: 'transparent',
-                      border: 'none',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 11,
-                    }}
+                    role="option"
+                    aria-selected={false}
+                    onClick={() => selectSearchResult(r)}
                   >
-                    <div
-                      style={{
-                        width: 44,
-                        height: 44,
-                        borderRadius: 12,
-                        overflow: 'hidden',
-                        background: T.g50,
-                        flexShrink: 0,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      {p.image_url ? (
-                        <img
-                          src={p.image_url}
-                          alt={p.product_type}
-                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                        />
-                      ) : (
-                        <span style={{ fontSize: 20 }}>🌾</span>
-                      )}
-                    </div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div
+                    <span className="mv-pin">
+                      <MapPin size={15} color={T.g600} aria-hidden="true" />
+                    </span>
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <span
                         style={{
-                          fontSize: 13,
-                          fontWeight: 700,
+                          display: 'block',
+                          fontSize: 14,
+                          fontWeight: 800,
                           color: T.ink,
-                          fontFamily: FONT,
-                          letterSpacing: '-0.01em',
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
                           whiteSpace: 'nowrap',
-                          marginBottom: 3,
                         }}
                       >
-                        {p.product_type}
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <span
-                          style={{ fontSize: 12, fontWeight: 700, color: T.g700, fontFamily: FONT }}
-                        >
-                          {p.price.toLocaleString()} Kz
-                        </span>
-                        <span style={{ color: T.rule }}>·</span>
-                        <span style={{ fontSize: 11, color: T.faint, fontFamily: FONT }}>
-                          {p.quantity} kg
-                        </span>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
-                        <User size={9} color={T.faint} />
-                        <span
-                          style={{
-                            fontSize: 12,
-                            color: T.muted,
-                            fontFamily: FONT,
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {p.farmer_name}
-                        </span>
-                      </div>
-                    </div>
-                    <ChevronDown
-                      size={13}
-                      color={T.faint}
-                      style={{ transform: 'rotate(-90deg)', flexShrink: 0 }}
-                    />
+                        {r.display_name.split(',')[0]}
+                      </span>
+                      <span
+                        style={{
+                          display: 'block',
+                          fontSize: 12.5,
+                          color: T.mid,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {r.display_name}
+                      </span>
+                    </span>
                   </button>
-                ))
-              )}
-            </div>
-            {filteredProducts.length > 8 && (
-              <div style={{ padding: '10px 14px', background: T.canvas, textAlign: 'center' }}>
-                <span style={{ fontSize: 11, color: T.muted, fontFamily: FONT, fontWeight: 600 }}>
-                  +{filteredProducts.length - 8} outros produtos
-                </span>
+                ))}
               </div>
             )}
           </div>
+          <IconBtn label="Filtros" onClick={() => setShowFilters(true)}>
+            <Sliders size={18} aria-hidden="true" />
+          </IconBtn>
         </div>
-      )}
 
-      {/* ── Product Card popup ───────────────────────────────────────────── */}
-      {selectedProduct && (
-        <ProductCard
-          product={selectedProduct}
-          onClose={() => setSelectedProduct(null)}
-          onContact={handleContact}
-          onFavorite={handleFavorite}
-          onTrack={(p) => setTrackedProduct(p)}
-          distanceLabel={(() => {
-            if (!userLocation || !selectedProduct.location_lat || !selectedProduct.location_lng)
-              return undefined;
-            const r = allRoutes[selectedProduct.id];
-            const km =
-              r?.km ??
-              distanceKm(userLocation, [
-                selectedProduct.location_lng,
-                selectedProduct.location_lat,
-              ]);
-            const timeTxt = r?.mins ? ` · ${formatDuration(r.mins * 60)}` : '';
-            return `A ${km} km de ti${timeTxt}`;
-          })()}
-        />
-      )}
-
-      {/* ══ TRACEABILITY SIDEBAR ═════════════════════════════════════════════ */}
-      {trackedProduct && (
-        <aside
-          className="al-sidebar-track"
-          style={{
-            position: 'absolute',
-            top: 68,
-            right: 16,
-            zIndex: 45,
-            width: 300,
-            maxHeight: 'calc(100vh - 100px)',
-            overflowY: 'auto',
-            background: T.white,
-            borderRadius: 12,
-            boxShadow: `0 20px 48px ${T.shadowLg}`,
-            animation: 'slideInRight 0.25s cubic-bezier(0.22,1,0.36,1)',
-          }}
-        >
-          <div
-            style={{
-              padding: '16px 18px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-              <Navigation size={15} color={T.g600} />
-              <div>
-                <div style={{ fontSize: 13, fontWeight: 700, color: T.ink, fontFamily: FONT }}>
-                  Rastreabilidade
-                </div>
-                <div style={{ fontSize: 12, color: T.faint, fontFamily: FONT, fontWeight: 600 }}>
-                  {trackedProduct.product_type}
-                </div>
-              </div>
-            </div>
-            <button
-              type="button"
-              aria-label="Fechar rastreabilidade"
-              onClick={() => setTrackedProduct(null)}
-              style={{
-                width: 44,
-                height: 44,
-                borderRadius: '50%',
-                background: T.soft,
-                border: 'none',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
+        <div className="mv-chips fu-scroll-x">
+          {QUICK_PRODUCTS.map((item) => (
+            <Chip
+              key={item}
+              active={filters.productType === item}
+              onClick={() =>
+                setFilters({ ...filters, productType: filters.productType === item ? '' : item })
+              }
             >
-              <X size={12} color={T.mid} />
-            </button>
-          </div>
-
-          <div style={{ padding: '14px 18px' }}>
-            {(() => {
-              const freight = freightLoads.find((load) => load.product_id === trackedProduct.id);
-              const location = freight ? freightLocations[freight.id] : undefined;
-              const hasLiveLocation = Boolean(location);
-              const isDelivered = freight?.status === 'delivered' || Boolean(freight?.delivered_at);
-              const isInTransit = ['in_transit', 'em_transito'].includes(freight?.status || '');
-              const eta =
-                freight?.route_duration_minutes != null
-                  ? formatDuration(freight.route_duration_minutes * 60)
-                  : null;
-              const steps = [
-                {
-                  state: 'done',
-                  icon: <Leaf size={13} />,
-                  color: T.g600,
-                  title: 'Colhido',
-                  date: new Date(trackedProduct.harvest_date).toLocaleDateString('pt-AO'),
-                  sub: `Machamba · ${trackedProduct.farmer_name}`,
-                },
-                {
-                  state: freight ? 'done' : 'pending',
-                  icon: <User size={13} />,
-                  color: freight ? T.g600 : T.faint,
-                  title: 'Recolhido pelo agente',
-                  date: freight ? 'Operação registada' : 'Ainda não registado',
-                  sub: freight?.origin_label || 'Sem frete associado a este produto',
-                },
-                {
-                  state: isDelivered ? 'done' : isInTransit ? 'active' : 'pending',
-                  icon: <Package size={13} />,
-                  color: isDelivered || isInTransit ? T.goldL : T.faint,
-                  title: 'Em trânsito',
-                  date: isInTransit
-                    ? eta
-                      ? `Duração prevista da rota: ${eta}`
-                      : 'Duração da rota indisponível'
-                    : isDelivered
-                      ? 'Concluído'
-                      : 'A aguardar transporte',
-                  sub: hasLiveLocation
-                    ? 'Localização GPS do motorista recebida'
-                    : 'Sem localização GPS registada',
-                },
-                {
-                  state: isDelivered ? 'done' : 'pending',
-                  icon: <CheckCircle size={13} />,
-                  color: isDelivered ? T.g600 : T.faint,
-                  title: 'Entrega',
-                  date:
-                    isDelivered && freight?.delivered_at
-                      ? new Date(freight.delivered_at).toLocaleString('pt-AO')
-                      : 'Ainda não concluída',
-                  sub: freight?.destination_label || 'Destino não registado',
-                },
-              ];
-              return steps.map((s, i) => (
-                <div
-                  key={i}
-                  style={{
-                    display: 'flex',
-                    gap: 12,
-                    position: 'relative',
-                    paddingBottom: i < steps.length - 1 ? 18 : 0,
-                  }}
-                >
-                  {i < steps.length - 1 && (
-                    <div
-                      style={{
-                        position: 'absolute',
-                        left: 13,
-                        top: 28,
-                        bottom: 0,
-                        width: 2,
-                        background: s.state === 'done' ? T.g400 : T.rule,
-                      }}
-                    />
-                  )}
-                  <div
-                    style={{
-                      width: 28,
-                      height: 28,
-                      borderRadius: '50%',
-                      background:
-                        s.state === 'done' ? T.g50 : s.state === 'active' ? T.goldBg : T.canvas,
-                      border: `2px solid ${s.color}`,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: s.color,
-                      flexShrink: 0,
-                    }}
-                  >
-                    {s.icon}
-                  </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 12, fontWeight: 700, color: T.ink, fontFamily: FONT }}>
-                      {s.title}
-                    </div>
-                    <div style={{ fontSize: 12, color: T.muted, fontFamily: FONT, marginTop: 3 }}>
-                      {s.date}
-                    </div>
-                    <div style={{ fontSize: 12, color: T.faint, fontFamily: FONT, marginTop: 2 }}>
-                      {s.sub}
-                    </div>
-                  </div>
-                </div>
-              ));
-            })()}
-
-            {(() => {
-              const freight = trackedProduct
-                ? freightLoads.find((load) => load.product_id === trackedProduct.id)
-                : undefined;
-              if (!freight) return null;
-              const location = freightLocations[freight.id];
-              const hasLiveLocation = Boolean(location);
-              const isDelivered = freight.status === 'delivered' || Boolean(freight.delivered_at);
-              return (
-                <div style={{ marginTop: 14, padding: 12, borderRadius: 12, background: T.g50 }}>
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      marginBottom: 6,
-                    }}
-                  >
-                    <span
-                      style={{ fontSize: 12, fontWeight: 700, color: T.g700, fontFamily: FONT }}
-                    >
-                      Estado da rota
-                    </span>
-                    <span
-                      style={{ fontSize: 12, fontWeight: 700, color: T.g700, fontFamily: FONT }}
-                    >
-                      {isDelivered ? '100%' : hasLiveLocation ? 'GPS actualizado' : 'Sem GPS'}
-                    </span>
-                  </div>
-                  <div style={{ fontSize: 12, color: T.muted, fontFamily: FONT }}>
-                    {freight.route_distance_km != null
-                      ? `Rota prevista: ${Number(freight.route_distance_km).toFixed(1)} km`
-                      : 'Distância da rota indisponível'}
-                    {location
-                      ? ` · Última posição: ${new Date(location.recorded_at).toLocaleString('pt-AO')}`
-                      : ''}
-                  </div>
-                </div>
-              );
-            })()}
-          </div>
-        </aside>
-      )}
-
-      {/* ══ FOOTER STATS ═════════════════════════════════════════════════════ */}
-      <div className="al-footer-stats absolute left-1/2 transform -translate-x-1/2 bottom-4 z-25 w-[92%] max-w-[620px]">
-        <div
-          className="rounded-[12px] p-3 grid grid-cols-4 gap-2.5"
-          style={{
-            background: 'rgba(255,255,255,0.9)',
-            backdropFilter: 'blur(16px)',
-            boxShadow: `0 10px 32px ${T.shadowMd}`,
-          }}
-        >
-          {[
-            {
-              label: 'Produtores',
-              value: new Set(filteredProducts.map((p) => p.farmer_id || p.farmer_name)).size,
-              color: T.g700,
-              icon: <Leaf size={12} />,
-            },
-            {
-              label: 'Produtos',
-              value: filteredProducts.length,
-              color: T.g600,
-              icon: <Package size={12} />,
-            },
-            {
-              label: 'Em trânsito',
-              value: freightLoads.filter((load) =>
-                ['in_transit', 'em_transito'].includes(load.status)
-              ).length,
-              color: T.goldL,
-              icon: <TrendingUp size={12} />,
-            },
-            {
-              label: 'Mais próximo',
-              value: (() => {
-                if (!userLocation) return '—';
-                const dists = filteredProducts
-                  .filter((p) => p.location_lat && p.location_lng)
-                  .map((p) => distanceKm(userLocation, [p.location_lng!, p.location_lat!]));
-                return dists.length ? `${Math.min(...dists)} km` : '—';
-              })(),
-              color: T.g600,
-              icon: <Navigation size={12} />,
-            },
-          ].map((s) => (
-            <div key={s.label} style={{ textAlign: 'center' }}>
-              <div
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginBottom: 2 }}
-              >
-                <span style={{ color: s.color }}>{s.icon}</span>
-                <span
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 700,
-                    color: T.muted,
-                    fontFamily: FONT,
-                  }}
-                >
-                  {s.label}
-                </span>
-              </div>
-              <div
-                style={{
-                  fontSize: 15,
-                  fontWeight: 800,
-                  color: s.color,
-                  fontFamily: FONT,
-                  letterSpacing: '-0.02em',
-                  fontVariantNumeric: 'tabular-nums',
-                }}
-              >
-                {s.value}
-              </div>
-            </div>
+              {item}
+            </Chip>
           ))}
+          {filters.productType && !QUICK_PRODUCTS.includes(filters.productType) && (
+            <Chip
+              active
+              icon={<X size={12} aria-hidden="true" />}
+              onClick={() => setFilters({ ...filters, productType: '' })}
+            >
+              {filters.productType}
+            </Chip>
+          )}
+        </div>
+
+        <div className="mv-banners">
+          {!isOnline && (
+            <Notice icon={WifiOff} tone="error">
+              Sem ligação à internet — a mostrar dados em cache.
+            </Notice>
+          )}
+          {mapError && isOnline && (
+            <div role="status">
+              <Notice icon={AlertCircle} tone="error">
+                {mapError}{' '}
+                <button
+                  type="button"
+                  onClick={() => fetchProducts()}
+                  style={{
+                    border: 0,
+                    background: 'transparent',
+                    color: T.g700,
+                    fontWeight: 800,
+                    textDecoration: 'underline',
+                    cursor: 'pointer',
+                    fontFamily: FONT,
+                    fontSize: 13.5,
+                    padding: 0,
+                  }}
+                >
+                  Tentar novamente
+                </button>
+              </Notice>
+            </div>
+          )}
+          {locationError && (
+            <Notice icon={AlertCircle} tone="warn">
+              {locationError}
+            </Notice>
+          )}
         </div>
       </div>
+
+      {/* ══ BOTÕES FLUTUANTES ═══════════════════════════════════════════════ */}
+      <div className="mv-fabs">
+        <IconBtn
+          label={userLocation ? 'Centrar na minha localização' : 'Localização indisponível'}
+          onClick={recenterOnUser}
+          disabled={!userLocation}
+        >
+          <LocateFixed size={19} aria-hidden="true" />
+        </IconBtn>
+        {panelMode === 'list' && (
+          <IconBtn
+            label={showProductsList ? 'Ocultar lista' : 'Mostrar lista'}
+            onClick={() => setShowProductsList((value) => !value)}
+          >
+            {showProductsList ? (
+              <EyeOff size={19} aria-hidden="true" />
+            ) : (
+              <Eye size={19} aria-hidden="true" />
+            )}
+          </IconBtn>
+        )}
+      </div>
+
+      {/* ══ PAINEL: lista, detalhe do produto ou rastreio ═══════════════════ */}
+      {!panelHidden && (
+        <section className="mv-panel" aria-label={panelTitle}>
+          <div
+            className="mv-grab"
+            role="button"
+            tabIndex={0}
+            aria-label="Alterar altura do painel"
+            onPointerDown={(event) => {
+              dragStartY.current = event.clientY;
+              event.currentTarget.setPointerCapture(event.pointerId);
+            }}
+            onPointerUp={(event) => {
+              const start = dragStartY.current;
+              dragStartY.current = null;
+              if (start == null) return;
+              const dy = event.clientY - start;
+              if (dy < -36) moveSnap(1);
+              else if (dy > 36) moveSnap(-1);
+              else
+                setSnap((current) =>
+                  current === 'peek' ? 'half' : current === 'half' ? 'full' : 'half'
+                );
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowUp') moveSnap(1);
+              if (event.key === 'ArrowDown') moveSnap(-1);
+              if (event.key === 'Enter' || event.key === ' ')
+                setSnap((current) =>
+                  current === 'peek' ? 'half' : current === 'half' ? 'full' : 'half'
+                );
+            }}
+          >
+            <span />
+          </div>
+
+          <div className="mv-head">
+            {panelMode !== 'list' && (
+              <IconBtn
+                label="Voltar à lista"
+                onClick={() => {
+                  if (panelMode === 'track') setTrackedProduct(null);
+                  else setSelectedProduct(null);
+                }}
+              >
+                <ArrowLeft size={18} aria-hidden="true" />
+              </IconBtn>
+            )}
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <h2
+                style={{
+                  margin: 0,
+                  fontSize: 19,
+                  fontWeight: 800,
+                  letterSpacing: '-0.02em',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {panelTitle}
+              </h2>
+              {panelSubtitle ? (
+                <p style={{ margin: '2px 0 0', fontSize: 13, color: T.mid, fontWeight: 600 }}>
+                  {panelSubtitle}
+                </p>
+              ) : (
+                <p
+                  style={{
+                    margin: '2px 0 0',
+                    fontSize: 13,
+                    color: T.mid,
+                    fontWeight: 600,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
+                >
+                  <span>
+                    <CountUp value={statsData.count} /> produtos
+                  </span>
+                  {inTransitCount > 0 && <Pill attention>{inTransitCount} em trânsito</Pill>}
+                </p>
+              )}
+            </div>
+            {panelMode === 'product' && (
+              <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                <div
+                  style={{ fontSize: 20, fontWeight: 800, color: T.g700, letterSpacing: '-0.02em' }}
+                >
+                  {selectedProduct!.price.toLocaleString('pt-AO')} Kz
+                </div>
+                <div style={{ fontSize: 12, color: T.faint }}>
+                  /{selectedProduct!.sale_unit || 'kg'}
+                </div>
+              </div>
+            )}
+            {panelMode !== 'list' && (
+              <IconBtn
+                label="Fechar"
+                onClick={() => {
+                  setTrackedProduct(null);
+                  setSelectedProduct(null);
+                }}
+              >
+                <X size={18} aria-hidden="true" />
+              </IconBtn>
+            )}
+          </div>
+
+          <div
+            className="mv-body"
+            key={panelMode + (selectedProduct?.id ?? '') + (trackedProduct?.id ?? '')}
+          >
+            {panelMode === 'track' && renderTracking(trackedProduct!)}
+            {panelMode === 'product' && renderProduct(selectedProduct!)}
+            {panelMode === 'list' && renderList()}
+          </div>
+
+          {lastUpdated && panelMode === 'list' && (
+            <div className="mv-foot">
+              <span
+                className="fu-dot"
+                aria-hidden="true"
+                style={{ width: 7, height: 7, borderRadius: '50%', background: T.g600 }}
+              />
+              Atualizado às{' '}
+              {lastUpdated.toLocaleTimeString('pt-AO', { hour: '2-digit', minute: '2-digit' })}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* ══ FILTROS ═════════════════════════════════════════════════════════ */}
+      <Sheet
+        open={showFilters}
+        onClose={() => setShowFilters(false)}
+        title="Filtros"
+        subtitle="Refina os produtos mostrados no mapa e na lista."
+        footer={
+          <>
+            <Btn
+              variant="soft"
+              onClick={() => setFilters({ ...filters, productType: '', radius: 2000 })}
+            >
+              Limpar
+            </Btn>
+            <Btn
+              block
+              onClick={() => setShowFilters(false)}
+              icon={<CheckCircle size={16} aria-hidden="true" />}
+            >
+              Ver {filteredProducts.length} produto{filteredProducts.length === 1 ? '' : 's'}
+            </Btn>
+          </>
+        }
+      >
+        <label className="fu-label">
+          <span>Tipo de produto</span>
+          <input
+            type="text"
+            className="fu-field"
+            placeholder="Ex: Milho, Feijão..."
+            value={filters.productType}
+            onChange={(e) => setFilters({ ...filters, productType: e.target.value })}
+          />
+        </label>
+        <div className="fu-scroll-x">
+          {QUICK_PRODUCTS.map((item) => (
+            <Chip
+              key={item}
+              active={filters.productType === item}
+              onClick={() =>
+                setFilters({ ...filters, productType: filters.productType === item ? '' : item })
+              }
+            >
+              {item}
+            </Chip>
+          ))}
+        </div>
+        <div style={{ display: 'grid', gap: 8 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+            <label htmlFor="mv-radius" style={{ fontSize: 14, fontWeight: 700 }}>
+              Raio de busca
+            </label>
+            <strong style={{ fontSize: 18, color: T.g700 }}>{filters.radius} km</strong>
+          </div>
+          <input
+            id="mv-radius"
+            type="range"
+            aria-label="Raio de pesquisa em quilómetros"
+            min="5"
+            max="2000"
+            step="5"
+            value={filters.radius}
+            onChange={(e) => setFilters({ ...filters, radius: parseInt(e.target.value) })}
+            style={{ width: '100%', accentColor: T.g600 }}
+          />
+          {!userLocation && (
+            <p className="fu-hint" style={{ margin: 0 }}>
+              Activa a localização para usar o raio.
+            </p>
+          )}
+        </div>
+      </Sheet>
 
       {/* Loading overlay */}
       {loading && (
         <div
-          className="absolute inset-0 z-40 flex items-center justify-center"
-          style={{ background: 'transparent', backdropFilter: 'blur(2px)' }}
+          className="absolute inset-0 z-50 flex items-center justify-center"
+          style={{ background: 'rgba(255,255,255,.4)', backdropFilter: 'blur(2px)' }}
         >
           <Loader compact />
         </div>
       )}
 
-      <style>{`
-        @keyframes slideInRight  { from { opacity:0; transform:translateX(24px) } to { opacity:1; transform:translateX(0) } }
-        @keyframes slideInLeft   { from { opacity:0; transform:translateX(-24px) } to { opacity:1; transform:translateX(0) } }
-        @keyframes slideInBottom { from { opacity:0; transform:translateY(16px) } to { opacity:1; transform:translateY(0) } }
-        * { box-sizing: border-box; }
-        .al-map-root { min-height:100svh; }
-        html, body, #root { height: 100%; margin: 0; padding: 0; }
-        ::-webkit-scrollbar { width: 4px; }
-        ::-webkit-scrollbar-track { background: transparent; }
-        ::-webkit-scrollbar-thumb { background: ${T.rule}; border-radius: 12px; }
-        .hide-scrollbar::-webkit-scrollbar { display: none; }
-        .leaflet-top, .leaflet-bottom { z-index: 20 !important; }
-        .leaflet-control-zoom { margin-top: 60px !important; border: none !important; box-shadow: 0 4px 16px rgba(0,0,0,0.12) !important; }
-        .leaflet-control-zoom a { width:44px !important; height:44px !important; line-height:44px !important; border-radius:12px !important; }
-        .leaflet-container { font-family: ${FONT} !important; }
-        .al-map-attribution { position:absolute; right:12px; bottom:8px; z-index:25; padding:4px 8px; border-radius:8px; background:rgba(255,255,255,0.86); line-height:1.35; }
-        .al-map-attribution a { color:${T.g700}; }
-        @keyframes alPulse { 0% { box-shadow: 0 0 0 0 rgba(8,128,60,0.45) } 70% { box-shadow: 0 0 0 14px rgba(8,128,60,0) } 100% { box-shadow: 0 0 0 0 rgba(8,128,60,0) } }
-        .al-pulse { animation: alPulse 2s ease-out infinite; }
-        .al-live-dot { animation: alPulse 2s ease-out infinite; }
-        .leaflet-marker-icon { transition: transform 0.2s ease; }
-        .al-route-tip { background:${T.ink} !important; color:#fff !important; border:none !important; font-weight:700 !important; font-size:11px !important; padding:5px 9px !important; border-radius:12px !important; box-shadow:0 4px 12px rgba(0,0,0,0.2) !important; }
-        .al-route-tip::before { border-top-color:${T.ink} !important; }
-        .al-search input:focus-visible, .al-filters-panel input:focus-visible { outline:3px solid ${T.g600}; outline-offset:2px; }
-        .al-header button:focus-visible, .al-search button:focus-visible, .al-filters-panel button:focus-visible, .al-products-list button:focus-visible, .al-product-card button:focus-visible, .al-sidebar-track button:focus-visible {
-          outline:3px solid ${T.g600}; outline-offset:2px;
-        }
-
-        @media (max-width: 680px) {
-          .al-filters-panel { left: 12px !important; right: 12px !important; width: auto !important; top: auto !important; bottom: 90px !important; max-height: 60vh !important; }
-          .al-products-list { left: 12px !important; right: 12px !important; width: auto !important; bottom: calc(12px + env(safe-area-inset-bottom)) !important; max-height: min(400px, 42vh) !important; }
-          .al-products-list > div { display:flex; flex-direction:column; max-height:inherit; }
-          .al-products-list > div > div:nth-child(3) { min-height:0; max-height:none !important; flex:1; }
-          .al-products-list-detail-open { display:none; }
-          .al-product-card { left: 12px !important; right: 12px !important; width: auto !important; bottom: calc(12px + env(safe-area-inset-bottom)) !important; max-height: calc(100vh - 88px - env(safe-area-inset-bottom)) !important; overflow-y:auto; }
-          .al-sidebar-track { left: 12px !important; right: 12px !important; width: auto !important; top: auto !important; bottom: calc(12px + env(safe-area-inset-bottom)) !important; max-height: 65vh !important; }
-          .al-footer-stats { display: none; }
-          .al-search { top: 64px !important; }
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .al-pulse, .al-live-dot { animation:none !important; }
-          .al-products-list, .al-product-card, .al-sidebar-track, .al-filters-panel,
-          .leaflet-container, .al-header button, .al-search button, .al-search-spinner {
-            animation:none !important; transition:none !important;
-          }
-        }
-      `}</style>
-      {lastUpdated && (
-        <div
-          className="al-live-pill"
-          style={{
-            position: 'absolute',
-            right: 12,
-            bottom: 44,
-            zIndex: 25,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            padding: '4px 10px',
-            borderRadius: 999,
-            background: 'rgba(255,255,255,0.9)',
-            border: `1px solid ${T.rule}`,
-            fontSize: 11,
-            fontWeight: 700,
-            color: T.mid,
-            fontFamily: FONT,
-          }}
-        >
-          <span
-            className="al-live-dot"
-            style={{ width: 7, height: 7, borderRadius: '50%', background: T.g600 }}
-          />
-          Atualizado às{' '}
-          {lastUpdated.toLocaleTimeString('pt-AO', { hour: '2-digit', minute: '2-digit' })}
-        </div>
-      )}
-      <div className="al-map-attribution" style={{ fontSize: 12, color: T.faint }}>
+      <div className="mv-attr">
         Map data ©{' '}
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
           OpenStreetMap contributors
         </a>{' '}
         · Tiles © OpenStreetMap
       </div>
+
+      <FreightUIStyles />
+      <style>{`
+        * { box-sizing: border-box; }
+        html, body, #root { height: 100%; margin: 0; padding: 0; }
+        .mv-root { isolation: isolate; background: #eef2ed !important; color: ${T.ink}; --mv-sheet: 0px; }
+        .leaflet-top, .leaflet-bottom { z-index: 20 !important; }
+        .leaflet-container { font-family: ${FONT} !important; }
+        .leaflet-marker-icon { transition: transform .2s ease; }
+        .leaflet-control-zoom { margin-top: 132px !important; margin-right: 16px !important; border: none !important; overflow: hidden; border-radius: 14px !important; box-shadow: 0 8px 22px rgba(20,43,28,.14) !important; }
+        .leaflet-control-zoom a { width: 44px !important; height: 44px !important; line-height: 44px !important; border-radius: 0 !important; border-bottom: 1px solid #edf1ed !important; }
+        @keyframes alPulse { 0% { box-shadow: 0 0 0 0 rgba(8,128,60,.45) } 70% { box-shadow: 0 0 0 14px rgba(8,128,60,0) } 100% { box-shadow: 0 0 0 0 rgba(8,128,60,0) } }
+        .al-pulse { animation: alPulse 2s ease-out infinite; }
+        .al-route-tip { background: ${T.ink} !important; color: #fff !important; border: none !important; font-weight: 700 !important; font-size: 12px !important; padding: 5px 9px !important; border-radius: 12px !important; box-shadow: 0 4px 12px rgba(0,0,0,.2) !important; }
+        .al-route-tip::before { border-top-color: ${T.ink} !important; }
+
+        .mv-top { position: absolute; z-index: 35; top: calc(12px + env(safe-area-inset-top, 0px)); left: 12px; right: 12px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; max-width: 640px; }
+        .mv-top > * { pointer-events: auto; }
+        .mv-bar { display: flex; align-items: center; gap: 8px; }
+        .mv-bar > button { background: ${T.white}; box-shadow: 0 6px 20px rgba(20,43,28,.14); }
+        .mv-search { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; border-radius: 999px; background: ${T.white}; box-shadow: 0 6px 20px rgba(20,43,28,.14); }
+        .mv-search input { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 16px; font-weight: 600; color: ${T.ink}; min-height: 44px; outline: none; }
+        .mv-search:focus-within { box-shadow: 0 0 0 3px ${T.g600}, 0 6px 20px rgba(20,43,28,.14); }
+        .mv-clear { width: 28px; height: 28px; border-radius: 50%; border: 0; background: ${T.g50}; color: ${T.g900}; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
+        .mv-results { position: absolute; top: calc(100% + 8px); left: 0; right: 0; background: ${T.white}; border-radius: 18px; box-shadow: 0 16px 48px rgba(20,43,28,.2); overflow: hidden; z-index: 5; }
+        .mv-results button { width: 100%; min-height: 56px; text-align: left; padding: 8px 14px; border: 0; border-bottom: 1px solid ${T.rule}; background: transparent; cursor: pointer; display: flex; align-items: center; gap: 12px; font-family: inherit; }
+        .mv-results button:last-child { border-bottom: 0; }
+        .mv-results button:hover { background: ${T.g50}; }
+        .mv-pin { width: 32px; height: 32px; border-radius: 50%; background: ${T.g50}; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        .mv-chips .fu-press, .mv-chips span { box-shadow: 0 4px 12px rgba(20,43,28,.12); }
+        .mv-chips button[aria-pressed="false"] { background: ${T.white}; }
+        .mv-banners { display: grid; gap: 6px; }
+
+        .mv-fabs { position: absolute; z-index: 31; right: 16px; display: flex; flex-direction: column; gap: 10px; bottom: min(calc(var(--mv-sheet) + 16px), calc(100dvh - 260px)); transition: bottom .35s cubic-bezier(.3,.8,.3,1); }
+        .mv-fabs > button { background: ${T.white}; box-shadow: 0 8px 22px rgba(20,43,28,.18); }
+
+        .mv-panel { position: absolute; z-index: 30; display: flex; flex-direction: column; background: ${T.white}; box-shadow: 0 -10px 40px rgba(20,43,28,.18); }
+        .mv-grab { display: flex; justify-content: center; padding: 10px 0 6px; cursor: grab; touch-action: none; flex-shrink: 0; }
+        .mv-grab span { width: 44px; height: 5px; border-radius: 3px; background: ${T.rule}; }
+        .mv-head { display: flex; align-items: center; gap: 10px; padding: 2px 16px 12px; flex-shrink: 0; }
+        .mv-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 16px 20px; display: flex; flex-direction: column; gap: 12px; animation: fuReveal .25s ease-out both; -webkit-overflow-scrolling: touch; }
+        .mv-foot { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 16px calc(8px + env(safe-area-inset-bottom, 0px)); font-size: 12.5px; font-weight: 700; color: ${T.mid}; border-top: 1px solid ${T.rule}; flex-shrink: 0; }
+        .mv-attr { position: absolute; z-index: 29; right: 8px; bottom: 4px; padding: 3px 8px; border-radius: 8px; background: rgba(255,255,255,.88); font-size: 10.5px; color: ${T.faint}; line-height: 1.35; transition: bottom .35s cubic-bezier(.3,.8,.3,1); }
+        .mv-attr a { color: ${T.g700}; }
+
+        @media (max-width: 899px) {
+          .mv-root[data-snap="peek"] { --mv-sheet: calc(150px + env(safe-area-inset-bottom, 0px)); }
+          .mv-root[data-snap="half"] { --mv-sheet: 46dvh; }
+          .mv-root[data-snap="full"] { --mv-sheet: calc(100dvh - 150px); }
+          .mv-root[data-hidden="true"] { --mv-sheet: 0px; }
+          .mv-panel { left: 0; right: 0; bottom: 0; height: var(--mv-sheet); border-radius: 24px 24px 0 0; transition: height .35s cubic-bezier(.3,.8,.3,1); }
+          .mv-attr { bottom: calc(var(--mv-sheet) + 4px); right: auto; left: 8px; }
+        }
+        @media (min-width: 900px) {
+          .mv-top { left: 20px; width: 400px; max-width: 400px; }
+          .mv-panel { left: 20px; top: 190px; bottom: 20px; width: 400px; border-radius: 22px; box-shadow: 0 18px 50px rgba(20,43,28,.2); }
+          .mv-grab { display: none; }
+          .mv-head { padding-top: 16px; }
+          .mv-fabs { bottom: 28px; right: 20px; }
+          .leaflet-control-zoom { margin-top: 20px !important; margin-right: 20px !important; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .al-pulse { animation: none !important; }
+          .mv-panel, .mv-fabs, .mv-attr, .mv-body { transition: none !important; animation: none !important; }
+        }
+      `}</style>
       <SatelliteMonitor />
     </div>
   );

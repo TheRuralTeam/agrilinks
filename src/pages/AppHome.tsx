@@ -3,16 +3,10 @@ import { toast } from 'sonner';
 import {
   Search,
   ShoppingCart,
-  Bell,
   CalendarClock,
   LayoutDashboard,
-  Map as MapIcon,
-  MessageSquare,
-  ShoppingBag,
-  UserRound,
   Apple,
   Carrot,
-  CheckCircle2,
   Coffee,
   Egg,
   Fish,
@@ -31,8 +25,8 @@ import { useCanAct } from '../hooks/useCanAct';
 import { useNavigate } from 'react-router-dom';
 import { ProductCard, Product } from '../components/ProductCard';
 import { ProductLocationMap } from '../components/ProductLocationMap';
+import PreOrderModal from '../components/PreOrderModal';
 import IdentityActionDialog from '../components/IdentityActionDialog';
-import LocationAutocomplete from '../components/LocationAutocomplete';
 import { savePreferredDeliveryLocation } from '../features/products/deliveryLocationPreference';
 import agrilinkLogo from '../assets/agrilink-logo.png';
 import { fetchActiveProducts } from '../features/products/productsService';
@@ -41,7 +35,7 @@ import DailyProductPriceTicker from '../components/DailyProductPriceTicker';
 import { isNeutralPublicView, sanitizePublicProduct } from '../lib/publicData';
 import { isKnownTestProduct } from '../features/products/productPresentation';
 import Loader from '../components/ui/Loader';
-import { R, T } from '../lib/brand';
+import { FONT, R, T } from '../lib/brand';
 
 /* Âmbar da marca fixo: os tokens T.gold* não têm o valor esperado (ficavam escuros). */
 const AMBER = '#F2A030';
@@ -51,7 +45,6 @@ const AMBER_TEXT = '#7A4A06';
 /* Regra de marca: sem bordas e sem sombras em cards e botões.
    Separação por fundo (branco sobre linho). Foco = anel de 2px. */
 
-const FONT = "'Plus Jakarta Sans', system-ui, sans-serif";
 const PAGE_SIZE = 20;
 
 const CATEGORIES = [
@@ -174,7 +167,7 @@ const ProductSkeleton = () => (
         style={{
           height: 46,
           background: T.g50,
-          borderRadius: R.md,
+          borderRadius: R.button,
           animation: 'shimmer 1.8s ease-in-out infinite',
         }}
       />
@@ -208,16 +201,7 @@ const AppHome = () => {
   const [loadingMore, setLoadingMore] = useState(false);
   const [identityDialogOpen, setIdentityDialogOpen] = useState(false);
   const canSeeAdmin = isAdmin || isRootAdmin || isSuperRoot;
-  const userType = String((userProfile as any)?.user_type ?? '').toLowerCase();
   const feedCacheKey = `agrilink:marketplace:feed:${user?.id ?? 'guest'}`;
-  const activityShortcut =
-    userType === 'comprador'
-      ? { label: 'Compras', path: '/minhas-compras' }
-      : userType === 'motorista'
-        ? { label: 'Cargas', path: '/cargas' }
-        : userType === 'agricultor' || userType === 'agente'
-          ? { label: 'Pedidos', path: '/pedidos-fornecedor' }
-          : { label: 'Compras', path: '/minhas-compras' };
 
   const filteredProducts = useMemo(() => {
     const byTab = products
@@ -457,12 +441,6 @@ const AppHome = () => {
     }
   };
 
-  const productSubtotal = useMemo(
-    () => (selectedProduct ? orderData.quantity * selectedProduct.price : 0),
-    [selectedProduct, orderData.quantity]
-  );
-  const fmt = (p: number) => `${p.toLocaleString('pt-AO')} Kz`;
-
   const tabs = [
     {
       id: 'now',
@@ -477,21 +455,6 @@ const AppHome = () => {
       Icon: CalendarClock,
     },
   ] as const;
-
-  const shortcuts = [
-    { label: 'Mapa', path: '/mapa-app', Icon: MapIcon },
-    { label: 'Mensagens', path: '/listamensagens', Icon: MessageSquare },
-    { ...activityShortcut, Icon: ShoppingBag },
-    { label: 'Notificações', path: '/notificacoes', Icon: Bell },
-    { label: 'Perfil', path: '/perfil', Icon: UserRound },
-  ];
-
-  const inputFocus = (e: React.FocusEvent<HTMLInputElement>) => {
-    e.currentTarget.style.borderColor = T.g600;
-  };
-  const inputBlur = (e: React.FocusEvent<HTMLInputElement>) => {
-    e.currentTarget.style.borderColor = 'transparent';
-  };
 
   return (
     <div className="min-h-screen" style={{ background: T.canvas, fontFamily: FONT }}>
@@ -565,7 +528,7 @@ const AppHome = () => {
                 style={{
                   width: 44,
                   height: 44,
-                  borderRadius: R.md,
+                  borderRadius: R.button,
                   border: 0,
                   background: T.g50,
                   color: T.g900,
@@ -592,7 +555,7 @@ const AppHome = () => {
               gap: 10,
               minHeight: 46,
               padding: '8px 16px',
-              borderRadius: R.md,
+              borderRadius: R.button,
               background: T.white,
               border: 0,
               textAlign: 'left',
@@ -645,7 +608,7 @@ const AppHome = () => {
                   border: 0,
                   cursor: 'pointer',
                   fontFamily: 'inherit',
-                  borderRadius: R.md,
+                  borderRadius: R.button,
                   background: selected ? (future ? AMBER : T.g600) : T.g50,
                   color: selected ? (future ? T.ink : T.white) : T.ink,
                 }}
@@ -704,7 +667,7 @@ const AppHome = () => {
                   alignItems: 'center',
                   gap: 7,
                   padding: '8px 14px',
-                  borderRadius: R.md,
+                  borderRadius: R.button,
                   border: 0,
                   cursor: 'pointer',
                   fontFamily: 'inherit',
@@ -782,7 +745,7 @@ const AppHome = () => {
                 minWidth: 200,
                 minHeight: 46,
                 padding: '0 22px',
-                borderRadius: R.md,
+                borderRadius: R.button,
                 border: 0,
                 background: T.g50,
                 color: T.g900,
@@ -842,7 +805,7 @@ const AppHome = () => {
               style={{
                 minHeight: 46,
                 padding: '0 20px',
-                borderRadius: R.md,
+                borderRadius: R.button,
                 border: 0,
                 background: T.g600,
                 color: T.white,
@@ -917,54 +880,6 @@ const AppHome = () => {
         )}
       </main>
 
-      {/* ═══ ATALHOS ═══ */}
-      <nav
-        aria-label="Atalhos da aplicação"
-        className="mx-auto grid max-w-7xl grid-cols-2 gap-3 px-4 pb-10 sm:grid-cols-3 lg:grid-cols-5 lg:px-8"
-      >
-        {shortcuts.map((item) => (
-          <button
-            key={item.label}
-            type="button"
-            onClick={() => navigate(item.path)}
-            className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 12,
-              minHeight: 64,
-              padding: '0 14px',
-              borderRadius: R.md,
-              border: 0,
-              background: T.white,
-              color: T.ink,
-              fontFamily: 'inherit',
-              fontSize: 14,
-              fontWeight: 600,
-              textAlign: 'left',
-              cursor: 'pointer',
-            }}
-          >
-            <span
-              style={{
-                width: 40,
-                height: 40,
-                borderRadius: 10,
-                background: T.g50,
-                color: T.g600,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              <item.Icon size={20} aria-hidden="true" />
-            </span>
-            {item.label}
-          </button>
-        ))}
-      </nav>
-
       {/* ═══ PEDIDO ═══ */}
       <IdentityActionDialog
         open={identityDialogOpen}
@@ -975,256 +890,21 @@ const AppHome = () => {
         }}
       />
 
-      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-        <DialogContent
-          style={{
-            maxWidth: 500,
-            padding: 0,
-            overflow: 'hidden',
-            borderRadius: R.md,
-            border: 0,
-            boxShadow: 'none',
-            fontFamily: FONT,
-          }}
-        >
-          <div style={{ padding: '20px 24px 16px', background: T.white }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <div
-                style={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: 12,
-                  background: T.g50,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <ShoppingCart size={18} color={T.g600} aria-hidden="true" />
-              </div>
-              <div>
-                <DialogTitle style={{ fontSize: 18, fontWeight: 700, color: T.ink, margin: 0 }}>
-                  Confirmar pedido
-                </DialogTitle>
-                <DialogDescription style={{ fontSize: 14, color: T.mid, margin: '1px 0 0' }}>
-                  {selectedProduct?.product_type} · {selectedProduct?.farmer_name}
-                </DialogDescription>
-              </div>
-            </div>
-          </div>
-
-          <div
-            style={{
-              padding: '18px 24px',
-              background: T.canvas,
-              maxHeight: '60vh',
-              overflowY: 'auto',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 14,
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                gap: 11,
-                padding: '12px 14px',
-                borderRadius: R.md,
-                background: T.white,
-              }}
-            >
-              <Bell
-                size={16}
-                color={T.g600}
-                aria-hidden="true"
-                style={{ flexShrink: 0, marginTop: 2 }}
-              />
-              <p style={{ fontSize: 14, color: T.muted, lineHeight: 1.6, margin: 0 }}>
-                Este pedido inclui só este produto. Reservamos o stock por 15 minutos. Depois de o
-                fornecedor confirmar, calculamos o frete e mostramos como pagar.
-              </p>
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <label htmlFor="preorder-qty" style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>
-                Quantidade ({selectedProduct?.sale_unit || 'kg'})
-              </label>
-              <input
-                id="preorder-qty"
-                type="number"
-                inputMode="decimal"
-                value={orderData.quantity || ''}
-                onChange={(e) => setOrderData({ ...orderData, quantity: Number(e.target.value) })}
-                min={minQty}
-                max={selectedProduct?.quantity}
-                step={1}
-                placeholder="Ex.: 500"
-                aria-invalid={Boolean(qtyError)}
-                aria-describedby="preorder-qty-help"
-                style={{
-                  height: 46,
-                  borderRadius: R.md,
-                  border: '2px solid transparent',
-                  padding: '0 14px',
-                  fontFamily: 'inherit',
-                  fontSize: 15,
-                  outline: 'none',
-                  background: T.white,
-                  color: T.ink,
-                  width: '100%',
-                }}
-                onFocus={inputFocus}
-                onBlur={inputBlur}
-              />
-              <p
-                id="preorder-qty-help"
-                role={qtyError ? 'alert' : undefined}
-                style={{
-                  fontSize: 13,
-                  color: qtyError ? '#B8341E' : T.mid,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  margin: 0,
-                }}
-              >
-                {qtyError ?? (
-                  <>
-                    <CheckCircle2 size={15} color={T.g600} aria-hidden="true" />
-                    Disponível:{' '}
-                    <strong style={{ color: T.g600 }}>
-                      {Number(selectedProduct?.quantity ?? 0).toLocaleString('pt-AO')}{' '}
-                      {selectedProduct?.sale_unit || 'kg'}
-                    </strong>
-                    {selectedProduct?.min_order_quantity != null && (
-                      <span style={{ marginLeft: 6 }}>
-                        · Mínimo: {selectedProduct.min_order_quantity}
-                      </span>
-                    )}
-                  </>
-                )}
-              </p>
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <label style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>
-                Local de entrega
-              </label>
-              <LocationAutocomplete
-                value={orderData.location}
-                onChange={(location) => setOrderData({ ...orderData, location })}
-                onSelectLocation={(location) =>
-                  setDeliveryCoordinates(
-                    location ? { latitude: location.latitude, longitude: location.longitude } : null
-                  )
-                }
-                placeholder="Ex.: Viana, Luanda ou bairro/zona"
-                inputStyle={{
-                  height: 46,
-                  borderRadius: R.md,
-                  border: 0,
-                  padding: '0 12px 0 38px',
-                  fontSize: 15,
-                  outline: 'none',
-                  background: T.white,
-                  color: T.ink,
-                  width: '100%',
-                }}
-              />
-            </div>
-
-            <div style={{ padding: '14px 16px', borderRadius: R.md, background: T.white }}>
-              <p style={{ fontSize: 14, fontWeight: 800, color: T.g600, margin: '0 0 12px' }}>
-                Resumo
-              </p>
-              {[
-                { label: 'Subtotal', val: fmt(productSubtotal) },
-                { label: 'Frete', val: 'Calculado após confirmação' },
-              ].map((row) => (
-                <div
-                  key={row.label}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    gap: 12,
-                    fontSize: 14,
-                    color: T.muted,
-                    marginBottom: 8,
-                  }}
-                >
-                  <span>{row.label}</span>
-                  <span style={{ fontWeight: 600, color: T.ink, textAlign: 'right' }}>
-                    {row.val}
-                  </span>
-                </div>
-              ))}
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  paddingTop: 10,
-                  marginTop: 4,
-                  background: 'transparent',
-                }}
-              >
-                <span style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>Total</span>
-                <span
-                  style={{ fontSize: 18, fontWeight: 800, color: T.g600, letterSpacing: '-0.02em' }}
-                >
-                  A confirmar
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div style={{ padding: '14px 24px', display: 'flex', gap: 10, background: T.white }}>
-            <button
-              type="button"
-              onClick={() => setModalOpen(false)}
-              style={{
-                flex: 1,
-                minHeight: 46,
-                borderRadius: R.md,
-                border: 0,
-                background: T.g50,
-                cursor: 'pointer',
-                fontFamily: 'inherit',
-                fontSize: 14,
-                fontWeight: 700,
-                color: T.g900,
-              }}
-            >
-              Cancelar
-            </button>
-            <button
-              type="button"
-              onClick={() => void handlePreOrderSubmit()}
-              disabled={!canSubmit}
-              style={{
-                flex: 2,
-                minHeight: 46,
-                borderRadius: R.md,
-                border: 0,
-                background: T.g600,
-                color: T.white,
-                cursor: canSubmit ? 'pointer' : 'not-allowed',
-                fontFamily: 'inherit',
-                fontSize: 14,
-                fontWeight: 800,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 8,
-                opacity: canSubmit ? 1 : 0.5,
-              }}
-            >
-              <ShoppingCart size={16} aria-hidden="true" />{' '}
-              {isSubmitting ? 'A enviar…' : 'Enviar pedido'}
-            </button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <PreOrderModal
+        variant="home"
+        open={modalOpen}
+        onOpenChange={setModalOpen}
+        product={selectedProduct}
+        quantity={orderData.quantity}
+        onQuantityChange={(quantity) => setOrderData((current) => ({ ...current, quantity }))}
+        location={orderData.location}
+        onLocationChange={(location) => setOrderData((current) => ({ ...current, location }))}
+        onDeliveryCoordinatesChange={setDeliveryCoordinates}
+        quantityError={qtyError}
+        canSubmit={canSubmit}
+        isSubmitting={isSubmitting}
+        onSubmit={handlePreOrderSubmit}
+      />
 
       {isSubmitting && (
         <div

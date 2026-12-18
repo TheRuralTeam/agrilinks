@@ -195,15 +195,26 @@ const LoginPage = () => {
       }
       const { error } = await login(email, password);
       if (error) {
+        const status = Number(error.status);
+        const errorMessage = String(error.message || '');
         if (
-          error.message.includes('email not confirmed') ||
-          error.message.includes('User not confirmed') ||
-          error.message.includes('Email not confirmed')
+          errorMessage.includes('email not confirmed') ||
+          errorMessage.includes('User not confirmed') ||
+          errorMessage.includes('Email not confirmed')
         ) {
           const { error: resendError } = await resendSignupConfirmation(email);
           if (resendError) throw resendError;
           setErrorMsg(
             'A sua conta ainda não foi confirmada. Enviámos um novo link de confirmação para o seu email.'
+          );
+        } else if (status === 429) {
+          setErrorMsg('Demasiadas tentativas. Aguarde alguns minutos antes de tentar novamente.');
+        } else if (
+          status >= 500 ||
+          /gateway timeout|timed out|timeout|failed to fetch|network error/i.test(errorMessage)
+        ) {
+          setErrorMsg(
+            'O serviço de autenticação está temporariamente indisponível. Tente novamente em instantes.'
           );
         } else {
           setErrorMsg('Credenciais inválidas. Verifique e tente novamente.');

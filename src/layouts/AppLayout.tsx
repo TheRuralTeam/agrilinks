@@ -9,7 +9,8 @@ interface AppLayoutProps {
 
 const AppLayout = ({ children }: AppLayoutProps) => {
   const location = useLocation();
-  const shouldShowNav = location.pathname.replace(/\/+$/, '') === '/app';
+  const currentPath = location.pathname.replace(/\/+$/, '');
+  const shouldShowNav = currentPath === '/app' || currentPath === '/cargas';
 
   return (
     <div className="ag-app-shell min-h-screen bg-background text-foreground">

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n, { supportedLanguageOptions } from '../i18n/index';
 import {
@@ -38,16 +38,14 @@ import {
   ShoppingCart,
   Search,
   BadgeCheck,
+  Truck,
   Globe,
   ArrowLeft,
   TrendingUp,
   MessageCircle,
   Heart,
-  Sparkles,
   LogIn,
   Plus,
-  FileText,
-  ExternalLink,
 } from 'lucide-react';
 import { FileSignature } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -77,14 +75,26 @@ import ProfileReceiptButton from '../components/ProfileReceiptButton';
 
 /* ─── Shared AgriLink design tokens ───────────────────────────────────────── */
 import { FONT, R, T } from '../lib/brand';
+/* Âmbar e Tomate fixos da marca: os tokens AMBER_TEXT* / TOMATO_TEXT não tinham o valor esperado.
+   Regra: sem bordas e sem sombras em cards e botões; separação por fundo. */
+const AMBER = '#F2A030';
+const AMBER_TEXT = '#7A4A06';
+const AMBER_SOFT = '#FDF0DC';
+const TOMATO = '#E5482F';
+const TOMATO_TEXT = '#B8341E';
+const TOMATO_SOFT = '#FBE9E5';
 const EASE = 'cubic-bezier(0.16, 1, 0.3, 1)';
+const G500 = (T as any).g500 ?? T.g600;
+/* Fundos verdes planos da marca (sem degradês) */
+const GREEN_HERO = T.g600; /* Verde AgriLink, plano */
+const GREEN_BANNER = '#06582C'; /* Verde Campo, plano */
 
 /* ─── Interfaces ─────────────────────────────────────────────────────────────── */
 interface UserProduct {
   id: string;
   product_type: string;
   quantity: number;
-  harvest_date: string | null;
+  harvest_date: string;
   price: number;
   province_id: string;
   municipality_id: string;
@@ -94,6 +104,19 @@ interface UserProduct {
   created_at: string | null;
   views?: number;
   interests?: number;
+}
+interface DriverTransportHistoryItem {
+  id: string;
+  product_name: string;
+  weight_kg: number;
+  origin_label: string;
+  destination_label: string;
+  pickup_date: string | null;
+  accepted_at: string | null;
+  offered_price: number | null;
+  currency: string;
+  status: string;
+  route_distance_km: number | null;
 }
 interface FichaRecebimento {
   id: string;
@@ -137,30 +160,20 @@ interface BuyerPreOrder {
 }
 interface BuyerFreightQuote {
   id: string;
-  freight_load_id: string;
   pre_order_id: string;
-  buyer_id: string;
-  supplier_id: string;
-  driver_id: string;
-  driver_display_name: string;
-  vehicle_display_name: string;
   product_name: string;
   weight_kg: number;
   origin_label: string;
   destination_label: string;
-  price: number;
-  price_method: 'manual' | 'suggested';
+  driver_offered_price: number | null;
   currency: string;
+  driver_quote_status: string;
   route_distance_km: number | null;
   route_duration_minutes: number | null;
-  pickup_window_start: string | null;
-  pickup_window_end: string | null;
-  revision: number;
-  status: 'pending' | 'selected' | 'approved' | 'rejected' | 'superseded' | 'withdrawn' | 'legacy_assigned';
-  selected_at: string | null;
-  supplier_responded_at: string | null;
+  status: string;
   created_at: string;
-  updated_at: string;
+  buyer_quote_approved: boolean;
+  supplier_quote_approved: boolean;
 }
 type SupplierFreightProposal = BuyerFreightQuote;
 interface SourcingRequest {
@@ -256,7 +269,40 @@ function agentStatusLabel(task?: SourcingAgentTaskStatus) {
    MICRO COMPONENTS
    ════════════════════════════════════════════════════════════════════════════ */
 
-/* Tira de estatísticas — células iguais separadas por linhas finas.
+/* Número que sobe até ao valor final (texto como "—" ou "1 200 Kz" aparece logo) */
+const CountUp = ({ value }: { value: number | string }) => {
+  const [shown, setShown] = useState<number | string>(typeof value === 'number' ? 0 : value);
+  const fromRef = useRef(0);
+  useEffect(() => {
+    if (typeof value !== 'number') {
+      setShown(value);
+      return;
+    }
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) {
+      fromRef.current = value;
+      setShown(value);
+      return;
+    }
+    const from = fromRef.current;
+    const start = performance.now();
+    const duration = 800;
+    let raf = 0;
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const current = Math.round(from + (value - from) * eased);
+      fromRef.current = current;
+      setShown(current);
+      if (progress < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+  return <>{typeof shown === 'number' ? shown.toLocaleString('pt-AO') : shown}</>;
+};
+
+/* Tira de estatísticas — o primeiro indicador é verde sólido, os restantes em cartões brancos.
    Funciona com 2, 3 ou 4 valores e passa a 2×2 no telemóvel. */
 const StatsStrip = ({
   items,
@@ -264,10 +310,14 @@ const StatsStrip = ({
   items: { value: number | string; label: string; color: string }[];
 }) => (
   <div className="ag-stats" data-n={items.length} style={{ ['--n' as any]: items.length }}>
-    {items.map((it) => (
-      <div key={it.label} className="ag-stat">
-        <div className="ag-stat-value" style={{ color: it.color }}>
-          {it.value}
+    {items.map((it, index) => (
+      <div
+        key={it.label}
+        className={`ag-stat${index === 0 ? ' ag-stat--hero' : ''}`}
+        style={{ animationDelay: `${index * 80}ms` }}
+      >
+        <div className="ag-stat-value" style={index === 0 ? undefined : { color: it.color }}>
+          <CountUp value={it.value} />
         </div>
         <div className="ag-stat-label">{it.label}</div>
       </div>
@@ -321,33 +371,39 @@ const TabBtn = ({
       alignItems: 'center',
       gap: 8,
       minHeight: 44,
-      padding: '10px 14px',
-      border: `1px solid ${active ? `${accent}35` : 'transparent'}`,
+      padding: '10px 16px',
+      border: 0,
       borderRadius: R.md,
-      background: active ? T.g50 : 'transparent',
+      background: active ? accent : 'transparent',
       cursor: 'pointer',
-      color: active ? T.g700 : T.muted,
-      fontWeight: active ? 700 : 600,
+      color: active ? T.white : T.muted,
+      fontWeight: active ? 800 : 600,
       fontSize: 13,
       fontFamily: FONT,
-      transition: `all 0.25s ${EASE}`,
+      transition: `background 0.25s ${EASE}, color 0.25s ${EASE}`,
       position: 'relative',
       flexShrink: 0,
       whiteSpace: 'nowrap',
     }}
   >
-    {icon}
+    <span
+      className={active ? 'ag-tab-ico ag-tab-ico--on' : 'ag-tab-ico'}
+      style={{ display: 'flex' }}
+    >
+      {icon}
+    </span>
     <span>{label}</span>
     {badge !== undefined && badge > 0 && (
       <span
+        className="ag-badge-pop"
         style={{
-          minWidth: 16,
-          height: 16,
-          padding: '0 4px',
+          minWidth: 20,
+          height: 20,
+          padding: '0 5px',
           borderRadius: R.pill,
-          background: '#EF4444',
+          background: TOMATO,
           color: T.white,
-          fontSize: 9,
+          fontSize: 12,
           fontWeight: 800,
           display: 'flex',
           alignItems: 'center',
@@ -374,6 +430,7 @@ const SectionHead = ({
   <div className="ag-section-head">
     <div style={{ minWidth: 0 }}>
       <h3 className="ag-section-title">
+        <span className="ag-section-bar" aria-hidden="true" />
         {title}
         {typeof count === 'number' && <span className="ag-count">{count}</span>}
       </h3>
@@ -390,6 +447,8 @@ const Btn = ({
   disabled = false,
   size = 'md',
   type = 'button',
+  ariaLabel,
+  title,
   style: extraStyle = {},
 }: any) => {
   const base: React.CSSProperties = {
@@ -410,11 +469,14 @@ const Btn = ({
     ...extraStyle,
   };
   const variants: Record<string, React.CSSProperties> = {
-    primary: { background: T.g600, color: T.white, boxShadow: 'none' },
+    primary: { background: T.g600, color: T.white },
     secondary: { background: T.g50, color: T.g600 },
-    outline: { background: T.white, color: T.mid, border: `1px solid ${T.rule}` },
-    danger: { background: '#FEF2F2', color: '#DC2626' },
-    ghost: { background: 'transparent', color: T.muted, border: 'none' },
+    outline: { background: T.g50, color: T.g900 },
+    danger: { background: TOMATO_SOFT, color: TOMATO_TEXT },
+    ghost: { background: 'transparent', color: T.muted },
+    /* sobre fundos verdes */
+    glass: { background: 'rgba(255,255,255,0.16)', color: T.white },
+    white: { background: T.white, color: T.g700 },
   };
   return (
     <button
@@ -423,6 +485,8 @@ const Btn = ({
       style={{ ...base, ...variants[variant] }}
       onClick={onClick}
       disabled={disabled}
+      aria-label={ariaLabel}
+      title={title}
     >
       {children}
     </button>
@@ -436,108 +500,143 @@ const Input = ({
   type = 'text',
   placeholder = '',
   required = false,
-}: any) => (
-  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-    {label && (
-      <label
+  hint,
+  ...rest
+}: any) => {
+  const id = React.useId();
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      {label && (
+        <label
+          htmlFor={id}
+          style={{
+            fontSize: 13,
+            fontWeight: 700,
+            color: T.ink,
+            display: 'flex',
+            gap: 6,
+            alignItems: 'center',
+            fontFamily: FONT,
+          }}
+        >
+          {label}
+          {required && (
+            <span style={{ color: T.mid, fontSize: 12, fontWeight: 500 }}>obrigatório</span>
+          )}
+        </label>
+      )}
+      <input
+        id={id}
+        type={type}
+        value={value}
+        onChange={onChange}
+        placeholder={placeholder}
+        required={required}
+        className="ag-input"
+        aria-describedby={hint ? `${id}-hint` : undefined}
+        {...rest}
         style={{
-          fontSize: 12,
-          fontWeight: 700,
+          height: 44,
+          borderRadius: R.md,
+          border: 0,
+          padding: '0 14px',
+          fontSize: 14,
+          outline: 'none',
+          background: T.subtle,
           color: T.ink,
-          display: 'flex',
-          gap: 6,
-          alignItems: 'center',
+          width: '100%',
+          boxSizing: 'border-box',
           fontFamily: FONT,
+          opacity: rest.disabled ? 0.65 : 1,
         }}
-      >
-        {label}
-        {required && (
-          <span style={{ color: T.g500 ?? T.g600, fontSize: 11, fontWeight: 500 }}>
-            obrigatório
-          </span>
-        )}
-      </label>
-    )}
-    <input
-      type={type}
-      value={value}
-      onChange={onChange}
-      placeholder={placeholder}
-      className="ag-input"
-      style={{
-        height: 44,
-        borderRadius: R.md,
-        border: `1px solid ${T.rule}`,
-        padding: '0 14px',
-        fontSize: 13.5,
-        outline: 'none',
-        background: T.subtle,
-        color: T.ink,
-        transition: `border-color 0.2s ${EASE}, box-shadow 0.2s ${EASE}, background 0.2s ${EASE}`,
-        width: '100%',
-        boxSizing: 'border-box',
-        fontFamily: FONT,
-      }}
-    />
-  </div>
-);
+      />
+      {hint && (
+        <span id={`${id}-hint`} style={{ fontSize: 12, color: T.mid }}>
+          {hint}
+        </span>
+      )}
+    </div>
+  );
+};
 
-const Textarea = ({ label, value, onChange, placeholder = '', rows = 4 }: any) => (
-  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-    {label && (
-      <label style={{ fontSize: 12, fontWeight: 700, color: T.ink, fontFamily: FONT }}>
-        {label}
-      </label>
-    )}
-    <textarea
-      value={value}
-      onChange={onChange}
-      placeholder={placeholder}
-      rows={rows}
-      className="ag-input"
-      style={{
-        borderRadius: R.md,
-        border: `1px solid ${T.rule}`,
-        padding: '11px 14px',
-        fontSize: 13.5,
-        outline: 'none',
-        background: T.subtle,
-        color: T.ink,
-        transition: `border-color 0.2s ${EASE}, box-shadow 0.2s ${EASE}`,
-        width: '100%',
-        boxSizing: 'border-box',
-        resize: 'vertical',
-        fontFamily: FONT,
-        lineHeight: 1.6,
-      }}
-    />
-  </div>
-);
+const Textarea = ({ label, value, onChange, placeholder = '', rows = 4 }: any) => {
+  const id = React.useId();
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      {label && (
+        <label
+          htmlFor={id}
+          style={{ fontSize: 13, fontWeight: 700, color: T.ink, fontFamily: FONT }}
+        >
+          {label}
+        </label>
+      )}
+      <textarea
+        id={id}
+        value={value}
+        onChange={onChange}
+        placeholder={placeholder}
+        rows={rows}
+        className="ag-input"
+        style={{
+          borderRadius: R.md,
+          border: 0,
+          padding: '11px 14px',
+          fontSize: 14,
+          outline: 'none',
+          background: T.subtle,
+          color: T.ink,
+          width: '100%',
+          boxSizing: 'border-box',
+          resize: 'vertical',
+          fontFamily: FONT,
+          lineHeight: 1.6,
+        }}
+      />
+    </div>
+  );
+};
 
 const StatusPill = ({ status }: { status: string }) => {
+  const GREEN = { bg: T.g50, color: T.g900 };
+  const WARM = { bg: AMBER_SOFT, color: AMBER_TEXT };
+  const RED = { bg: TOMATO_SOFT, color: TOMATO_TEXT };
+  const GREY = { bg: T.canvas, color: T.muted };
   const map: Record<string, { bg: string; color: string; label: string }> = {
-    active: { bg: T.g50, color: T.g600, label: 'Activo' },
-    inactive: { bg: 'rgba(44, 134, 59, 0.06)', color: '#2c863b', label: 'Inactivo' },
-    removed: { bg: '#FEF2F2', color: '#DC2626', label: 'Removido' },
-    pending: { bg: 'rgba(44, 134, 59, 0.06)', color: '#2c863b', label: 'Pendente' },
-    pending_review: { bg: '#FFF7ED', color: '#C2410C', label: 'Pendente de verificação' },
-    approved: { bg: T.g50, color: T.g600, label: 'Verificada' },
-    accepted: { bg: T.g50, color: T.g600, label: 'Aceite' },
-    rejected: { bg: '#FEF2F2', color: '#DC2626', label: 'Rejeitado' },
-    expired: { bg: '#FEF2F2', color: '#DC2626', label: 'Expirado' },
-    cancelled: { bg: '#F3F4F6', color: '#6B7280', label: 'Cancelado' },
-    completed: { bg: T.g50, color: T.g600, label: 'Concluído' },
-    processing: { bg: 'rgba(44, 134, 59, 0.06)', color: '#2c863b', label: 'A processar' },
+    active: { ...GREEN, label: 'Ativo' },
+    inactive: { ...WARM, label: 'Inativo' },
+    removed: { ...RED, label: 'Removido' },
+    pending: { ...WARM, label: 'Pendente' },
+    pending_review: { ...WARM, label: 'Pendente de verificação' },
+    approved: { ...GREEN, label: 'Verificada' },
+    accepted: { ...GREEN, label: 'Aceite' },
+    confirmed: { ...GREEN, label: 'Confirmada' },
+    at_pickup: { ...WARM, label: 'No local de recolha' },
+    in_transit: { ...GREEN, label: 'Em trânsito' },
+    delivered: { ...GREEN, label: 'Entregue' },
+    available: { ...GREY, label: 'Disponível' },
+    open: { ...GREY, label: 'Aberta' },
+    agendado: { ...WARM, label: 'Agendada' },
+    rejected: { ...RED, label: 'Rejeitado' },
+    expired: { ...RED, label: 'Expirado' },
+    cancelled: { ...GREY, label: 'Cancelado' },
+    completed: { ...GREEN, label: 'Concluído' },
+    processing: { ...WARM, label: 'A processar' },
+    agricultor: { ...GREEN, label: 'Produtor' },
+    produtor: { ...GREEN, label: 'Produtor' },
+    comprador: { ...GREEN, label: 'Comprador' },
+    motorista: { ...GREEN, label: 'Motorista' },
+    agente: { ...GREEN, label: 'Agente' },
   };
-  const s = map[status] || { bg: T.canvas, color: T.muted, label: status };
+  const s = map[status] || { ...GREY, label: status };
   return (
     <span
       style={{
-        padding: '3px 10px',
+        padding: '4px 10px',
         borderRadius: R.pill,
         background: s.bg,
         color: s.color,
-        fontSize: 11,
+        fontSize: 12,
         fontWeight: 700,
         fontFamily: FONT,
         whiteSpace: 'nowrap',
@@ -563,6 +662,7 @@ const IconBtn = ({
     type="button"
     title={title}
     aria-label={title}
+    data-danger={danger ? 'true' : undefined}
     onClick={(event) => {
       event.stopPropagation();
       onClick?.();
@@ -573,12 +673,12 @@ const IconBtn = ({
       height: 44,
       borderRadius: R.md,
       border: 'none',
-      background: danger ? '#FEF2F2' : T.g50,
+      background: danger ? TOMATO_SOFT : T.g50,
       cursor: 'pointer',
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
-      color: danger ? '#DC2626' : T.muted,
+      color: danger ? TOMATO_TEXT : T.g600,
       transition: `all 0.2s ${EASE}`,
     }}
   >
@@ -596,6 +696,7 @@ const EmptyState = ({
   sub?: string;
 }) => (
   <div
+    className="ag-empty"
     style={{
       display: 'flex',
       flexDirection: 'column',
@@ -604,14 +705,13 @@ const EmptyState = ({
       textAlign: 'center',
       background: T.white,
       borderRadius: R.md,
-      border: `1px dashed ${T.rule}`,
     }}
   >
     <div
       style={{
-        width: 56,
-        height: 56,
-        borderRadius: R.md,
+        width: 64,
+        height: 64,
+        borderRadius: '50%',
         background: T.g50,
         display: 'flex',
         alignItems: 'center',
@@ -699,7 +799,7 @@ const SourcingStatusCell = ({
           opacity: busy ? 0.7 : 1,
         }}
       >
-        {busy ? 'A analisar…' : 'Actualizar estado do agente'}
+        {busy ? 'A analisar…' : 'Atualizar estado do agente'}
       </button>
       {hasCounts && task && (
         <span className="ag-agent-note">
@@ -714,7 +814,7 @@ const SourcingStatusCell = ({
             <span
               key={match.product_id || `${request.id}-stock-${index}`}
               className="ag-agent-note"
-              style={{ color: match.partial_quantity ? '#9a6700' : T.mid }}
+              style={{ color: match.partial_quantity ? AMBER_TEXT : T.mid }}
             >
               {describeStockMatch(match, request.unit)}
             </span>
@@ -724,7 +824,7 @@ const SourcingStatusCell = ({
               Mais correspondências disponíveis na análise automática.
             </span>
           )}
-          <span className="ag-agent-note" style={{ fontSize: 9 }}>
+          <span className="ag-agent-note" style={{ fontSize: 12 }}>
             Estimativa baseada na publicação e nas reservas registadas; não confirma stock físico.
           </span>
         </div>
@@ -768,7 +868,8 @@ function RTable<T>({
       style={{
         background: T.white,
         borderRadius: R.md,
-        border: `1px solid ${T.rule}`,
+        border: 0,
+        boxShadow: 'none',
         overflow: 'hidden',
       }}
     >
@@ -786,7 +887,7 @@ function RTable<T>({
         </thead>
         <tbody>
           {rows.map((row, i) => (
-            <tr key={keyField(row, i)} style={{ animationDelay: `${i * 0.03}s` }}>
+            <tr key={keyField(row, i)} style={{ animationDelay: `${Math.min(i, 12) * 0.04}s` }}>
               <td
                 className="ag-accent-cell"
                 style={{ background: accent?.(row) || 'transparent' }}
@@ -813,6 +914,7 @@ function RTable<T>({
    que quebra com o plugin de tagging do Lovable (data-lov-*). */
 const FichaTable = RTable<FichaRecebimento>;
 const ProductTable = RTable<UserProduct>;
+const DriverTransportHistoryTable = RTable<DriverTransportHistoryItem>;
 const SourcingTable = RTable<SourcingRequest>;
 const OrdersTable = RTable<ReceivedOrder>;
 const BuyerPreOrdersTable = RTable<BuyerPreOrder>;
@@ -823,7 +925,7 @@ const ReferralsTable = RTable<any>;
    ════════════════════════════════════════════════════════════════════════════ */
 const Profile = () => {
   const { t } = useTranslation();
-  const { user, userProfile: realProfile, logout } = useAuth();
+  const { user, userProfile: realProfile, logout, refreshProfile } = useAuth();
   const { isGuest, requireAuth } = useGuestGate();
   const authenticatedUserId = user?.id;
   const guardAction = (action: string, callback: () => void) => {
@@ -852,6 +954,10 @@ const Profile = () => {
     if (requestedTab && supportedTabs.has(requestedTab)) setActiveTab(requestedTab);
   }, [location.search]);
   const [userProducts, setUserProducts] = useState<UserProduct[]>([]);
+  const [driverTransportHistory, setDriverTransportHistory] = useState<
+    DriverTransportHistoryItem[]
+  >([]);
+  const [driverTransportLoading, setDriverTransportLoading] = useState(true);
   const [fichasRecebimento, setFichasRecebimento] = useState<FichaRecebimento[]>([]);
   const [receivedOrders, setReceivedOrders] = useState<ReceivedOrder[]>([]);
   const [buyerPreOrders, setBuyerPreOrders] = useState<BuyerPreOrder[]>([]);
@@ -885,6 +991,7 @@ const Profile = () => {
   });
   const [savingProductEdit, setSavingProductEdit] = useState(false);
   const [avatarLoading, setAvatarLoading] = useState(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [confirmAction, setConfirmAction] = useState<{
     kind: 'delete-product' | 'reject-order';
@@ -921,13 +1028,8 @@ const Profile = () => {
     expires_at: '',
     issuing_authority: '',
     verification_status: 'pending_review',
-    review_notes: '',
   });
   const [driverLicenseLoading, setDriverLicenseLoading] = useState(false);
-  const [driverLicenseSaving, setDriverLicenseSaving] = useState(false);
-  const [driverLicenseDocuments, setDriverLicenseDocuments] = useState<{ frontPath: string | null; backPath: string | null }>({ frontPath: null, backPath: null });
-  const [driverLicenseFiles, setDriverLicenseFiles] = useState<{ front: File | null; back: File | null }>({ front: null, back: null });
-  const [driverLicenseSignedUrls, setDriverLicenseSignedUrls] = useState<{ front: string | null; back: string | null }>({ front: null, back: null });
 
   const publicProfile = isNeutralPublicView(user)
     ? sanitizePublicProfile(userProfile || profileData)
@@ -974,11 +1076,43 @@ const Profile = () => {
   }, []);
   const reportProfileLoadError = React.useCallback(
     (key: string, label: string, _error: unknown) => {
-      const detail = 'Não foi possível consultar esta informação. Tente novamente.';
+      const detail = 'Não foi possível consultar esta informação. Tenta novamente.';
       setProfileLoadErrors((previous) => ({ ...previous, [key]: `${label}: ${detail}` }));
     },
     []
   );
+
+  const fetchDriverTransportHistory = React.useCallback(async () => {
+    if (!user?.id || userProfile?.user_type !== 'motorista') {
+      setDriverTransportHistory([]);
+      setDriverTransportLoading(false);
+      return;
+    }
+
+    setDriverTransportLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from('driver_freight_loads')
+        .select(
+          'id,product_name,weight_kg,origin_label,destination_label,pickup_date,accepted_at,offered_price,currency,status,route_distance_km'
+        )
+        .eq('driver_id', user.id)
+        .order('accepted_at', { ascending: false, nullsFirst: false })
+        .limit(100);
+      if (error) throw error;
+      setDriverTransportHistory(data ?? []);
+      clearProfileLoadError('driverTransportHistory');
+    } catch (error) {
+      console.error('[AgriLink Profile] Erro ao carregar histórico de transporte:', error);
+      reportProfileLoadError('driverTransportHistory', 'Histórico de transporte', error);
+    } finally {
+      setDriverTransportLoading(false);
+    }
+  }, [user?.id, userProfile?.user_type, clearProfileLoadError, reportProfileLoadError]);
+
+  React.useEffect(() => {
+    void fetchDriverTransportHistory();
+  }, [fetchDriverTransportHistory]);
 
   const fetchUserProducts = React.useCallback(async () => {
     if (!user?.id) {
@@ -992,28 +1126,21 @@ const Profile = () => {
         .eq('user_id', user.id)
         .order('created_at', { ascending: false });
       if (error) throw error;
+      const productIds = (data || []).map((product) => product.id);
       const statsMap: { [productId: string]: { likes: number; comments: number } } = {};
-      const stats = await Promise.all(
-        (data || []).map(async (product) => {
-          const [likesResult, commentsResult] = await Promise.all([
-            supabase
-              .from('product_likes')
-              .select('*', { count: 'exact', head: true })
-              .eq('product_id', product.id),
-            supabase
-              .from('product_comments')
-              .select('*', { count: 'exact', head: true })
-              .eq('product_id', product.id),
-          ]);
-          if (likesResult.error) throw likesResult.error;
-          if (commentsResult.error) throw commentsResult.error;
-          return [
-            product.id,
-            { likes: likesResult.count || 0, comments: commentsResult.count || 0 },
-          ] as const;
-        })
-      );
-      for (const [productId, engagement] of stats) statsMap[productId] = engagement;
+      for (const id of productIds) statsMap[id] = { likes: 0, comments: 0 };
+      if (productIds.length > 0) {
+        const [likesResult, commentsResult] = await Promise.all([
+          supabase.from('product_likes').select('product_id').in('product_id', productIds),
+          supabase.from('product_comments').select('product_id').in('product_id', productIds),
+        ]);
+        if (likesResult.error) throw likesResult.error;
+        if (commentsResult.error) throw commentsResult.error;
+        for (const row of likesResult.data || [])
+          if (statsMap[row.product_id]) statsMap[row.product_id].likes += 1;
+        for (const row of commentsResult.data || [])
+          if (statsMap[row.product_id]) statsMap[row.product_id].comments += 1;
+      }
       setProductStats(statsMap);
       setUserProducts(
         (data || []).map((p) => ({
@@ -1085,7 +1212,7 @@ const Profile = () => {
     try {
       const { data: userProductIds, error: prodError } = await supabase
         .from('products')
-        .select('id')
+        .select('id, product_type, price')
         .eq('user_id', user.id);
       if (prodError) throw prodError;
       if (!userProductIds || userProductIds.length === 0) {
@@ -1105,12 +1232,10 @@ const Profile = () => {
       if (ordersError) throw ordersError;
       const ordersWithDetails = await Promise.all(
         (orders || []).map(async (order) => {
-          const { data: product, error: productError } = await supabase
-            .from('products')
-            .select('product_type, price')
-            .eq('id', order.product_id)
-            .single();
-          if (productError) throw productError;
+          const ownProduct = userProductIds.find((item) => item.id === order.product_id);
+          const product = ownProduct
+            ? { product_type: ownProduct.product_type, price: ownProduct.price }
+            : undefined;
           const { data: buyerContact, error: buyerContactError } = await supabase.rpc(
             'get_order_buyer_contact',
             { p_pre_order_id: order.id }
@@ -1133,21 +1258,6 @@ const Profile = () => {
     }
   }, [user?.id, clearProfileLoadError, reportProfileLoadError]);
 
-  React.useEffect(() => {
-    if (!user?.id) return;
-
-    const channel = supabase
-      .channel(`profile-supplier-preorders-${user.id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'pre_orders' }, () => {
-        void fetchReceivedOrders();
-      })
-      .subscribe();
-
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [user?.id, fetchReceivedOrders]);
-
   const refreshAgentStatuses = React.useCallback(
     async (requests: SourcingRequest[]) => {
       if (!user?.id || requests.length === 0) return;
@@ -1163,7 +1273,7 @@ const Profile = () => {
         setSourcingAgentStatuses((previous) => ({ ...previous, ...next }));
         clearProfileLoadError('agentTasks');
       } catch (error) {
-        console.error('[AgriLink Agents] Não foi possível actualizar o estado dos agentes:', error);
+        console.error('[AgriLink Agents] Não foi possível atualizar o estado dos agentes:', error);
         reportProfileLoadError('agentTasks', 'Estado dos agentes', error);
       }
     },
@@ -1175,7 +1285,7 @@ const Profile = () => {
       if (!user?.id) {
         toast({
           title: 'Sessão necessária',
-          description: 'Inicie sessão para actualizar a análise do agente.',
+          description: 'Inicia sessão para atualizar a análise do agente.',
           variant: 'destructive',
         });
         return;
@@ -1213,14 +1323,14 @@ const Profile = () => {
           title: data?.task?.status === 'completed' ? 'Análise concluída' : 'Análise enviada',
           description:
             data?.task?.status === 'completed'
-              ? 'A análise terminou e o estado do agente foi actualizado.'
-              : 'A tarefa foi aceite. O estado foi consultado; se ainda estiver em processamento, aguarde alguns segundos antes de tentar novamente.',
+              ? 'A análise terminou e o estado do agente foi atualizado.'
+              : 'A tarefa foi aceite. O estado foi consultado; se ainda estiver em processamento, aguarda alguns segundos antes de tentares novamente.',
         });
       } catch (error: any) {
         console.error('[AgriLink Agents] Falha ao reprocessar pedido:', error);
         toast({
-          title: 'Não foi possível actualizar o agente',
-          description: error?.message || 'Verifique a ligação e tente novamente.',
+          title: 'Não foi possível atualizar o agente',
+          description: error?.message || 'Verifica a ligação e tenta novamente.',
           variant: 'destructive',
         });
       } finally {
@@ -1335,16 +1445,19 @@ const Profile = () => {
         .is('deleted_at', null)
         .order('created_at', { ascending: false });
       if (error) throw error;
-      const rows = await Promise.all(
-        (data || []).map(async (order) => {
-          const { data: product, error: productError } = await supabase
-            .from('products')
-            .select('product_type, price')
-            .eq('id', order.product_id)
-            .single();
-          if (productError) throw productError;
-          return { ...order, product: product || undefined } as BuyerPreOrder;
-        })
+      const productIds = [...new Set((data || []).map((order) => order.product_id))];
+      const productMap = new Map<string, { product_type: string; price: number }>();
+      if (productIds.length > 0) {
+        const { data: productRows, error: productsError } = await supabase
+          .from('products')
+          .select('id, product_type, price')
+          .in('id', productIds);
+        if (productsError) throw productsError;
+        for (const item of productRows || [])
+          productMap.set(item.id, { product_type: item.product_type, price: item.price });
+      }
+      const rows = (data || []).map(
+        (order) => ({ ...order, product: productMap.get(order.product_id) }) as BuyerPreOrder
       );
       setBuyerPreOrders(rows);
       clearProfileLoadError('buyerPreOrders');
@@ -1360,12 +1473,16 @@ const Profile = () => {
       return;
     }
     try {
-      const { data, error } = await (supabase as any).rpc('get_my_freight_proposals_with_schedule');
+      const { data, error } = await (supabase as any)
+        .from('freight_loads')
+        .select(
+          'id, pre_order_id, product_name, weight_kg, origin_label, destination_label, driver_offered_price, currency, driver_quote_status, buyer_quote_approved, supplier_quote_approved, route_distance_km, route_duration_minutes, status, created_at'
+        )
+        .eq('buyer_id', user.id)
+        .in('driver_quote_status', ['pending_buyer_approval', 'approved', 'rejected'])
+        .order('created_at', { ascending: false });
       if (error) throw error;
-      const buyerProposals = ((data || []) as BuyerFreightQuote[])
-        .filter((proposal) => proposal.buyer_id === user.id)
-        .sort((a, b) => Number(a.price) - Number(b.price) || b.created_at.localeCompare(a.created_at));
-      setBuyerFreightQuotes(buyerProposals);
+      setBuyerFreightQuotes((data || []) as BuyerFreightQuote[]);
       clearProfileLoadError('buyerFreightQuotes');
     } catch (error) {
       console.error(error);
@@ -1379,14 +1496,16 @@ const Profile = () => {
       return;
     }
     try {
-      const { data, error } = await (supabase as any).rpc('get_my_freight_proposals_with_schedule');
+      const { data, error } = await (supabase as any)
+        .from('freight_loads')
+        .select(
+          'id, pre_order_id, product_name, weight_kg, origin_label, destination_label, driver_offered_price, currency, driver_quote_status, buyer_quote_approved, supplier_quote_approved, route_distance_km, route_duration_minutes, status, created_at'
+        )
+        .eq('supplier_id', user.id)
+        .in('driver_quote_status', ['pending_buyer_approval', 'approved', 'rejected'])
+        .order('created_at', { ascending: false });
       if (error) throw error;
-      const supplierProposals = ((data || []) as SupplierFreightProposal[])
-        .filter((proposal) => proposal.supplier_id === user.id &&
-          (['selected', 'approved', 'rejected', 'legacy_assigned'].includes(proposal.status) ||
-            (proposal.status === 'superseded' && proposal.supplier_responded_at !== null)))
-        .sort((a, b) => b.created_at.localeCompare(a.created_at));
-      setSupplierFreightProposals(supplierProposals);
+      setSupplierFreightProposals((data || []) as SupplierFreightProposal[]);
       clearProfileLoadError('supplierFreightProposals');
     } catch (error) {
       console.error(error);
@@ -1398,7 +1517,33 @@ const Profile = () => {
     }
   }, [user?.id, clearProfileLoadError, reportProfileLoadError]);
 
-    const downloadTransactionReceipt = async (preOrderId: string) => {
+  React.useEffect(() => {
+    if (!user?.id) return;
+    const isBuyer = userProfile?.user_type === 'comprador';
+    let timer: number | undefined;
+    const refresh = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        void (isBuyer ? fetchBuyerPreOrders() : fetchReceivedOrders());
+      }, 400);
+    };
+    const channel = supabase
+      .channel(`profile-preorders-${user.id}`)
+      .on(
+        'postgres_changes',
+        isBuyer
+          ? { event: '*', schema: 'public', table: 'pre_orders', filter: `user_id=eq.${user.id}` }
+          : { event: '*', schema: 'public', table: 'pre_orders' },
+        refresh
+      )
+      .subscribe();
+    return () => {
+      window.clearTimeout(timer);
+      void supabase.removeChannel(channel);
+    };
+  }, [user?.id, userProfile?.user_type, fetchBuyerPreOrders, fetchReceivedOrders]);
+
+  const downloadTransactionReceipt = async (preOrderId: string) => {
     if (receiptBusyId) return;
     setReceiptBusyId(preOrderId);
     try {
@@ -1418,50 +1563,20 @@ const Profile = () => {
     }
   };
 
-  const selectFreightProposal = async (proposalId: string) => {
+  const respondToFreightQuote = async (freightLoadId: string, approved: boolean) => {
     if (!user?.id) {
-      requireAuth('seleccionar uma proposta de transporte');
+      requireAuth('responder a uma proposta de transporte');
       return;
     }
-    setFreightQuoteBusyId(proposalId);
+    setFreightQuoteBusyId(freightLoadId);
     try {
-      const { error } = await supabase.rpc('select_freight_proposal', {
-        p_proposal_id: proposalId,
-      });
-      if (error) throw error;
-      toast({
-        title: 'Proposta seleccionada',
-        description: 'O fornecedor foi notificado. A atribuição só fica concluída após a sua aprovação.',
-      });
-      await Promise.all([fetchBuyerFreightQuotes(), fetchSupplierFreightProposals()]);
-    } catch (error: any) {
-      toast({
-        title: 'Não foi possível seleccionar a proposta',
-        description: error.message,
-        variant: 'destructive',
-      } as any);
-    } finally {
-      setFreightQuoteBusyId(null);
-    }
-  };
-
-  const respondToFreightProposal = async (proposalId: string, approved: boolean) => {
-    if (!user?.id) {
-      requireAuth('responder à proposta de transporte seleccionada');
-      return;
-    }
-    setFreightQuoteBusyId(proposalId);
-    try {
-      const { error } = await supabase.rpc('respond_to_freight_proposal', {
-        p_proposal_id: proposalId,
+      const { error } = await supabase.rpc('respond_to_freight_quote', {
+        p_freight_load_id: freightLoadId,
         p_approved: approved,
       });
       if (error) throw error;
       toast({
-        title: approved ? 'Atribuição aprovada e motorista confirmado.' : 'Proposta recusada.',
-        description: approved
-          ? 'O motorista e o veículo foram atribuídos. A confirmação financeira continua independente.'
-          : 'O comprador pode agora seleccionar outra proposta.',
+        title: approved ? 'Preço de transporte aprovado.' : 'Proposta de transporte recusada.',
       });
       await Promise.all([fetchBuyerFreightQuotes(), fetchSupplierFreightProposals()]);
     } catch (error: any) {
@@ -1491,7 +1606,7 @@ const Profile = () => {
     ) {
       toast({
         title: 'Erro',
-        description: 'Indique o produto, uma quantidade válida, a data e o município de entrega.',
+        description: 'Indica o produto, uma quantidade válida, a data e o município de entrega.',
         variant: 'destructive',
       });
       return;
@@ -1549,13 +1664,13 @@ const Profile = () => {
         toast({
           title: 'Pedido registado',
           description:
-            'A execução automática ainda não foi confirmada. Acompanhe o estado em Meus Pedidos.',
+            'A execução automática ainda não foi confirmada. Acompanha o estado em Meus pedidos.',
         });
       } else {
         toast({
           title: 'Pedido registado',
           description:
-            'A verificação automática foi solicitada. Acompanhe o estado do pedido em Meus Pedidos.',
+            'A verificação automática foi solicitada. Acompanha o estado do pedido em Meus pedidos.',
         });
       }
       setSourcingForm({
@@ -1604,39 +1719,6 @@ const Profile = () => {
     navigator.clipboard.writeText(agentCode);
     toast({ title: t('profile.codeCopied') });
   };
-
-  useEffect(() => {
-    if (!user?.id) return;
-    const userType = userProfile?.user_type;
-    const proposalFilter = userType === 'comprador'
-      ? `buyer_id=eq.${user.id}`
-      : userType === 'agricultor' || userType === 'agente'
-        ? `supplier_id=eq.${user.id}`
-        : null;
-    if (!proposalFilter) return;
-
-    const channel = supabase
-      .channel(`profile-freight-proposals-${user.id}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'freight_load_proposals', filter: proposalFilter },
-        () => {
-          if (userType === 'comprador') void fetchBuyerFreightQuotes();
-          if (userType === 'agricultor' || userType === 'agente')
-            void fetchSupplierFreightProposals();
-        }
-      )
-      .subscribe();
-
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [
-    user?.id,
-    userProfile?.user_type,
-    fetchBuyerFreightQuotes,
-    fetchSupplierFreightProposals,
-  ]);
 
   useEffect(() => {
     if (!user) {
@@ -1760,18 +1842,14 @@ const Profile = () => {
           expires_at: '',
           issuing_authority: '',
           verification_status: 'pending_review',
-          review_notes: '',
         });
-        setDriverLicenseDocuments({ frontPath: null, backPath: null });
-        setDriverLicenseFiles({ front: null, back: null });
-        setDriverLicenseSignedUrls({ front: null, back: null });
         return;
       }
       setDriverLicenseLoading(true);
       const { data, error } = await supabase
         .from('driver_licenses')
         .select(
-          'license_number, license_categories, issued_at, expires_at, issuing_authority, verification_status, front_document_path, back_document_path, review_notes'
+          'license_number, license_categories, issued_at, expires_at, issuing_authority, verification_status'
         )
         .eq('driver_id', user.id)
         .maybeSingle();
@@ -1790,16 +1868,7 @@ const Profile = () => {
           expires_at: data.expires_at || '',
           issuing_authority: data.issuing_authority || '',
           verification_status: data.verification_status || 'pending_review',
-          review_notes: data.review_notes || '',
         });
-        setDriverLicenseDocuments({ frontPath: data.front_document_path, backPath: data.back_document_path });
-        setDriverLicenseFiles({ front: null, back: null });
-        const storage = supabase.storage.from('driver-vehicle-documents');
-        const [frontUrlResult, backUrlResult] = await Promise.all([
-          data.front_document_path ? storage.createSignedUrl(data.front_document_path, 600) : Promise.resolve({ data: null, error: null }),
-          data.back_document_path ? storage.createSignedUrl(data.back_document_path, 600) : Promise.resolve({ data: null, error: null }),
-        ]);
-        setDriverLicenseSignedUrls({ front: frontUrlResult.data?.signedUrl ?? null, back: backUrlResult.data?.signedUrl ?? null });
       } else {
         setDriverLicenseData({
           license_number: '',
@@ -1808,11 +1877,7 @@ const Profile = () => {
           expires_at: '',
           issuing_authority: '',
           verification_status: 'pending_review',
-          review_notes: '',
         });
-        setDriverLicenseDocuments({ frontPath: null, backPath: null });
-        setDriverLicenseFiles({ front: null, back: null });
-        setDriverLicenseSignedUrls({ front: null, back: null });
       }
       setDriverLicenseLoading(false);
     };
@@ -1827,36 +1892,41 @@ const Profile = () => {
       requireAuth('editar o teu perfil');
       return;
     }
+    if (!profileData.full_name.trim()) {
+      toast({ title: 'Indica o teu nome.', variant: 'destructive' });
+      return;
+    }
     try {
       const categories = driverLicenseData.license_categories
         .split(',')
         .map((category) => category.trim().toUpperCase())
         .filter(Boolean);
-      const hasLicenseDraft = Boolean(
-        driverLicenseData.license_number.trim() || categories.length ||
-        driverLicenseData.issued_at || driverLicenseData.expires_at ||
-        driverLicenseData.issuing_authority.trim() || driverLicenseFiles.front ||
-        driverLicenseFiles.back
-      );
-      if (userProfile?.user_type === 'motorista' && hasLicenseDraft) {
-        if (!driverLicenseData.license_number.trim() || categories.length === 0 ||
-            !driverLicenseData.issued_at || !driverLicenseData.expires_at ||
-            !driverLicenseData.issuing_authority.trim() ||
-            ((!driverLicenseDocuments.frontPath && !driverLicenseFiles.front) ||
-             (!driverLicenseDocuments.backPath && !driverLicenseFiles.back))) {
-          toast({ title: 'A carta de condução deve ser gerida em Configurações.', description: 'Preencha todos os dados e carregue frente e verso na área própria.', variant: 'destructive' });
-          return;
-        }
-        if (driverLicenseData.expires_at <= driverLicenseData.issued_at) {
-          toast({ title: 'A validade da carta deve ser posterior à data de emissão.', variant: 'destructive' });
-          return;
-        }
+      if (
+        userProfile?.user_type === 'motorista' &&
+        (!driverLicenseData.license_number.trim() ||
+          categories.length === 0 ||
+          !driverLicenseData.issued_at ||
+          !driverLicenseData.expires_at ||
+          !driverLicenseData.issuing_authority.trim())
+      ) {
+        toast({ title: 'Preenche todos os dados da carta de condução.', variant: 'destructive' });
+        return;
+      }
+      if (
+        userProfile?.user_type === 'motorista' &&
+        driverLicenseData.expires_at <= driverLicenseData.issued_at
+      ) {
+        toast({
+          title: 'A validade da carta deve ser posterior à data de emissão.',
+          variant: 'destructive',
+        });
+        return;
       }
       const { error } = await supabase
         .from('users')
         .update({
-          full_name: profileData.full_name,
-          phone: profileData.phone,
+          full_name: profileData.full_name.trim(),
+          phone: profileData.phone.trim(),
           province_id: profileData.province_id,
           municipality_id: profileData.municipality_id,
           updated_at: new Date().toISOString(),
@@ -1864,87 +1934,22 @@ const Profile = () => {
         .eq('id', user.id);
       if (error) throw error;
 
-      if (userProfile?.user_type === 'motorista' && hasLicenseDraft) {
-        setDriverLicenseSaving(true);
-        const storage = supabase.storage.from('driver-vehicle-documents');
-        const uploadedPaths: string[] = [];
-        const extensionByMime: Record<string, string> = {
-          'application/pdf': 'pdf',
-          'image/jpeg': 'jpg',
-          'image/png': 'png',
-          'image/webp': 'webp',
-        };
-        const uploadSide = async (side: 'front' | 'back', file: File | null, existingPath: string | null) => {
-          if (!file) return existingPath;
-          const extension = extensionByMime[file.type];
-          if (!extension || file.size <= 0 || file.size > 10 * 1024 * 1024) {
-            throw new Error('DRIVER_LICENSE_DOCUMENT_TYPE_OR_SIZE_INVALID');
-          }
-          const path = `${user.id}/license/${side}-${crypto.randomUUID()}.${extension}`;
-          const { error: uploadError } = await storage.upload(path, file, {
-            contentType: file.type,
-            upsert: false,
-          });
-          if (uploadError) throw uploadError;
-          uploadedPaths.push(path);
-          return path;
-        };
-        try {
-          const frontPath = await uploadSide('front', driverLicenseFiles.front, driverLicenseDocuments.frontPath);
-          const backPath = await uploadSide('back', driverLicenseFiles.back, driverLicenseDocuments.backPath);
-          const { error: licenseError } = await supabase.from('driver_licenses').upsert(
-            {
-              driver_id: user.id,
-              license_number: driverLicenseData.license_number.trim(),
-              license_categories: [...new Set(categories)],
-              issued_at: driverLicenseData.issued_at,
-              expires_at: driverLicenseData.expires_at,
-              issuing_authority: driverLicenseData.issuing_authority.trim(),
-              front_document_path: frontPath,
-              back_document_path: backPath,
-            },
-            { onConflict: 'driver_id' }
-          );
-          if (licenseError) throw licenseError;
-          const { data: savedLicense, error: savedLicenseError } = await supabase
-            .from('driver_licenses')
-            .select('verification_status, review_notes')
-            .eq('driver_id', user.id)
-            .single();
-          if (savedLicenseError) {
-            toast({ title: 'Carta guardada; não foi possível actualizar o estado apresentado.', description: savedLicenseError.message, variant: 'destructive' });
-          } else {
-            setDriverLicenseData((current) => ({
-              ...current,
-              verification_status: savedLicense.verification_status,
-              review_notes: savedLicense.review_notes ?? '',
-            }));
-          }
-          const replacedPaths = [
-            driverLicenseFiles.front ? driverLicenseDocuments.frontPath : null,
-            driverLicenseFiles.back ? driverLicenseDocuments.backPath : null,
-          ].filter((path): path is string => Boolean(path));
-          if (replacedPaths.length) {
-            const { error: cleanupError } = await storage.remove(replacedPaths);
-            if (cleanupError) {
-              toast({ title: 'Carta guardada; um documento antigo não pôde ser limpo.', description: cleanupError.message, variant: 'destructive' });
-            }
-          }
-          const [frontUrlResult, backUrlResult] = await Promise.all([
-            frontPath ? storage.createSignedUrl(frontPath, 600) : Promise.resolve({ data: null, error: null }),
-            backPath ? storage.createSignedUrl(backPath, 600) : Promise.resolve({ data: null, error: null }),
-          ]);
-          setDriverLicenseDocuments({ frontPath, backPath });
-          setDriverLicenseSignedUrls({ front: frontUrlResult.data?.signedUrl ?? null, back: backUrlResult.data?.signedUrl ?? null });
-          setDriverLicenseFiles({ front: null, back: null });
-        } catch (licenseError) {
-          if (uploadedPaths.length) await storage.remove(uploadedPaths);
-          throw licenseError;
-        } finally {
-          setDriverLicenseSaving(false);
-        }
+      if (userProfile?.user_type === 'motorista') {
+        const { error: licenseError } = await supabase.from('driver_licenses').upsert(
+          {
+            driver_id: user.id,
+            license_number: driverLicenseData.license_number.trim(),
+            license_categories: [...new Set(categories)],
+            issued_at: driverLicenseData.issued_at,
+            expires_at: driverLicenseData.expires_at,
+            issuing_authority: driverLicenseData.issuing_authority.trim(),
+          },
+          { onConflict: 'driver_id' }
+        );
+        if (licenseError) throw licenseError;
       }
-      toast({ title: 'Perfil actualizado com sucesso.' });
+      toast({ title: 'Perfil atualizado.' });
+      await refreshProfile?.();
       setEditMode(false);
     } catch (error: any) {
       toast({ title: 'Erro', description: error.message, variant: 'destructive' });
@@ -1956,27 +1961,54 @@ const Profile = () => {
       requireAuth('alterar a tua foto de perfil');
       return;
     }
+    const input = event.target;
+    const file = input.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast({ title: 'Escolhe uma imagem (JPG, PNG ou WebP).', variant: 'destructive' });
+      input.value = '';
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast({
+        title: 'A imagem é grande demais',
+        description: 'Usa uma foto com menos de 5 MB.',
+        variant: 'destructive',
+      });
+      input.value = '';
+      return;
+    }
     try {
       setAvatarLoading(true);
-      const file = event.target.files?.[0];
-      if (!file) return;
-      const fileExt = file.name.split('.').pop();
+      const fileExt = (file.name.split('.').pop() || 'jpg').toLowerCase();
       const fileName = `${user.id}/avatar.${fileExt}`;
       const { error: uploadError } = await supabase.storage
         .from('avatars')
-        .upload(fileName, file, { upsert: true });
+        .upload(fileName, file, { upsert: true, contentType: file.type });
       if (uploadError) throw uploadError;
       const {
         data: { publicUrl },
       } = supabase.storage.from('avatars').getPublicUrl(fileName);
-      await supabase
+      const { error: updateError } = await supabase
         .from('users')
-        .update({ avatar_url: publicUrl, updated_at: new Date().toISOString() })
+        .update({
+          avatar_url: `${publicUrl}?v=${Date.now()}`,
+          updated_at: new Date().toISOString(),
+        })
         .eq('id', user.id);
+      if (updateError) throw updateError;
+      setAvatarFailed(false);
+      await refreshProfile?.();
+      toast({ title: 'Foto de perfil atualizada.' });
     } catch (error: any) {
-      toast({ title: 'Erro no upload', description: error.message, variant: 'destructive' });
+      toast({
+        title: 'Não foi possível enviar a foto',
+        description: error.message,
+        variant: 'destructive',
+      });
     } finally {
       setAvatarLoading(false);
+      input.value = '';
     }
   };
 
@@ -2059,7 +2091,7 @@ const Profile = () => {
         )
       );
       toast({
-        title: 'Produto actualizado',
+        title: 'Produto atualizado',
         description: 'As alterações foram guardadas com sucesso.',
       });
       setEditingProduct(null);
@@ -2086,7 +2118,7 @@ const Profile = () => {
       kind: 'delete-product',
       id: productId,
       title: 'Remover produto?',
-      description: `O produto “${product?.product_type || 'Produto'}” será marcado como removido no seu catálogo.`,
+      description: `O produto “${product?.product_type || 'Produto'}” será marcado como removido no teu catálogo.`,
     });
   };
 
@@ -2160,7 +2192,7 @@ const Profile = () => {
       kind: 'reject-order',
       id: orderId,
       title: 'Rejeitar pedido?',
-      description: `A pré-compra de ${order?.quantity?.toLocaleString?.('pt-AO') || '0'} kg será marcada como rejeitada. Esta ação não pode ser revertida pelo comprador.`,
+      description: `A pré-compra de ${order?.quantity?.toLocaleString?.('pt-AO') || '0'} kg será marcada como rejeitada. O comprador não pode reverter esta ação.`,
     });
   };
 
@@ -2195,7 +2227,7 @@ const Profile = () => {
       console.error('[AgriLink] Não foi possível abrir a conversa:', error);
       toast({
         title: 'Não foi possível abrir a conversa',
-        description: 'Verifique a ligação e tente novamente.',
+        description: 'Verifica a ligação e tenta novamente.',
         variant: 'destructive',
       });
     }
@@ -2212,24 +2244,44 @@ const Profile = () => {
       <div
         style={{
           minHeight: '100vh',
-          background: T.white,
+          background: T.canvas,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
         }}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
-          <div
-            style={{
-              width: 40,
-              height: 40,
-              borderRadius: '50%',
-              border: `2.5px solid ${T.gBorder}`,
-              borderTopColor: T.g500 ?? T.g600,
-              animation: 'ag-spin 0.8s linear infinite',
-            }}
-          />
-          <p style={{ fontSize: 13, color: T.faint, fontWeight: 500, fontFamily: FONT }}>
+        <style>{`
+          @keyframes ag-spin { to { transform: rotate(360deg) } }
+          @keyframes ag-breathe { 0%, 100% { transform: scale(1) } 50% { transform: scale(1.08) } }
+          @media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }
+        `}</style>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18 }}>
+          <div style={{ position: 'relative', width: 84, height: 84 }}>
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                borderRadius: '50%',
+                border: `4px solid ${T.g50}`,
+                borderTopColor: T.g600,
+                animation: 'ag-spin 0.9s linear infinite',
+              }}
+            />
+            <img
+              src={agrilinkLogo}
+              alt=""
+              aria-hidden="true"
+              style={{
+                position: 'absolute',
+                inset: 16,
+                width: 52,
+                height: 52,
+                objectFit: 'contain',
+                animation: 'ag-breathe 1.8s ease-in-out infinite',
+              }}
+            />
+          </div>
+          <p style={{ fontSize: 13, color: T.g700, fontWeight: 700, fontFamily: FONT }}>
             {t('profile.loadingProfile')}
           </p>
         </div>
@@ -2241,12 +2293,23 @@ const Profile = () => {
   const isComprador = userProfile?.user_type === 'comprador';
   const isAgente = userProfile?.user_type === 'agente';
   const isAgricultor = userProfile?.user_type === 'agricultor';
+  const isMotorista = userProfile?.user_type === 'motorista';
 
   const tabs = [
     {
       id: 'products',
-      label: isComprador ? t('profile.myFichas') : t('profile.myProducts'),
-      icon: isComprador ? <ClipboardList size={15} /> : <Package size={15} />,
+      label: isComprador
+        ? t('profile.myFichas')
+        : isMotorista
+          ? 'Meu histórico de transporte'
+          : t('profile.myProducts'),
+      icon: isComprador ? (
+        <ClipboardList size={15} />
+      ) : isMotorista ? (
+        <Truck size={15} />
+      ) : (
+        <Package size={15} />
+      ),
     },
     ...(isComprador
       ? [
@@ -2288,7 +2351,9 @@ const Profile = () => {
     ? 'Acompanha as tuas pré-compras, pedidos de sourcing e fichas.'
     : isAgente
       ? 'Gere as tuas publicações, os pedidos recebidos e as indicações.'
-      : 'Gere as tuas publicações e os pedidos que recebes.';
+      : isMotorista
+        ? 'Consulta as cargas que aceitaste e o teu histórico de transporte.'
+        : 'Gere as tuas publicações e os pedidos que recebes.';
   const quickAction = isComprador
     ? {
         label: 'Minhas compras',
@@ -2296,12 +2361,14 @@ const Profile = () => {
         to: '/minhas-compras',
         guard: 'ver as tuas compras',
       }
-    : {
-        label: 'Publicar produto',
-        icon: <Plus size={14} />,
-        to: '/publicar-produto',
-        guard: 'publicar um produto',
-      };
+    : isAgricultor
+      ? {
+          label: 'Publicar produto',
+          icon: <Plus size={14} />,
+          to: '/publicar-produto',
+          guard: 'publicar um produto',
+        }
+      : null;
 
   const statItems = isAgente
     ? [
@@ -2313,7 +2380,7 @@ const Profile = () => {
         {
           value: profileLoadErrors.agentStats ? '—' : agentStats?.totalPoints || 0,
           label: t('profile.pointsEarned'),
-          color: T.gold,
+          color: AMBER_TEXT,
         },
       ]
     : isComprador
@@ -2331,7 +2398,7 @@ const Profile = () => {
           {
             value: profileLoadErrors.buyerStats ? '—' : buyerStats.favoriteProducts,
             label: t('profile.favoriteProducts'),
-            color: T.gold,
+            color: AMBER_TEXT,
           },
         ]
       : [
@@ -2348,7 +2415,7 @@ const Profile = () => {
           {
             value: profileLoadErrors.products ? '—' : totalLikes,
             label: t('profile.likes'),
-            color: T.gold,
+            color: AMBER_TEXT,
           },
         ];
 
@@ -2362,13 +2429,13 @@ const Profile = () => {
         WebkitFontSmoothing: 'antialiased',
       }}
     >
-      {/* ═══ HEADER ═══════════════════════════════════════════════════════════ */}
+      {/* ═══ BARRA DE NAVEGAÇÃO ═══════════════════════════════════════════════ */}
       <header
         style={{
           position: 'sticky',
           top: 0,
           zIndex: 30,
-          background: T.canvas,
+          background: T.white,
         }}
       >
         <div
@@ -2388,6 +2455,7 @@ const Profile = () => {
               type="button"
               aria-label="Voltar"
               title="Voltar"
+              className="ag-btn"
               onClick={() => navigate('/app')}
               style={{
                 display: 'flex',
@@ -2395,10 +2463,11 @@ const Profile = () => {
                 height: 44,
                 alignItems: 'center',
                 justifyContent: 'center',
-                border: `1px solid ${T.rule}`,
+                border: 0,
+                boxShadow: 'none',
                 borderRadius: R.md,
-                background: T.white,
-                color: T.g600,
+                background: T.g50,
+                color: T.g900,
                 cursor: 'pointer',
               }}
             >
@@ -2408,7 +2477,7 @@ const Profile = () => {
               style={{
                 fontFamily: FONT,
                 fontSize: 17,
-                fontWeight: 700,
+                fontWeight: 800,
                 color: T.ink,
                 margin: 0,
                 letterSpacing: '-0.01em',
@@ -2418,21 +2487,33 @@ const Profile = () => {
             </h1>
           </div>
           <div className="ag-profile-actions" style={{ display: 'flex', gap: 8 }}>
-            <Btn variant="outline" size="sm" onClick={() => navigate('/contratos')}>
+            <Btn variant="secondary" size="sm" onClick={() => navigate('/contratos')}>
               <FileSignature size={14} /> <span className="hidden sm:inline">Contratos</span>
             </Btn>
             {user && !isGuest ? (
               <>
-                <Btn variant="outline" size="sm" onClick={() => setSettingsOpen(true)}>
+                {userProfile?.user_type === 'motorista' && (
+                  <Btn
+                    variant="secondary"
+                    size="sm"
+                    ariaLabel="Abrir os meus documentos e informações do veículo"
+                    title="Documentos e veículo"
+                    onClick={() => navigate('/configuracoes')}
+                  >
+                    <ClipboardList size={14} />{' '}
+                    <span className="hidden sm:inline">Documentos e veículo</span>
+                  </Btn>
+                )}
+                <Btn variant="secondary" size="sm" onClick={() => setSettingsOpen(true)}>
                   <Settings size={14} />{' '}
                   <span className="hidden sm:inline">{t('profile.settings')}</span>
                 </Btn>
-                <Btn variant="danger" size="sm" onClick={() => logout()}>
+                <Btn variant="secondary" size="sm" onClick={() => logout()}>
                   <LogOut size={14} /> <span className="hidden sm:inline">Sair</span>
                 </Btn>
               </>
             ) : (
-              <Btn variant="primary" size="sm" onClick={() => navigate('/login')}>
+              <Btn variant="secondary" size="sm" onClick={() => navigate('/login')}>
                 <LogIn size={14} /> <span className="hidden sm:inline">Entrar</span>
               </Btn>
             )}
@@ -2443,21 +2524,33 @@ const Profile = () => {
       {Object.keys(profileLoadErrors).length > 0 && (
         <div
           role="alert"
-          className="mx-auto mt-4 flex w-full max-w-6xl flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"
+          style={{
+            maxWidth: 1160,
+            margin: '16px auto 0',
+            padding: 16,
+            borderRadius: R.md,
+            background: AMBER_SOFT,
+            color: AMBER_TEXT,
+            fontSize: 14,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 12,
+          }}
         >
           <div>
-            <p className="font-semibold">
-              Algumas informações do perfil não puderam ser actualizadas.
+            <p style={{ margin: 0, fontWeight: 700 }}>
+              Algumas informações do perfil não puderam ser atualizadas.
             </p>
-            <ul className="mt-2 list-disc space-y-1 pl-5">
+            <ul style={{ margin: '8px 0 0', paddingLeft: 20, display: 'grid', gap: 4 }}>
               {Object.values(profileLoadErrors).map((message) => (
                 <li key={message}>{message}</li>
               ))}
             </ul>
           </div>
-          <button
-            type="button"
-            className="self-start rounded-lg border border-amber-300 bg-white px-3 py-2 font-semibold hover:bg-amber-100"
+          <Btn
+            variant="outline"
+            size="sm"
+            style={{ alignSelf: 'flex-start', background: T.white }}
             onClick={() => {
               void fetchUserProducts();
               void fetchFichasRecebimento();
@@ -2467,51 +2560,37 @@ const Profile = () => {
               void fetchBuyerStats();
               void fetchBuyerPreOrders();
               void fetchBuyerFreightQuotes();
+              void fetchDriverTransportHistory();
             }}
           >
             Tentar novamente
-          </button>
+          </Btn>
         </div>
       )}
 
       <div style={{ maxWidth: 1200, margin: '0 auto', padding: '28px 20px' }} className="ag-layout">
         {/* ══ LEFT COLUMN ══════════════════════════════════════════════════════ */}
         <div className="ag-side">
-          {/* Cartão de perfil organizado em quatro áreas de informação. */}
+          {/* Cartão de perfil: cabeçalho verde animado + foto centrada. */}
           <div className="ag-card" style={{ animation: `ag-fade-up 0.5s ${EASE} both` }}>
             {!editMode ? (
               <>
-                <div className="ag-profile-cover" aria-hidden="true" />
+                <div className="ag-profile-cover" aria-hidden="true"></div>
                 <div className="ag-profile-head">
-                  <div style={{ position: 'relative', flexShrink: 0 }}>
-                    <div
-                      style={{
-                        width: 72,
-                        height: 72,
-                        borderRadius: '50%',
-                        border: `2px solid ${roleAccent}33`,
-                        boxShadow: `0 0 0 4px ${T.white}`,
-                        background: roleAccent,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        overflow: 'hidden',
-                      }}
-                    >
-                      {profileAvatarUrl ? (
+                  <div className="ag-avatar-wrap">
+                    <div className="ag-avatar" style={{ background: roleAccent }}>
+                      {profileAvatarUrl && !avatarFailed ? (
                         <img
                           src={profileAvatarUrl}
                           alt={profileDisplayName}
                           style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                          onError={(e) => {
-                            (e.currentTarget as HTMLImageElement).style.display = 'none';
-                          }}
+                          onError={() => setAvatarFailed(true)}
                         />
                       ) : (
                         <span
                           style={{
                             fontFamily: FONT,
-                            fontSize: 26,
+                            fontSize: 38,
                             fontWeight: 800,
                             color: T.white,
                           }}
@@ -2526,13 +2605,13 @@ const Profile = () => {
                       title="Alterar foto de perfil"
                       style={{
                         position: 'absolute',
-                        bottom: -2,
-                        right: -2,
-                        width: 26,
-                        height: 26,
+                        bottom: 2,
+                        right: 2,
+                        width: 34,
+                        height: 34,
                         borderRadius: '50%',
-                        background: T.white,
-                        border: `1px solid ${T.rule}`,
+                        background: T.g600,
+                        outline: `3px solid ${T.white}`,
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -2543,16 +2622,16 @@ const Profile = () => {
                       {avatarLoading ? (
                         <div
                           style={{
-                            width: 11,
-                            height: 11,
+                            width: 13,
+                            height: 13,
                             borderRadius: '50%',
-                            border: `1.5px solid ${roleAccent}`,
+                            border: `2px solid ${T.white}`,
                             borderTopColor: 'transparent',
                             animation: 'ag-spin 0.8s linear infinite',
                           }}
                         />
                       ) : (
-                        <Camera size={12} color={roleAccent} strokeWidth={1.75} />
+                        <Camera size={14} color={T.white} strokeWidth={2} />
                       )}
                     </label>
                     <input
@@ -2564,11 +2643,18 @@ const Profile = () => {
                     />
                   </div>
                   <div style={{ minWidth: 0, width: '100%' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 6,
+                      }}
+                    >
                       <h2
                         style={{
                           fontFamily: FONT,
-                          fontSize: 21,
+                          fontSize: 23,
                           fontWeight: 800,
                           color: T.ink,
                           margin: 0,
@@ -2582,60 +2668,99 @@ const Profile = () => {
                       </h2>
                       {(userProfile as any)?.verified && (
                         <BadgeCheck
-                          size={16}
+                          className="ag-badge-pop"
+                          size={18}
                           color={roleAccent}
-                          strokeWidth={2}
+                          strokeWidth={2.25}
                           aria-label="Perfil verificado"
                         />
                       )}
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
-                      <span
-                        style={{
-                          width: 6,
-                          height: 6,
-                          borderRadius: '50%',
-                          background: roleAccent,
-                          flexShrink: 0,
-                        }}
-                      />
-                      <span style={{ fontSize: 13, color: T.muted, fontWeight: 600 }}>
+                    <div className="ag-role-row">
+                      <span className="ag-role">
+                        <span className="ag-role-dot" aria-hidden="true" />
                         {profileRoleLabel}
                       </span>
+                      <span className="ag-code">Rede AgriLink · #{memberCode}</span>
                     </div>
-                    <span
-                      style={{
-                        display: 'block',
-                        marginTop: 6,
-                        fontSize: 10.5,
-                        color: T.faint,
-                        fontWeight: 700,
-                      }}
-                    >
-                      Rede AgriLink · #{memberCode}
-                    </span>
                   </div>
                 </div>
                 <div className="ag-profile-info">
                   <InfoRow
-                    icon={<Mail size={14} strokeWidth={1.6} />}
+                    icon={<Mail size={15} strokeWidth={1.8} />}
                     label={t('profile.email')}
                     value={profileData.email}
                   />
                   <InfoRow
-                    icon={<Phone size={14} strokeWidth={1.6} />}
+                    icon={<Phone size={15} strokeWidth={1.8} />}
                     label={t('profile.phone')}
                     value={profileData.phone}
                   />
                   <InfoRow
-                    icon={<MapPin size={14} strokeWidth={1.6} />}
+                    icon={<MapPin size={15} strokeWidth={1.8} />}
                     label="Localização"
                     value={locationLabel}
                   />
                 </div>
+                {user?.id === userProfile?.id && userProfile?.user_type === 'motorista' && (
+                  <div
+                    style={{
+                      margin: '0 18px 16px',
+                      padding: '14px',
+                      border: 0,
+                      boxShadow: 'none',
+                      borderRadius: R.md,
+                      background: T.subtle,
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        marginBottom: 10,
+                      }}
+                    >
+                      <strong style={{ fontSize: 13, color: T.ink }}>Carta de condução</strong>
+                      <StatusPill status={driverLicenseData.verification_status} />
+                    </div>
+                    {driverLicenseLoading ? (
+                      <p style={{ fontSize: 12, color: T.muted }}>A carregar os dados da carta…</p>
+                    ) : (
+                      <>
+                        <InfoRow
+                          icon={<FileSignature size={14} />}
+                          label="Número da carta"
+                          value={driverLicenseData.license_number}
+                        />
+                        <InfoRow
+                          icon={<BadgeCheck size={14} />}
+                          label="Categorias"
+                          value={driverLicenseData.license_categories}
+                        />
+                        <InfoRow
+                          icon={<Calendar size={14} />}
+                          label="Data de emissão"
+                          value={driverLicenseData.issued_at}
+                        />
+                        <InfoRow
+                          icon={<Calendar size={14} />}
+                          label="Validade"
+                          value={driverLicenseData.expires_at}
+                        />
+                        <InfoRow
+                          icon={<FileSignature size={14} />}
+                          label="Entidade emissora"
+                          value={driverLicenseData.issuing_authority}
+                        />
+                      </>
+                    )}
+                  </div>
+                )}
                 <div className="ag-profile-foot">
                   <Btn
-                    variant="secondary"
+                    variant="primary"
                     onClick={() => guardAction('editar o teu perfil', () => setEditMode(true))}
                     style={{ gridColumn: '1 / -1' }}
                   >
@@ -2669,11 +2794,96 @@ const Profile = () => {
                   label={t('profile.email')}
                   type="email"
                   value={profileData.email}
-                  onChange={(e: any) => setProfileData((p) => ({ ...p, email: e.target.value }))}
+                  onChange={() => undefined}
+                  disabled
+                  hint="O email é o teu acesso à conta e não se altera aqui."
                 />
+                {userProfile?.user_type === 'motorista' && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 10,
+                      padding: 14,
+                      border: 0,
+                      boxShadow: 'none',
+                      borderRadius: R.md,
+                      background: T.subtle,
+                    }}
+                  >
+                    <div>
+                      <strong style={{ display: 'block', fontSize: 13, color: T.ink }}>
+                        Carta de condução
+                      </strong>
+                      <span style={{ fontSize: 12, color: T.muted }}>
+                        Estes dados ficam guardados nas tuas informações pessoais e são privados.
+                      </span>
+                    </div>
+                    <Input
+                      label="Número da carta"
+                      value={driverLicenseData.license_number}
+                      onChange={(e: any) =>
+                        setDriverLicenseData((p) => ({ ...p, license_number: e.target.value }))
+                      }
+                      required
+                    />
+                    <Input
+                      label="Categorias (separadas por vírgula)"
+                      value={driverLicenseData.license_categories}
+                      onChange={(e: any) =>
+                        setDriverLicenseData((p) => ({ ...p, license_categories: e.target.value }))
+                      }
+                      placeholder="Ex.: A, B, C"
+                      required
+                    />
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+                        gap: 8,
+                      }}
+                    >
+                      <Input
+                        label="Data de emissão"
+                        type="date"
+                        value={driverLicenseData.issued_at}
+                        onChange={(e: any) =>
+                          setDriverLicenseData((p) => ({ ...p, issued_at: e.target.value }))
+                        }
+                        required
+                      />
+                      <Input
+                        label="Data de validade"
+                        type="date"
+                        value={driverLicenseData.expires_at}
+                        onChange={(e: any) =>
+                          setDriverLicenseData((p) => ({ ...p, expires_at: e.target.value }))
+                        }
+                        required
+                      />
+                    </div>
+                    <Input
+                      label="Entidade emissora"
+                      value={driverLicenseData.issuing_authority}
+                      onChange={(e: any) =>
+                        setDriverLicenseData((p) => ({ ...p, issuing_authority: e.target.value }))
+                      }
+                      placeholder="Ex.: Direção de Trânsito e Segurança Rodoviária"
+                      required
+                    />
+                    <span style={{ fontSize: 12, color: T.muted }}>
+                      Estado:{' '}
+                      {driverLicenseData.verification_status === 'approved'
+                        ? 'Verificada'
+                        : driverLicenseData.verification_status === 'rejected'
+                          ? 'Requer correção'
+                          : 'Pendente de verificação'}
+                    </span>
+                  </div>
+                )}
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <Btn variant="primary" onClick={updateProfile} disabled={driverLicenseSaving} style={{ flex: 1 }}>
-                    {driverLicenseSaving ? 'A carregar documentos…' : t('common.save')}
+                  <Btn variant="primary" onClick={updateProfile} style={{ flex: 1 }}>
+                    {t('common.save')}
                   </Btn>
                   <Btn variant="outline" onClick={() => setEditMode(false)} style={{ flex: 1 }}>
                     {t('common.cancel')}
@@ -2698,25 +2908,33 @@ const Profile = () => {
 
           {isAgente && (userProfile as any)?.agent_code && (
             <div
+              className="ag-code-card"
               style={{
-                padding: '14px 16px',
+                padding: '16px 18px',
                 borderRadius: R.md,
-                background: T.g50,
-                border: `1px solid ${T.gBorder}`,
+                background: GREEN_HERO,
+                border: 0,
                 animation: `ag-fade-up 0.5s ${EASE} 0.1s both`,
               }}
             >
-              <p style={{ fontSize: 11.5, color: T.muted, fontWeight: 600, margin: 0 }}>
+              <p
+                style={{
+                  fontSize: 12.5,
+                  color: 'rgba(255,255,255,0.85)',
+                  fontWeight: 600,
+                  margin: 0,
+                }}
+              >
                 {t('profile.agentCode')}
               </p>
               <p
                 style={{
                   fontFamily: "'JetBrains Mono', ui-monospace, monospace",
-                  fontSize: 20,
+                  fontSize: 22,
                   fontWeight: 800,
-                  color: roleAccent,
-                  letterSpacing: '0.05em',
-                  margin: '2px 0 0',
+                  color: T.white,
+                  letterSpacing: '0.06em',
+                  margin: '4px 0 0',
                 }}
               >
                 {(userProfile as any).agent_code}
@@ -2727,28 +2945,25 @@ const Profile = () => {
 
         {/* ══ RIGHT COLUMN ═════════════════════════════════════════════════════ */}
         <div style={{ animation: `ag-fade-up 0.5s ${EASE} 0.1s both`, minWidth: 0 }}>
-          <div className="ag-page-head">
-            <div style={{ minWidth: 0 }}>
+          <div className="ag-hero">
+            <div style={{ minWidth: 0, position: 'relative' }}>
+              <span className="ag-hero-kicker">{profileRoleLabel}</span>
               <h2 className="ag-page-title">
                 {firstName ? `Olá, ${firstName}` : t('profile.title')}
               </h2>
               <p className="ag-page-sub">{pageSubtitle}</p>
             </div>
-            <Btn
-              variant="primary"
-              onClick={() => guardAction(quickAction.guard, () => navigate(quickAction.to))}
-            >
-              {quickAction.icon} {quickAction.label}
-            </Btn>
+            {quickAction && (
+              <div style={{ position: 'relative' }}>
+                <Btn
+                  variant="white"
+                  onClick={() => guardAction(quickAction.guard, () => navigate(quickAction.to))}
+                >
+                  {quickAction.icon} {quickAction.label}
+                </Btn>
+              </div>
+            )}
           </div>
-
-          {user && !isGuest && user.id === userProfile?.id && (
-            <div className="mb-5 flex justify-end">
-              <button type="button" onClick={() => navigate('/configuracoes')} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-border px-4 text-sm font-semibold hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                <Settings size={16} /> Configurações da conta
-              </button>
-            </div>
-          )}
 
           {/* Separadores */}
           <div role="tablist" className="ag-tabs">
@@ -2770,12 +2985,26 @@ const Profile = () => {
             {activeTab === 'products' && (
               <>
                 <SectionHead
-                  title={isComprador ? t('profile.myFichas') : t('profile.myProducts')}
-                  count={isComprador ? fichasRecebimento.length : userProducts.length}
+                  title={
+                    isComprador
+                      ? t('profile.myFichas')
+                      : isMotorista
+                        ? 'Meu histórico de transporte'
+                        : t('profile.myProducts')
+                  }
+                  count={
+                    isComprador
+                      ? fichasRecebimento.length
+                      : isMotorista
+                        ? driverTransportHistory.length
+                        : userProducts.length
+                  }
                   sub={
                     isComprador
                       ? 'Fichas de recebimento que criaste.'
-                      : 'Produtos publicados no teu catálogo.'
+                      : isMotorista
+                        ? 'Cargas que aceitaste e transportes concluídos ou cancelados.'
+                        : 'Produtos publicados no teu catálogo.'
                   }
                 />
                 {isComprador ? (
@@ -2819,11 +3048,101 @@ const Profile = () => {
                     )}
                     empty={
                       <EmptyState
-                        icon={<ClipboardList size={26} color={T.faint} />}
+                        icon={<ClipboardList size={28} color={T.g600} />}
                         message={t('profile.noFichasCreated')}
                       />
                     }
                   />
+                ) : isMotorista ? (
+                  driverTransportLoading ? (
+                    <p role="status" style={{ padding: 18, color: T.muted }}>
+                      A carregar o histórico de transporte…
+                    </p>
+                  ) : profileLoadErrors.driverTransportHistory ? (
+                    <div
+                      role="alert"
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 12,
+                        padding: 16,
+                        borderRadius: R.md,
+                        background: AMBER_SOFT,
+                        color: AMBER_TEXT,
+                      }}
+                    >
+                      <span>Não foi possível carregar o histórico. Tenta novamente.</span>
+                      <Btn
+                        variant="outline"
+                        size="sm"
+                        style={{ background: T.white, flexShrink: 0 }}
+                        onClick={() => void fetchDriverTransportHistory()}
+                      >
+                        Tentar novamente
+                      </Btn>
+                    </div>
+                  ) : (
+                    <DriverTransportHistoryTable
+                      columns={[
+                        {
+                          key: 'cargo',
+                          label: 'Carga',
+                          render: (load) => (
+                            <div style={{ display: 'grid', gap: 3 }}>
+                              <span style={{ fontWeight: 700, color: T.ink }}>
+                                {load.product_name}
+                              </span>
+                              <span style={{ fontSize: 12, color: T.muted }}>
+                                {load.weight_kg.toLocaleString()} kg
+                              </span>
+                            </div>
+                          ),
+                        },
+                        {
+                          key: 'rota',
+                          label: 'Rota',
+                          render: (load) => `${load.origin_label} → ${load.destination_label}`,
+                        },
+                        {
+                          key: 'data',
+                          label: 'Data',
+                          render: (load) => formatDate(load.accepted_at || load.pickup_date),
+                        },
+                        {
+                          key: 'distancia',
+                          label: 'Distância',
+                          align: 'right',
+                          render: (load) =>
+                            load.route_distance_km === null
+                              ? '—'
+                              : `${load.route_distance_km.toLocaleString()} km`,
+                        },
+                        {
+                          key: 'preco',
+                          label: 'Valor',
+                          align: 'right',
+                          render: (load) =>
+                            load.offered_price === null
+                              ? '—'
+                              : `${load.offered_price.toLocaleString()} ${load.currency}`,
+                        },
+                        {
+                          key: 'estado',
+                          label: 'Estado',
+                          render: (load) => <StatusPill status={load.status} />,
+                        },
+                      ]}
+                      rows={driverTransportHistory}
+                      keyField={(load) => load.id}
+                      empty={
+                        <EmptyState
+                          icon={<Truck size={28} color={T.g600} />}
+                          message="Ainda não tens cargas no teu histórico de transporte."
+                        />
+                      }
+                    />
+                  )
                 ) : (
                   <ProductTable
                     columns={[
@@ -2886,11 +3205,7 @@ const Profile = () => {
                     rows={userProducts}
                     keyField={(r) => r.id}
                     accent={(r) =>
-                      r.status === 'active'
-                        ? (T.g500 ?? T.g600)
-                        : r.status === 'inactive'
-                          ? T.goldL
-                          : '#EF4444'
+                      r.status === 'active' ? G500 : r.status === 'inactive' ? AMBER : TOMATO
                     }
                     actions={(r) => (
                       <>
@@ -2916,7 +3231,7 @@ const Profile = () => {
                     )}
                     empty={
                       <EmptyState
-                        icon={<Package size={26} color={T.faint} />}
+                        icon={<Package size={28} color={T.g600} />}
                         message={t('profile.noProductsPublished')}
                       />
                     }
@@ -2966,7 +3281,8 @@ const Profile = () => {
                     style={{
                       background: T.white,
                       borderRadius: R.md,
-                      border: `1px solid ${T.rule}`,
+                      border: 0,
+                      boxShadow: 'none',
                       padding: 20,
                       display: 'flex',
                       flexDirection: 'column',
@@ -2977,10 +3293,9 @@ const Profile = () => {
                     <div
                       style={{
                         display: 'grid',
-                        gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
                         gap: 14,
                       }}
-                      className="sm:grid-cols-2"
                     >
                       <label
                         style={{
@@ -2994,6 +3309,7 @@ const Profile = () => {
                       >
                         Produto agrícola *
                         <select
+                          className="ag-input"
                           value={sourcingForm.product_name}
                           onChange={(e) =>
                             setSourcingForm((p) => ({ ...p, product_name: e.target.value }))
@@ -3001,16 +3317,17 @@ const Profile = () => {
                           required
                           style={{
                             width: '100%',
-                            minHeight: 42,
+                            minHeight: 44,
                             padding: '10px 12px',
                             borderRadius: R.md,
-                            border: `1px solid ${T.rule}`,
-                            background: T.white,
+                            border: 0,
+                            boxShadow: 'none',
+                            background: T.subtle,
                             color: T.ink,
                             font: 'inherit',
                           }}
                         >
-                          <option value="">Seleccionar produto</option>
+                          <option value="">Selecionar produto</option>
                           {SOURCING_AGRICULTURAL_PRODUCTS.map((product) => (
                             <option key={product} value={product}>
                               {product}
@@ -3034,10 +3351,9 @@ const Profile = () => {
                     <div
                       style={{
                         display: 'grid',
-                        gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
                         gap: 14,
                       }}
-                      className="sm:grid-cols-2"
                     >
                       <label
                         style={{
@@ -3051,16 +3367,18 @@ const Profile = () => {
                       >
                         Unidade de medida *
                         <select
+                          className="ag-input"
                           value={sourcingForm.unit}
                           onChange={(e) => setSourcingForm((p) => ({ ...p, unit: e.target.value }))}
                           required
                           style={{
                             width: '100%',
-                            minHeight: 42,
+                            minHeight: 44,
                             padding: '10px 12px',
                             borderRadius: R.md,
-                            border: `1px solid ${T.rule}`,
-                            background: T.white,
+                            border: 0,
+                            boxShadow: 'none',
+                            background: T.subtle,
                             color: T.ink,
                             font: 'inherit',
                           }}
@@ -3085,10 +3403,9 @@ const Profile = () => {
                     <div
                       style={{
                         display: 'grid',
-                        gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
                         gap: 14,
                       }}
-                      className="sm:grid-cols-2"
                     >
                       <label
                         style={{
@@ -3102,6 +3419,7 @@ const Profile = () => {
                       >
                         Província de entrega *
                         <select
+                          className="ag-input"
                           value={sourcingForm.delivery_province_id}
                           onChange={(e) =>
                             setSourcingForm((p) => ({
@@ -3113,16 +3431,17 @@ const Profile = () => {
                           required
                           style={{
                             width: '100%',
-                            minHeight: 42,
+                            minHeight: 44,
                             padding: '10px 12px',
                             borderRadius: R.md,
-                            border: `1px solid ${T.rule}`,
-                            background: T.white,
+                            border: 0,
+                            boxShadow: 'none',
+                            background: T.subtle,
                             color: T.ink,
                             font: 'inherit',
                           }}
                         >
-                          <option value="">Seleccionar província</option>
+                          <option value="">Selecionar província</option>
                           {angolaProvinces.map((province) => (
                             <option key={province.id} value={province.id}>
                               {province.name}
@@ -3142,6 +3461,7 @@ const Profile = () => {
                       >
                         Município de entrega *
                         <select
+                          className="ag-input"
                           value={sourcingForm.delivery_municipality_id}
                           onChange={(e) =>
                             setSourcingForm((p) => ({
@@ -3153,17 +3473,18 @@ const Profile = () => {
                           disabled={!sourcingForm.delivery_province_id}
                           style={{
                             width: '100%',
-                            minHeight: 42,
+                            minHeight: 44,
                             padding: '10px 12px',
                             borderRadius: R.md,
-                            border: `1px solid ${T.rule}`,
-                            background: T.white,
+                            border: 0,
+                            boxShadow: 'none',
+                            background: T.subtle,
                             color: T.ink,
                             font: 'inherit',
                             opacity: sourcingForm.delivery_province_id ? 1 : 0.55,
                           }}
                         >
-                          <option value="">Seleccionar município</option>
+                          <option value="">Selecionar município</option>
                           {angolaProvinces
                             .find((province) => province.id === sourcingForm.delivery_province_id)
                             ?.municipalities.map((municipality) => (
@@ -3224,7 +3545,7 @@ const Profile = () => {
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                           <span style={{ fontWeight: 700, color: T.ink }}>{r.product_name}</span>
                           {r.quality_specification && (
-                            <span style={{ fontSize: 11, color: T.faint }}>
+                            <span style={{ fontSize: 12, color: T.faint }}>
                               {r.quality_specification}
                             </span>
                           )}
@@ -3278,7 +3599,7 @@ const Profile = () => {
                   keyField={(r) => r.id}
                   empty={
                     <EmptyState
-                      icon={<Search size={26} color={T.faint} />}
+                      icon={<Search size={28} color={T.g600} />}
                       message={t('sourcing.noRequests')}
                     />
                   }
@@ -3288,7 +3609,8 @@ const Profile = () => {
                   style={{
                     background: T.white,
                     borderRadius: R.md,
-                    border: `1px solid ${T.rule}`,
+                    border: 0,
+                    boxShadow: 'none',
                     padding: 18,
                     display: 'flex',
                     flexDirection: 'column',
@@ -3307,7 +3629,7 @@ const Profile = () => {
                     >
                       Cotações confirmadas pela AgriLink
                     </h4>
-                    <p style={{ fontSize: 11, color: T.faint, marginTop: 4 }}>
+                    <p style={{ fontSize: 12, color: T.faint, marginTop: 4 }}>
                       Só aparecem aqui disponibilidades verificadas pela equipa. Contactos directos
                       do fornecedor permanecem protegidos durante a fase de pesquisa.
                     </p>
@@ -3316,8 +3638,8 @@ const Profile = () => {
                     <p style={{ fontSize: 12, color: T.faint }}>A carregar cotações confirmadas…</p>
                   ) : sourcingQuotes.length === 0 ? (
                     <p style={{ fontSize: 12, color: T.faint }}>
-                      Ainda não existem cotações confirmadas para os seus pedidos. A equipa irá
-                      actualizar esta área quando validar uma disponibilidade.
+                      Ainda não existem cotações confirmadas para os teus pedidos. A equipa irá
+                      atualizar esta área quando validar uma disponibilidade.
                     </p>
                   ) : (
                     sourcingQuotes.map((quote) => {
@@ -3327,10 +3649,13 @@ const Profile = () => {
                       return (
                         <div
                           key={quote.id}
+                          className="ag-lift"
                           style={{
-                            border: `1px solid ${T.rule}`,
+                            border: 0,
+                            boxShadow: 'none',
                             borderRadius: R.md,
                             padding: 13,
+                            background: T.canvas,
                             display: 'flex',
                             flexDirection: 'column',
                             gap: 7,
@@ -3358,7 +3683,7 @@ const Profile = () => {
                             }}
                           >
                             <div>
-                              <div style={{ fontSize: 10, color: T.faint }}>
+                              <div style={{ fontSize: 12, color: T.faint }}>
                                 Quantidade disponível
                               </div>
                               <div style={{ fontSize: 13, fontWeight: 700, color: T.ink }}>
@@ -3368,7 +3693,7 @@ const Profile = () => {
                               </div>
                             </div>
                             <div>
-                              <div style={{ fontSize: 10, color: T.faint }}>Preço por unidade</div>
+                              <div style={{ fontSize: 12, color: T.faint }}>Preço por unidade</div>
                               <div style={{ fontSize: 13, fontWeight: 700, color: T.g600 }}>
                                 {quote.unit_price === null
                                   ? 'A confirmar'
@@ -3376,7 +3701,7 @@ const Profile = () => {
                               </div>
                             </div>
                             <div>
-                              <div style={{ fontSize: 10, color: T.faint }}>Entrega prevista</div>
+                              <div style={{ fontSize: 12, color: T.faint }}>Entrega prevista</div>
                               <div style={{ fontSize: 12, color: T.mid }}>
                                 {quote.expected_delivery_date
                                   ? new Date(quote.expected_delivery_date).toLocaleDateString(
@@ -3386,7 +3711,7 @@ const Profile = () => {
                               </div>
                             </div>
                             <div>
-                              <div style={{ fontSize: 10, color: T.faint }}>Válida até</div>
+                              <div style={{ fontSize: 12, color: T.faint }}>Válida até</div>
                               <div style={{ fontSize: 12, color: T.mid }}>
                                 {quote.valid_until
                                   ? new Date(quote.valid_until).toLocaleDateString('pt-AO')
@@ -3411,6 +3736,7 @@ const Profile = () => {
             {activeTab === 'orders' && isComprador && (
               <>
                 <section
+                  className="ag-lift"
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -3420,7 +3746,8 @@ const Profile = () => {
                     padding: 16,
                     marginBottom: 14,
                     background: T.white,
-                    border: `1px solid ${T.rule}`,
+                    border: 0,
+                    boxShadow: 'none',
                     borderRadius: R.md,
                   }}
                 >
@@ -3483,7 +3810,9 @@ const Profile = () => {
                         const freightQuote = buyerFreightQuotes.find(
                           (quote) => quote.pre_order_id === r.id
                         );
-                        const freightAgreed = freightQuote?.status === 'approved';
+                        const freightAgreed =
+                          freightQuote?.driver_quote_status === 'approved' &&
+                          freightQuote.buyer_quote_approved;
                         const label =
                           r.payment_status === 'paid'
                             ? 'Pago'
@@ -3512,11 +3841,11 @@ const Profile = () => {
                   keyField={(r) => r.id}
                   accent={(r) =>
                     r.status === 'pending'
-                      ? T.goldL
+                      ? AMBER
                       : r.status === 'accepted'
                         ? T.g400
                         : r.status === 'rejected'
-                          ? '#EF4444'
+                          ? TOMATO
                           : T.faint
                   }
                   actions={(r) => (
@@ -3541,9 +3870,9 @@ const Profile = () => {
                   )}
                   empty={
                     <EmptyState
-                      icon={<ShoppingCart size={26} color={T.faint} />}
+                      icon={<ShoppingCart size={28} color={T.g600} />}
                       message="Ainda não tens pré-compras."
-                      sub="As pré-compras enviadas aparecerão aqui e serão actualizadas quando o fornecedor responder."
+                      sub="As pré-compras enviadas aparecerão aqui e serão atualizadas quando o fornecedor responder."
                     />
                   }
                 />
@@ -3555,71 +3884,108 @@ const Profile = () => {
                 {buyerFreightQuotes.map((quote) => (
                   <section
                     key={quote.id}
+                    className="ag-lift"
                     style={{
                       background: T.white,
-                      border: `1px solid ${T.rule}`,
+                      border: 0,
+                      boxShadow: 'none',
                       borderRadius: R.md,
                       padding: 16,
                     }}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        gap: 16,
+                        flexWrap: 'wrap',
+                      }}
+                    >
                       <div>
-                        <div style={{ fontSize: 14, fontWeight: 800, color: T.ink }}>{quote.product_name}</div>
+                        <div style={{ fontSize: 14, fontWeight: 800, color: T.ink }}>
+                          {quote.product_name}
+                        </div>
                         <div style={{ marginTop: 4, fontSize: 12, color: T.muted }}>
                           {quote.origin_label} → {quote.destination_label}
                         </div>
                         <div style={{ marginTop: 5, fontSize: 12, color: T.faint }}>
-                          {Number(quote.weight_kg).toLocaleString('pt-AO')} kg · {quote.route_distance_km != null ? `${Number(quote.route_distance_km).toFixed(1)} km` : 'rota não registada'} · {quote.route_duration_minutes != null ? `${Math.round(quote.route_duration_minutes / 60)} h estimadas` : 'tempo não registado'}
+                          {Number(quote.weight_kg).toLocaleString('pt-AO')} kg ·{' '}
+                          {quote.route_distance_km != null
+                            ? Number(quote.route_distance_km).toFixed(1) + ' km'
+                            : 'rota indisponível'}{' '}
+                          ·{' '}
+                          {quote.route_duration_minutes != null
+                            ? Math.round(quote.route_duration_minutes / 60) + ' h estimadas'
+                            : 'tempo indisponível'}
                         </div>
-                        <div style={{ marginTop: 5, fontSize: 11, fontWeight: 700, color: T.g600 }}>
-                          Recolha proposta: {quote.pickup_window_start ? new Date(quote.pickup_window_start).toLocaleString('pt-AO',{timeZone:'Africa/Luanda',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) : 'A combinar'}{quote.pickup_window_end ? ' – ' + new Date(quote.pickup_window_end).toLocaleTimeString('pt-AO',{timeZone:'Africa/Luanda',hour:'2-digit',minute:'2-digit'}) : ''}
-                        </div>
-                        <div style={{ marginTop: 5, fontSize: 11, color: T.muted }}>
-                          Motorista: {quote.driver_display_name} · Veículo: {quote.vehicle_display_name}
-                        </div>
-                        <div style={{ marginTop: 3, fontSize: 10, color: T.faint }}>Proposta v{quote.revision}</div>
                       </div>
                       <div style={{ textAlign: 'right' }}>
                         <div style={{ fontSize: 16, fontWeight: 800, color: T.g600 }}>
-                          {Number(quote.price).toLocaleString('pt-AO')} {quote.currency || 'Kz'}
+                          {quote.driver_offered_price == null
+                            ? '—'
+                            : Number(quote.driver_offered_price).toLocaleString('pt-AO') +
+                              ' ' +
+                              (quote.currency || 'Kz')}
                         </div>
-                        <div style={{
-                          marginTop: 3, fontSize: 11, fontWeight: 700,
-                          color: quote.status === 'approved' ? T.g600
-                            : quote.status === 'rejected' || quote.status === 'superseded' ? T.danger
-                              : quote.status === 'selected' ? T.gold : T.muted,
-                        }}>
-                          {quote.status === 'approved' ? 'Atribuição confirmada'
-                            : quote.status === 'selected' ? 'Seleccionada · aguarda aprovação do fornecedor'
-                              : quote.status === 'rejected' ? 'Recusada pelo fornecedor'
-                                : quote.status === 'superseded' ? 'Encerrada · selecção alterada ou carga reaberta'
-                                  : quote.status === 'withdrawn' ? 'Retirada pelo motorista'
-                                    : quote.status === 'legacy_assigned' ? 'Atribuição anterior preservada'
-                                      : 'Disponível para comparação'}
+                        <div
+                          style={{
+                            marginTop: 3,
+                            fontSize: 12,
+                            color:
+                              quote.driver_quote_status === 'approved'
+                                ? T.g600
+                                : quote.driver_quote_status === 'rejected'
+                                  ? TOMATO_TEXT
+                                  : AMBER_TEXT,
+                            fontWeight: 700,
+                          }}
+                        >
+                          {quote.driver_quote_status === 'approved'
+                            ? 'Preço aprovado por ti'
+                            : quote.driver_quote_status === 'rejected'
+                              ? 'Recusada · o motorista pode rever o preço'
+                              : 'A aguardar a tua decisão'}
                         </div>
                       </div>
                     </div>
-                    {quote.status === 'pending' && (
-                      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 13 }}>
-                        <button
-                          type="button"
-                          disabled={freightQuoteBusyId === quote.id}
-                          onClick={() => void selectFreightProposal(quote.id)}
+                    {quote.driver_quote_status === 'pending_buyer_approval' &&
+                      !quote.buyer_quote_approved && (
+                        <div
                           style={{
-                            border: 'none', borderRadius: 10, padding: '10px 14px',
-                            background: T.green, color: T.white, fontWeight: 800,
-                            cursor: 'pointer', opacity: freightQuoteBusyId === quote.id ? 0.6 : 1,
+                            display: 'flex',
+                            gap: 8,
+                            justifyContent: 'flex-end',
+                            marginTop: 13,
+                            flexWrap: 'wrap',
                           }}
                         >
-                          {freightQuoteBusyId === quote.id ? 'A seleccionar…' : 'Seleccionar motorista'}
-                        </button>
-                      </div>
-                    )}
-                    {quote.status === 'selected' && (
-                      <p style={{ margin: '10px 0 0', fontSize: 11, color: T.muted }}>
-                        A proposta foi encaminhada ao fornecedor. Ainda não existe atribuição logística nem autorização para iniciar a viagem.
-                      </p>
-                    )}
+                          <IconBtn
+                            icon={<Trash2 size={13} strokeWidth={1.75} />}
+                            title={
+                              freightQuoteBusyId === quote.id
+                                ? 'A processar…'
+                                : 'Recusar transporte'
+                            }
+                            danger
+                            onClick={() => {
+                              if (freightQuoteBusyId !== quote.id)
+                                void respondToFreightQuote(quote.id, false);
+                            }}
+                          />
+                          <IconBtn
+                            icon={<CheckCircle size={13} strokeWidth={1.75} />}
+                            title={
+                              freightQuoteBusyId === quote.id
+                                ? 'A processar…'
+                                : 'Aprovar transporte'
+                            }
+                            onClick={() => {
+                              if (freightQuoteBusyId !== quote.id)
+                                void respondToFreightQuote(quote.id, true);
+                            }}
+                          />
+                        </div>
+                      )}
                   </section>
                 ))}
               </div>
@@ -3662,78 +4028,69 @@ const Profile = () => {
                     {supplierFreightProposals.map((proposal) => (
                       <section
                         key={proposal.id}
+                        className="ag-lift"
                         style={{
                           background: T.white,
-                          border: `1px solid ${T.rule}`,
+                          border: 0,
+                          boxShadow: 'none',
                           borderRadius: R.md,
                           padding: 14,
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'flex-start',
+                            justifyContent: 'space-between',
+                            gap: 12,
+                            flexWrap: 'wrap',
+                          }}
+                        >
                           <div>
                             <div style={{ fontSize: 13, fontWeight: 800, color: T.ink }}>
-                              {proposal.status === 'legacy_assigned' ? 'Atribuição anterior'
-                                : proposal.status === 'approved' ? 'Atribuição confirmada'
-                                  : proposal.status === 'rejected' ? 'Proposta recusada'
-                                    : proposal.status === 'superseded' ? 'Atribuição anterior encerrada'
-                                      : 'Proposta seleccionada'} · {proposal.product_name}
+                              Proposta de transporte · {proposal.product_name}
                             </div>
                             <div style={{ marginTop: 4, fontSize: 12, color: T.muted }}>
                               {proposal.origin_label} → {proposal.destination_label}
                             </div>
-                            <div style={{ marginTop: 3, fontSize: 11, color: T.faint }}>
-                              {Number(proposal.weight_kg).toLocaleString('pt-AO')} kg · {proposal.route_distance_km != null ? `${Number(proposal.route_distance_km).toFixed(1)} km` : 'rota não registada'}
-                            </div>
-                            <div style={{ marginTop: 4, fontSize: 11, fontWeight: 700, color: T.g600 }}>
-                              Recolha proposta: {proposal.pickup_window_start ? new Date(proposal.pickup_window_start).toLocaleString('pt-AO',{timeZone:'Africa/Luanda',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) : 'A combinar'}{proposal.pickup_window_end ? ' – ' + new Date(proposal.pickup_window_end).toLocaleTimeString('pt-AO',{timeZone:'Africa/Luanda',hour:'2-digit',minute:'2-digit'}) : ''}
-                            </div>
-                            <div style={{ marginTop: 4, fontSize: 11, color: T.muted }}>
-                              Motorista: {proposal.driver_display_name} · Veículo: {proposal.vehicle_display_name}
+                            <div style={{ marginTop: 3, fontSize: 12, color: T.faint }}>
+                              {Number(proposal.weight_kg).toLocaleString('pt-AO')} kg ·{' '}
+                              {proposal.route_distance_km != null
+                                ? `${Number(proposal.route_distance_km).toFixed(1)} km`
+                                : 'rota por confirmar'}
                             </div>
                           </div>
                           <div style={{ textAlign: 'right' }}>
                             <div style={{ fontSize: 15, fontWeight: 800, color: T.g600 }}>
-                              {Number(proposal.price).toLocaleString('pt-AO')} {proposal.currency || 'Kz'}
+                              {proposal.driver_offered_price == null
+                                ? '—'
+                                : `${Number(proposal.driver_offered_price).toLocaleString('pt-AO')} ${proposal.currency || 'Kz'}`}
                             </div>
-                            <div style={{ marginTop: 3, fontSize: 11, fontWeight: 700, color: proposal.status === 'approved' ? T.g600 : proposal.status === 'rejected' ? T.danger : T.gold }}>
-                              {proposal.status === 'approved' ? 'Atribuição confirmada'
-                                : proposal.status === 'rejected' ? 'Recusada'
-                                  : proposal.status === 'legacy_assigned' ? 'Atribuição anterior preservada'
-                                    : 'A aguardar a tua decisão'}
+                            <div
+                              style={{
+                                marginTop: 3,
+                                fontSize: 12,
+                                fontWeight: 700,
+                                color:
+                                  proposal.driver_quote_status === 'approved'
+                                    ? T.g600
+                                    : proposal.driver_quote_status === 'rejected'
+                                      ? TOMATO_TEXT
+                                      : AMBER_TEXT,
+                              }}
+                            >
+                              {proposal.driver_quote_status === 'approved'
+                                ? 'Preço aprovado pelo comprador'
+                                : proposal.driver_quote_status === 'rejected'
+                                  ? 'Recusada · aguarda novo preço do motorista'
+                                  : 'A aguardar decisão do comprador'}
                             </div>
                           </div>
                         </div>
-                        {proposal.status === 'selected' && (
-                          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 13, flexWrap: 'wrap' }}>
-                            <IconBtn
-                              icon={<Trash2 size={13} strokeWidth={1.75} />}
-                              title={freightQuoteBusyId === proposal.id ? 'A processar…' : 'Recusar proposta'}
-                              danger
-                              onClick={() => {
-                                if (freightQuoteBusyId !== proposal.id)
-                                  void respondToFreightProposal(proposal.id, false);
-                              }}
-                            />
-                            <IconBtn
-                              icon={<CheckCircle size={13} strokeWidth={1.75} />}
-                              title={freightQuoteBusyId === proposal.id ? 'A processar…' : 'Aprovar e atribuir motorista'}
-                              onClick={() => {
-                                if (freightQuoteBusyId !== proposal.id)
-                                  void respondToFreightProposal(proposal.id, true);
-                              }}
-                            />
-                          </div>
-                        )}
-                        <p style={{ margin: '10px 0 0', fontSize: 11, color: T.muted }}>
-                          {proposal.status === 'selected'
-                            ? 'A tua decisão conclui a atribuição do motorista e veículo. A confirmação bancária e a prova de entrega continuam a ser etapas independentes.'
-                            : proposal.status === 'approved'
-                              ? 'A atribuição logística está concluída. A confirmação bancária e a prova de entrega continuam a ser etapas independentes.'
-                              : proposal.status === 'rejected'
-                                ? 'A recusa não atribuiu o motorista; o comprador pode seleccionar outra proposta.'
-                                : proposal.status === 'superseded'
-                                  ? 'A atribuição anterior foi encerrada após a reabertura da carga; o histórico foi preservado.'
-                                  : 'Este registo pertence ao modelo anterior e foi preservado sem alterar o histórico.'}
+                        <p style={{ margin: '10px 0 0', fontSize: 12, color: T.muted }}>
+                          O preço de transporte é aprovado pelo comprador. Após a confirmação do
+                          pagamento, a AgriLink retém 8% do produto e contabiliza o teu valor
+                          líquido.
                         </p>
                       </section>
                     ))}
@@ -3751,7 +4108,7 @@ const Profile = () => {
                           </span>
                           <StatusPill status={r.status} />
                           {r.stockFullyRequested && (
-                            <span style={{ fontSize: 10.5, fontWeight: 700, color: T.g700 }}>
+                            <span style={{ fontSize: 12.5, fontWeight: 700, color: T.g700 }}>
                               Estoque solicitado totalmente
                             </span>
                           )}
@@ -3760,13 +4117,13 @@ const Profile = () => {
                     },
                     {
                       key: 'comprador',
-                      label: t('profile.product') === 'Product' ? 'Buyer' : 'Comprador',
+                      label: 'Comprador',
                       render: (r) => (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                           <span style={{ fontWeight: 600 }}>
                             {r.buyer?.full_name || 'Comprador'}
                           </span>
-                          <span style={{ fontSize: 11.5, color: T.faint }}>
+                          <span style={{ fontSize: 12.5, color: T.faint }}>
                             {r.buyer?.phone || t('profile.noPhone')}
                           </span>
                         </div>
@@ -3813,7 +4170,7 @@ const Profile = () => {
                       render: (r) => (
                         <span
                           style={{
-                            fontSize: 11,
+                            fontSize: 12,
                             fontWeight: 700,
                             color: r.payment_status === 'paid' ? T.g600 : T.faint,
                           }}
@@ -3831,7 +4188,7 @@ const Profile = () => {
                   rows={receivedOrders}
                   keyField={(r) => r.id}
                   accent={(r) =>
-                    r.status === 'pending' ? T.goldL : r.status === 'accepted' ? T.g400 : '#EF4444'
+                    r.status === 'pending' ? AMBER : r.status === 'accepted' ? T.g400 : TOMATO
                   }
                   actions={(r) => (
                     <>
@@ -3870,7 +4227,7 @@ const Profile = () => {
                   )}
                   empty={
                     <EmptyState
-                      icon={<ShoppingCart size={26} color={T.faint} />}
+                      icon={<ShoppingCart size={28} color={T.g600} />}
                       message={t('profile.noOrdersReceived')}
                       sub={t('profile.ordersWillAppear')}
                     />
@@ -3897,7 +4254,7 @@ const Profile = () => {
                     {
                       value: agentStats?.totalPoints || 0,
                       label: t('profile.pointsEarned'),
-                      color: T.gold,
+                      color: AMBER_TEXT,
                     },
                   ]}
                 />
@@ -3911,8 +4268,8 @@ const Profile = () => {
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                           <div
                             style={{
-                              width: 28,
-                              height: 28,
+                              width: 30,
+                              height: 30,
                               borderRadius: '50%',
                               background: T.g50,
                               display: 'flex',
@@ -3921,7 +4278,7 @@ const Profile = () => {
                               flexShrink: 0,
                             }}
                           >
-                            <User size={13} color={T.g600} strokeWidth={1.75} />
+                            <User size={14} color={T.g600} strokeWidth={1.75} />
                           </div>
                           <span style={{ fontWeight: 700, color: T.ink }}>{r.user_name}</span>
                         </div>
@@ -3944,10 +4301,10 @@ const Profile = () => {
                             alignItems: 'center',
                             gap: 4,
                             fontWeight: 800,
-                            color: T.gold,
+                            color: AMBER_TEXT,
                           }}
                         >
-                          <Star size={12} color={T.goldL} fill={T.goldL} strokeWidth={1.75} /> +
+                          <Star size={12} color={AMBER} fill={AMBER} strokeWidth={1.75} /> +
                           {r.points}
                         </span>
                       ),
@@ -3957,7 +4314,7 @@ const Profile = () => {
                   keyField={(r, i) => `${r.user_name}-${i}`}
                   empty={
                     <EmptyState
-                      icon={<Users size={26} color={T.faint} />}
+                      icon={<Users size={28} color={T.g600} />}
                       message={t('profile.noReferralsYet')}
                       sub={t('profile.shareToEarnPoints')}
                     />
@@ -3972,7 +4329,8 @@ const Profile = () => {
                 style={{
                   background: T.white,
                   borderRadius: R.md,
-                  border: `1px solid ${T.rule}`,
+                  border: 0,
+                  boxShadow: 'none',
                   padding: 24,
                 }}
               >
@@ -4002,7 +4360,7 @@ const Profile = () => {
                         {
                           label: t('profile.totalPoints'),
                           val: agentStats?.totalPoints || 0,
-                          color: T.gold,
+                          color: AMBER_TEXT,
                         },
                       ]
                     : isComprador
@@ -4020,7 +4378,7 @@ const Profile = () => {
                           {
                             label: t('profile.favoritesSimulation'),
                             val: buyerStats.favoriteProducts,
-                            color: T.gold,
+                            color: AMBER_TEXT,
                           },
                         ]
                       : [
@@ -4035,13 +4393,17 @@ const Profile = () => {
                             color: T.g600,
                           },
                           { label: t('profile.totalComments'), val: totalComments, color: T.g600 },
-                          { label: t('profile.totalLikes'), val: totalLikes, color: T.gold },
+                          { label: t('profile.totalLikes'), val: totalLikes, color: AMBER_TEXT },
                         ]
-                  ).map((row) => (
-                    <div key={row.label} className="ag-metric">
+                  ).map((row, index) => (
+                    <div
+                      key={row.label}
+                      className="ag-metric"
+                      style={{ animationDelay: `${index * 80}ms` }}
+                    >
                       <span className="ag-metric-label">{row.label}</span>
                       <span className="ag-metric-value" style={{ color: row.color }}>
-                        {typeof row.val === 'number' ? row.val.toLocaleString() : row.val}
+                        <CountUp value={row.val} />
                       </span>
                     </div>
                   ))}
@@ -4049,7 +4411,7 @@ const Profile = () => {
                 {isAgente && (
                   <p
                     style={{
-                      fontSize: 11,
+                      fontSize: 12,
                       color: T.faint,
                       marginTop: 16,
                       padding: '12px 14px',
@@ -4078,7 +4440,8 @@ const Profile = () => {
             maxHeight: '90vh',
             overflowY: 'auto',
             borderRadius: R.md,
-            border: `1px solid ${T.rule}`,
+            border: 0,
+            boxShadow: 'none',
           }}
         >
           <DialogHeader>
@@ -4129,12 +4492,14 @@ const Profile = () => {
                   Unidade de venda *
                 </label>
                 <select
+                  className="ag-input"
                   value={productEditForm.sale_unit}
                   onChange={(e) => setProductEditForm((p) => ({ ...p, sale_unit: e.target.value }))}
                   style={{
                     height: 44,
                     borderRadius: R.md,
-                    border: `1px solid ${T.rule}`,
+                    border: 0,
+                    boxShadow: 'none',
                     padding: '0 12px',
                     background: T.subtle,
                     color: T.ink,
@@ -4175,6 +4540,7 @@ const Profile = () => {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <label style={{ fontSize: 12, fontWeight: 700, color: T.ink }}>Província</label>
                 <select
+                  className="ag-input"
                   value={productEditForm.province_id}
                   onChange={(e) =>
                     setProductEditForm((p) => ({
@@ -4186,14 +4552,15 @@ const Profile = () => {
                   style={{
                     height: 44,
                     borderRadius: R.md,
-                    border: `1px solid ${T.rule}`,
+                    border: 0,
+                    boxShadow: 'none',
                     padding: '0 12px',
                     background: T.subtle,
                     color: T.ink,
                     font: 'inherit',
                   }}
                 >
-                  <option value="">Seleccionar província</option>
+                  <option value="">Selecionar província</option>
                   {angolaProvinces.map((province) => (
                     <option key={province.id} value={province.id}>
                       {province.name}
@@ -4204,6 +4571,7 @@ const Profile = () => {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <label style={{ fontSize: 12, fontWeight: 700, color: T.ink }}>Município</label>
                 <select
+                  className="ag-input"
                   value={productEditForm.municipality_id}
                   onChange={(e) =>
                     setProductEditForm((p) => ({ ...p, municipality_id: e.target.value }))
@@ -4212,7 +4580,8 @@ const Profile = () => {
                   style={{
                     height: 44,
                     borderRadius: R.md,
-                    border: `1px solid ${T.rule}`,
+                    border: 0,
+                    boxShadow: 'none',
                     padding: '0 12px',
                     background: T.subtle,
                     color: T.ink,
@@ -4220,7 +4589,7 @@ const Profile = () => {
                     opacity: productEditForm.province_id ? 1 : 0.55,
                   }}
                 >
-                  <option value="">Seleccionar município</option>
+                  <option value="">Selecionar município</option>
                   {angolaProvinces
                     .find((province) => province.id === productEditForm.province_id)
                     ?.municipalities.map((municipality) => (
@@ -4284,7 +4653,7 @@ const Profile = () => {
           if (!open && !confirmBusy) setConfirmAction(null);
         }}
       >
-        <DialogContent style={{ maxWidth: 430, borderRadius: R.md, border: `1px solid ${T.rule}` }}>
+        <DialogContent style={{ maxWidth: 430, borderRadius: R.md, border: 0, boxShadow: 'none' }}>
           <DialogHeader>
             <DialogTitle
               style={{
@@ -4306,7 +4675,7 @@ const Profile = () => {
                   alignItems: 'center',
                   justifyContent: 'center',
                   background: T.g50,
-                  border: `1px solid ${T.gBorder}`,
+                  border: 0,
                   padding: 7,
                 }}
               >
@@ -4349,7 +4718,7 @@ const Profile = () => {
                     setUserProducts((prev) => prev.filter((p) => p.id !== confirmAction.id));
                     toast({
                       title: 'Produto removido',
-                      description: 'O produto foi retirado do seu catálogo.',
+                      description: 'O produto foi retirado do teu catálogo.',
                     });
                   } else {
                     const updatedOrder = await respondToPreOrder(confirmAction.id, 'rejected');
@@ -4372,7 +4741,7 @@ const Profile = () => {
                   console.error('[AgriLink] Erro ao executar ação:', error);
                   toast({
                     title: 'Não foi possível concluir a ação',
-                    description: error?.message || 'Tente novamente.',
+                    description: error?.message || 'Tenta novamente.',
                     variant: 'destructive',
                   } as any);
                 } finally {
@@ -4388,7 +4757,7 @@ const Profile = () => {
 
       {/* ═══ SETTINGS MODAL ═══════════════════════════════════════════════════ */}
       <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
-        <DialogContent style={{ maxWidth: 420, borderRadius: R.md, border: `1px solid ${T.rule}` }}>
+        <DialogContent style={{ maxWidth: 420, borderRadius: R.md, border: 0, boxShadow: 'none' }}>
           <DialogHeader>
             <DialogTitle
               style={{
@@ -4417,7 +4786,7 @@ const Profile = () => {
                   marginBottom: 8,
                 }}
               >
-                <Globe size={13} color={T.g500 ?? T.g600} /> {t('common.language') || 'Idioma'}
+                <Globe size={13} color={G500} /> {t('common.language') || 'Idioma'}
               </label>
               <Select
                 value={i18n.language}
@@ -4433,15 +4802,16 @@ const Profile = () => {
                 <SelectTrigger
                   style={{
                     borderRadius: R.md,
-                    border: `1px solid ${T.rule}`,
-                    height: 42,
+                    border: 0,
+                    boxShadow: 'none',
+                    height: 44,
                     fontSize: 13,
                     fontFamily: 'inherit',
                   }}
                 >
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent style={{ borderRadius: R.md, border: `1px solid ${T.rule}` }}>
+                <SelectContent style={{ borderRadius: R.md, border: 0, boxShadow: 'none' }}>
                   {supportedLanguageOptions.map((language) => (
                     <SelectItem key={language.val} value={language.val} style={{ fontSize: 13 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -4462,34 +4832,41 @@ const Profile = () => {
       </Dialog>
 
       <style>{`
-        * { box-sizing: border-box; }
+        .ag-profile-page, .ag-profile-page *, .ag-profile-page *::before, .ag-profile-page *::after { box-sizing: border-box; }
 
         @keyframes ag-spin    { to { transform: rotate(360deg) } }
-        @keyframes ag-fade-up { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: translateY(0) } }
-
-
-        .ag-btn:active { transform: scale(0.97); }
-        .ag-btn { min-height: 44px; }
-        .ag-icon-btn:hover { background: ${T.g100}; color: ${T.g600}; }
-        .ag-avatar-edit:hover { transform: scale(1.08); }
-        .ag-input:focus { border-color: ${T.g500 ?? T.g600} !important; background: ${T.white} !important; box-shadow: 0 0 0 4px rgba(61,154,72,0.1); }
-        .ag-tab:hover { color: ${T.ink}; }
+        @keyframes ag-fade-up { from { opacity: 0; transform: translateY(12px) } to { opacity: 1; transform: translateY(0) } }
+                                @keyframes ag-pop     { from { opacity: 0; transform: scale(0.92) } to { opacity: 1; transform: scale(1) } }
+        
+        .ag-btn { min-height: 44px; transition: transform 0.12s ${EASE}, filter 0.2s ${EASE}, background 0.25s ${EASE}; }
+        .ag-btn:hover:not(:disabled) { filter: brightness(0.94); }
+        .ag-btn:active:not(:disabled) { transform: scale(0.97); }
+        .ag-icon-btn:hover { background: ${T.g600} !important; color: ${T.white} !important; }
+        .ag-icon-btn[data-danger="true"]:hover { background: ${TOMATO} !important; color: ${T.white} !important; }
+        .ag-input { transition: outline-color 0.2s ${EASE}, background 0.2s ${EASE}; }
+        .ag-input:focus { outline: 2px solid ${T.g600} !important; outline-offset: 0; background: ${T.white} !important; }
+        .ag-input:disabled { cursor: not-allowed; }
+        .ag-tab[aria-selected="false"]:hover { background: ${T.g50} !important; color: ${T.g900} !important; }
+        .ag-tab-ico { transition: transform 0.35s ${EASE}; }
+        .ag-tab-ico--on { animation: ag-pop 0.4s ${EASE} both; }
+        .ag-badge-pop { animation: ag-pop 0.45s ${EASE} both; }
         .ag-profile-page { color: ${T.ink}; }
         .ag-profile-page .ag-table-wrap { overflow-x: auto !important; }
+        .ag-lift { transition: background 0.2s ${EASE}; }
+
 
         /* ── Table ───────────────────────────────────────────────────────── */
         .ag-table { border-collapse: collapse; }
         .ag-table thead th {
-          text-align: left; font-size: 12px; font-weight: 700; color: ${T.faint}; padding: 13px 16px; white-space: nowrap;
-          border-bottom: 1px solid ${T.rule}; background: ${T.canvas};
+          text-align: left; font-size: 12px; font-weight: 800; color: ${T.g900}; padding: 13px 16px; white-space: nowrap; background: ${T.g50};
         }
         .ag-table tbody tr { animation: ag-fade-up 0.4s ${EASE} both; transition: background 0.2s ${EASE}; }
         .ag-table tbody tr:hover { background: ${T.g50}; }
         .ag-table tbody tr:hover .ag-row-actions { opacity: 1; }
-        .ag-table tbody td { padding: 14px 16px; font-size: 13px; color: ${T.mid}; border-bottom: 1px solid ${T.rule}; vertical-align: middle; }
+                .ag-table tbody td { padding: 14px 16px; font-size: 13px; color: ${T.mid}; border-bottom: 1px solid ${T.rule}; vertical-align: middle; }
         .ag-table tbody tr:last-child td { border-bottom: none; }
-        .ag-row-actions { display: inline-flex; gap: 5px; justify-content: flex-end; opacity: 0.55; transition: opacity 0.2s ${EASE}; }
-        .ag-accent-cell { width: 4px; padding: 0 !important; border-bottom: none !important; }
+        .ag-row-actions { display: inline-flex; gap: 5px; justify-content: flex-end; opacity: 0.7; transition: opacity 0.2s ${EASE}; }
+        .ag-accent-cell { width: 4px; padding: 0 !important; border-bottom: none !important; transition: width 0.2s ${EASE}; }
 
         @media (max-width: 720px) {
           .ag-table thead { display: none; }
@@ -4525,55 +4902,73 @@ const Profile = () => {
         }
         .ag-stack { display: flex; flex-direction: column; gap: 14px; }
 
-        .ag-page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
-        .ag-page-title { margin: 0; font-family: ${FONT}; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; color: ${T.ink}; }
-        .ag-page-sub { margin: 4px 0 0; font-size: 13.5px; color: ${T.muted}; line-height: 1.5; }
+        /* ── Saudação em verde profundo ──────────────────────────────────── */
+        .ag-hero { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 24px 26px; margin-bottom: 18px; border-radius: ${R.md}px; background: ${GREEN_BANNER}; color: ${T.white}; }
+        .ag-hero-kicker { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.16); color: ${T.white}; font-size: 12px; font-weight: 700; }
+        .ag-page-title { margin: 10px 0 0; font-family: ${FONT}; font-size: 28px; font-weight: 800; letter-spacing: -0.02em; color: ${T.white}; }
+        .ag-page-sub { margin: 4px 0 0; font-size: 13.5px; color: rgba(255, 255, 255, 0.86); line-height: 1.5; }
 
         .ag-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
-        .ag-section-title { display: flex; align-items: center; gap: 8px; margin: 0; font-family: ${FONT}; font-size: 16px; font-weight: 700; color: ${T.ink}; }
-        .ag-section-sub { margin: 3px 0 0; font-size: 12px; color: ${T.faint}; }
-        .ag-count { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; background: ${T.g50}; color: ${T.g700}; font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+        .ag-section-title { display: flex; align-items: center; gap: 10px; margin: 0; font-family: ${FONT}; font-size: 16px; font-weight: 800; color: ${T.ink}; }
+        .ag-section-bar { width: 5px; height: 20px; border-radius: 3px; background: ${T.g600}; flex-shrink: 0; }
+        .ag-section-sub { margin: 3px 0 0 15px; font-size: 12px; color: ${T.faint}; }
+        .ag-count { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; padding: 0 8px; border-radius: 999px; background: ${T.g600}; color: ${T.white}; font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; }
 
-        .ag-tabs { display: flex; gap: 6px; padding: 5px; margin-bottom: 20px; overflow-x: auto; background: ${T.white}; border-radius: ${R.md}px; scrollbar-width: none; }
+        .ag-tabs { display: flex; gap: 6px; padding: 6px; margin-bottom: 20px; overflow-x: auto; background: ${T.white}; border-radius: ${R.md}px; scrollbar-width: none; }
         .ag-tabs::-webkit-scrollbar { display: none; }
 
-        /* ── Cartão de perfil ────────────────────────────────────────────── */
+        /* ── Cartão de perfil (foto centrada) ────────────────────────────── */
         .ag-card { background: ${T.white}; border-radius: ${R.md}px; overflow: hidden; }
-        .ag-profile-cover { height: 64px; background: ${T.g50}; }
-        .ag-profile-head { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 0 20px; margin-top: -36px; }
-        .ag-profile-info { padding: 6px 20px 0; }
+        .ag-profile-cover { position: relative; height: 124px; overflow: hidden; background: ${GREEN_HERO}; }
+        .ag-profile-head { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 0 20px; margin-top: -56px; text-align: center; }
+        .ag-avatar-wrap { position: relative; width: 112px; height: 112px; flex-shrink: 0; }
+        .ag-avatar { position: relative; z-index: 1; width: 112px; height: 112px; border-radius: 50%; outline: 5px solid ${T.white}; overflow: hidden; display: flex; align-items: center; justify-content: center; animation: ag-pop 0.6s ${EASE} both; }
+        .ag-avatar-edit { z-index: 2; }
+        .ag-role-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 10px; }
+        .ag-role { display: inline-flex; align-items: center; gap: 7px; padding: 5px 14px; border-radius: 999px; background: ${T.g600}; color: ${T.white}; font-size: 13px; font-weight: 700; }
+        .ag-role-dot { width: 7px; height: 7px; border-radius: 50%; background: ${T.white}; }
+        .ag-code { display: inline-flex; align-items: center; padding: 5px 12px; border-radius: 999px; background: ${T.g50}; color: ${T.g900}; font-size: 12.5px; font-weight: 700; }
+        .ag-profile-info { padding: 12px 20px 0; }
         .ag-profile-foot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 14px 20px 20px; }
-        .ag-info-row { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; border-bottom: 1px solid ${T.rule}; }
+        .ag-info-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid ${T.rule}; }
         .ag-info-row:last-child { border-bottom: none; }
-        .ag-info-ico { display: flex; flex-shrink: 0; margin-top: 2px; color: ${T.faint}; }
+        .ag-info-ico { display: flex; align-items: center; justify-content: center; flex-shrink: 0; width: 34px; height: 34px; border-radius: 10px; background: ${T.g50}; color: ${T.g600}; transition: background 0.25s ${EASE}, color 0.25s ${EASE}; }
+        .ag-info-row:hover .ag-info-ico { background: ${T.g600}; color: ${T.white}; }
         .ag-info-label { font-size: 12px; font-weight: 700; color: ${T.faint}; }
-        .ag-info-value { margin-top: 2px; font-size: 13.5px; font-weight: 500; color: ${T.mid}; overflow-wrap: anywhere; }
+        .ag-info-value { margin-top: 2px; font-size: 13.5px; font-weight: 600; color: ${T.ink}; overflow-wrap: anywhere; }
 
         /* ── Indicadores ─────────────────────────────────────────────────── */
-        .ag-stats { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 1px; background: ${T.rule}; border-radius: ${R.md}px; overflow: hidden; }
-        .ag-stat { min-width: 0; padding: 16px 12px; text-align: center; background: ${T.white}; }
-        .ag-stat-value { font-family: ${FONT}; font-size: 22px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-        .ag-stat-label { margin-top: 6px; font-size: 12px; font-weight: 500; color: ${T.faint}; line-height: 1.35; }
+        .ag-stats { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 8px; }
+        .ag-stat { min-width: 0; padding: 18px 12px; text-align: center; background: ${T.white}; border-radius: ${R.md}px; animation: ag-fade-up 0.5s ${EASE} both; }
+        .ag-stat--hero { background: ${GREEN_HERO}; }
+        .ag-stat--hero .ag-stat-value { color: ${T.white}; }
+        .ag-stat--hero .ag-stat-label { color: rgba(255, 255, 255, 0.86); }
+        .ag-stat-value { font-family: ${FONT}; font-size: 24px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+        .ag-stat-label { margin-top: 6px; font-size: 12px; font-weight: 600; color: ${T.faint}; line-height: 1.35; }
         @media (max-width: 520px) { .ag-stats[data-n="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
         .ag-metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
-        .ag-metric { display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: ${R.md}px; background: ${T.white}; }
-        .ag-metric-label { font-size: 12.5px; font-weight: 500; color: ${T.muted}; line-height: 1.4; }
-        .ag-metric-value { font-family: ${FONT}; font-size: 28px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+        .ag-metric { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 8px; padding: 18px 18px 18px 22px; border-radius: ${R.md}px; background: ${T.g50}; animation: ag-fade-up 0.5s ${EASE} both; }
+        .ag-metric::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: ${T.g600}; }
+        .ag-metric-label { font-size: 12.5px; font-weight: 600; color: ${T.muted}; line-height: 1.4; }
+        .ag-metric-value { font-family: ${FONT}; font-size: 30px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
 
         /* ── Sourcing: estado do agente ──────────────────────────────────── */
         .ag-agent-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; max-width: 260px; text-align: left; }
         .ag-agent-label { font-size: 12px; color: ${T.mid}; }
         .ag-agent-note { font-size: 12px; color: ${T.faint}; line-height: 1.45; }
-        .ag-agent-matches { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; margin-top: 2px; border-top: 1px solid ${T.rule}; }
+        .ag-agent-matches { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; margin-top: 4px; border-radius: 10px; background: ${T.canvas}; }
         .ag-link-btn { min-height: 44px; padding: 0; border: 0; background: transparent; font-size: 12px; font-weight: 700; }
 
         /* ── Acessibilidade ──────────────────────────────────────────────── */
-        .ag-btn:focus-visible, .ag-tab:focus-visible, .ag-icon-btn:focus-visible, .ag-link-btn:focus-visible { outline: 2px solid ${T.g600}; outline-offset: 2px; }
+        .ag-btn:focus-visible, .ag-tab:focus-visible, .ag-icon-btn:focus-visible, .ag-link-btn:focus-visible { outline: 3px solid ${T.g600}; outline-offset: 2px; }
+        .ag-hero .ag-btn:focus-visible { outline-color: ${T.white}; }
+        .ag-profile-toolbar .ag-btn:focus-visible { outline-color: ${T.g600}; }
         @media (min-width: 721px) { .ag-table { min-width: 720px; } }
 
         @media (prefers-reduced-motion: reduce) {
-          *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+          .ag-profile-page *, .ag-profile-page *::before, .ag-profile-page *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+          .ag-btn:active:not(:disabled) { transform: none; }
         }
       `}</style>
     </div>

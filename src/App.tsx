@@ -25,10 +25,9 @@ const NotFound = lazy(() => import('./pages/NotFound'));
 const AppHome = lazy(() => import('./pages/AppHome'));
 const MapView = lazy(() => import('./pages/MapView'));
 const Notifications = lazy(() => import('./pages/Notifications'));
-const Messages = lazy(() => import('./pages/Messages'));
+const MessagesShell = lazy(() => import('./pages/MessagesShell'));
 const Profile = lazy(() => import('./pages/Profile'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
-const ConversationsList = lazy(() => import('./pages/ConversationsList'));
 const Support = lazy(() => import('./pages/Support'));
 const PublishProduct = lazy(() => import('./pages/PublishProduct'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
@@ -228,6 +227,18 @@ const RoleRoute = ({
   return <>{children}</>;
 };
 
+const AppHomeRoute = () => {
+  const { user, userProfile } = useAuth();
+  const userType = String(userProfile?.user_type ?? '').toLowerCase();
+
+  if (user && userType === 'motorista') return <Navigate to="/cargas" replace />;
+  return (
+    <AppLayout>
+      <AppHome />
+    </AppLayout>
+  );
+};
+
 const AppRoutes = () => {
   const { user, loading } = useAuth();
   const location = useLocation();
@@ -289,9 +300,7 @@ const AppRoutes = () => {
           path="/app"
           element={
             <OpenRoute allowIncomplete>
-              <AppLayout>
-                <AppHome />
-              </AppLayout>
+              <AppHomeRoute />
             </OpenRoute>
           }
         />
@@ -321,9 +330,7 @@ const AppRoutes = () => {
           path="/messages/:id"
           element={
             <ProtectedRoute>
-              <AppLayout>
-                <Messages />
-              </AppLayout>
+              <MessagesShell />
             </ProtectedRoute>
           }
         />
@@ -331,9 +338,7 @@ const AppRoutes = () => {
           path="/listamensagens"
           element={
             <OpenRoute>
-              <AppLayout>
-                <ConversationsList />
-              </AppLayout>
+              <MessagesShell />
             </OpenRoute>
           }
         />
@@ -539,7 +544,10 @@ const AppRoutes = () => {
         <Route
           path="/admindashboard"
           element={
-            <PermissionRoute permissions={['view_analytics', 'manage_admins', 'manage_payments']} allowRootAdmins>
+            <PermissionRoute
+              permissions={['view_analytics', 'manage_admins', 'manage_payments']}
+              allowRootAdmins
+            >
               <AdminDashboard />
             </PermissionRoute>
           }

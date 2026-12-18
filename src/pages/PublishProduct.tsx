@@ -45,11 +45,10 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import SimpleLeafletMap from '../components/SimpleLeafletMap';
 import { validateProductSubmission } from '../features/products/businessRules';
 import IdentityActionDialog from '../components/IdentityActionDialog';
-import { R, T } from '../lib/brand';
+import { FONT, R, T } from '../lib/brand';
 
 const MAX_PRODUCT_IMAGE_SIZE_BYTES = 10 * 1024 * 1024;
 
-const FONT = "'Plus Jakarta Sans', system-ui, sans-serif";
 const STEPS = [
   { id: 0, title: 'Produto', hint: 'O que vai vender' },
   { id: 1, title: 'Oferta', hint: 'Quantidade, preço e colheita' },
@@ -59,7 +58,7 @@ const STEPS = [
 /* Mesmo estilo dos campos da página inicial: fundo branco, sem bordo, foco em verde */
 const fieldStyle: React.CSSProperties = {
   height: 48,
-  borderRadius: R.md,
+  borderRadius: R.button,
   border: '2px solid transparent',
   padding: '0 14px',
   fontFamily: 'inherit',
@@ -137,13 +136,7 @@ const Field = ({
   </div>
 );
 
-const InputIcon = ({
-  icon: Icon,
-  children,
-}: {
-  icon: LucideIcon;
-  children: React.ReactNode;
-}) => (
+const InputIcon = ({ icon: Icon, children }: { icon: LucideIcon; children: React.ReactNode }) => (
   <div style={{ position: 'relative' }}>
     <span
       style={{
@@ -165,7 +158,7 @@ const InputIcon = ({
 
 const selectTriggerStyle: React.CSSProperties = {
   height: 48,
-  borderRadius: R.md,
+  borderRadius: R.button,
   border: '2px solid transparent',
   background: T.white,
   fontSize: 15,
@@ -611,7 +604,7 @@ const PublishProduct = () => {
                 style={{
                   width: 44,
                   height: 44,
-                  borderRadius: R.md,
+                  borderRadius: R.button,
                   border: 0,
                   background: T.g50,
                   color: T.g900,
@@ -673,7 +666,7 @@ const PublishProduct = () => {
                         minHeight: 52,
                         padding: '8px 10px',
                         border: 0,
-                        borderRadius: R.md,
+                        borderRadius: R.button,
                         fontFamily: 'inherit',
                         textAlign: 'left',
                         display: 'flex',
@@ -852,7 +845,7 @@ const PublishProduct = () => {
                         style={{
                           minHeight: 72,
                           border: 0,
-                          borderRadius: R.md,
+                          borderRadius: R.button,
                           cursor: 'pointer',
                           fontFamily: 'inherit',
                           padding: '10px 6px',
@@ -1212,7 +1205,7 @@ const PublishProduct = () => {
                         minHeight: 44,
                         padding: '0 16px',
                         border: 0,
-                        borderRadius: R.md,
+                        borderRadius: R.button,
                         background: T.g50,
                         color: T.g900,
                         fontFamily: 'inherit',
@@ -1458,7 +1451,7 @@ const PublishProduct = () => {
                     flex: 1,
                     minHeight: 48,
                     border: 0,
-                    borderRadius: R.md,
+                    borderRadius: R.button,
                     background: T.g50,
                     color: T.g900,
                     fontFamily: 'inherit',
@@ -1477,7 +1470,7 @@ const PublishProduct = () => {
                     flex: 2,
                     minHeight: 48,
                     border: 0,
-                    borderRadius: R.md,
+                    borderRadius: R.button,
                     background: T.g600,
                     color: T.white,
                     fontFamily: 'inherit',
@@ -1500,7 +1493,7 @@ const PublishProduct = () => {
                     flex: 2,
                     minHeight: 48,
                     border: 0,
-                    borderRadius: R.md,
+                    borderRadius: R.button,
                     background: T.g600,
                     color: T.white,
                     fontFamily: 'inherit',
@@ -1526,7 +1519,7 @@ const PublishProduct = () => {
           * { box-sizing: border-box; }
           @keyframes stepIn { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: translateY(0) } }
           .publish-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-          input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px solid #08803C; outline-offset: 2px; }
+          input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px solid ${T.g600}; outline-offset: 2px; box-shadow: none; }
           @media (max-width: 560px) { .publish-grid { grid-template-columns: minmax(0, 1fr); } }
           @media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
         `}</style>

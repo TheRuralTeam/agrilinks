@@ -7,6 +7,8 @@ $roles$;
 create schema if not exists auth;
 create or replace function auth.uid() returns uuid language sql stable as
 $uid$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $uid$;
+grant usage on schema auth to anon, authenticated;
+grant execute on function auth.uid() to anon, authenticated;
 
 create table public.freight_loads(
  id uuid primary key, buyer_id uuid, buyer_quote_approved boolean,
@@ -17,12 +19,21 @@ create table public.freight_loads(
  driver_id uuid, driver_offered_price numeric, driver_pickup_confirmed_at timestamptz,
  driver_price_method text, driver_quote_status text, in_transit_at timestamptz, notes text,
  offered_price numeric, order_id uuid, origin_label text, origin_lat double precision,
- origin_lng double precision, pickup_date date, pre_order_id uuid, product_id uuid,
+ origin_lng double precision, pickup_date date, pickup_window_start timestamptz,
+ pickup_window_end timestamptz, expected_arrival_at timestamptz,
+ pre_order_id uuid, product_id uuid,
  product_name text, qr_token text, route_distance_km numeric, route_duration_minutes integer,
  status text, supplier_handover_confirmed_at timestamptz, supplier_id uuid,
  supplier_quote_approved boolean, updated_at timestamptz, vehicle_id uuid, weight_kg numeric
 );
 alter table public.freight_loads enable row level security;
+create policy "Test authorized freight reads"
+on public.freight_loads
+for select to authenticated
+using (
+ driver_id = auth.uid()
+ or (driver_id is null and status in ('available', 'open', 'agendado'))
+);
 
 create or replace function public.get_freight_load_qr_details(p_qr_token text)
 returns table (

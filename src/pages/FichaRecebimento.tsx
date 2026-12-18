@@ -1,10 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import SimpleLeafletMap from '../components/SimpleLeafletMap';
-import { Card, CardContent } from '../components/ui/card';
 import { Input } from '../components/ui/input';
-import { Label } from '../components/ui/label';
-import { Button } from '../components/ui/button';
 import { Textarea } from '../components/ui/textarea';
 import {
   Select,
@@ -26,8 +23,6 @@ import {
 } from '../components/ui/command';
 import { toast } from 'sonner';
 import { useCanAct } from '../hooks/useCanAct';
-import { useAuth } from '../contexts/AuthContext';
-import IdentityActionDialog from '../components/IdentityActionDialog';
 import {
   ArrowLeft,
   ArrowRight,
@@ -43,6 +38,19 @@ import {
   CheckCircle2,
   ChevronsUpDown,
 } from 'lucide-react';
+import { FONT, R, T } from '../lib/brand';
+
+/* Regra de marca: sem bordas e sem sombras nos cartões, campos e botões.
+   Separação por fundo (branco sobre Linho, Linho sobre branco); foco por contorno de 2px. */
+const TOMATO_SOFT = '#FBE9E5';
+const TOMATO_TEXT = '#B8341E';
+
+/* Classes dos componentes shadcn: sem borda, sem sombra, fundo Linho, anel de foco verde. */
+const FIELD =
+  'h-12 w-full border-0 bg-[#FAF8F3] text-base shadow-none focus-visible:ring-2 focus-visible:ring-[#08803C] focus-visible:ring-offset-0 focus:ring-2 focus:ring-[#08803C] focus:ring-offset-0';
+const AREA =
+  'border-0 bg-[#FAF8F3] text-base shadow-none focus-visible:ring-2 focus-visible:ring-[#08803C] focus-visible:ring-offset-0';
+const FLOAT = 'border-0 bg-[#FAF8F3] shadow-none';
 
 const STEPS = [
   { id: 0, label: 'Negócio', icon: Building2 },
@@ -52,89 +60,194 @@ const STEPS = [
   { id: 4, label: 'Resumo', icon: FileText },
 ];
 
+const BUSINESS_TYPES = [
+  'Restaurante',
+  'Bar',
+  'Supermercado',
+  'Minimercado',
+  'Armazém',
+  'Mercado informal',
+  'Hotel',
+  'Fábrica',
+  'Exportação',
+  'Distribuição',
+];
+
+const UNITS = [
+  { v: 'kg', l: 'Quilogramas (kg)' },
+  { v: 't', l: 'Toneladas (t)' },
+  { v: 'sacos', l: 'Sacos' },
+  { v: 'caixas', l: 'Caixas' },
+  { v: 'unidades', l: 'Unidades' },
+  { v: 'litros', l: 'Litros' },
+  { v: 'cestos', l: 'Cestos' },
+  { v: 'molhos', l: 'Molhos' },
+];
+
+const PACKAGING = [
+  { v: 'saco10', l: 'Saco 10 kg' },
+  { v: 'saco25', l: 'Saco 25 kg' },
+  { v: 'saco30', l: 'Saco 30 kg' },
+  { v: 'saco50', l: 'Saco 50 kg' },
+  { v: 'saco1t', l: 'Saco de 1 tonelada' },
+  { v: 'cesta10', l: 'Cesta 10 kg' },
+  { v: 'caixa5', l: 'Caixa 5 kg' },
+  { v: 'caixa10', l: 'Caixa 10 kg' },
+  { v: 'caixa20', l: 'Caixa 20 kg' },
+  { v: 'vacuo', l: 'Embalagem a vácuo' },
+  { v: 'rede', l: 'Rede' },
+  { v: 'garrafa', l: 'Garrafa' },
+  { v: 'bidon', l: 'Bidão' },
+  { v: 'granel', l: 'A granel' },
+  { v: 'outro', l: 'Outra (indica nas observações)' },
+];
+
+const TRANSPORT = [
+  { v: 'proprio', l: 'Transporte próprio' },
+  { v: 'terceiros', l: 'Transportadora / terceiros' },
+  { v: 'agrilink', l: 'Via AgriLink' },
+  { v: 'combinar', l: 'A combinar' },
+];
+
+const labelOf = (list: { v: string; l: string }[], value: string) =>
+  list.find((o) => o.v === value)?.l ?? value;
+
+const norm = (value: string) => value.trim().toLocaleLowerCase('pt-AO');
+
+interface ProductItem {
+  key: string;
+  produto: string;
+  quantidade: string;
+  unidade: string;
+  qualidade: string;
+  embalagem: string;
+  transporte: string;
+  detalhes: string;
+}
+
+interface DeliveryPlace {
+  id: string;
+  descricao: string;
+  coordenadas: { lat: number; lng: number } | null;
+}
+
+const newProduct = (): ProductItem => ({
+  key: crypto.randomUUID(),
+  produto: '',
+  quantidade: '',
+  unidade: 'kg',
+  qualidade: '',
+  embalagem: '',
+  transporte: '',
+  detalhes: '',
+});
+
+const quantityInvalid = (value: string) => value.trim() !== '' && !(Number(value) > 0);
+
+const phoneDigits = (value: string) => value.replace(/\D/g, '');
+const phoneInvalid = (value: string) => {
+  if (!value.trim()) return false;
+  const n = phoneDigits(value).length;
+  return n < 9 || n > 15;
+};
+
+/* Rótulo com associação ao campo */
+const FieldLabel = ({ htmlFor, children }: { htmlFor?: string; children: React.ReactNode }) => (
+  <label
+    htmlFor={htmlFor}
+    className="mb-2 block"
+    style={{ fontSize: 14, fontWeight: 700, color: T.ink }}
+  >
+    {children}
+  </label>
+);
+
+const Hint = ({ children, error }: { children: React.ReactNode; error?: boolean }) => (
+  <p
+    role={error ? 'alert' : undefined}
+    className="mt-1.5"
+    style={{ fontSize: 12, lineHeight: 1.45, color: error ? TOMATO_TEXT : T.muted }}
+  >
+    {children}
+  </p>
+);
+
 const FichaRecebimento = () => {
   const navigate = useNavigate();
-  const { userProfile, refreshProfile } = useAuth();
   const { requireAct } = useCanAct();
   const [step, setStep] = useState(0);
   const [formData, setFormData] = useState({
     nomeFicha: '',
     tipoNegocio: '',
-    produtos: [
-      {
-        key: crypto.randomUUID(),
-        produto: '',
-        quantidade: '',
-        unidade: 'kg',
-        qualidade: '',
-        embalagem: '',
-        transporte: '',
-        detalhes: '',
-      },
-    ],
-    locaisEntrega: [] as {
-      descricao: string;
-      coordenadas: { lat: number; lng: number } | null;
-    }[],
+    produtos: [newProduct()],
+    locaisEntrega: [] as DeliveryPlace[],
     telefone: '',
     descricaoFinal: '',
     observacoes: '',
   });
-
-  const [localTemp, setLocalTemp] = useState({
+  const [localTemp, setLocalTemp] = useState<Omit<DeliveryPlace, 'id'>>({
     descricao: '',
-    coordenadas: null as { lat: number; lng: number } | null,
+    coordenadas: null,
   });
-  const [mapError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [identityDialogOpen, setIdentityDialogOpen] = useState(false);
   const [openProductPicker, setOpenProductPicker] = useState<string | null>(null);
 
-  const handleAddLocal = () => {
-    if (localTemp.descricao && localTemp.coordenadas) {
-      setFormData((prev) => ({
-        ...prev,
-        locaisEntrega: [...prev.locaisEntrega, localTemp],
-      }));
-      setLocalTemp({ descricao: '', coordenadas: null });
-      toast.success('Local adicionado!');
-    } else {
-      toast.error('Preencha a descrição e clique no mapa para marcar o local.');
-    }
-  };
+  /* Cada passo começa no topo */
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [step]);
 
-  const removeLocal = (index: number) => {
+  const handleAddLocal = () => {
+    const descricao = localTemp.descricao.trim();
+    if (!descricao || !localTemp.coordenadas) {
+      toast.error('Escreve a descrição e toca no mapa para marcar o local.');
+      return;
+    }
     setFormData((prev) => ({
       ...prev,
-      locaisEntrega: prev.locaisEntrega.filter((_, i) => i !== index),
+      locaisEntrega: [
+        ...prev.locaisEntrega,
+        { id: crypto.randomUUID(), descricao, coordenadas: localTemp.coordenadas },
+      ],
     }));
+    setLocalTemp({ descricao: '', coordenadas: null });
+    toast.success('Local adicionado.');
   };
+
+  const removeLocal = (id: string) =>
+    setFormData((prev) => ({
+      ...prev,
+      locaisEntrega: prev.locaisEntrega.filter((l) => l.id !== id),
+    }));
+
+  const productsValid = useMemo(() => {
+    const names = formData.produtos.map((p) => norm(p.produto));
+    return (
+      formData.produtos.length > 0 &&
+      formData.produtos.every(
+        (p) =>
+          AGRICULTURAL_PRODUCTS.includes(p.produto as (typeof AGRICULTURAL_PRODUCTS)[number]) &&
+          !quantityInvalid(p.quantidade)
+      ) &&
+      new Set(names).size === names.length
+    );
+  }, [formData.produtos]);
 
   const canAdvance = () => {
     switch (step) {
       case 0:
-        return formData.nomeFicha.trim() && formData.tipoNegocio;
+        return Boolean(formData.nomeFicha.trim() && formData.tipoNegocio);
       case 1:
-        return (
-          formData.produtos.length > 0 &&
-          formData.produtos.every((item) =>
-            AGRICULTURAL_PRODUCTS.includes(item.produto as (typeof AGRICULTURAL_PRODUCTS)[number])
-          ) &&
-          new Set(formData.produtos.map((item) => item.produto.trim().toLocaleLowerCase('pt-AO')))
-            .size === formData.produtos.length
-        );
-      case 2:
-        return true; // delivery locations are optional
+        return productsValid;
       case 3:
-        return true;
-      case 4:
-        return true;
+        return !phoneInvalid(formData.telefone);
       default:
-        return true;
+        return true; // entrega é opcional
     }
   };
 
   const handleSubmit = async () => {
+    if (loading) return;
     setLoading(true);
     try {
       const {
@@ -142,15 +255,15 @@ const FichaRecebimento = () => {
         error: userError,
       } = await supabase.auth.getUser();
       if (userError || !user) {
-        toast.error('Inicie sessão para criar uma ficha de recebimento.');
-        setLoading(false);
+        toast.error('Inicia sessão para criar uma ficha de recebimento.');
         return;
       }
-      if (!requireAct('criar uma ficha de recebimento')) {
-        setLoading(false);
-        return;
-      }
+      if (!requireAct('criar uma ficha de recebimento')) return;
 
+      const locais = formData.locaisEntrega.map(({ descricao, coordenadas }) => ({
+        descricao,
+        coordenadas,
+      }));
       const payload = formData.produtos.map((item) => ({
         user_id: user.id,
         nome_ficha: formData.nomeFicha.trim(),
@@ -159,7 +272,7 @@ const FichaRecebimento = () => {
         qualidade: item.qualidade.trim(),
         embalagem: item.embalagem,
         transporte: item.transporte,
-        locais_entrega: formData.locaisEntrega,
+        locais_entrega: locais,
         telefone: formData.telefone.trim(),
         descricao_final: [
           item.quantidade.trim()
@@ -176,19 +289,17 @@ const FichaRecebimento = () => {
           .join('\n\n'),
         observacoes: formData.observacoes.trim(),
       }));
+
       const { data: insertedFichas, error } = await supabase
         .from('fichas_recebimento')
         .insert(payload)
         .select('id');
       if (error) throw error;
 
-      // Cada produto tem a sua ficha e especificações próprias.
-      // A verificação é iniciada individualmente, sem bloquear a submissão do grupo.
+      // Cada produto tem a sua ficha; a verificação corre à parte, sem bloquear a submissão.
       for (const ficha of insertedFichas || []) {
         void supabase.functions
-          .invoke('verify-product-ficha', {
-            body: { ficha_id: ficha.id },
-          })
+          .invoke('verify-product-ficha', { body: { ficha_id: ficha.id } })
           .catch((e) => console.error('Erro ao verificar ficha:', e));
       }
 
@@ -198,24 +309,17 @@ const FichaRecebimento = () => {
       navigate(-1);
     } catch (err) {
       console.error(err);
-      toast.error('Erro ao salvar ficha.');
+      toast.error('Não foi possível guardar a ficha. Tenta novamente.');
     } finally {
       setLoading(false);
     }
   };
 
-  const T = {
-    green: '#2c863b',
-    greenLight: '#2c863b',
-    greenPale: '#E8F5E9',
-    charcoal: '#1C2B1E',
-    muted: '#6B7C6E',
-    border: '#D4E8D1',
-    earth: '#7B4F2E',
-    gold: '#C8860A',
-    cream: '#FAFAF7',
-    white: '#FFFFFF',
-  };
+  const updateProduct = (key: string, field: keyof Omit<ProductItem, 'key'>, value: string) =>
+    setFormData((prev) => ({
+      ...prev,
+      produtos: prev.produtos.map((p) => (p.key === key ? { ...p, [field]: value } : p)),
+    }));
 
   const renderStepContent = () => {
     switch (step) {
@@ -223,45 +327,29 @@ const FichaRecebimento = () => {
         return (
           <div className="space-y-5">
             <div>
-              <Label className="text-sm font-bold mb-2 block" style={{ color: T.charcoal }}>
-                Nome da Ficha *
-              </Label>
+              <FieldLabel htmlFor="ficha-nome">Nome da ficha *</FieldLabel>
               <Input
-                placeholder="Ex.: Milho Premium Luanda"
+                id="ficha-nome"
+                placeholder="Ex.: Milho premium Luanda"
                 value={formData.nomeFicha}
+                maxLength={80}
                 onChange={(e) => setFormData({ ...formData, nomeFicha: e.target.value })}
-                className="h-12 text-base"
-                style={{ borderColor: T.border }}
+                className={FIELD}
               />
-              <p className="text-xs mt-1.5" style={{ color: T.muted }}>
-                Dê um nome descritivo para identificar facilmente esta ficha.
-              </p>
+              <Hint>Dá um nome que te ajude a reconhecer esta ficha.</Hint>
             </div>
             <div>
-              <Label className="text-sm font-bold mb-2 block" style={{ color: T.charcoal }}>
-                Tipo de Negócio *
-              </Label>
+              <FieldLabel htmlFor="ficha-tipo">Tipo de negócio *</FieldLabel>
               <Select
                 value={formData.tipoNegocio}
                 onValueChange={(v) => setFormData((previous) => ({ ...previous, tipoNegocio: v }))}
               >
-                <SelectTrigger className="h-12 text-base" style={{ borderColor: T.border }}>
-                  <SelectValue placeholder="Selecione o tipo de negócio" />
+                <SelectTrigger id="ficha-tipo" className={FIELD}>
+                  <SelectValue placeholder="Seleciona o tipo de negócio" />
                 </SelectTrigger>
-                <SelectContent>
-                  {[
-                    'Restaurante',
-                    'Bar',
-                    'Supermercado',
-                    'Minimercado',
-                    'Armazém',
-                    'Mercado Informal',
-                    'Hotel',
-                    'Fábrica',
-                    'Exportação',
-                    'Distribuição',
-                  ].map((t) => (
-                    <SelectItem key={t.toLowerCase()} value={t.toLowerCase()}>
+                <SelectContent className={FLOAT}>
+                  {BUSINESS_TYPES.map((t) => (
+                    <SelectItem key={t} value={t.toLowerCase()}>
                       {t}
                     </SelectItem>
                   ))}
@@ -275,111 +363,89 @@ const FichaRecebimento = () => {
         return (
           <div className="space-y-5">
             <div
-              className="rounded-xl border p-3 text-sm"
-              style={{ background: T.greenPale, borderColor: T.border, color: T.charcoal }}
+              className="p-4"
+              style={{
+                background: T.g50,
+                color: T.g900,
+                borderRadius: R.md,
+                fontSize: 14,
+                lineHeight: 1.5,
+              }}
             >
-              Adicione todos os produtos que pretende comprar. Cada produto terá a sua própria
-              ficha, qualidade, embalagem e transporte, mas ficará organizado no mesmo grupo para a
-              equipa AgriLink.
+              Adiciona todos os produtos que queres comprar. Cada produto tem a sua ficha,
+              qualidade, embalagem e transporte, e ficam juntos no mesmo grupo para a equipa
+              AgriLink.
             </div>
+
             {formData.produtos.map((item, index) => {
-              const updateProduct = (
-                field:
-                  | 'produto'
-                  | 'quantidade'
-                  | 'unidade'
-                  | 'qualidade'
-                  | 'embalagem'
-                  | 'transporte'
-                  | 'detalhes',
-                value: string
-              ) => {
-                setFormData((prev) => ({
-                  ...prev,
-                  produtos: prev.produtos.map((product) =>
-                    product.key === item.key ? { ...product, [field]: value } : product
-                  ),
-                }));
-              };
               const selectedNames = formData.produtos
                 .filter((p) => p.key !== item.key)
-                .map((p) => p.produto.trim().toLocaleLowerCase('pt-AO'));
-              const query = item.produto.trim().toLocaleLowerCase('pt-AO');
-              const matches = AGRICULTURAL_PRODUCT_GROUPS.map((group) => ({
-                ...group,
-                products: group.products.filter(
-                  (name) =>
-                    name.toLocaleLowerCase('pt-AO').includes(query) &&
-                    !selectedNames.includes(name.toLocaleLowerCase('pt-AO'))
-                ),
-              })).filter((group) => group.products.length > 0);
+                .map((p) => norm(p.produto));
+              const duplicated =
+                Boolean(item.produto.trim()) && selectedNames.includes(norm(item.produto));
               return (
                 <div
                   key={item.key}
-                  className="space-y-4 rounded-2xl border p-4"
-                  style={{ borderColor: T.border, background: T.white }}
+                  className="space-y-4 p-4"
+                  style={{ background: T.canvas, borderRadius: R.md }}
                 >
                   <div className="flex items-center justify-between gap-3">
                     <div>
-                      <p className="text-sm font-extrabold" style={{ color: T.charcoal }}>
+                      <p style={{ margin: 0, fontSize: 15, fontWeight: 800, color: T.ink }}>
                         Produto {index + 1}
                       </p>
-                      <p className="text-xs" style={{ color: T.muted }}>
+                      <p style={{ margin: 0, fontSize: 12, color: T.muted }}>
                         Especificações independentes
                       </p>
                     </div>
                     {formData.produtos.length > 1 && (
-                      <Button
+                      <button
                         type="button"
-                        variant="ghost"
-                        size="sm"
+                        className="fr-soft"
+                        aria-label={`Remover produto ${index + 1}`}
                         onClick={() =>
                           setFormData((prev) => ({
                             ...prev,
                             produtos: prev.produtos.filter((p) => p.key !== item.key),
                           }))
                         }
-                        aria-label={`Remover produto ${index + 1}`}
                       >
-                        <X size={15} className="mr-1" /> Remover
-                      </Button>
+                        <X size={16} aria-hidden="true" /> Remover
+                      </button>
                     )}
                   </div>
+
                   <div>
-                    <Label className="mb-2 block text-sm font-bold" style={{ color: T.charcoal }}>
-                      Produto *
-                    </Label>
+                    <FieldLabel>Produto *</FieldLabel>
                     <Popover
                       open={openProductPicker === item.key}
                       onOpenChange={(open) => setOpenProductPicker(open ? item.key : null)}
                     >
                       <PopoverTrigger asChild>
-                        <Button
+                        <button
                           type="button"
-                          variant="outline"
                           role="combobox"
                           aria-expanded={openProductPicker === item.key}
                           aria-label={`Selecionar produto ${index + 1}`}
-                          className="h-12 w-full justify-between text-left text-base font-normal"
-                          style={{
-                            borderColor: T.border,
-                            color: item.produto ? T.charcoal : T.muted,
-                          }}
+                          className="fr-pick"
+                          style={{ color: item.produto ? T.ink : T.muted }}
                         >
-                          <span className="truncate">
-                            {item.produto || 'Selecione um produto do campo'}
-                          </span>
-                          <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-60" />
-                        </Button>
+                          <span className="truncate">{item.produto || 'Seleciona um produto'}</span>
+                          <ChevronsUpDown
+                            size={16}
+                            aria-hidden="true"
+                            style={{ flexShrink: 0, opacity: 0.6 }}
+                          />
+                        </button>
                       </PopoverTrigger>
                       <PopoverContent
                         align="start"
-                        className="w-[var(--radix-popover-trigger-width)] min-w-[280px] p-0"
+                        className={`${FLOAT} w-[var(--radix-popover-trigger-width)] min-w-[280px] p-0`}
                         style={{ zIndex: 1200 }}
                       >
-                        <Command>
+                        <Command className="bg-transparent">
                           <CommandInput
-                            placeholder="Pesquisar produto..."
+                            placeholder="Pesquisar produto…"
                             aria-label="Pesquisar no catálogo de produtos"
                           />
                           <CommandList>
@@ -387,26 +453,27 @@ const FichaRecebimento = () => {
                               Nenhum produto encontrado no catálogo agrícola.
                             </CommandEmpty>
                             {AGRICULTURAL_PRODUCT_GROUPS.map((group) => {
-                              const availableProducts = group.products.filter(
+                              const available = group.products.filter(
                                 (name) =>
                                   !formData.produtos.some(
-                                    (other) => other.key !== item.key && other.produto === name
+                                    (o) => o.key !== item.key && o.produto === name
                                   )
                               );
-                              if (availableProducts.length === 0) return null;
+                              if (available.length === 0) return null;
                               return (
                                 <CommandGroup key={group.label} heading={group.label}>
-                                  {availableProducts.map((name) => (
+                                  {available.map((name) => (
                                     <CommandItem
                                       key={name}
                                       value={name}
                                       onSelect={() => {
-                                        updateProduct('produto', name);
+                                        updateProduct(item.key, 'produto', name);
                                         setOpenProductPicker(null);
                                       }}
                                     >
                                       <Check
                                         className={`mr-2 h-4 w-4 ${item.produto === name ? 'opacity-100' : 'opacity-0'}`}
+                                        aria-hidden="true"
                                       />
                                       {name}
                                     </CommandItem>
@@ -418,56 +485,43 @@ const FichaRecebimento = () => {
                         </Command>
                       </PopoverContent>
                     </Popover>
-                    {selectedNames.includes(item.produto.trim().toLocaleLowerCase('pt-AO')) &&
-                      item.produto.trim() && (
-                        <p className="mt-1 text-xs text-red-600">
-                          Este produto já foi seleccionado. Escolha outro.
-                        </p>
-                      )}
-                    <p className="mt-1.5 text-xs" style={{ color: T.muted }}>
-                      Seleccione no botão. A pesquisa mostra apenas produtos do catálogo agrícola da
-                      AgriLink.
-                    </p>
+                    {duplicated ? (
+                      <Hint error>Este produto já foi selecionado. Escolhe outro.</Hint>
+                    ) : (
+                      <Hint>Só aparecem produtos do catálogo agrícola da AgriLink.</Hint>
+                    )}
                   </div>
+
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
-                      <Label className="mb-2 block text-sm font-bold" style={{ color: T.charcoal }}>
-                        Quantidade pretendida
-                      </Label>
+                      <FieldLabel htmlFor={`qtd-${item.key}`}>Quantidade pretendida</FieldLabel>
                       <Input
+                        id={`qtd-${item.key}`}
                         type="number"
                         min="0.01"
                         step="0.01"
                         inputMode="decimal"
                         placeholder="Ex.: 500"
                         value={item.quantidade}
-                        onChange={(e) => updateProduct('quantidade', e.target.value)}
-                        className="h-12"
-                        style={{ borderColor: T.border }}
+                        onChange={(e) => updateProduct(item.key, 'quantidade', e.target.value)}
+                        className={`${FIELD} bg-white`}
+                        aria-invalid={quantityInvalid(item.quantidade)}
                       />
+                      {quantityInvalid(item.quantidade) && (
+                        <Hint error>Indica uma quantidade maior que zero.</Hint>
+                      )}
                     </div>
                     <div>
-                      <Label className="mb-2 block text-sm font-bold" style={{ color: T.charcoal }}>
-                        Unidade
-                      </Label>
+                      <FieldLabel htmlFor={`uni-${item.key}`}>Unidade</FieldLabel>
                       <Select
                         value={item.unidade}
-                        onValueChange={(v) => updateProduct('unidade', v)}
+                        onValueChange={(v) => updateProduct(item.key, 'unidade', v)}
                       >
-                        <SelectTrigger className="h-12" style={{ borderColor: T.border }}>
+                        <SelectTrigger id={`uni-${item.key}`} className={`${FIELD} bg-white`}>
                           <SelectValue placeholder="Unidade de medida" />
                         </SelectTrigger>
-                        <SelectContent>
-                          {[
-                            { v: 'kg', l: 'Quilogramas (kg)' },
-                            { v: 't', l: 'Toneladas (t)' },
-                            { v: 'sacos', l: 'Sacos' },
-                            { v: 'caixas', l: 'Caixas' },
-                            { v: 'unidades', l: 'Unidades' },
-                            { v: 'litros', l: 'Litros' },
-                            { v: 'cestos', l: 'Cestos' },
-                            { v: 'molhos', l: 'Molhos' },
-                          ].map((o) => (
+                        <SelectContent className={FLOAT}>
+                          {UNITS.map((o) => (
                             <SelectItem key={o.v} value={o.v}>
                               {o.l}
                             </SelectItem>
@@ -476,48 +530,29 @@ const FichaRecebimento = () => {
                       </Select>
                     </div>
                   </div>
+
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <div>
-                      <Label className="mb-2 block text-sm font-bold" style={{ color: T.charcoal }}>
-                        Padrões de qualidade
-                      </Label>
+                      <FieldLabel htmlFor={`qual-${item.key}`}>Padrões de qualidade</FieldLabel>
                       <Input
+                        id={`qual-${item.key}`}
                         placeholder="Ex.: calibre, maturação, frescura…"
                         value={item.qualidade}
-                        onChange={(e) => updateProduct('qualidade', e.target.value)}
-                        className="h-12"
-                        style={{ borderColor: T.border }}
+                        onChange={(e) => updateProduct(item.key, 'qualidade', e.target.value)}
+                        className={`${FIELD} bg-white`}
                       />
                     </div>
                     <div>
-                      <Label className="mb-2 block text-sm font-bold" style={{ color: T.charcoal }}>
-                        Embalagem
-                      </Label>
+                      <FieldLabel htmlFor={`emb-${item.key}`}>Embalagem</FieldLabel>
                       <Select
                         value={item.embalagem}
-                        onValueChange={(v) => updateProduct('embalagem', v)}
+                        onValueChange={(v) => updateProduct(item.key, 'embalagem', v)}
                       >
-                        <SelectTrigger className="h-12" style={{ borderColor: T.border }}>
+                        <SelectTrigger id={`emb-${item.key}`} className={`${FIELD} bg-white`}>
                           <SelectValue placeholder="Tipo de embalagem" />
                         </SelectTrigger>
-                        <SelectContent>
-                          {[
-                            { v: 'saco10', l: 'Saco 10 kg' },
-                            { v: 'saco25', l: 'Saco 25 kg' },
-                            { v: 'saco30', l: 'Saco 30 kg' },
-                            { v: 'saco50', l: 'Saco 50 kg' },
-                            { v: 'saco1t', l: 'Saco de 1 tonelada' },
-                            { v: 'cesta10', l: 'Cesta 10 kg' },
-                            { v: 'caixa5', l: 'Caixa 5 kg' },
-                            { v: 'caixa10', l: 'Caixa 10 kg' },
-                            { v: 'caixa20', l: 'Caixa 20 kg' },
-                            { v: 'vacuo', l: 'Embalagem a vácuo' },
-                            { v: 'rede', l: 'Rede' },
-                            { v: 'garrafa', l: 'Garrafa' },
-                            { v: 'bidon', l: 'Bidão' },
-                            { v: 'granel', l: 'A granel' },
-                            { v: 'outro', l: 'Outra (indicar nas observações)' },
-                          ].map((o) => (
+                        <SelectContent className={FLOAT}>
+                          {PACKAGING.map((o) => (
                             <SelectItem key={o.v} value={o.v}>
                               {o.l}
                             </SelectItem>
@@ -526,70 +561,55 @@ const FichaRecebimento = () => {
                       </Select>
                     </div>
                   </div>
+
                   <div>
-                    <Label className="mb-2 block text-sm font-bold" style={{ color: T.charcoal }}>
+                    <FieldLabel htmlFor={`det-${item.key}`}>
                       Especificações adicionais deste produto
-                    </Label>
+                    </FieldLabel>
                     <Textarea
+                      id={`det-${item.key}`}
                       rows={3}
-                      placeholder="Ex.: milho seco, humidade máxima, calibre, maturação, origem ou certificação…"
+                      placeholder="Ex.: milho seco, humidade máxima, origem ou certificação…"
                       value={item.detalhes}
-                      onChange={(e) => updateProduct('detalhes', e.target.value)}
-                      style={{ borderColor: T.border }}
+                      onChange={(e) => updateProduct(item.key, 'detalhes', e.target.value)}
+                      className={`${AREA} bg-white`}
                     />
                   </div>
+
                   <div>
-                    <Label className="mb-2 block text-sm font-bold" style={{ color: T.charcoal }}>
-                      Transporte preferido
-                    </Label>
+                    <FieldLabel htmlFor={`trp-${item.key}`}>Transporte preferido</FieldLabel>
                     <Select
                       value={item.transporte}
-                      onValueChange={(v) => updateProduct('transporte', v)}
+                      onValueChange={(v) => updateProduct(item.key, 'transporte', v)}
                     >
-                      <SelectTrigger className="h-12" style={{ borderColor: T.border }}>
-                        <SelectValue placeholder="Selecione o transporte" />
+                      <SelectTrigger id={`trp-${item.key}`} className={`${FIELD} bg-white`}>
+                        <SelectValue placeholder="Seleciona o transporte" />
                       </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="proprio">Transporte próprio</SelectItem>
-                        <SelectItem value="terceiros">Transportadora / terceiros</SelectItem>
-                        <SelectItem value="agrilink">Via AgriLink</SelectItem>
-                        <SelectItem value="combinar">A combinar</SelectItem>
+                      <SelectContent className={FLOAT}>
+                        {TRANSPORT.map((o) => (
+                          <SelectItem key={o.v} value={o.v}>
+                            {o.l}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </div>
                 </div>
               );
             })}
-            <Button
+
+            <button
               type="button"
-              variant="outline"
-              className="h-12 w-full"
-              style={{ borderColor: T.border, color: T.green }}
+              className="fr-soft fr-wide"
               onClick={() =>
-                setFormData((prev) => ({
-                  ...prev,
-                  produtos: [
-                    ...prev.produtos,
-                    {
-                      key: crypto.randomUUID(),
-                      produto: '',
-                      quantidade: '',
-                      unidade: 'kg',
-                      qualidade: '',
-                      embalagem: '',
-                      transporte: '',
-                      detalhes: '',
-                    },
-                  ],
-                }))
+                setFormData((prev) => ({ ...prev, produtos: [...prev.produtos, newProduct()] }))
               }
             >
-              <Plus size={16} className="mr-2" /> Adicionar outro produto
-            </Button>
-            <p className="text-xs" style={{ color: T.muted }}>
-              Pode adicionar vários produtos. Cada ficha será guardada separadamente e todas ficarão
-              agrupadas pelo nome desta solicitação.
-            </p>
+              <Plus size={16} aria-hidden="true" /> Adicionar outro produto
+            </button>
+            <Hint>
+              Cada ficha é guardada em separado e todas ficam agrupadas pelo nome desta solicitação.
+            </Hint>
           </div>
         );
 
@@ -597,97 +617,83 @@ const FichaRecebimento = () => {
         return (
           <div className="space-y-4">
             <div>
-              <Label className="text-sm font-bold mb-2 block" style={{ color: T.charcoal }}>
-                Descrição do Local
-              </Label>
+              <FieldLabel htmlFor="local-desc">Descrição do local</FieldLabel>
               <Input
+                id="local-desc"
                 placeholder="Ex.: Armazém Viana, Luanda Sul"
                 value={localTemp.descricao}
                 onChange={(e) => setLocalTemp({ ...localTemp, descricao: e.target.value })}
-                className="h-12"
-                style={{ borderColor: T.border }}
+                className={FIELD}
               />
             </div>
 
-            <p className="text-xs" style={{ color: T.muted }}>
-              Clique no mapa para seleccionar a localização exacta.
-            </p>
+            <Hint>Toca no mapa para marcar a localização exata. A entrega é opcional.</Hint>
 
-            {mapError ? (
-              <div
-                className="w-full h-64 rounded-xl flex items-center justify-center text-sm"
-                style={{ background: T.greenPale, color: T.muted, border: `1px solid ${T.border}` }}
-              >
-                {mapError}
-              </div>
-            ) : (
-              <div
-                className="w-full rounded-xl overflow-hidden"
-                style={{ height: 280, border: `1.5px solid ${T.border}` }}
-              >
-                <SimpleLeafletMap
-                  center={{ lat: -8.838, lng: 13.235 }}
-                  zoom={10}
-                  height={280}
-                  onClick={(c) => setLocalTemp((prev) => ({ ...prev, coordenadas: c }))}
-                  markers={
-                    localTemp.coordenadas
-                      ? [
-                          {
-                            lat: localTemp.coordenadas.lat,
-                            lng: localTemp.coordenadas.lng,
-                            color: '#2c863b',
-                          },
-                        ]
-                      : []
-                  }
-                  clickMarkerColor="#2c863b"
-                />
-              </div>
-            )}
+            <div
+              className="w-full overflow-hidden"
+              style={{ height: 280, borderRadius: R.md, background: T.g50 }}
+            >
+              <SimpleLeafletMap
+                center={{ lat: -8.838, lng: 13.235 }}
+                zoom={10}
+                height={280}
+                onClick={(c) => setLocalTemp((prev) => ({ ...prev, coordenadas: c }))}
+                markers={
+                  localTemp.coordenadas
+                    ? [
+                        {
+                          lat: localTemp.coordenadas.lat,
+                          lng: localTemp.coordenadas.lng,
+                          color: '#08803C',
+                        },
+                      ]
+                    : []
+                }
+                clickMarkerColor="#08803C"
+              />
+            </div>
 
             {localTemp.coordenadas && (
-              <p className="text-xs font-mono" style={{ color: T.green }}>
-                Coordenadas: {localTemp.coordenadas.lat.toFixed(5)},{' '}
+              <p style={{ margin: 0, fontSize: 13, fontWeight: 600, color: T.g600 }}>
+                Local marcado: {localTemp.coordenadas.lat.toFixed(5)},{' '}
                 {localTemp.coordenadas.lng.toFixed(5)}
               </p>
             )}
 
-            <Button
-              type="button"
-              onClick={handleAddLocal}
-              className="w-full h-11"
-              style={{ background: T.green, color: T.white }}
-            >
-              <Plus size={16} className="mr-2" />
-              Adicionar Local de Entrega
-            </Button>
+            <button type="button" className="fr-primary fr-wide" onClick={handleAddLocal}>
+              <Plus size={16} aria-hidden="true" /> Adicionar local de entrega
+            </button>
 
             {formData.locaisEntrega.length > 0 && (
-              <div className="space-y-2 mt-3">
-                <Label className="text-xs font-bold" style={{ color: T.charcoal }}>
+              <div className="mt-2 space-y-2">
+                <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: T.ink }}>
                   Locais adicionados ({formData.locaisEntrega.length})
-                </Label>
-                {formData.locaisEntrega.map((local, i) => (
+                </p>
+                {formData.locaisEntrega.map((local) => (
                   <div
-                    key={i}
-                    className="flex items-center gap-3 p-3 rounded-xl"
-                    style={{ background: T.greenPale, border: `1px solid ${T.border}` }}
+                    key={local.id}
+                    className="flex items-center gap-3 p-3"
+                    style={{ background: T.g50, borderRadius: R.md }}
                   >
-                    <MapPin size={16} style={{ color: T.green, flexShrink: 0 }} />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold truncate" style={{ color: T.charcoal }}>
+                    <MapPin size={18} aria-hidden="true" style={{ color: T.g600, flexShrink: 0 }} />
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className="truncate"
+                        style={{ margin: 0, fontSize: 14, fontWeight: 700, color: T.ink }}
+                      >
                         {local.descricao}
                       </p>
-                      <p className="text-[11px] font-mono" style={{ color: T.muted }}>
+                      <p style={{ margin: 0, fontSize: 12, color: T.muted }}>
                         {local.coordenadas?.lat.toFixed(4)}, {local.coordenadas?.lng.toFixed(4)}
                       </p>
                     </div>
                     <button
-                      onClick={() => removeLocal(i)}
-                      className="p-1 rounded-full hover:bg-white/50 transition"
+                      type="button"
+                      className="fr-icon"
+                      aria-label={`Remover local ${local.descricao}`}
+                      onClick={() => removeLocal(local.id)}
                     >
-                      <X size={14} style={{ color: T.muted }} />
+                      <X size={16} aria-hidden="true" />
                     </button>
                   </div>
                 ))}
@@ -700,114 +706,133 @@ const FichaRecebimento = () => {
         return (
           <div className="space-y-5">
             <div>
-              <Label className="text-sm font-bold mb-2 block" style={{ color: T.charcoal }}>
-                Telefone para Contacto
-              </Label>
+              <FieldLabel htmlFor="ficha-tel">Telefone para contacto</FieldLabel>
               <Input
+                id="ficha-tel"
                 type="tel"
-                placeholder="+244 999 999 999"
+                inputMode="tel"
+                autoComplete="tel"
+                placeholder="+244 9XX XXX XXX"
                 value={formData.telefone}
                 onChange={(e) => setFormData({ ...formData, telefone: e.target.value })}
-                className="h-12 text-base"
-                style={{ borderColor: T.border }}
+                className={FIELD}
+                aria-invalid={phoneInvalid(formData.telefone)}
               />
+              {phoneInvalid(formData.telefone) && (
+                <Hint error>Confere o número: deve ter entre 9 e 15 dígitos.</Hint>
+              )}
             </div>
             <div>
-              <Label className="text-sm font-bold mb-2 block" style={{ color: T.charcoal }}>
-                Descrição Final
-              </Label>
+              <FieldLabel htmlFor="ficha-desc">Descrição final</FieldLabel>
               <Textarea
-                placeholder="Descreva requisitos adicionais para o fornecedor..."
+                id="ficha-desc"
+                placeholder="Descreve requisitos adicionais para o fornecedor…"
                 value={formData.descricaoFinal}
                 onChange={(e) => setFormData({ ...formData, descricaoFinal: e.target.value })}
                 rows={4}
-                style={{ borderColor: T.border }}
+                className={AREA}
               />
             </div>
             <div>
-              <Label className="text-sm font-bold mb-2 block" style={{ color: T.charcoal }}>
-                Observações
-              </Label>
+              <FieldLabel htmlFor="ficha-obs">Observações</FieldLabel>
               <Textarea
-                placeholder="Informações complementares, links úteis..."
+                id="ficha-obs"
+                placeholder="Informações complementares, links úteis…"
                 value={formData.observacoes}
                 onChange={(e) => setFormData({ ...formData, observacoes: e.target.value })}
                 rows={3}
-                style={{ borderColor: T.border }}
+                className={AREA}
               />
             </div>
           </div>
         );
 
-      case 4:
+      default:
         return (
           <div className="space-y-4">
-            <p className="text-sm font-medium" style={{ color: T.muted }}>
-              Revise os dados antes de submeter.
+            <p style={{ margin: 0, fontSize: 14, color: T.muted }}>
+              Revê os dados antes de submeter.
             </p>
 
-            {[
-              { label: 'Nome da Ficha', value: formData.nomeFicha },
-              { label: 'Tipo de Negócio', value: formData.tipoNegocio },
-              { label: 'Quantidade de produtos', value: String(formData.produtos.length) },
-              { label: 'Telefone', value: formData.telefone || '—' },
-            ].map((item) => (
-              <div
-                key={item.label}
-                className="flex justify-between items-center py-2.5 px-1"
-                style={{ borderBottom: `1px solid ${T.border}` }}
-              >
-                <span className="text-sm" style={{ color: T.muted }}>
-                  {item.label}
-                </span>
-                <span className="text-sm font-semibold capitalize" style={{ color: T.charcoal }}>
-                  {item.value}
-                </span>
-              </div>
-            ))}
+            <div className="space-y-1.5">
+              {[
+                { label: 'Nome da ficha', value: formData.nomeFicha },
+                {
+                  label: 'Tipo de negócio',
+                  value:
+                    BUSINESS_TYPES.find((b) => b.toLowerCase() === formData.tipoNegocio) ??
+                    formData.tipoNegocio,
+                },
+                { label: 'Produtos', value: String(formData.produtos.length) },
+                { label: 'Telefone', value: formData.telefone || '—' },
+              ].map((row) => (
+                <div
+                  key={row.label}
+                  className="flex items-center justify-between gap-4 px-3 py-3"
+                  style={{ background: T.canvas, borderRadius: R.md }}
+                >
+                  <span style={{ fontSize: 14, color: T.muted }}>{row.label}</span>
+                  <span
+                    className="text-right"
+                    style={{
+                      fontSize: 14,
+                      fontWeight: 700,
+                      color: T.ink,
+                      overflowWrap: 'anywhere',
+                    }}
+                  >
+                    {row.value}
+                  </span>
+                </div>
+              ))}
+            </div>
 
             <div className="space-y-2">
-              <p className="text-sm font-extrabold" style={{ color: T.charcoal }}>
+              <p style={{ margin: 0, fontSize: 15, fontWeight: 800, color: T.ink }}>
                 Produtos e especificações
               </p>
               {formData.produtos.map((item, index) => (
                 <div
                   key={item.key}
-                  className="rounded-xl border p-3"
-                  style={{ borderColor: T.border, background: T.greenPale }}
+                  className="p-3"
+                  style={{ background: T.g50, borderRadius: R.md }}
                 >
-                  <p className="text-sm font-bold capitalize" style={{ color: T.charcoal }}>
+                  <p style={{ margin: 0, fontSize: 14, fontWeight: 700, color: T.g900 }}>
                     {index + 1}. {item.produto || 'Produto por definir'}
                   </p>
-                  <p className="mt-1 text-xs" style={{ color: T.muted }}>
+                  <p style={{ margin: '4px 0 0', fontSize: 13, lineHeight: 1.5, color: T.mid }}>
                     Quantidade:{' '}
                     {item.quantidade ? `${item.quantidade} ${item.unidade}` : 'A combinar'} ·
                     Qualidade: {item.qualidade || 'A combinar'} · Embalagem:{' '}
-                    {item.embalagem || 'A combinar'} · Transporte: {item.transporte || 'A combinar'}
+                    {item.embalagem ? labelOf(PACKAGING, item.embalagem) : 'A combinar'} ·
+                    Transporte:{' '}
+                    {item.transporte ? labelOf(TRANSPORT, item.transporte) : 'A combinar'}
                   </p>
                   {item.detalhes && (
-                    <p className="mt-1 whitespace-pre-wrap text-xs" style={{ color: T.muted }}>
+                    <p
+                      className="whitespace-pre-wrap"
+                      style={{ margin: '4px 0 0', fontSize: 13, color: T.mid }}
+                    >
                       {item.detalhes}
                     </p>
                   )}
                 </div>
               ))}
             </div>
+
             {formData.locaisEntrega.length > 0 && (
-              <div>
-                <p className="text-sm font-bold mb-2" style={{ color: T.charcoal }}>
-                  Locais de Entrega ({formData.locaisEntrega.length})
+              <div className="space-y-1.5">
+                <p style={{ margin: 0, fontSize: 15, fontWeight: 800, color: T.ink }}>
+                  Locais de entrega ({formData.locaisEntrega.length})
                 </p>
-                {formData.locaisEntrega.map((local, i) => (
+                {formData.locaisEntrega.map((local) => (
                   <div
-                    key={i}
-                    className="flex items-center gap-2 p-2 rounded-lg mb-1.5"
-                    style={{ background: T.greenPale }}
+                    key={local.id}
+                    className="flex items-center gap-2 p-3"
+                    style={{ background: T.canvas, borderRadius: R.md }}
                   >
-                    <MapPin size={14} style={{ color: T.green }} />
-                    <span className="text-sm" style={{ color: T.charcoal }}>
-                      {local.descricao}
-                    </span>
+                    <MapPin size={16} aria-hidden="true" style={{ color: T.g600, flexShrink: 0 }} />
+                    <span style={{ fontSize: 14, color: T.ink }}>{local.descricao}</span>
                   </div>
                 ))}
               </div>
@@ -815,10 +840,13 @@ const FichaRecebimento = () => {
 
             {formData.descricaoFinal && (
               <div>
-                <p className="text-sm font-bold mb-1" style={{ color: T.charcoal }}>
-                  Descrição Final
+                <p style={{ margin: '0 0 4px', fontSize: 15, fontWeight: 800, color: T.ink }}>
+                  Descrição final
                 </p>
-                <p className="text-sm" style={{ color: T.muted }}>
+                <p
+                  className="whitespace-pre-wrap"
+                  style={{ margin: 0, fontSize: 14, color: T.muted }}
+                >
                   {formData.descricaoFinal}
                 </p>
               </div>
@@ -828,148 +856,165 @@ const FichaRecebimento = () => {
     }
   };
 
+  const isLast = step === STEPS.length - 1;
+
   return (
-    <div className="min-h-screen" style={{ background: T.cream }}>
-      {/* Header */}
+    <div className="min-h-screen" style={{ background: T.canvas, color: T.ink, fontFamily: FONT }}>
+      {/* Cabeçalho */}
       <header
-        className="sticky top-0 z-50 px-4 py-3 flex items-center gap-3"
-        style={{
-          background: T.white,
-        }}
+        className="sticky top-0 z-40 flex items-center gap-2 px-2 py-2 md:px-4"
+        style={{ background: T.white }}
       >
-        <Button
-          variant="ghost"
-          size="icon"
+        <button
+          type="button"
+          className="fr-icon"
+          aria-label="Voltar"
           onClick={() => navigate('/app')}
-          style={{ color: T.charcoal }}
         >
-          <ArrowLeft size={20} />
-        </Button>
+          <ArrowLeft size={20} aria-hidden="true" />
+        </button>
         <div className="flex-1">
-          <h1 className="text-base font-bold" style={{ color: T.charcoal }}>
-            Nova Ficha de Recebimento
+          <h1 style={{ margin: 0, fontSize: 17, fontWeight: 800, letterSpacing: '-0.01em' }}>
+            Nova ficha de recebimento
           </h1>
-          <p className="text-xs" style={{ color: T.muted }}>
-            Passo {step + 1} de {STEPS.length}
+          <p style={{ margin: 0, fontSize: 13, color: T.muted }}>
+            Passo {step + 1} de {STEPS.length} · {STEPS[step].label}
           </p>
         </div>
       </header>
 
-      {/* Step indicators */}
-      <div className="px-4 py-4" style={{ background: T.white }}>
-        <div className="flex items-center justify-between max-w-lg mx-auto">
+      {/* Passos */}
+      <nav aria-label="Passos da ficha" className="px-4 pb-4 pt-2" style={{ background: T.white }}>
+        <ol className="m-0 mx-auto flex max-w-xl list-none items-center justify-between p-0">
           {STEPS.map((s, i) => {
             const Icon = s.icon;
-            const isActive = i === step;
-            const isDone = i < step;
+            const active = i === step;
+            const done = i < step;
             return (
               <React.Fragment key={s.id}>
-                <button
-                  onClick={() => i <= step && setStep(i)}
-                  className="flex flex-col items-center gap-1 transition-all"
-                  disabled={i > step}
-                >
-                  <div
-                    className="w-9 h-9 rounded-full flex items-center justify-center transition-all"
-                    style={{
-                      background: isDone ? T.green : isActive ? T.greenPale : '#f0f0f0',
-                      border: isActive ? `2px solid ${T.green}` : 'none',
-                    }}
+                <li>
+                  <button
+                    type="button"
+                    className="fr-step"
+                    aria-current={active ? 'step' : undefined}
+                    disabled={i > step}
+                    onClick={() => i <= step && setStep(i)}
+                    aria-label={`${s.label}${done ? ', concluído' : ''}`}
                   >
-                    {isDone ? (
-                      <Check size={16} color={T.white} />
-                    ) : (
-                      <Icon size={16} color={isActive ? T.green : T.muted} />
-                    )}
-                  </div>
-                  <span
-                    className="text-[10px] font-semibold"
-                    style={{
-                      color: isActive ? T.green : isDone ? T.charcoal : T.muted,
-                    }}
-                  >
-                    {s.label}
-                  </span>
-                </button>
+                    <span
+                      className="fr-dot"
+                      style={{
+                        background: done ? T.g600 : active ? T.g50 : T.canvas,
+                        outline: active ? `2px solid ${T.g600}` : 'none',
+                      }}
+                    >
+                      {done ? (
+                        <Check size={16} color="#fff" aria-hidden="true" />
+                      ) : (
+                        <Icon size={16} color={active ? T.g600 : T.muted} aria-hidden="true" />
+                      )}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 700,
+                        color: active ? T.g600 : done ? T.ink : T.muted,
+                      }}
+                    >
+                      {s.label}
+                    </span>
+                  </button>
+                </li>
                 {i < STEPS.length - 1 && (
-                  <div
-                    className="flex-1 h-0.5 mx-1"
-                    style={{
-                      background: i < step ? T.green : T.border,
-                      transition: 'background 0.3s',
-                    }}
+                  <li
+                    aria-hidden="true"
+                    className="mx-1 mb-5 h-0.5 flex-1"
+                    style={{ background: i < step ? T.g600 : T.g50 }}
                   />
                 )}
               </React.Fragment>
             );
           })}
+        </ol>
+      </nav>
+
+      {/* Conteúdo */}
+      <main
+        className="mx-auto max-w-2xl px-4 py-5 md:py-8"
+        style={{ paddingBottom: 'calc(112px + env(safe-area-inset-bottom))' }}
+      >
+        <section
+          className="p-5 md:p-7"
+          style={{ background: T.white, borderRadius: R.md }}
+          aria-live="polite"
+        >
+          {renderStepContent()}
+        </section>
+      </main>
+
+      {/* Navegação */}
+      <div
+        className="fixed bottom-0 left-0 right-0 z-40 px-4 pt-3"
+        style={{ background: T.white, paddingBottom: 'calc(12px + env(safe-area-inset-bottom))' }}
+      >
+        <div className="mx-auto flex max-w-2xl gap-3">
+          {step > 0 && (
+            <button
+              type="button"
+              className="fr-soft fr-tall flex-1"
+              onClick={() => setStep(step - 1)}
+              disabled={loading}
+            >
+              <ArrowLeft size={16} aria-hidden="true" /> Anterior
+            </button>
+          )}
+          {!isLast ? (
+            <button
+              type="button"
+              className="fr-primary fr-tall flex-1"
+              onClick={() => setStep(step + 1)}
+              disabled={!canAdvance()}
+            >
+              Próximo <ArrowRight size={16} aria-hidden="true" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="fr-primary fr-tall flex-1"
+              onClick={handleSubmit}
+              disabled={loading}
+            >
+              {loading ? (
+                'A guardar…'
+              ) : (
+                <>
+                  <CheckCircle2 size={16} aria-hidden="true" /> Submeter ficha
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Content */}
-      <div className="px-4 py-6 max-w-lg mx-auto pb-32">
-        <Card
-          style={{
-            borderRadius: 12,
-            overflow: 'hidden',
-          }}
-        >
-          <CardContent className="p-5 pt-6">{renderStepContent()}</CardContent>
-        </Card>
-      </div>
-
-      {/* Bottom navigation buttons */}
-      <div
-        className="fixed bottom-0 left-0 right-0 px-4 py-4 flex gap-3"
-        style={{
-          background: T.white,
-        }}
-      >
-        {step > 0 && (
-          <Button
-            variant="outline"
-            className="flex-1 h-12 text-sm font-bold"
-            onClick={() => setStep(step - 1)}
-            style={{ borderColor: T.border, color: T.charcoal }}
-          >
-            <ArrowLeft size={16} className="mr-2" />
-            Anterior
-          </Button>
-        )}
-        {step < STEPS.length - 1 ? (
-          <Button
-            className="flex-1 h-12 text-sm font-bold"
-            onClick={() => setStep(step + 1)}
-            disabled={!canAdvance()}
-            style={{
-              background: canAdvance() ? T.green : T.border,
-              color: T.white,
-            }}
-          >
-            Próximo
-            <ArrowRight size={16} className="ml-2" />
-          </Button>
-        ) : (
-          <Button
-            className="flex-1 h-12 text-sm font-bold"
-            onClick={handleSubmit}
-            disabled={loading}
-            style={{
-              background: `linear-gradient(135deg, ${T.green}, ${T.greenLight})`,
-              color: T.white,
-            }}
-          >
-            {loading ? (
-              'Salvando...'
-            ) : (
-              <>
-                <CheckCircle2 size={16} className="mr-2" />
-                Submeter Ficha
-              </>
-            )}
-          </Button>
-        )}
-      </div>
+      <style>{`
+        .fr-primary, .fr-soft { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; padding:0 18px; border:0; border-radius:${R.md}px; font-family:inherit; font-size:14px; font-weight:700; cursor:pointer; }
+        .fr-primary { background:${T.g600}; color:#fff; }
+        .fr-primary:hover:not(:disabled) { background:${T.g900}; }
+        .fr-primary:disabled { background:${T.g50}; color:${T.faint}; cursor:not-allowed; }
+        .fr-soft { background:${T.g50}; color:${T.g900}; }
+        .fr-soft:hover:not(:disabled) { background:#DCEFE1; }
+        .fr-soft:disabled { opacity:.6; cursor:not-allowed; }
+        .fr-tall { min-height:48px; font-size:15px; }
+        .fr-wide { width:100%; min-height:48px; }
+        .fr-icon { display:inline-flex; align-items:center; justify-content:center; width:44px; height:44px; flex-shrink:0; border:0; border-radius:${R.md}px; background:transparent; color:${T.muted}; cursor:pointer; }
+        .fr-icon:hover { background:${T.canvas}; }
+        .fr-pick { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; min-height:48px; padding:0 12px; border:0; border-radius:${R.sm ?? 8}px; background:#fff; font-family:inherit; font-size:16px; text-align:left; cursor:pointer; }
+        .fr-step { display:flex; flex-direction:column; align-items:center; gap:4px; min-width:48px; min-height:44px; border:0; background:transparent; font-family:inherit; cursor:pointer; }
+        .fr-step:disabled { cursor:default; }
+        .fr-dot { display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; border-radius:50%; transition:background .2s; }
+        .fr-primary:focus-visible, .fr-soft:focus-visible, .fr-icon:focus-visible, .fr-pick:focus-visible, .fr-step:focus-visible { outline:2px solid ${T.g600}; outline-offset:2px; }
+        @media (prefers-reduced-motion: reduce) { .fr-dot { transition:none; } }
+      `}</style>
     </div>
   );
 };

@@ -225,6 +225,8 @@ jobs:
           psql -h localhost -U postgres -d freight_qr_security_test -v ON_ERROR_STOP=1 -f supabase/tests/freight_qr_security_fixture.sql
           psql -h localhost -U postgres -d freight_qr_security_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261215160000_hide_freight_qr_token_from_table_reads.sql
           psql -h localhost -U postgres -d freight_qr_security_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261215190000_grant_freight_accepted_at_for_admin_queries.sql
+          psql -h localhost -U postgres -d freight_qr_security_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261217184200_grant_driver_freight_schedule_read_columns.sql
+          psql -h localhost -U postgres -d freight_qr_security_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261217185900_read_driver_freight_loads_without_qr_token.sql
           psql -h localhost -U postgres -d freight_qr_security_test -v ON_ERROR_STOP=1 -f supabase/tests/freight_qr_security.test.sql
 
       - name: Testar prova de custódia do fornecedor e GPS offline

@@ -33,7 +33,7 @@ import { isAvailableForImmediatePurchase } from '../features/products/purchaseTi
 import { getProvincesForCountry } from '../data/country-locations';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from './ui/dialog';
 import SimpleLeafletMap from './SimpleLeafletMap';
-import { R, T } from '../lib/brand';
+import { FONT, R, T } from '../lib/brand';
 
 /* Âmbar da marca fixo: os tokens T.gold* não têm o valor esperado (ficavam escuros). */
 const AMBER = '#F2A030';
@@ -43,8 +43,6 @@ const AMBER_TEXT = '#7A4A06';
 /* Regra de marca: sem bordas e sem sombras em cards e botões.
    A separação faz-se por fundo (branco sobre linho, linho sobre branco).
    Estado seleccionado = fundo + cor, nunca só contorno. */
-
-const FONT = "'Plus Jakarta Sans', system-ui, sans-serif";
 
 const styles: Record<string, React.CSSProperties> = {
   card: {
@@ -85,7 +83,7 @@ const styles: Record<string, React.CSSProperties> = {
   buyBtn: {
     width: '100%',
     border: 0,
-    borderRadius: R.md,
+    borderRadius: R.button,
     minHeight: 46,
     fontFamily: 'inherit',
     fontSize: 14,
@@ -103,7 +101,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: 'transparent',
     border: 0,
     cursor: 'pointer',
-    borderRadius: R.md,
+    borderRadius: R.button,
     minWidth: 44,
     minHeight: 44,
     justifyContent: 'center',
@@ -115,7 +113,7 @@ const styles: Record<string, React.CSSProperties> = {
   commentInput: {
     flex: 1,
     minHeight: 44,
-    borderRadius: R.md,
+    borderRadius: R.button,
     border: '2px solid transparent',
     padding: '0 14px',
     fontFamily: 'inherit',
@@ -299,6 +297,251 @@ const formatHarvestDate = (d: string | null | undefined) => {
   return match ? `${match[3]}/${match[2]}/${match[1]}` : 'Data por confirmar';
 };
 
+/* ─── Galeria partilhada (card e modal) ─────────────────────────────────── */
+interface ProductGalleryProps {
+  photos: string[];
+  title: string;
+  Icon: LucideIcon;
+  onOpen: (index: number) => void;
+  overlay?: React.ReactNode;
+  showThumbs?: boolean;
+}
+
+const ProductGallery: React.FC<ProductGalleryProps> = ({
+  photos,
+  title,
+  Icon,
+  onOpen,
+  overlay,
+  showThumbs = false,
+}) => {
+  const ref = useRef<HTMLDivElement>(null);
+  const [index, setIndex] = useState(0);
+  const last = photos.length - 1;
+
+  const scrollToIndex = (i: number) => {
+    const el = ref.current;
+    if (!el) return;
+    el.scrollTo({ left: Math.min(Math.max(i, 0), last) * el.clientWidth, behavior: 'smooth' });
+  };
+
+  return (
+    <>
+      <div style={styles.imageWrap}>
+        {photos.length > 0 ? (
+          <>
+            <div
+              ref={ref}
+              aria-label="Fotografias do produto"
+              onScroll={(e) => {
+                const el = e.currentTarget;
+                if (el.clientWidth) setIndex(Math.round(el.scrollLeft / el.clientWidth));
+              }}
+              style={{
+                display: 'flex',
+                width: '100%',
+                height: '100%',
+                overflowX: 'auto',
+                overflowY: 'hidden',
+                scrollSnapType: 'x mandatory',
+                overscrollBehaviorX: 'contain',
+                scrollbarWidth: 'none',
+              }}
+            >
+              {photos.map((photo, i) => (
+                <button
+                  key={photo + i}
+                  type="button"
+                  aria-label={`Ampliar fotografia ${i + 1} de ${photos.length} de ${title}`}
+                  onClick={() => onOpen(i)}
+                  style={{
+                    flex: '0 0 100%',
+                    minWidth: 0,
+                    scrollSnapAlign: 'start',
+                    padding: 0,
+                    border: 0,
+                    background: 'transparent',
+                    cursor: 'zoom-in',
+                    display: 'block',
+                  }}
+                >
+                  <img
+                    src={photo}
+                    alt={`${title} ${i + 1}`}
+                    loading="lazy"
+                    decoding="async"
+                    style={{
+                      display: 'block',
+                      width: '100%',
+                      height: '100%',
+                      aspectRatio: '4/3',
+                      objectFit: 'cover',
+                    }}
+                  />
+                </button>
+              ))}
+            </div>
+            {photos.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  aria-label="Fotografia anterior"
+                  onClick={() => scrollToIndex(index - 1)}
+                  style={{
+                    ...styles.roundBtn,
+                    left: 8,
+                    opacity: index === 0 ? 0 : 1,
+                    pointerEvents: index === 0 ? 'none' : 'auto',
+                  }}
+                >
+                  <ChevronLeft size={20} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Fotografia seguinte"
+                  onClick={() => scrollToIndex(index + 1)}
+                  style={{
+                    ...styles.roundBtn,
+                    right: 8,
+                    opacity: index >= last ? 0 : 1,
+                    pointerEvents: index >= last ? 'none' : 'auto',
+                  }}
+                >
+                  <ChevronRight size={20} aria-hidden="true" />
+                </button>
+                <span style={styles.counter} aria-hidden="true">
+                  <Images size={13} /> {Math.min(index + 1, photos.length)}/{photos.length}
+                </span>
+              </>
+            )}
+          </>
+        ) : (
+          <div style={styles.noPhoto} role="img" aria-label="Produto sem fotografia">
+            <Icon size={36} aria-hidden="true" />
+          </div>
+        )}
+        {overlay}
+      </div>
+
+      {showThumbs && photos.length > 1 && (
+        <div
+          style={{
+            display: 'flex',
+            gap: 8,
+            padding: '10px 16px 0',
+            overflowX: 'auto',
+            scrollbarWidth: 'none',
+            background: T.white,
+          }}
+        >
+          {photos.slice(0, 10).map((photo, i) => (
+            <button
+              key={photo + i}
+              type="button"
+              aria-label={`Ver fotografia ${i + 1}`}
+              aria-current={i === index}
+              onClick={() => scrollToIndex(i)}
+              style={{
+                width: 56,
+                height: 56,
+                padding: 0,
+                border: 0,
+                borderRadius: R.button,
+                overflow: 'hidden',
+                flexShrink: 0,
+                cursor: 'pointer',
+                background: T.g50,
+                opacity: i === index ? 1 : 0.5,
+                transform: i === index ? 'scale(1.04)' : 'none',
+                transition: 'opacity .2s ease, transform .2s ease',
+              }}
+            >
+              <img
+                src={photo}
+                alt=""
+                loading="lazy"
+                style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+              />
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+};
+
+/* ─── Selos sobre a fotografia (card e modal) ───────────────────────────── */
+const ProductBadges: React.FC<{ availableNow: boolean; harvestDate: string; isNew: boolean }> = ({
+  availableNow,
+  harvestDate,
+  isNew,
+}) => (
+  <div
+    style={{
+      position: 'absolute',
+      top: 10,
+      left: 10,
+      display: 'flex',
+      flexWrap: 'wrap',
+      gap: 6,
+      pointerEvents: 'none',
+    }}
+  >
+    <span
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 5,
+        padding: '4px 10px',
+        borderRadius: 999,
+        fontSize: 12,
+        fontWeight: 700,
+        background: availableNow ? T.g50 : AMBER_SOFT,
+        color: availableNow ? T.g900 : AMBER_TEXT,
+      }}
+    >
+      {availableNow ? (
+        <CheckCircle2 size={13} aria-hidden="true" />
+      ) : (
+        <CalendarDays size={13} aria-hidden="true" />
+      )}
+      {availableNow ? 'Disponível agora' : `Colheita ${formatHarvestDate(harvestDate).slice(0, 5)}`}
+    </span>
+    {isNew && (
+      <span
+        style={{
+          padding: '4px 10px',
+          borderRadius: 999,
+          fontSize: 12,
+          fontWeight: 700,
+          background: T.g900,
+          color: T.white,
+        }}
+      >
+        Novo
+      </span>
+    )}
+  </div>
+);
+
+/* ─── Bloco de informação (modal) ───────────────────────────────────────── */
+const InfoTile: React.FC<{ label: string; value: React.ReactNode }> = ({ label, value }) => (
+  <div style={{ padding: '10px 12px', borderRadius: R.md, background: T.g50, minWidth: 0 }}>
+    <div style={{ color: T.mid, fontSize: 12, fontWeight: 600 }}>{label}</div>
+    <div
+      style={{
+        marginTop: 3,
+        color: T.ink,
+        fontSize: 14,
+        fontWeight: 800,
+        overflowWrap: 'anywhere',
+      }}
+    >
+      {value}
+    </div>
+  </div>
+);
+
 /* ─── Visualizador de fotografias ───────────────────────────────────────── */
 interface PhotoViewerProps {
   open: boolean;
@@ -466,10 +709,8 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
     const { user } = useAuth();
     const { requireAct } = useCanAct();
     const navigate = useNavigate();
-    const galleryRef = useRef<HTMLDivElement>(null);
     const commentsRef = useRef<HTMLDivElement>(null);
     const commentsRequested = useRef(false);
-    const [photoIndex, setPhotoIndex] = useState(0);
     const [viewerOpen, setViewerOpen] = useState(false);
     const [viewerIndex, setViewerIndex] = useState(0);
     const [commentVisible, setCommentVisible] = useState(openCommentsOnMount);
@@ -498,11 +739,6 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
       setViewerIndex(i);
       setViewerOpen(true);
     };
-    const scrollGallery = (direction: 1 | -1) => {
-      const el = galleryRef.current;
-      if (!el) return;
-      el.scrollBy({ left: direction * el.clientWidth, behavior: 'smooth' });
-    };
 
     const loadComments = useCallback(async () => {
       if (commentsRequested.current) return;
@@ -524,6 +760,17 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
       const next = !commentVisible;
       setCommentVisible(next);
       if (next) void loadComments();
+    };
+
+    /* Do modal: fecha os detalhes e abre os comentários do card */
+    const openCommentsFromDetails = () => {
+      setDetailsOpen(false);
+      setCommentVisible(true);
+      void loadComments();
+      window.setTimeout(
+        () => commentsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
+        300
+      );
     };
 
     useEffect(() => {
@@ -699,6 +946,24 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
       e.currentTarget.style.borderColor = 'transparent';
     };
 
+    const likeButtonStyle: React.CSSProperties = {
+      ...styles.textBtn,
+      color: product.is_liked ? T.g600 : T.mid,
+      background: product.is_liked ? T.g50 : 'transparent',
+    };
+
+    const specs: { label: string; value: string }[] = [
+      product.min_order_quantity != null
+        ? { label: 'Pedido mínimo', value: `${product.min_order_quantity} ${unit}` }
+        : null,
+      product.package_weight_kg != null
+        ? { label: 'Peso por embalagem', value: `${product.package_weight_kg} kg` }
+        : null,
+      product.product_variety ? { label: 'Variedade', value: product.product_variety } : null,
+      product.product_condition ? { label: 'Estado', value: product.product_condition } : null,
+      product.packaging_type ? { label: 'Acondicionamento', value: product.packaging_type } : null,
+    ].filter((item): item is { label: string; value: string } => item !== null);
+
     return (
       <>
         <article
@@ -727,149 +992,19 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
           }}
         >
           {/* Fotografias: deslizar para ver mais, tocar para ampliar */}
-          <div style={styles.imageWrap}>
-            {photos.length > 0 ? (
-              <>
-                <div
-                  ref={galleryRef}
-                  aria-label="Fotografias do produto"
-                  onScroll={(e) => {
-                    const el = e.currentTarget;
-                    if (el.clientWidth) setPhotoIndex(Math.round(el.scrollLeft / el.clientWidth));
-                  }}
-                  style={{
-                    display: 'flex',
-                    width: '100%',
-                    height: '100%',
-                    overflowX: 'auto',
-                    overflowY: 'hidden',
-                    scrollSnapType: 'x mandatory',
-                    overscrollBehaviorX: 'contain',
-                    scrollbarWidth: 'none',
-                  }}
-                >
-                  {photos.map((photo, i) => (
-                    <button
-                      key={photo + i}
-                      type="button"
-                      aria-label={`Ampliar fotografia ${i + 1} de ${photos.length} de ${product.product_type}`}
-                      onClick={() => openViewer(i)}
-                      style={{
-                        flex: '0 0 100%',
-                        minWidth: 0,
-                        scrollSnapAlign: 'start',
-                        padding: 0,
-                        border: 0,
-                        background: 'transparent',
-                        cursor: 'zoom-in',
-                        display: 'block',
-                      }}
-                    >
-                      <img
-                        src={photo}
-                        alt={`${product.product_type} ${i + 1}`}
-                        loading="lazy"
-                        decoding="async"
-                        style={{
-                          display: 'block',
-                          width: '100%',
-                          height: '100%',
-                          aspectRatio: '4/3',
-                          objectFit: 'cover',
-                        }}
-                      />
-                    </button>
-                  ))}
-                </div>
-                {photos.length > 1 && (
-                  <>
-                    <button
-                      type="button"
-                      aria-label="Fotografia anterior"
-                      onClick={() => scrollGallery(-1)}
-                      style={{
-                        ...styles.roundBtn,
-                        left: 8,
-                        opacity: photoIndex === 0 ? 0 : 1,
-                        pointerEvents: photoIndex === 0 ? 'none' : 'auto',
-                      }}
-                    >
-                      <ChevronLeft size={20} aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Fotografia seguinte"
-                      onClick={() => scrollGallery(1)}
-                      style={{
-                        ...styles.roundBtn,
-                        right: 8,
-                        opacity: photoIndex >= photos.length - 1 ? 0 : 1,
-                        pointerEvents: photoIndex >= photos.length - 1 ? 'none' : 'auto',
-                      }}
-                    >
-                      <ChevronRight size={20} aria-hidden="true" />
-                    </button>
-                    <span style={styles.counter} aria-hidden="true">
-                      <Images size={13} /> {Math.min(photoIndex + 1, photos.length)}/{photos.length}
-                    </span>
-                  </>
-                )}
-              </>
-            ) : (
-              <div style={styles.noPhoto} role="img" aria-label="Produto sem fotografia">
-                <ProductIcon size={36} aria-hidden="true" />
-              </div>
-            )}
-
-            <div
-              style={{
-                position: 'absolute',
-                top: 10,
-                left: 10,
-                display: 'flex',
-                flexWrap: 'wrap',
-                gap: 6,
-                pointerEvents: 'none',
-              }}
-            >
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  padding: '4px 10px',
-                  borderRadius: 999,
-                  fontSize: 12,
-                  fontWeight: 700,
-                  background: availableNow ? T.g50 : AMBER_SOFT,
-                  color: availableNow ? T.g900 : AMBER_TEXT,
-                }}
-              >
-                {availableNow ? (
-                  <CheckCircle2 size={13} aria-hidden="true" />
-                ) : (
-                  <CalendarDays size={13} aria-hidden="true" />
-                )}
-                {availableNow
-                  ? 'Disponível agora'
-                  : `Colheita ${formatHarvestDate(product.harvest_date).slice(0, 5)}`}
-              </span>
-              {isNew && (
-                <span
-                  style={{
-                    padding: '4px 10px',
-                    borderRadius: 999,
-                    fontSize: 12,
-                    fontWeight: 700,
-                    background: T.g900,
-                    color: T.white,
-                  }}
-                >
-                  Novo
-                </span>
-              )}
-            </div>
-          </div>
+          <ProductGallery
+            photos={photos}
+            title={product.product_type}
+            Icon={ProductIcon}
+            onOpen={openViewer}
+            overlay={
+              <ProductBadges
+                availableNow={availableNow}
+                harvestDate={product.harvest_date}
+                isNew={isNew}
+              />
+            }
+          />
 
           {/* Conteúdo */}
           <div style={styles.content}>
@@ -946,11 +1081,7 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
                     : `Gostar de ${product.product_type}`
                 }
                 aria-pressed={Boolean(product.is_liked)}
-                style={{
-                  ...styles.textBtn,
-                  color: product.is_liked ? T.g600 : T.mid,
-                  background: product.is_liked ? T.g50 : 'transparent',
-                }}
+                style={likeButtonStyle}
                 onClick={toggleLike}
               >
                 <Heart size={18} aria-hidden="true" fill={product.is_liked ? T.g600 : 'none'} />
@@ -1232,13 +1363,14 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
           onOpenChange={setViewerOpen}
         />
 
-        {/* Detalhes */}
+        {/* Detalhes: mesma galeria, selos, título/preço e acções do card */}
         <Dialog open={detailsOpen} onOpenChange={setDetailsOpen}>
           <DialogContent
+            className="[&>button]:top-3 [&>button]:right-3 [&>button]:z-10 [&>button]:flex [&>button]:h-11 [&>button]:w-11 [&>button]:items-center [&>button]:justify-center [&>button]:rounded-full [&>button]:bg-white/90 [&>button]:text-[inherit] [&>button]:opacity-100"
             style={{
-              width: 'min(720px, calc(100vw - 32px))',
-              maxWidth: 720,
-              height: 'min(760px, calc(100dvh - 32px))',
+              width: 'min(560px, calc(100vw - 24px))',
+              maxWidth: 560,
+              height: 'min(780px, calc(100dvh - 24px))',
               padding: 0,
               gap: 0,
               display: 'flex',
@@ -1247,6 +1379,7 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
               borderRadius: R.md,
               border: 0,
               boxShadow: 'none',
+              background: T.white,
               fontFamily: FONT,
             }}
           >
@@ -1254,223 +1387,203 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
               {`Detalhes de ${product.product_type}: preço, quantidade, origem e especificações.`}
             </DialogDescription>
 
-            <div style={{ flex: '0 0 auto', background: T.canvas }}>
-              <div style={{ position: 'relative', height: 240, overflow: 'hidden' }}>
-                {photos[0] ? (
-                  <button
-                    type="button"
-                    aria-label={`Ampliar fotografias de ${product.product_type}`}
-                    onClick={() => openViewer(0)}
+            <div
+              style={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain' }}
+            >
+              <ProductGallery
+                photos={photos}
+                title={product.product_type}
+                Icon={ProductIcon}
+                onOpen={openViewer}
+                showThumbs
+                overlay={
+                  <ProductBadges
+                    availableNow={availableNow}
+                    harvestDate={product.harvest_date}
+                    isNew={isNew}
+                  />
+                }
+              />
+
+              <div
+                style={{ ...styles.content, padding: '16px 20px 22px', display: 'grid', gap: 16 }}
+              >
+                <div>
+                  <div
                     style={{
-                      display: 'block',
-                      width: '100%',
-                      height: '100%',
-                      padding: 0,
-                      border: 0,
-                      background: 'transparent',
-                      cursor: 'zoom-in',
+                      display: 'grid',
+                      gridTemplateColumns: 'minmax(0, 1fr) max-content',
+                      alignItems: 'baseline',
+                      gap: 10,
                     }}
                   >
-                    <img
-                      src={photos[0]}
-                      alt={product.product_type}
+                    <DialogTitle
                       style={{
-                        width: '100%',
-                        height: '100%',
-                        objectFit: 'cover',
-                        display: 'block',
-                      }}
-                    />
-                  </button>
-                ) : (
-                  <div style={styles.noPhoto} role="img" aria-label="Produto sem fotografia">
-                    <ProductIcon size={36} aria-hidden="true" />
-                  </div>
-                )}
-                {photos.length > 1 && (
-                  <span style={styles.counter} aria-hidden="true">
-                    <Images size={13} /> {photos.length} fotos
-                  </span>
-                )}
-              </div>
-              {photos.length > 1 && (
-                <div style={{ display: 'flex', gap: 8, padding: '10px 16px', overflowX: 'auto' }}>
-                  {photos.slice(0, 8).map((photo, i) => (
-                    <button
-                      key={photo + i}
-                      type="button"
-                      aria-label={`Ampliar fotografia ${i + 1}`}
-                      onClick={() => openViewer(i)}
-                      style={{
-                        width: 56,
-                        height: 56,
-                        padding: 0,
-                        border: 0,
-                        borderRadius: 8,
-                        overflow: 'hidden',
-                        flexShrink: 0,
-                        cursor: 'zoom-in',
-                        background: T.g50,
+                        ...styles.title,
+                        fontSize: 20,
+                        whiteSpace: 'normal',
+                        overflowWrap: 'anywhere',
                       }}
                     >
-                      <img
-                        src={photo}
-                        alt=""
-                        loading="lazy"
-                        style={{
-                          width: '100%',
-                          height: '100%',
-                          objectFit: 'cover',
-                          display: 'block',
-                        }}
-                      />
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+                      {product.product_type}
+                    </DialogTitle>
+                    <div>
+                      <span style={styles.price}>{formatPrice(product.price)}</span>
+                      <span style={{ fontSize: 13, color: T.mid }}> / {unit}</span>
+                    </div>
+                  </div>
 
-            <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '20px 24px 24px' }}>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  justifyContent: 'space-between',
-                  gap: 16,
-                  paddingRight: 28,
-                }}
-              >
-                <div style={{ minWidth: 0 }}>
-                  <DialogTitle style={{ margin: 0, color: T.ink, fontSize: 22, fontWeight: 800 }}>
-                    {product.product_type}
-                  </DialogTitle>
                   <button
                     type="button"
-                    style={{
-                      ...styles.textBtn,
-                      padding: 0,
-                      justifyContent: 'flex-start',
-                      color: T.mid,
-                    }}
                     onClick={() => {
                       setDetailsOpen(false);
                       navigate(`/perfil/${product.user_id}`);
                     }}
-                  >
-                    {product.farmer_name}
-                    {product.user_verified && (
-                      <BadgeCheck size={16} color={T.g600} aria-label="Perfil verificado" />
-                    )}
-                  </button>
-                </div>
-                <div style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                  <div style={{ ...styles.price, color: T.g600, fontSize: 20 }}>
-                    {formatPrice(product.price)}
-                  </div>
-                  <div style={{ color: T.faint, fontSize: 13 }}>por {unit}</div>
-                </div>
-              </div>
-
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
-                  gap: 10,
-                  margin: '18px 0',
-                }}
-              >
-                {[
-                  { label: 'Disponível', value: `${formatQty(product.quantity)} ${unit}` },
-                  {
-                    label: 'Colheita',
-                    value: availableNow
-                      ? 'Disponível agora'
-                      : formatHarvestDate(product.harvest_date),
-                  },
-                  { label: 'Origem', value: productLocation },
-                ].map((item) => (
-                  <div
-                    key={item.label}
-                    style={{ padding: 12, borderRadius: R.md, background: T.canvas }}
-                  >
-                    <div style={{ color: T.faint, fontSize: 12 }}>{item.label}</div>
-                    <div style={{ marginTop: 3, color: T.ink, fontSize: 14, fontWeight: 700 }}>
-                      {item.value}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {product.description && (
-                <section style={{ marginBottom: 18 }}>
-                  <h3 style={{ margin: '0 0 6px', color: T.ink, fontSize: 14 }}>Sobre o produto</h3>
-                  <p style={{ margin: 0, color: T.muted, fontSize: 14, lineHeight: 1.6 }}>
-                    {product.description}
-                  </p>
-                </section>
-              )}
-
-              {(product.min_order_quantity != null ||
-                product.package_weight_kg != null ||
-                product.product_variety ||
-                product.product_condition ||
-                product.packaging_type) && (
-                <section style={{ marginBottom: 18 }}>
-                  <h3 style={{ margin: '0 0 8px', color: T.ink, fontSize: 14 }}>Especificações</h3>
-                  <div
+                    aria-label={`Ver perfil de ${product.farmer_name}`}
                     style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-                      gap: 8,
-                      color: T.muted,
-                      fontSize: 14,
+                      ...styles.textBtn,
+                      justifyContent: 'flex-start',
+                      padding: 0,
+                      marginTop: 2,
+                      color: T.mid,
+                      fontWeight: 600,
+                      textAlign: 'left',
                     }}
                   >
-                    {product.min_order_quantity != null && (
-                      <span>
-                        Mínimo: {product.min_order_quantity} {unit}
-                      </span>
+                    <span
+                      style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                    >
+                      {product.farmer_name}
+                    </span>
+                    {product.user_verified && (
+                      <BadgeCheck
+                        size={16}
+                        color={T.g600}
+                        aria-label="Perfil verificado"
+                        style={{ flexShrink: 0 }}
+                      />
                     )}
-                    {product.package_weight_kg != null && (
-                      <span>Peso por embalagem: {product.package_weight_kg} kg</span>
-                    )}
-                    {product.product_variety && <span>Variedade: {product.product_variety}</span>}
-                    {product.product_condition && <span>Estado: {product.product_condition}</span>}
-                    {product.packaging_type && (
-                      <span>Acondicionamento: {product.packaging_type}</span>
-                    )}
-                  </div>
-                </section>
-              )}
+                  </button>
 
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                  <p
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      margin: 0,
+                      fontSize: 13,
+                      color: T.mid,
+                    }}
+                  >
+                    <MapPin size={14} color={T.g600} aria-hidden="true" style={{ flexShrink: 0 }} />
+                    <span>{productLocation}</span>
+                  </p>
+                </div>
+
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+                    gap: 8,
+                  }}
+                >
+                  <InfoTile label="Disponível" value={`${formatQty(product.quantity)} ${unit}`} />
+                  <InfoTile
+                    label="Colheita"
+                    value={
+                      availableNow ? 'Disponível agora' : formatHarvestDate(product.harvest_date)
+                    }
+                  />
+                </div>
+
+                {product.description && (
+                  <section>
+                    <h3 style={{ margin: '0 0 6px', color: T.ink, fontSize: 14, fontWeight: 800 }}>
+                      Sobre o produto
+                    </h3>
+                    <p style={{ margin: 0, color: T.muted, fontSize: 14, lineHeight: 1.6 }}>
+                      {product.description}
+                    </p>
+                  </section>
+                )}
+
+                {specs.length > 0 && (
+                  <section>
+                    <h3 style={{ margin: '0 0 8px', color: T.ink, fontSize: 14, fontWeight: 800 }}>
+                      Especificações
+                    </h3>
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+                        gap: 8,
+                      }}
+                    >
+                      {specs.map((item) => (
+                        <InfoTile key={item.label} label={item.label} value={item.value} />
+                      ))}
+                    </div>
+                  </section>
+                )}
+
                 {product.location_lat != null && product.location_lng != null && (
                   <button
                     type="button"
                     onClick={openMap}
-                    style={{
-                      ...styles.buyBtn,
-                      flex: '1 1 160px',
-                      background: T.g50,
-                      color: T.g900,
-                    }}
+                    style={{ ...styles.buyBtn, background: T.g50, color: T.g900 }}
                   >
                     <MapPin size={17} aria-hidden="true" /> Ver zona de origem
                   </button>
                 )}
-                {onOpenPreOrder && (
-                  <button
-                    type="button"
-                    style={{ ...ctaStyle, flex: '2 1 200px', width: 'auto' }}
-                    onClick={() => {
-                      setDetailsOpen(false);
-                      onOpenPreOrder(product);
-                    }}
-                  >
-                    <CtaIcon size={18} aria-hidden="true" /> {ctaLabel}
-                  </button>
-                )}
               </div>
+            </div>
+
+            {/* Rodapé fixo: as mesmas acções do card */}
+            <div
+              style={{
+                flex: '0 0 auto',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
+                padding: '10px 14px calc(10px + env(safe-area-inset-bottom, 0px))',
+                background: T.canvas,
+              }}
+            >
+              <button
+                type="button"
+                aria-label={
+                  product.is_liked
+                    ? `Remover gosto de ${product.product_type}`
+                    : `Gostar de ${product.product_type}`
+                }
+                aria-pressed={Boolean(product.is_liked)}
+                style={likeButtonStyle}
+                onClick={toggleLike}
+              >
+                <Heart size={18} aria-hidden="true" fill={product.is_liked ? T.g600 : 'none'} />
+                {product.likes_count ? <span>{product.likes_count}</span> : null}
+              </button>
+              <button
+                type="button"
+                aria-label={`Ver comentários de ${product.product_type}`}
+                style={{ ...styles.textBtn, color: T.mid }}
+                onClick={openCommentsFromDetails}
+              >
+                <MessageCircle size={18} aria-hidden="true" />
+                {commentsCount > 0 ? <span>{commentsCount}</span> : null}
+              </button>
+              {onOpenPreOrder && (
+                <button
+                  type="button"
+                  style={{ ...ctaStyle, flex: 1, marginLeft: 6 }}
+                  onClick={() => {
+                    setDetailsOpen(false);
+                    onOpenPreOrder(product);
+                  }}
+                >
+                  <CtaIcon size={18} aria-hidden="true" /> {ctaLabel}
+                </button>
+              )}
             </div>
           </DialogContent>
         </Dialog>
