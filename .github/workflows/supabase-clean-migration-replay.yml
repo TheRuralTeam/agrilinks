@@ -153,6 +153,11 @@ jobs:
           eval "$(supabase status -o env)"
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/p2p_history_and_receipt_archives.test.sql
 
+      - name: Verify financial receipt archive schema and access
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/financial_receipt_archive.test.sql
       - name: Verify marketplace history deletion guards
         run: |
           set -euo pipefail
