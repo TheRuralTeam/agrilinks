@@ -37,9 +37,12 @@ $old$;
 $new$;
 
   IF position(v_old in v_definition) = 0 THEN
-    RAISE EXCEPTION 'Could not locate expected commission gate in get_marketplace_checkout_summary';
+    IF position('marketplace_commission_settings' in v_definition) = 0 THEN
+      RAISE EXCEPTION 'Could not locate commission policy in get_marketplace_checkout_summary';
+    END IF;
+  ELSE
+    EXECUTE replace(v_definition, v_old, v_new);
   END IF;
-  EXECUTE replace(v_definition, v_old, v_new);
 
   v_definition := pg_get_functiondef(
     'public.create_authorized_recipient_payment_intent(uuid,uuid,uuid)'::regprocedure
@@ -73,8 +76,11 @@ $old$;
 $new$;
 
   IF position(v_old in v_definition) = 0 THEN
-    RAISE EXCEPTION 'Could not locate expected commission gate in create_authorized_recipient_payment_intent';
+    IF position('INSERT INTO public.marketplace_payment_terms' in v_definition) = 0 THEN
+      RAISE EXCEPTION 'Could not locate commission snapshot logic in create_authorized_recipient_payment_intent';
+    END IF;
+  ELSE
+    EXECUTE replace(v_definition, v_old, v_new);
   END IF;
-  EXECUTE replace(v_definition, v_old, v_new);
 END
 $migration$;
