@@ -786,8 +786,8 @@ const ProximasCargas = () => {
         }
       } catch (error) {
         const syncError = error as Error & { code?: string };
-        if (syncError.code === '42501' || syncError.code === '22023') {
-          toast.error('A partilha GPS foi recusada pelo servidor. Confirme que esta carga está atribuída a si e em trânsito.');
+        if (syncError.code === '42501') {
+          toast.error('O servidor confirmou que esta conta não é o motorista atribuído a esta carga ou que o transporte ainda não está activo. Atualize a carga e confirme a atribuição.');
           stopLocationSharing();
           return;
         }
@@ -846,7 +846,7 @@ const ProximasCargas = () => {
           longitude: position.coords.longitude,
           accuracy_m: Number.isFinite(position.coords.accuracy) ? position.coords.accuracy : null,
           speed_mps: position.coords.speed != null && position.coords.speed >= 0 ? position.coords.speed : null,
-          heading_deg: position.coords.heading != null && position.coords.heading >= 0 ? position.coords.heading : null,
+          heading_deg: position.coords.heading != null && position.coords.heading >= 0 && position.coords.heading < 360 ? position.coords.heading : null,
           recorded_at: new Date().toISOString(),
         };
         if (!Number.isFinite(location.latitude) || !Number.isFinite(location.longitude) ||
