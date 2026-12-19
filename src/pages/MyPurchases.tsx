@@ -165,7 +165,7 @@ const paymentStatus = (status: string | null) => ({
 
 const checkoutReasonLabel = (reason: string | null | undefined) => ({
   WAITING_FREIGHT_QUOTE: 'A aguardar a proposta de transporte do motorista.',
-  WAITING_FREIGHT_NEGOTIATION: 'O pagamento só será aberto depois de aprovares o preço do transporte proposto pelo motorista.',
+  WAITING_FREIGHT_NEGOTIATION: 'Aceita uma proposta de transporte para abrir o pagamento único à AgriLink.',
   WAITING_PAYMENT_PROVIDER: 'A AgriLink ainda não configurou um meio de pagamento para esta compra.',
   WAITING_PAYMENT_RECIPIENT: 'A AgriLink ainda não configurou um beneficiário autorizado para transferência manual.',
   FINANCIAL_TERMS_REQUIRED: 'A comissão desta operação ainda não foi configurada pela equipa financeira. O pagamento ficará disponível assim que a taxa de transporte for registada no painel de comissões.',
@@ -741,7 +741,7 @@ export default function MyPurchases() {
           </Button>
           <p className="text-sm font-semibold text-muted-foreground">AgriLink · Área do comprador</p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">{purchaseId ? 'Finalizar compra' : 'As minhas compras'}</h1>
-          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{purchaseId ? 'Acompanha esta compra individual. O pagamento só fica disponível após a confirmação do fornecedor e das condições de entrega.' : 'Consulta cada pré-compra individual, acompanha a confirmação do fornecedor e vê as instruções de pagamento autorizadas.'}</p>
+          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{purchaseId ? 'Acompanha esta compra individual. Depois de aceitares a proposta de transporte, deves efectuar um único pagamento à AgriLink pelo produto e transporte.' : 'Consulta cada pré-compra individual, acompanha a confirmação do fornecedor e vê as instruções de pagamento autorizadas.'}</p>
         </div>
         <Button variant="outline" className="min-h-11" onClick={() => void loadPurchases(true)} disabled={refreshing}>
           <RefreshCw className={`mr-2 h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} /> Actualizar
@@ -968,7 +968,7 @@ export default function MyPurchases() {
                                     </div>
                                   )}
                                   {selected && <p className="rounded-lg bg-[#FFF8E9] p-3 text-sm text-[#765018]">A tua aceitação foi registada. O fornecedor ainda tem de confirmar a atribuição; não efectues o pagamento nesta fase.</p>}
-                                  {approved && <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">O fornecedor confirmou. O motorista e o veículo estão atribuídos. Podes avançar para a confirmação das condições e do pagamento autorizado.</p>}
+                                  {approved && <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">Aceitaste a proposta. O motorista e o veículo estão atribuídos; o pagamento único à AgriLink (mercadoria + transporte) é o próximo passo obrigatório.</p>}
                                   {proposal.status === 'rejected' && <p className="text-sm text-muted-foreground">{proposal.supplier_responded_at ? 'O fornecedor recusou a proposta seleccionada. Podes aguardar novas propostas ou escolher outra oferta pendente.' : 'Recusaste esta proposta. A carga permanece disponível para novas propostas.'}</p>}
                                 </article>
                               )
