@@ -15,8 +15,8 @@ function handoverErrorMessage(cause: unknown): string {
   const code = typeof error?.code === 'string' ? error.code : '';
   const known: Record<string, string> = {
     'Authentication required': 'A sessão expirou. Entre novamente na sua conta e tente emitir a nota.',
-    'Driver recipient name is required': 'Indique o nome completo do motorista que recebe a carga.',
     'A valid handed-over quantity is required': 'Indique uma quantidade válida em quilogramas.',
+    'The assigned driver profile has no registered full name': 'O perfil do motorista atribuído não tem um nome completo registado. Atualize o perfil do motorista.',
     'The assigned driver must be at the pickup point before handover': 'O motorista ainda não tem chegada confirmada no ponto de recolha.',
     'The driver must have an assigned vehicle before handover': 'A carga ainda não tem um veículo atribuído ao motorista.',
     'The order must be paid before the supplier hands over the load': 'O pagamento desta encomenda ainda não foi confirmado pela AgriLink.',
@@ -32,7 +32,7 @@ function handoverErrorMessage(cause: unknown): string {
 }
 export default function SupplierHandoverEvidenceForm({ freightLoadId, supplierId, expectedQuantityKg, onSubmitted }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null), drawingRef = useRef(false), signedRef = useRef(false);
-  const [recipientName, setRecipientName] = useState(''), [quantityKg, setQuantityKg] = useState(String(expectedQuantityKg || ''));
+  const [quantityKg, setQuantityKg] = useState(String(expectedQuantityKg || ''));
   const [conditionNotes, setConditionNotes] = useState(''), [photo, setPhoto] = useState<File | null>(null);
   const [signed, setSigned] = useState(false), [submitting, setSubmitting] = useState(false), [error, setError] = useState<string | null>(null);
   const point = (event: PointerEvent<HTMLCanvasElement>) => {
@@ -58,7 +58,6 @@ export default function SupplierHandoverEvidenceForm({ freightLoadId, supplierId
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); setError(null);
     const quantity = Number(quantityKg);
-    if (recipientName.trim().length < 2) return setError('Indique o nome completo do motorista que recebe a carga.');
     if (!Number.isFinite(quantity) || quantity <= 0) return setError('Indique uma quantidade válida em quilogramas.');
     if (!photo || !ALLOWED_IMAGE_TYPES.has(photo.type) || photo.size > MAX_PHOTO_BYTES) return setError('Anexe uma fotografia JPG, PNG ou WebP até 8 MB.');
     if (!signedRef.current || !canvasRef.current) return setError('A assinatura do fornecedor é obrigatória.');
@@ -77,7 +76,7 @@ export default function SupplierHandoverEvidenceForm({ freightLoadId, supplierId
       if (signatureUpload.error) throw signatureUpload.error;
       rpcStarted = true;
       const { data, error: rpcError } = await (supabase as any).rpc('submit_supplier_handover_evidence', {
-        p_freight_load_id: freightLoadId, p_recipient_name: recipientName.trim(), p_product_quantity_kg: quantity,
+        p_freight_load_id: freightLoadId, p_recipient_name: null, p_product_quantity_kg: quantity,
         p_condition_notes: conditionNotes.trim() || null, p_photo_path: photoPath, p_supplier_signature_path: signaturePath,
         p_latitude: null, p_longitude: null, p_accuracy_m: null,
       });
@@ -104,7 +103,6 @@ export default function SupplierHandoverEvidenceForm({ freightLoadId, supplierId
     <section className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 dark:border-emerald-900 dark:bg-emerald-950/10">
       <div className="mb-3"><p className="text-xs font-bold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">AgriLink · Custódia da carga</p><h4 className="mt-1 font-semibold">Fornecedor entrega a carga</h4><p className="mt-1 text-sm text-muted-foreground">Registe quantidade, estado, fotografia e assinatura. O motorista confirma a recepção na própria conta antes do transporte.</p></div>
       <form onSubmit={(event) => void submit(event)} className="space-y-3">
-        <label className="block space-y-1"><span className="text-sm font-medium">Nome do motorista que recebe</span><input value={recipientName} onChange={(event) => setRecipientName(event.target.value)} maxLength={160} required className="w-full rounded-md border bg-background px-3 py-2 text-sm" placeholder="Nome completo conforme o perfil" /></label>
         <label className="block space-y-1"><span className="text-sm font-medium">Quantidade entregue (kg)</span><input type="number" min="0.01" step="0.01" value={quantityKg} onChange={(event) => setQuantityKg(event.target.value)} required className="w-full rounded-md border bg-background px-3 py-2 text-sm" /></label>
         <label className="block space-y-1"><span className="text-sm font-medium">Estado e observações da mercadoria</span><textarea value={conditionNotes} onChange={(event) => setConditionNotes(event.target.value)} maxLength={1200} rows={3} className="w-full rounded-md border bg-background px-3 py-2 text-sm" placeholder="Embalagens, qualidade visível, diferenças de quantidade…" /></label>
         <label className="block space-y-1"><span className="text-sm font-medium">Fotografia da carga no momento da entrega</span><input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={(event) => setPhoto(event.target.files?.[0] || null)} className="block w-full text-sm" /></label>
