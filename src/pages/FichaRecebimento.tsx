@@ -28,6 +28,7 @@ import { toast } from 'sonner';
 import { useCanAct } from '../hooks/useCanAct';
 import { useAuth } from '../contexts/AuthContext';
 import IdentityActionDialog from '../components/IdentityActionDialog';
+import { FONT, R, T as BRAND } from '../lib/brand';
 import {
   ArrowLeft,
   ArrowRight,
@@ -204,18 +205,7 @@ const FichaRecebimento = () => {
     }
   };
 
-  const T = {
-    green: '#2c863b',
-    greenLight: '#2c863b',
-    greenPale: '#E8F5E9',
-    charcoal: '#1C2B1E',
-    muted: '#6B7C6E',
-    border: '#D4E8D1',
-    earth: '#7B4F2E',
-    gold: '#C8860A',
-    cream: '#FAFAF7',
-    white: '#FFFFFF',
-  };
+  const T = { ...BRAND, border: BRAND.rule, charcoal: BRAND.ink };
 
   const renderStepContent = () => {
     switch (step) {
@@ -829,35 +819,36 @@ const FichaRecebimento = () => {
   };
 
   return (
-    <div className="min-h-screen" style={{ background: T.cream }}>
+    <div
+      className="min-h-screen pb-28"
+      style={{ background: T.canvas, color: T.ink, fontFamily: FONT }}
+    >
       {/* Header */}
-      <header
-        className="sticky top-0 z-50 px-4 py-3 flex items-center gap-3"
-        style={{
-          background: T.white,
-        }}
-      >
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => navigate('/app')}
-          style={{ color: T.charcoal }}
-        >
-          <ArrowLeft size={20} />
-        </Button>
-        <div className="flex-1">
-          <h1 className="text-base font-bold" style={{ color: T.charcoal }}>
-            Nova Ficha de Recebimento
-          </h1>
-          <p className="text-xs" style={{ color: T.muted }}>
-            Passo {step + 1} de {STEPS.length}
-          </p>
+      <header className="sticky top-0 z-50" style={{ background: T.white }}>
+        <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => navigate('/app')}
+            aria-label="Voltar ao início"
+            style={{ color: T.charcoal, borderRadius: R.md }}
+          >
+            <ArrowLeft size={20} />
+          </Button>
+          <div className="min-w-0 flex-1">
+            <h1 className="text-base font-extrabold" style={{ color: T.charcoal }}>
+              Nova Ficha de Recebimento
+            </h1>
+            <p className="text-xs" style={{ color: T.muted }}>
+              Passo {step + 1} de {STEPS.length}
+            </p>
+          </div>
         </div>
       </header>
 
       {/* Step indicators */}
       <div className="px-4 py-4" style={{ background: T.white }}>
-        <div className="flex items-center justify-between max-w-lg mx-auto">
+        <div className="mx-auto flex max-w-3xl items-center justify-between">
           {STEPS.map((s, i) => {
             const Icon = s.icon;
             const isActive = i === step;
@@ -907,68 +898,72 @@ const FichaRecebimento = () => {
       </div>
 
       {/* Content */}
-      <div className="px-4 py-6 max-w-lg mx-auto pb-32">
+      <div className="mx-auto max-w-3xl px-4 py-6 pb-32">
         <Card
           style={{
-            borderRadius: 12,
+            border: 0,
+            borderRadius: R.lg,
+            background: T.white,
             overflow: 'hidden',
+            boxShadow: 'none',
           }}
         >
-          <CardContent className="p-5 pt-6">{renderStepContent()}</CardContent>
+          <CardContent className="p-4 pt-5 sm:p-6">{renderStepContent()}</CardContent>
         </Card>
       </div>
 
       {/* Bottom navigation buttons */}
       <div
-        className="fixed bottom-0 left-0 right-0 px-4 py-4 flex gap-3"
+        className="fixed bottom-0 left-0 right-0 px-4 py-3"
         style={{
           background: T.white,
+          paddingBottom: 'max(12px, env(safe-area-inset-bottom))',
         }}
       >
-        {step > 0 && (
-          <Button
-            variant="outline"
-            className="flex-1 h-12 text-sm font-bold"
-            onClick={() => setStep(step - 1)}
-            style={{ borderColor: T.border, color: T.charcoal }}
-          >
-            <ArrowLeft size={16} className="mr-2" />
-            Anterior
-          </Button>
-        )}
-        {step < STEPS.length - 1 ? (
-          <Button
-            className="flex-1 h-12 text-sm font-bold"
-            onClick={() => setStep(step + 1)}
-            disabled={!canAdvance()}
-            style={{
-              background: canAdvance() ? T.green : T.border,
-              color: T.white,
-            }}
-          >
-            Próximo
-            <ArrowRight size={16} className="ml-2" />
-          </Button>
-        ) : (
-          <Button
-            className="flex-1 h-12 text-sm font-bold"
-            onClick={handleSubmit}
-            disabled={loading}
-            style={{
-              background: `linear-gradient(135deg, ${T.green}, ${T.greenLight})`,
-              color: T.white,
-            }}
-          >
-            {loading ? (
-              'Salvando...'
-            ) : (
-              <>
-                <CheckCircle2 size={16} className="mr-2" />
-                Submeter Ficha
-              </>
-            )}
-          </Button>
-        )}
+        <div className="mx-auto flex max-w-3xl gap-3">
+          {step > 0 && (
+            <Button
+              variant="outline"
+              className="h-12 flex-1 text-sm font-bold"
+              onClick={() => setStep(step - 1)}
+              style={{ borderColor: T.border, color: T.charcoal, borderRadius: R.md }}
+            >
+              <ArrowLeft size={16} className="mr-2" />
+              Anterior
+            </Button>
+          )}
+          {step < STEPS.length - 1 ? (
+            <Button
+              className="h-12 flex-1 text-sm font-bold"
+              onClick={() => setStep(step + 1)}
+              disabled={!canAdvance()}
+              style={{
+                background: canAdvance() ? T.green : T.border,
+                color: T.white,
+                borderRadius: R.md,
+              }}
+            >
+              Próximo
+              <ArrowRight size={16} className="ml-2" />
+            </Button>
+          ) : (
+            <Button
+              className="h-12 flex-1 text-sm font-bold"
+              onClick={handleSubmit}
+              disabled={loading}
+              style={{ background: T.green, color: T.white, borderRadius: R.md }}
+            >
+              {loading ? (
+                'Salvando...'
+              ) : (
+                <>
+                  <CheckCircle2 size={16} className="mr-2" />
+                  Submeter Ficha
+                </>
+              )}
+            </Button>
+          )}
+        </div>
       </div>
     </div>
   );
