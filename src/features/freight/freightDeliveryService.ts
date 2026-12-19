@@ -5,8 +5,8 @@ export interface FreightDeliveryEvidenceInput {
   recipientName: string
   photoPath: string
   signaturePath: string
-  latitude: number
-  longitude: number
+  latitude: number | null
+  longitude: number | null
   accuracyMeters: number | null
 }
 
@@ -19,24 +19,20 @@ export async function confirmSupplierHandover(_freightLoadId: string): Promise<n
   throw new Error('SUPPLIER_HANDOVER_EVIDENCE_REQUIRED')
 }
 
-/**
- * Persists delivery evidence and transitions the load to delivered atomically.
- * File upload is performed by the caller before this RPC is invoked.
- */
+/** Persists delivery evidence and transitions the load to delivered atomically. */
 export async function submitFreightDeliveryEvidence(input: FreightDeliveryEvidenceInput) {
   if (!input.freightLoadId || !input.recipientName.trim() || !input.photoPath || !input.signaturePath) {
     throw new Error('DELIVERY_EVIDENCE_FIELDS_REQUIRED')
   }
 
-  if (
-    !Number.isFinite(input.latitude) ||
-    input.latitude < -90 ||
-    input.latitude > 90 ||
-    !Number.isFinite(input.longitude) ||
-    input.longitude < -180 ||
-    input.longitude > 180
-  ) {
+  const hasLatitude = input.latitude !== null && Number.isFinite(input.latitude)
+  const hasLongitude = input.longitude !== null && Number.isFinite(input.longitude)
+  if (hasLatitude !== hasLongitude) throw new Error('DELIVERY_GPS_COORDINATES_INCOMPLETE')
+  if (hasLatitude && (input.latitude! < -90 || input.latitude! > 90 || input.longitude! < -180 || input.longitude! > 180)) {
     throw new Error('DELIVERY_GPS_COORDINATES_INVALID')
+  }
+  if (input.accuracyMeters !== null && (!Number.isFinite(input.accuracyMeters) || input.accuracyMeters < 0 || input.accuracyMeters > 100000)) {
+    throw new Error('DELIVERY_GPS_ACCURACY_INVALID')
   }
 
   const { data, error } = await (supabase as any).rpc('submit_freight_delivery_evidence', {
@@ -44,8 +40,8 @@ export async function submitFreightDeliveryEvidence(input: FreightDeliveryEviden
     p_recipient_name: input.recipientName.trim(),
     p_photo_path: input.photoPath,
     p_signature_path: input.signaturePath,
-    p_latitude: input.latitude,
-    p_longitude: input.longitude,
+    p_latitude: hasLatitude ? input.latitude : null,
+    p_longitude: hasLongitude ? input.longitude : null,
     p_accuracy_m: input.accuracyMeters,
   })
 
