@@ -15,6 +15,27 @@ function currentPosition(): Promise<GeolocationPosition | null> {
 function canvasBlob(canvas: HTMLCanvasElement): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Não foi possível preparar a assinatura.')), 'image/png'));
 }
+function handoverErrorMessage(cause: unknown): string {
+  const error = typeof cause === 'object' && cause !== null ? cause as Record<string, unknown> : null;
+  const message = typeof error?.message === 'string' ? error.message : cause instanceof Error ? cause.message : '';
+  const code = typeof error?.code === 'string' ? error.code : '';
+  const known: Record<string, string> = {
+    'Authentication required': 'A sessão expirou. Entre novamente na sua conta e tente emitir a nota.',
+    'Driver recipient name is required': 'Indique o nome completo do motorista que recebe a carga.',
+    'A valid handed-over quantity is required': 'Indique uma quantidade válida em quilogramas.',
+    'The assigned driver must be at the pickup point before handover': 'O motorista ainda não tem chegada confirmada no ponto de recolha.',
+    'The driver must have an assigned vehicle before handover': 'A carga ainda não tem um veículo atribuído ao motorista.',
+    'The order must be paid before the supplier hands over the load': 'O pagamento desta encomenda ainda não foi confirmado pela AgriLink.',
+    'The buyer must approve the freight quote before handover': 'A proposta de transporte ainda não foi aprovada pelo comprador.',
+    'A supplier handover receipt already exists for this load': 'Já existe uma nota de entrega registada para esta carga.',
+    'Handover photo and supplier signature must be uploaded first': 'A fotografia e a assinatura não foram confirmadas no armazenamento. Volte a anexá-las.',
+    'Invalid handover evidence storage paths': 'Os ficheiros da nota não correspondem a esta carga ou fornecedor. Atualize a página e tente novamente.',
+    'Invalid handover GPS coordinates': 'A localização recebida é inválida. Permita a localização ou tente novamente.',
+  };
+  if (message && known[message]) return known[message];
+  if (message) return `Não foi possível emitir a nota: ${message}${code ? ` (código ${code})` : ''}`;
+  return 'Não foi possível emitir a nota de entrega. Verifique os dados e tente novamente.';
+}
 export default function SupplierHandoverEvidenceForm({ freightLoadId, supplierId, expectedQuantityKg, onSubmitted }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null), drawingRef = useRef(false), signedRef = useRef(false);
   const [recipientName, setRecipientName] = useState(''), [quantityKg, setQuantityKg] = useState(String(expectedQuantityKg || ''));
@@ -83,7 +104,7 @@ export default function SupplierHandoverEvidenceForm({ freightLoadId, supplierId
         await (supabase.storage as any).from('freight-handover-evidence')
           .remove([photoPath, signaturePath].filter((path): path is string => Boolean(path))).catch(() => undefined);
       }
-      setError(cause instanceof Error ? cause.message : 'Não foi possível emitir a nota de entrega.');
+      setError(handoverErrorMessage(cause));
     } finally { setSubmitting(false); }
   };
   return (
