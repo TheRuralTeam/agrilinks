@@ -107,10 +107,10 @@ begin
     return;
   end if;
 
-  select * into v_load
-  from public.freight_loads
-  where pre_order_id = p_pre_order_id
-  order by created_at desc
+  select fl.* into v_load
+  from public.freight_loads as fl
+  where fl.pre_order_id = p_pre_order_id
+  order by fl.created_at desc
   limit 1
   for update;
   if not found or v_load.driver_id is null
@@ -128,6 +128,20 @@ begin
   where singleton is true
   for share;
   if not found then raise exception 'FINANCIAL_TERMS_REQUIRED' using errcode = '22023'; end if;
+
+  -- Persist the active finance configuration as this operation's checkout snapshot.
+  insert into public.marketplace_payment_terms (
+    pre_order_id, supplier_commission_rate, freight_commission_rate,
+    configured_by, configured_at
+  ) values (
+    v_order.id, v_supplier_commission_rate, v_freight_commission_rate,
+    auth.uid(), now()
+  )
+  on conflict (pre_order_id) do update
+    set supplier_commission_rate = excluded.supplier_commission_rate,
+        freight_commission_rate = excluded.freight_commission_rate,
+        configured_by = excluded.configured_by,
+        configured_at = excluded.configured_at;
 
   select p.user_id into v_supplier_id
   from public.products p
