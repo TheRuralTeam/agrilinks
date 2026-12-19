@@ -478,10 +478,15 @@ const ProximasCargas = () => {
   useEffect(() => {
     if (!user?.id || userProfile?.user_type !== 'motorista') return;
 
+    let refreshTimer: number | undefined;
     const refreshVisibleLoads = () => {
-      if (document.visibilityState === 'visible') {
-        void Promise.all([fetchLoads(), fetchMyFreightProposals()]);
-      }
+      if (document.visibilityState !== 'visible' || !navigator.onLine) return;
+      window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => {
+        // Atualização silenciosa: nunca desmonta a página nem interrompe
+        // formulários, mapas ou modais que o motorista esteja a utilizar.
+        void Promise.all([fetchLoads(true), fetchMyFreightProposals()]);
+      }, 350);
     };
 
     const channel = supabase
@@ -503,12 +508,17 @@ const ProximasCargas = () => {
       )
       .subscribe();
 
-    const intervalId = window.setInterval(refreshVisibleLoads, 20000);
+    // Fallback de baixa frequência para recuperar alterações se o Realtime
+    // perder temporariamente a ligação.
+    const intervalId = window.setInterval(refreshVisibleLoads, 60000);
     window.addEventListener('focus', refreshVisibleLoads);
+    document.addEventListener('visibilitychange', refreshVisibleLoads);
 
     return () => {
+      window.clearTimeout(refreshTimer);
       window.clearInterval(intervalId);
       window.removeEventListener('focus', refreshVisibleLoads);
+      document.removeEventListener('visibilitychange', refreshVisibleLoads);
       void supabase.removeChannel(channel);
     };
   }, [fetchLoads, fetchMyFreightProposals, user?.id, userProfile?.user_type]);
