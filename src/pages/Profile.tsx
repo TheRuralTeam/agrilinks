@@ -2702,9 +2702,9 @@ const Profile = () => {
 
           {user && !isGuest && (isAgricultor || userProfile?.user_type === 'motorista') && (
             <div className="space-y-4">
-              <MarketplaceEarningsCard userId={authenticatedUserId} />
+              <MarketplaceEarningsCard userId={user.id} />
               <PayoutBankDetailsSection
-                userId={authenticatedUserId}
+                userId={user.id}
                 accountHolder={getProfileDisplayName(userProfile) || ''}
               />
             </div>
