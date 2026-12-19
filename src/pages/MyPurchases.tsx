@@ -840,12 +840,14 @@ export default function MyPurchases() {
                   const paymentCommunicated = ['processing', 'paid'].includes(purchase.payment_status || '');
                   const creditConfirmed = purchase.payment_status === 'paid';
                   const freightAgreementReady = freightAgreementConfirmed;
-                  const pickupConfirmed = Boolean(receipt?.driver_pickup_confirmed_at);
+                  const driverArrived = Boolean(receipt?.journeyState?.driverArrived);
+                  const supplierHandover = Boolean(receipt?.journeyState?.supplierHandover || receipt?.supplier_handover_confirmed_at);
+                  const pickupConfirmed = Boolean(receipt?.driver_pickup_confirmed_at || receipt?.journeyState?.driverPickup);
                   const deliveryEvidenceConfirmed = Boolean(receipt?.driver_delivery_confirmed_at && receipt?.evidence_submitted);
-                  const buyerReceived = Boolean(receipt?.buyer_receipt_confirmed_at);
-                  const completed = [accepted, freightAgreementReady, conditionsReady, paymentCommunicated, creditConfirmed, pickupConfirmed, deliveryEvidenceConfirmed, buyerReceived];
+                  const buyerReceived = Boolean(receipt?.buyer_receipt_confirmed_at || receipt?.journeyState?.buyerReceipt);
+                  const completed = [accepted, freightAgreementReady, conditionsReady, paymentCommunicated, creditConfirmed, driverArrived, supplierHandover, pickupConfirmed, deliveryEvidenceConfirmed, buyerReceived];
                   const activeIndex = completed.findIndex((done) => !done);
-                  const currentIndex = activeIndex === -1 ? 7 : activeIndex;
+                  const currentIndex = activeIndex === -1 ? completed.length - 1 : activeIndex;
                   const journeyMessage = !accepted
                     ? 'O pedido foi enviado e aguarda a resposta do fornecedor. Ainda não deves efectuar qualquer pagamento.'
                     : !freightAgreementReady
@@ -853,21 +855,23 @@ export default function MyPurchases() {
                         ? 'Recebeste uma ou mais propostas de transporte. Compara o preço, o motorista e a janela de recolha; aceita ou rejeita cada proposta.'
                         : 'A compra foi aceite pelo fornecedor. Aguardamos que um motorista apresente o preço e a disponibilidade para o transporte.'
                       : !conditionsReady
-                        ? selectedProposal
-                          ? 'Aceitaste a proposta de transporte. O fornecedor ainda precisa de confirmar a atribuição antes de avançarmos para o pagamento.'
-                          : 'O transporte está confirmado. Estamos a preparar as condições finais da compra.'
+                        ? 'A proposta de transporte está aprovada. Estamos a preparar as condições finais da compra.'
                         : !paymentCommunicated
                           ? 'As condições estão disponíveis. Revê o total e escolhe um método de pagamento autorizado pela AgriLink.'
                           : !creditConfirmed
                             ? 'O comprovativo foi comunicado. A AgriLink aguarda a confirmação independente da entrada do dinheiro na conta.'
-                            : !pickupConfirmed
-                              ? 'O crédito foi confirmado. A recolha será actualizada quando o fornecedor e o motorista registarem os respectivos passos.'
-                              : !deliveryEvidenceConfirmed
-                                ? 'A recolha foi registada. Podes acompanhar o transporte e aguardar a evidência de entrega.'
-                                : !buyerReceived
-                                  ? 'A entrega foi comunicada com evidência. Confirma a recepção apenas depois de verificares o produto.'
-                                  : 'A recepção foi confirmada. O percurso desta compra está concluído.';
-                  const stages = ['Pedido', 'Transporte', 'Condições', 'Pagamento', 'Crédito', 'Recolha', 'Entrega', 'Recepção'];
+                            : !driverArrived
+                              ? 'Pagamento confirmado. O motorista atribuído ainda tem de registar a chegada ao ponto de recolha.'
+                              : !supplierHandover
+                                ? 'O motorista já confirmou a chegada ao ponto de recolha. Agora o fornecedor tem de confirmar a entrega da mercadoria ao motorista.'
+                                : !pickupConfirmed
+                                  ? 'O fornecedor registou a entrega. Falta o motorista confirmar a recepção da carga para iniciar o transporte.'
+                                  : !deliveryEvidenceConfirmed
+                                    ? 'A recolha foi confirmada pelo fornecedor e pelo motorista. O transporte está em curso; aguarda a evidência de entrega.'
+                                    : !buyerReceived
+                                      ? 'A entrega foi comunicada com evidência. Confirma a recepção apenas depois de verificares o produto.'
+                                      : 'A recepção foi confirmada. O percurso desta compra está concluído.';
+                  const stages = ['Pedido', 'Transporte', 'Condições', 'Pagamento', 'Crédito', 'Chegada do motorista', 'Entrega do fornecedor', 'Recolha pelo motorista', 'Entrega', 'Recepção'];
                   return (
                     <section className="space-y-3 rounded-2xl border border-[#E1E9E1] bg-gradient-to-br from-[#F8FBF7] to-white p-4 sm:p-5" aria-label="Progresso da compra">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -876,10 +880,10 @@ export default function MyPurchases() {
                           <p className="mt-1 text-sm font-semibold text-[#244D30]">{stages[currentIndex]}</p>
                         </div>
                         <Badge variant={buyerReceived ? 'default' : 'outline'} className={buyerReceived ? 'bg-[#176B3A]' : 'border-[#D9CFBA] bg-[#FAF8F3] text-[#765018]'}>
-                          {buyerReceived ? 'Concluída' : `Etapa ${currentIndex + 1} de 7`}
+                          {buyerReceived ? 'Concluída' : `Etapa ${currentIndex + 1} de ${stages.length}`}
                         </Badge>
                       </div>
-                      <div className="grid grid-cols-4 gap-2 sm:grid-cols-8 sm:gap-2" role="list" aria-label="Etapas do percurso">
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5 sm:gap-2" role="list" aria-label="Etapas do percurso">
                         {stages.map((label, index) => {
                           const done = completed[index];
                           const active = index === currentIndex;
@@ -906,7 +910,11 @@ export default function MyPurchases() {
                         <div className="min-w-0">
                           <h3 className="font-semibold">Propostas de transporte</h3>
                           <p className="mt-1 text-sm text-muted-foreground">
-                            O motorista apresenta o preço e a disponibilidade. Tu decides se aceitas ou recusas; a atribuição só fica fechada após a confirmação do fornecedor.
+                            {approvedProposal || freightAgreementConfirmed
+                              ? 'A proposta está aprovada e o motorista está atribuído. O pagamento e as etapas de recolha são apresentados conforme as confirmações reais da operação.'
+                              : selectedProposal
+                                ? 'A tua aceitação foi registada. A proposta aguarda a confirmação do fornecedor; não efectues o pagamento antes dessa confirmação.'
+                                : 'O motorista apresenta o preço e a disponibilidade. Tu decides se aceitas ou recusas cada proposta.'}
                           </p>
                         </div>
                       </div>
@@ -967,8 +975,8 @@ export default function MyPurchases() {
                                       </Button>
                                     </div>
                                   )}
-                                  {selected && <p className="rounded-lg bg-[#FFF8E9] p-3 text-sm text-[#765018]">A tua aceitação foi registada. O fornecedor ainda tem de confirmar a atribuição; não efectues o pagamento nesta fase.</p>}
-                                  {approved && <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">Aceitaste a proposta. O motorista e o veículo estão atribuídos; o pagamento único à AgriLink (mercadoria + transporte) é o próximo passo obrigatório.</p>}
+                                  {selected && !approvedProposal && <p className="rounded-lg bg-[#FFF8E9] p-3 text-sm text-[#765018]">A tua aceitação foi registada. O fornecedor ainda tem de confirmar a atribuição; não efectues o pagamento nesta fase.</p>}
+                                  {approved && <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{purchase.payment_status === 'paid' ? 'A proposta está aprovada, o motorista está atribuído e o pagamento foi confirmado. A operação prossegue com a chegada do motorista, a confirmação de entrega pelo fornecedor e a recepção pelo motorista.' : 'Aceitaste a proposta. O motorista e o veículo estão atribuídos; o pagamento único à AgriLink (mercadoria + transporte) é o próximo passo obrigatório.'}</p>}
                                   {proposal.status === 'rejected' && <p className="text-sm text-muted-foreground">{proposal.supplier_responded_at ? 'O fornecedor recusou a proposta seleccionada. Podes aguardar novas propostas ou escolher outra oferta pendente.' : 'Recusaste esta proposta. A carga permanece disponível para novas propostas.'}</p>}
                                 </article>
                               )
