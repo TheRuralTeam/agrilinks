@@ -512,11 +512,28 @@ export default function MyPurchases() {
 
   useEffect(() => {
     if (!user?.id) return
+    let refreshTimer: number | undefined
+    const refreshQuietly = () => {
+      if (document.visibilityState !== 'visible' || !navigator.onLine) return
+      window.clearTimeout(refreshTimer)
+      refreshTimer = window.setTimeout(() => { void loadPurchases(true) }, 300)
+    }
     const channel = supabase.channel(`buyer-freight-receipts-${user.id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_loads', filter: `buyer_id=eq.${user.id}` }, () => void loadPurchases(true))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_load_proposals', filter: `buyer_id=eq.${user.id}` }, () => void loadPurchases(true))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'pre_orders', filter: `user_id=eq.${user.id}` }, refreshQuietly)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_loads', filter: `buyer_id=eq.${user.id}` }, refreshQuietly)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_load_proposals', filter: `buyer_id=eq.${user.id}` }, refreshQuietly)
       .subscribe()
-    return () => { void supabase.removeChannel(channel) }
+    // Recuperação discreta caso o canal Realtime fique temporariamente offline.
+    const fallbackInterval = window.setInterval(refreshQuietly, 60000)
+    window.addEventListener('focus', refreshQuietly)
+    document.addEventListener('visibilitychange', refreshQuietly)
+    return () => {
+      window.clearTimeout(refreshTimer)
+      window.clearInterval(fallbackInterval)
+      window.removeEventListener('focus', refreshQuietly)
+      document.removeEventListener('visibilitychange', refreshQuietly)
+      void supabase.removeChannel(channel)
+    }
   }, [user?.id, loadPurchases])
 
   useEffect(() => {
