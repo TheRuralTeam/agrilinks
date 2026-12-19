@@ -22,6 +22,10 @@ begin
     raise exception 'A verified purchase review must not depend on optional GPS coordinates';
   end if;
 
+  if not has_function_privilege('anon','public.get_marketplace_reputation(uuid)','EXECUTE') then
+    raise exception 'Public profiles must be able to read aggregate verified-purchase reputation';
+  end if;
+
   if has_function_privilege('anon','public.get_my_marketplace_earnings()','EXECUTE')
      or has_function_privilege('anon','public.request_my_marketplace_payout()','EXECUTE')
      or not has_function_privilege('authenticated','public.get_my_marketplace_earnings()','EXECUTE')
