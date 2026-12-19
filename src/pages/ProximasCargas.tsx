@@ -980,18 +980,30 @@ const ProximasCargas = () => {
         return { point: [Number(item.lat), Number(item.lon)], label: String(item.display_name).trim() };
       };
 
-      if (!originPoint) {
+      const straightLineDistanceKm = (from: FreightCoordinate, to: FreightCoordinate) => {
+        const radians = (degrees: number) => degrees * Math.PI / 180;
+        const dLat = radians(to[0] - from[0]);
+        const dLng = radians(to[1] - from[1]);
+        const a = Math.sin(dLat / 2) ** 2 +
+          Math.cos(radians(from[0])) * Math.cos(radians(to[0])) * Math.sin(dLng / 2) ** 2;
+        return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      };
+
+      if (!originPoint || (destinationPoint && straightLineDistanceKm(originPoint, destinationPoint) < 0.1)) {
+        // Product GPS can be stale or inconsistent with its municipality label.
+        // If both endpoints collapse to the same point, resolve the named pickup
+        // location before rejecting the quote; never invent a route distance.
         const resolved = await geocodeLabel(resolvedOriginLabel);
-        if (resolved) {
+        if (resolved && (!destinationPoint || straightLineDistanceKm(resolved.point, destinationPoint) >= 0.1)) {
           originPoint = resolved.point;
-          resolvedOriginLabel = resolvedOriginLabel || resolved.label;
+          resolvedOriginLabel = resolved.label || resolvedOriginLabel;
         }
       }
-      if (!destinationPoint) {
+      if (!destinationPoint || (originPoint && straightLineDistanceKm(originPoint, destinationPoint) < 0.1)) {
         const resolved = await geocodeLabel(destinationText);
-        if (resolved) {
+        if (resolved && (!originPoint || straightLineDistanceKm(originPoint, resolved.point) >= 0.1)) {
           destinationPoint = resolved.point;
-          destinationText = destinationText || resolved.label;
+          destinationText = resolved.label || destinationText;
         }
       }
 
@@ -1719,6 +1731,14 @@ const ProximasCargas = () => {
               load.origin_lng != null &&
               load.destination_lat != null &&
               load.destination_lng != null;
+            const hasDistinctCoordinates = hasCoordinates && (() => {
+              const radians = (degrees: number) => degrees * Math.PI / 180;
+              const dLat = radians(Number(load.destination_lat) - Number(load.origin_lat));
+              const dLng = radians(Number(load.destination_lng) - Number(load.origin_lng));
+              const a = Math.sin(dLat / 2) ** 2 +
+                Math.cos(radians(Number(load.origin_lat))) * Math.cos(radians(Number(load.destination_lat))) * Math.sin(dLng / 2) ** 2;
+              return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) >= 0.1;
+            })();
             return (
               <article
                 key={load.id}
@@ -1985,7 +2005,7 @@ const ProximasCargas = () => {
                   </section>
                 )}
 
-                {tab === 'disponiveis' && !hasCoordinates && (
+                {tab === 'disponiveis' && !hasDistinctCoordinates && (
                   <section style={{ marginTop: 12, padding: 12, border: `1px solid ${T.rule}`, borderRadius: 12, display: 'grid', gap: 8 }}>
                     <p style={{ margin: 0, fontSize: 12, color: T.mid, lineHeight: 1.5 }}>
                       Esta pré-compra não tem a rota GPS completa. Pode pesquisar locais já usados no mapa ou recuperar o destino original informado pelo comprador. Confirme a posição real no mapa antes de guardar.
