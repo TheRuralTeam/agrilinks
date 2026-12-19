@@ -45,6 +45,8 @@ export default function MarketplaceEarningsCard({ userId }: { userId: string }) 
     setLoading(true);
     setLoadError(false);
     try {
+      // O saldo é a fonte principal. Falhas secundárias no histórico ou no
+      // estado bancário nunca devem esconder os montantes já atribuídos.
       const [earningsResult, payoutResult, beneficiaryResult] = await Promise.all([
         (supabase as any).rpc('get_my_marketplace_earnings'),
         (supabase as any).from('marketplace_payouts')
@@ -55,11 +57,11 @@ export default function MarketplaceEarningsCard({ userId }: { userId: string }) 
         (supabase as any).rpc('get_my_marketplace_payout_beneficiary_status_v2'),
       ]);
       if (earningsResult.error) throw earningsResult.error;
-      if (payoutResult.error) throw payoutResult.error;
-      if (beneficiaryResult.error) throw beneficiaryResult.error;
       setEarnings((earningsResult.data?.[0] ?? null) as Earnings | null);
-      setPayouts((payoutResult.data ?? []) as PayoutRow[]);
-      setBeneficiaryVerified((beneficiaryResult.data?.[0]?.status ?? null) === 'verified');
+      setPayouts(payoutResult.error ? [] : ((payoutResult.data ?? []) as PayoutRow[]));
+      setBeneficiaryVerified(
+        !beneficiaryResult.error && (beneficiaryResult.data?.[0]?.status ?? null) === 'verified',
+      );
     } catch (error) {
       console.error('[AgriLink] Marketplace earnings:', error);
       setLoadError(true);
