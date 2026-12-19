@@ -1429,11 +1429,17 @@ const Profile = () => {
         p_proposal_id: proposalId,
       });
       if (error) throw error;
+      const acceptedQuote = buyerFreightQuotes.find((quote) => quote.id === proposalId);
       toast({
-        title: 'Proposta aceite',
-        description: 'O fornecedor foi notificado. A atribuição só fica concluída após a sua aprovação.',
+        title: 'Motorista atribuído · pagamento obrigatório',
+        description: 'A proposta foi aceite e o motorista ficou atribuído. Vais seguir para o pagamento único à AgriLink (mercadoria + transporte).',
       });
       await Promise.all([fetchBuyerFreightQuotes(), fetchSupplierFreightProposals()]);
+      if (acceptedQuote?.pre_order_id) {
+        navigate(`/minhas-compras/${acceptedQuote.pre_order_id}`);
+      } else {
+        navigate('/minhas-compras');
+      }
     } catch (error: any) {
       toast({
         title: 'Não foi possível seleccionar a proposta',
