@@ -65,6 +65,8 @@ import { sanitizePublicProfile, isNeutralPublicView } from '../lib/publicData';
 import { getWalletBalance } from '../features/wallet/walletService';
 import type { WalletBalance } from '../features/wallet/walletDomain';
 import { WalletSummaryCard } from '../features/wallet/WalletSummaryCard';
+import MarketplaceEarningsCard from '../features/finance/MarketplaceEarningsCard';
+import PayoutBankDetailsSection from '../features/payments/PayoutBankDetailsSection';
 import { respondToPreOrder } from '../features/orders/adminPreOrderService';
 import agrilinkLogo from '../assets/agrilink-logo.png';
 import { downloadMarketplaceTransactionReceipt } from '../features/orders/transactionReceipts';
@@ -2696,6 +2698,16 @@ const Profile = () => {
               loading={walletLoading}
               error={walletError}
             />
+          )}
+
+          {user && !isGuest && (isAgricultor || userProfile?.user_type === 'motorista') && (
+            <div className="space-y-4">
+              <MarketplaceEarningsCard userId={authenticatedUserId} />
+              <PayoutBankDetailsSection
+                userId={authenticatedUserId}
+                accountHolder={getProfileDisplayName(userProfile) || ''}
+              />
+            </div>
           )}
 
           <div style={{ animation: `ag-fade-up 0.5s ${EASE} 0.06s both` }}>
