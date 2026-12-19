@@ -97,7 +97,7 @@ export default function MarketplaceJourneyDialog({ open, onOpenChange, role, fre
             const StepIcon = step.icon;
             return <button key={step.key} type="button" onClick={() => setActive(index)} className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors ${selected ? 'border-[#0B7A45] bg-[#EAF5EE]' : 'border-border bg-background hover:bg-muted/50'}`}>
               {done ? <CheckCircle2 className="h-5 w-5 shrink-0 text-[#087A3E]" /> : <Circle className="h-5 w-5 shrink-0 text-muted-foreground" />}
-              <span className="min-w-0 flex-1"><span className="block text-sm font-bold">{step.title}</span><span className="text-xs text-muted-foreground">{done ? 'Registada no sistema' : index > 0 && !state[steps[index - 1].key] ? `Bloqueada · aguarda ${steps[index - 1].title.toLocaleLowerCase('pt-AO')}` : 'A aguardar acção responsável'}</span></span>
+              <span className="min-w-0 flex-1"><span className="block text-sm font-bold">{step.title}</span><span className="text-xs text-muted-foreground">{done ? 'Registada no sistema' : step.key === 'supplierHandover' && role === 'supplier' && state.driverArrived ? 'Disponível · confirmar entrega da carga' : index > 0 && !state[steps[index - 1].key] ? `Bloqueada · aguarda ${steps[index - 1].title.toLocaleLowerCase('pt-AO')}` : 'A aguardar acção responsável'}</span></span>
               <StepIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
             </button>;
           })}
@@ -107,7 +107,7 @@ export default function MarketplaceJourneyDialog({ open, onOpenChange, role, fre
           <p className="mb-1 text-xs font-bold uppercase tracking-wide text-[#087A3E]">Etapa {active + 1} / {steps.length}</p>
           <h3 className="text-lg font-extrabold text-[#193326]">{current.title}</h3>
           <p className="mt-2 text-sm leading-6 text-[#53645A]">{current.detail}</p>
-          <p className="mt-3 text-sm font-semibold text-[#193326]">{state[current.key] ? 'Esta etapa está registada no sistema.' : active > 0 && !state[steps[active - 1].key] ? `Esta etapa permanece bloqueada até ${steps[active - 1].title.toLocaleLowerCase('pt-AO')} estar registada.` : 'Esta etapa aguarda a acção da parte responsável. O estado só muda após confirmação no backend.'}</p>
+          <p className="mt-3 text-sm font-semibold text-[#193326]">{state[current.key] ? 'Esta etapa está registada no sistema.' : current.key === 'supplierHandover' && role === 'supplier' && state.driverArrived ? 'Acção disponível: confirme a entrega da carga no formulário abaixo. A nota só será registada após o envio da quantidade, fotografia e assinatura.' : active > 0 && !state[steps[active - 1].key] ? `Esta etapa permanece bloqueada até ${steps[active - 1].title.toLocaleLowerCase('pt-AO')} estar registada.` : 'Esta etapa aguarda a acção da parte responsável. O estado só muda após confirmação no backend.'}</p>
           <div className="mt-auto flex justify-between gap-2 pt-6">
             <Button type="button" variant="outline" disabled={active === 0} onClick={() => setActive(value => Math.max(0, value - 1))}>Anterior</Button>
             <Button type="button" disabled={active === steps.length - 1} onClick={() => setActive(value => Math.min(steps.length - 1, value + 1))}>Seguinte</Button>
