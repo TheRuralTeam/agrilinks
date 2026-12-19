@@ -3,7 +3,7 @@ import type { FormEvent, PointerEvent } from 'react';
 import { Loader2, RotateCcw, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../integrations/supabase/client';
-type Props = { freightLoadId: string; supplierId: string; expectedQuantityKg: number; onSubmitted: () => void };
+type Props = { freightLoadId: string; supplierId: string; expectedQuantityKg: number; driverName: string | null; onSubmitted: () => void };
 const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 function canvasBlob(canvas: HTMLCanvasElement): Promise<Blob> {
@@ -30,7 +30,7 @@ function handoverErrorMessage(cause: unknown): string {
   if (message) return `Não foi possível emitir a nota: ${message}${code ? ` (código ${code})` : ''}`;
   return 'Não foi possível emitir a nota de entrega. Verifique os dados e tente novamente.';
 }
-export default function SupplierHandoverEvidenceForm({ freightLoadId, supplierId, expectedQuantityKg, onSubmitted }: Props) {
+export default function SupplierHandoverEvidenceForm({ freightLoadId, supplierId, expectedQuantityKg, driverName, onSubmitted }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null), drawingRef = useRef(false), signedRef = useRef(false);
   const [quantityKg, setQuantityKg] = useState(String(expectedQuantityKg || ''));
   const [conditionNotes, setConditionNotes] = useState(''), [photo, setPhoto] = useState<File | null>(null);
@@ -101,7 +101,7 @@ export default function SupplierHandoverEvidenceForm({ freightLoadId, supplierId
   };
   return (
     <section className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 dark:border-emerald-900 dark:bg-emerald-950/10">
-      <div className="mb-3"><p className="text-xs font-bold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">AgriLink · Custódia da carga</p><h4 className="mt-1 font-semibold">Fornecedor entrega a carga</h4><p className="mt-1 text-sm text-muted-foreground">Registe quantidade, estado, fotografia e assinatura. O motorista confirma a recepção na própria conta antes do transporte.</p></div>
+      <div className="mb-3"><p className="text-xs font-bold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">AgriLink · Custódia da carga</p><h4 className="mt-1 font-semibold">Fornecedor entrega a carga</h4><p className="mt-1 text-sm text-muted-foreground">Motorista atribuído: <strong>{driverName || 'Nome não disponível no perfil'}</strong>. O nome é obtido automaticamente da conta associada à carga. Registe apenas a quantidade efectivamente entregue, o estado, a fotografia e a sua assinatura.</p></div>
       <form onSubmit={(event) => void submit(event)} className="space-y-3">
         <label className="block space-y-1"><span className="text-sm font-medium">Quantidade entregue (kg)</span><input type="number" min="0.01" step="0.01" value={quantityKg} onChange={(event) => setQuantityKg(event.target.value)} required className="w-full rounded-md border bg-background px-3 py-2 text-sm" /></label>
         <label className="block space-y-1"><span className="text-sm font-medium">Estado e observações da mercadoria</span><textarea value={conditionNotes} onChange={(event) => setConditionNotes(event.target.value)} maxLength={1200} rows={3} className="w-full rounded-md border bg-background px-3 py-2 text-sm" placeholder="Embalagens, qualidade visível, diferenças de quantidade…" /></label>
