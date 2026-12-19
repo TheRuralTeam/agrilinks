@@ -275,7 +275,6 @@ export default function SupplierOrders() {
       handover &&
       handover.status === 'at_pickup' &&
       handover.journeyState?.driverArrived &&
-      handover.journeyState?.pickupReady &&
       !handover.journeyState?.supplierHandover &&
       handover.driver_id &&
       order.payment_status === 'paid'
@@ -360,7 +359,7 @@ export default function SupplierOrders() {
           </span>
         </div>
 
-        <button type="button" onClick={() => setJourneyOrderId(order.id)} style={{ alignSelf: 'flex-start', minHeight: 40, padding: '0 14px', border: `1px solid ${canConfirmHandover ? '#087A3E' : T.g600}`, borderRadius: R.md, background: canConfirmHandover ? '#087A3E' : T.g50, color: canConfirmHandover ? '#FFFFFF' : T.g900, fontWeight: 800, cursor: 'pointer' }}>{canConfirmHandover ? 'Confirmar entrega ao motorista' : 'Acompanhar operação'}</button>
+        <button type="button" onClick={() => setJourneyOrderId(order.id)} style={{ alignSelf: 'flex-start', minHeight: 40, padding: '0 14px', border: `1px solid ${canConfirmHandover ? '#087A3E' : T.g600}`, borderRadius: R.md, background: canConfirmHandover ? '#087A3E' : T.g50, color: canConfirmHandover ? '#FFFFFF' : T.g900, fontWeight: 800, cursor: 'pointer' }}>{canConfirmHandover ? 'Fornecedor entrega a carga' : 'Acompanhar operação'}</button>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 8 }}>
           <div style={{ background: T.g50, borderRadius: R.md, padding: '10px 12px' }}>
@@ -382,7 +381,7 @@ export default function SupplierOrders() {
         {(() => {
           const handover = handoverLoads[order.id];
           if (!handover) return null;
-          if (handover.status === 'at_pickup' && handover.journeyState?.driverArrived && handover.journeyState?.pickupReady && !handover.journeyState?.supplierHandover && handover.driver_id && order.payment_status === 'paid') {
+          if (handover.status === 'at_pickup' && handover.journeyState?.driverArrived && !handover.journeyState?.supplierHandover && handover.driver_id && order.payment_status === 'paid') {
             return <p role="status" style={{ margin: 0, padding: 12, borderRadius: R.md, background: T.g50, color: T.g900, fontSize: 13 }}>O motorista já registou a chegada ao ponto de recolha. Confirme agora a entrega da mercadoria, registe a quantidade, o estado, a fotografia e a assinatura. O motorista terá depois de confirmar a recepção na própria conta.</p>;
           }
           if (handover.supplier_handover_confirmed_at && handover.status === 'at_pickup') {
@@ -807,7 +806,7 @@ export default function SupplierOrders() {
               <button type="button" disabled={busyId === order.id} onClick={() => void respond(order, 'rejected')} className="rounded-lg border border-red-200 px-4 py-2 text-sm font-bold text-red-700 disabled:opacity-50">Recusar pedido</button>
               <button type="button" disabled={busyId === order.id} onClick={() => void respond(order, 'accepted')} className="rounded-lg bg-[#087A3E] px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Aceitar pedido</button>
             </div>}
-            {load && load.status === 'at_pickup' && load.journeyState?.driverArrived && load.journeyState?.pickupReady && !load.journeyState?.supplierHandover && load.driver_id && user?.id && <SupplierHandoverEvidenceForm freightLoadId={load.id} supplierId={user.id} expectedQuantityKg={Number(load.weight_kg || order.quantity)} onSubmitted={() => void loadOrders()} />}
+            {load && load.status === 'at_pickup' && load.journeyState?.driverArrived && !load.journeyState?.supplierHandover && load.driver_id && user?.id && <SupplierHandoverEvidenceForm freightLoadId={load.id} supplierId={user.id} expectedQuantityKg={Number(load.weight_kg || order.quantity)} onSubmitted={() => void loadOrders()} />}
           </div>
         </MarketplaceJourneyDialog>;
       })()}
