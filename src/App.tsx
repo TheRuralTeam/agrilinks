@@ -26,10 +26,9 @@ const NotFound = lazy(() => import('./pages/NotFound'));
 const AppHome = lazy(() => import('./pages/AppHome'));
 const MapView = lazy(() => import('./pages/MapView'));
 const Notifications = lazy(() => import('./pages/Notifications'));
-const Messages = lazy(() => import('./pages/Messages'));
+const MessagesShell = lazy(() => import('./pages/MessagesShell'));
 const Profile = lazy(() => import('./pages/Profile'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
-const ConversationsList = lazy(() => import('./pages/ConversationsList'));
 const Support = lazy(() => import('./pages/Support'));
 const PublishProduct = lazy(() => import('./pages/PublishProduct'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
@@ -324,7 +323,7 @@ const AppRoutes = () => {
           element={
             <ProtectedRoute>
               <AppLayout>
-                <Messages />
+                <MessagesShell />
               </AppLayout>
             </ProtectedRoute>
           }
@@ -334,7 +333,7 @@ const AppRoutes = () => {
           element={
             <OpenRoute>
               <AppLayout>
-                <ConversationsList />
+                <MessagesShell />
               </AppLayout>
             </OpenRoute>
           }

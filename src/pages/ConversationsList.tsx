@@ -6,13 +6,13 @@ import { Button } from "../components/ui/button";
 import { Avatar, AvatarImage, AvatarFallback } from "../components/ui/avatar";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
-import { Search, Plus, MessageSquare, UserPlus } from "lucide-react";
+import { Search, Plus, MessageSquare, UserPlus, ArrowLeft } from "lucide-react";
 import { supabase } from "../integrations/supabase/client";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../components/ui/dialog";
 import { useToast } from "../hooks/use-toast";
 
 // --- Branding Tokens ---
-import { R, T } from '../lib/brand';
+import { FONT, R, T } from '../lib/brand';
 
 // --- Tipos ---
 
@@ -70,7 +70,9 @@ const getConversationPeerId = (
 
 // --- Componente Principal ---
 
-const ConversationsList = () => {
+interface ConversationsListProps { embedded?: boolean; selectedId?: string; }
+
+const ConversationsList = ({ embedded = false, selectedId }: ConversationsListProps) => {
   const { t } = useTranslation();
   const { user } = useAuth();
   const { toast } = useToast();
@@ -359,25 +361,30 @@ const ConversationsList = () => {
   }
 
   return (
-    <div className="min-h-screen flex flex-col" style={{ backgroundColor: T.canvas, color: T.ink }}>
+    <div className={`flex flex-col ${embedded ? "h-full min-h-0" : "min-h-screen"}`} style={{ backgroundColor: T.canvas, color: T.ink, fontFamily: FONT }}>
       {/* Cabeçalho */}
       <header 
-        className="sticky top-0 z-10 px-6 py-5 border-b shadow-sm backdrop-blur-md"
+        className="sticky top-0 z-10 shrink-0 px-4 py-4 sm:px-6 sm:py-5 border-b shadow-sm backdrop-blur-md"
         style={{ 
           backgroundColor: 'rgba(247, 249, 247, 0.8)', 
           borderColor: T.rule 
         }}
       >
-        <div className="flex items-center justify-between mb-5">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight" style={{ color: T.ink }}>
+        <div className="flex items-center justify-between gap-3 mb-5">
+          <div className="flex min-w-0 items-center gap-2">
+            {!embedded && <Button variant="ghost" size="icon" aria-label="Voltar ao início" onClick={() => navigate("/app")} className="h-11 w-11 shrink-0 rounded-full"><ArrowLeft className="h-5 w-5" /></Button>}
+            <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight" style={{ color: T.ink }}>
               {t('messages.title')}
             </h1>
             <p className="text-xs font-medium uppercase tracking-widest mt-1" style={{ color: T.muted }}>
               {allConversations.length} {t('messages.conversations').toLowerCase()}
             </p>
+            </div>
           </div>
           <Button
+            aria-label="Iniciar nova conversa"
+            title="Iniciar nova conversa"
             onClick={openNewConversationDialog}
             className="rounded-full h-12 w-12 shadow-lg transition-transform hover:scale-105 active:scale-95"
             style={{ backgroundColor: T.g600, color: T.white }}
@@ -405,7 +412,7 @@ const ConversationsList = () => {
       </header>
 
       {/* Lista de Conversas */}
-      <div className="flex-1 overflow-y-auto px-4 py-6 space-y-6">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 sm:px-4 sm:py-6 space-y-6">
         {searchingUsers && searchTerm.trim() !== "" && (
           <div className="flex justify-center py-4">
             <div className="animate-pulse text-sm font-medium" style={{ color: T.g600 }}>
@@ -469,7 +476,7 @@ const ConversationsList = () => {
             <div className="space-y-3">
               {conversationResults.map((conv) => (
                 <button type="button" key={conv.id} aria-label={`Abrir conversa com ${conv.title || 'Utilizador AgriLink'}`} onClick={() => navigate(`/messages/${conv.id}`)} className="w-full text-left focus-visible:outline-none focus-visible:ring-2" style={{ '--tw-ring-color': T.gBorder } as React.CSSProperties}>
-                <Card className="border-none shadow-sm transition-all hover:shadow-md group relative overflow-hidden" style={{ backgroundColor: T.white }}>
+                <Card className="border shadow-sm transition-all hover:shadow-md group relative overflow-hidden" style={{ backgroundColor: selectedId === conv.id ? T.g50 : T.white, borderColor: selectedId === conv.id ? T.g500 : T.rule }}>
                   {conv.unread_count > 0 && (
                     <div className="absolute left-0 top-0 bottom-0 w-1" style={{ backgroundColor: T.g500 }} />
                   )}

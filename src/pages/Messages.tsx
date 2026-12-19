@@ -279,7 +279,9 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
 
 // --- Componente Principal ---
 
-const Messages = () => {
+interface MessagesProps { embedded?: boolean; }
+
+const Messages = ({ embedded = false }: MessagesProps) => {
   const { user } = useAuth();
   const { toast } = useToast();
   const { id } = useParams<{ id: string }>();
@@ -859,12 +861,12 @@ const Messages = () => {
   if (!user) return null;
 
   return (
-    <div className="h-[100dvh] min-h-0 flex flex-col overflow-hidden" style={{ backgroundColor: T.canvas, fontFamily: FONT }}>
+    <div className={`${embedded ? "h-full" : "h-[100dvh]"} min-h-0 flex flex-col overflow-hidden`} style={{ backgroundColor: T.canvas, fontFamily: FONT }}>
       {/* Header */}
       <header className="z-20 shrink-0 border-b" style={{ backgroundColor: T.canvas, borderColor: T.rule }}>
         <div className="flex items-center justify-between px-4 py-3 md:px-6">
           <div className="flex items-center gap-3">
-            <Button variant="ghost" size="icon" aria-label="Voltar" onClick={() => navigate('/app')} className="min-h-11 min-w-11 rounded-full hover:bg-white/50">
+            <Button variant="ghost" size="icon" aria-label="Voltar" onClick={() => navigate(embedded ? '/listamensagens' : '/app')} className={`min-h-11 min-w-11 rounded-full hover:bg-white/50 ${embedded ? "lg:hidden" : ""}`}>
               <ArrowLeft className="h-5 w-5" style={{ color: T.ink }} />
             </Button>
             <Avatar className="h-10 w-10 border-2" style={{ borderColor: T.g50 }}>
