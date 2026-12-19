@@ -1083,7 +1083,7 @@ const AdminDashboard = () => {
   }
 
   return (
-    <div className="admin-shell min-h-screen bg-[#FAF8F3] text-[#1E2A24]">
+    <div className="admin-shell min-h-screen bg-[#F5F7F3] text-[#1E2A24] selection:bg-[#DDF1E2]">
       {Object.keys(dataLoadErrors).length > 0 && (
         <div role="alert" className="mx-4 mt-4 flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
           <div>
@@ -1095,8 +1095,8 @@ const AdminDashboard = () => {
       )}
 
       {/* ═══ SIDEBAR (navegação vertical) ═══════════════════════════════════ */}
-      <aside aria-label="Painel administrativo AgriLink" className={`admin-sidebar fixed top-0 left-0 h-screen w-64 bg-[#FAF8F3] border-r border-[#D7E0D7] z-40 flex flex-col transition-transform duration-300 ease-out ${menuOpen ? "translate-x-0" : "-translate-x-full"} md:translate-x-0`}>
-        <div className="h-[76px] flex items-center gap-3 px-5 border-b border-[#D7E0D7] flex-shrink-0">
+      <aside aria-label="Painel administrativo AgriLink" className={`admin-sidebar fixed inset-y-0 left-0 z-40 flex h-screen w-[min(18rem,88vw)] flex-col border-r border-[#D7E0D7] bg-white shadow-[8px_0_30px_rgba(30,42,36,0.06)] transition-transform duration-300 ease-out ${menuOpen ? "translate-x-0" : "-translate-x-full"} md:translate-x-0`}>
+        <div className="flex h-[76px] flex-shrink-0 items-center gap-3 border-b border-[#D7E0D7] bg-white px-5">
           <img src={agrilinkLogo} alt="AgriLink" className="h-8 w-auto object-contain" />
           <div className="min-w-0">
             <p className="text-sm font-bold text-gray-900 leading-tight truncate">Painel Admin</p>
@@ -1268,7 +1268,7 @@ const AdminDashboard = () => {
           </div>
         </header>
 
-      <main className="admin-main max-w-[1600px] mx-auto px-4 py-6 sm:px-6 lg:px-8 space-y-6">
+      <main className="admin-main mx-auto max-w-[1600px] space-y-6 px-3 py-5 sm:px-6 sm:py-7 lg:px-8 lg:py-8">
         {/* Support Agent Work Timer */}
         {isSupportAgent && (
           <WorkSessionTimer

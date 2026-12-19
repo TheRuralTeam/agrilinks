@@ -749,15 +749,15 @@ export default function MyPurchases() {
   if (loading) return <main role="status" className="min-h-screen p-6 text-sm text-muted-foreground" style={{ background: T.canvas, fontFamily: FONT }}>A carregar as tuas compras…</main>
 
   return (
-    <main className="min-h-screen space-y-6 p-4 md:p-6" style={{ background: T.canvas, fontFamily: FONT }}>
-      <div className="mx-auto w-full max-w-5xl space-y-6">
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b pb-5">
+    <main className="min-h-screen space-y-6 px-3 py-5 sm:px-5 sm:py-7 lg:px-8 lg:py-8" style={{ background: T.canvas, fontFamily: FONT }}>
+      <div className="mx-auto w-full max-w-6xl space-y-6 lg:space-y-7">
+      <header className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-[#E1E9E1] bg-white p-4 shadow-[0_2px_12px_rgba(30,42,36,0.04)] sm:p-6">
         <div>
           <Button variant="ghost" size="sm" onClick={() => navigate('/app')} className="mb-2 -ml-2 min-h-11">
             <ArrowLeft className="mr-2 h-4 w-4" /> Voltar ao início
           </Button>
-          <p className="text-sm font-semibold text-muted-foreground">AgriLink · Área do comprador</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">{purchaseId ? 'Finalizar compra' : 'As minhas compras'}</h1>
+          <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#397348]">AgriLink · Área do comprador</p>
+          <h1 className="mt-2 text-2xl font-bold tracking-tight text-[#1E2A24] sm:text-3xl">{purchaseId ? 'Finalizar compra' : 'As minhas compras'}</h1>
           <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{purchaseId ? 'Acompanha esta compra individual. Depois de aceitares a proposta de transporte, deves efectuar um único pagamento à AgriLink pelo produto e transporte.' : 'Consulta cada pré-compra individual, acompanha a confirmação do fornecedor e vê as instruções de pagamento autorizadas.'}</p>
         </div>
         <Button variant="outline" className="min-h-11" onClick={() => void loadPurchases(true)} disabled={refreshing}>
@@ -766,9 +766,9 @@ export default function MyPurchases() {
       </header>
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <Card><CardContent className="flex items-center gap-3 p-4"><ShoppingBag className="h-5 w-5 text-muted-foreground" /><div><p className="text-2xl font-semibold">{loadError ? '—' : purchases.length}</p><p className="text-sm text-muted-foreground">Compras no histórico</p></div></CardContent></Card>
-        <Card><CardContent className="flex items-center gap-3 p-4"><Clock3 className="h-5 w-5 text-muted-foreground" /><div><p className="text-2xl font-semibold">{loadError ? '—' : purchases.filter((p) => p.status === 'accepted' && p.payment_status !== 'paid').length}</p><p className="text-sm text-muted-foreground">A aguardar pagamento</p></div></CardContent></Card>
-        <Card><CardContent className="flex items-center gap-3 p-4"><CheckCircle2 className="h-5 w-5 text-muted-foreground" /><div><p className="text-2xl font-semibold">{loadError ? '—' : purchases.filter((p) => p.payment_status === 'paid' || p.status === 'completed').length}</p><p className="text-sm text-muted-foreground">Pagas ou concluídas</p></div></CardContent></Card>
+        <Card className="overflow-hidden rounded-2xl border-[#E1E9E1] shadow-[0_2px_12px_rgba(30,42,36,0.04)] transition-shadow hover:shadow-[0_8px_24px_rgba(30,42,36,0.07)]"><CardContent className="flex items-center gap-3 p-4 sm:p-5"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E8F5EC] text-[#176B3A]"><ShoppingBag className="h-5 w-5" /></span><div><p className="text-2xl font-semibold">{loadError ? '—' : purchases.length}</p><p className="text-sm text-muted-foreground">Compras no histórico</p></div></CardContent></Card>
+        <Card className="overflow-hidden rounded-2xl border-[#E1E9E1] shadow-[0_2px_12px_rgba(30,42,36,0.04)] transition-shadow hover:shadow-[0_8px_24px_rgba(30,42,36,0.07)]"><CardContent className="flex items-center gap-3 p-4 sm:p-5"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFF5E5] text-[#9A641B]"><Clock3 className="h-5 w-5" /></span><div><p className="text-2xl font-semibold">{loadError ? '—' : purchases.filter((p) => p.status === 'accepted' && p.payment_status !== 'paid').length}</p><p className="text-sm text-muted-foreground">A aguardar pagamento</p></div></CardContent></Card>
+        <Card className="overflow-hidden rounded-2xl border-[#E1E9E1] shadow-[0_2px_12px_rgba(30,42,36,0.04)] transition-shadow hover:shadow-[0_8px_24px_rgba(30,42,36,0.07)]"><CardContent className="flex items-center gap-3 p-4 sm:p-5"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E8F5EC] text-[#176B3A]"><CheckCircle2 className="h-5 w-5" /></span><div><p className="text-2xl font-semibold">{loadError ? '—' : purchases.filter((p) => p.payment_status === 'paid' || p.status === 'completed').length}</p><p className="text-sm text-muted-foreground">Pagas ou concluídas</p></div></CardContent></Card>
       </div>
 
       {loadError ? (
