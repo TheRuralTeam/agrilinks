@@ -6,12 +6,6 @@ import { supabase } from '../integrations/supabase/client';
 type Props = { freightLoadId: string; supplierId: string; expectedQuantityKg: number; onSubmitted: () => void };
 const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-function currentPosition(): Promise<GeolocationPosition | null> {
-  return new Promise((resolve) => {
-    if (!navigator.geolocation) return resolve(null);
-    navigator.geolocation.getCurrentPosition(resolve, () => resolve(null), { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
-  });
-}
 function canvasBlob(canvas: HTMLCanvasElement): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Não foi possível preparar a assinatura.')), 'image/png'));
 }
@@ -30,7 +24,7 @@ function handoverErrorMessage(cause: unknown): string {
     'A supplier handover receipt already exists for this load': 'Já existe uma nota de entrega registada para esta carga.',
     'Handover photo and supplier signature must be uploaded first': 'A fotografia e a assinatura não foram confirmadas no armazenamento. Volte a anexá-las.',
     'Invalid handover evidence storage paths': 'Os ficheiros da nota não correspondem a esta carga ou fornecedor. Atualize a página e tente novamente.',
-    'Invalid handover GPS coordinates': 'A localização recebida é inválida. Permita a localização ou tente novamente.',
+    'Invalid handover GPS coordinates': 'Não foi possível validar os dados de localização associados à nota. Atualize a página e tente novamente; não é necessário autorizar a localização nesta etapa.',
   };
   if (message && known[message]) return known[message];
   if (message) return `Não foi possível emitir a nota: ${message}${code ? ` (código ${code})` : ''}`;
@@ -71,7 +65,7 @@ export default function SupplierHandoverEvidenceForm({ freightLoadId, supplierId
     setSubmitting(true);
     let photoPath: string | null = null, signaturePath: string | null = null, rpcStarted = false, rpcReturned = false;
     try {
-      const position = await currentPosition(), signature = await canvasBlob(canvasRef.current);
+      const signature = await canvasBlob(canvasRef.current);
       const folder = freightLoadId + '/' + supplierId, proofId = crypto.randomUUID();
       const ext = photo.type === 'image/png' ? 'png' : photo.type === 'image/webp' ? 'webp' : 'jpg';
       photoPath = folder + '/' + proofId + '-handover.' + ext;
@@ -85,8 +79,7 @@ export default function SupplierHandoverEvidenceForm({ freightLoadId, supplierId
       const { data, error: rpcError } = await (supabase as any).rpc('submit_supplier_handover_evidence', {
         p_freight_load_id: freightLoadId, p_recipient_name: recipientName.trim(), p_product_quantity_kg: quantity,
         p_condition_notes: conditionNotes.trim() || null, p_photo_path: photoPath, p_supplier_signature_path: signaturePath,
-        p_latitude: position?.coords.latitude ?? null, p_longitude: position?.coords.longitude ?? null,
-        p_accuracy_m: position?.coords.accuracy ?? null,
+        p_latitude: null, p_longitude: null, p_accuracy_m: null,
       });
       rpcReturned = true; if (rpcError) throw rpcError;
       if (!data) throw new Error('O servidor não devolveu o identificador do comprovativo.');
