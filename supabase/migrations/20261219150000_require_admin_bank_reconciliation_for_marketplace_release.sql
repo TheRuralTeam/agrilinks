@@ -226,6 +226,5 @@ begin
 
   return v_released;
 end;
-$function$
-
+$function$;
 commit;
