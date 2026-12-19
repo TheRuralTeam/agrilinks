@@ -209,20 +209,33 @@ export default function SupplierOrders() {
   useEffect(() => {
     if (!user?.id) return;
 
+    let refreshTimer: number | undefined;
+    const refreshQuietly = () => {
+      if (document.visibilityState !== 'visible' || !navigator.onLine) return;
+      window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => { void loadOrders(true); }, 300);
+    };
+
     const channel = supabase
       .channel(`supplier-preorders-${user.id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_load_proposals', filter: `supplier_id=eq.${user.id}` }, () => {
-        void loadOrders();
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'pre_orders' }, () => {
-        void loadOrders();
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_loads', filter: `supplier_id=eq.${user.id}` }, () => {
-        void loadOrders();
-      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_load_proposals', filter: `supplier_id=eq.${user.id}` }, refreshQuietly)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'pre_orders' }, refreshQuietly)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_loads', filter: `supplier_id=eq.${user.id}` }, refreshQuietly)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_handover_evidence' }, refreshQuietly)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_delivery_evidence' }, refreshQuietly)
       .subscribe();
 
+    // Realtime é imediato; este intervalo apenas recupera sessões que
+    // tenham perdido temporariamente o canal, sem voltar a mostrar o loader.
+    const fallbackInterval = window.setInterval(refreshQuietly, 60000);
+    window.addEventListener('focus', refreshQuietly);
+    document.addEventListener('visibilitychange', refreshQuietly);
+
     return () => {
+      window.clearTimeout(refreshTimer);
+      window.clearInterval(fallbackInterval);
+      window.removeEventListener('focus', refreshQuietly);
+      document.removeEventListener('visibilitychange', refreshQuietly);
       void supabase.removeChannel(channel);
     };
   }, [user?.id, loadOrders]);
