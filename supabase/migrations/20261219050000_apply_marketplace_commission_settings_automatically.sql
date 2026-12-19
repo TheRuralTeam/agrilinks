@@ -37,7 +37,7 @@ $old$;
 $new$;
 
   IF position(v_old in v_definition) = 0 THEN
-    IF position('marketplace_commission_settings' in v_definition) = 0 THEN
+    IF position('marketplace_commission_settings' in lower(v_definition)) = 0 THEN
       RAISE EXCEPTION 'Could not locate commission policy in get_marketplace_checkout_summary';
     END IF;
   ELSE
@@ -76,7 +76,9 @@ $old$;
 $new$;
 
   IF position(v_old in v_definition) = 0 THEN
-    IF position('INSERT INTO public.marketplace_payment_terms' in v_definition) = 0 THEN
+    -- A preceding migration may already have installed the snapshot logic.
+    -- Compare case-insensitively because pg_get_functiondef preserves source casing.
+    IF position('insert into public.marketplace_payment_terms' in lower(v_definition)) = 0 THEN
       RAISE EXCEPTION 'Could not locate commission snapshot logic in create_authorized_recipient_payment_intent';
     END IF;
   ELSE
