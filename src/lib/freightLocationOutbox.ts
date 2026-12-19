@@ -155,7 +155,14 @@ export async function flushFreightLocationOutbox(
   let acknowledged = 0;
 
   for (const sample of samples) {
-    await send(sample);
+    try {
+      await send(sample);
+    } catch (cause) {
+      const syncError = cause as Error & { code?: string };
+      // Discard malformed legacy samples; never let one corrupt point block
+      // the remaining queue for this load.
+      if (syncError.code !== '22023') throw cause;
+    }
     await store.remove(sample.sample_id);
     acknowledged += 1;
   }
