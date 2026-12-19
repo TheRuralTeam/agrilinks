@@ -5,6 +5,34 @@
 -- Keep synthetic fixtures isolated and make repeated runs safe.
 BEGIN;
 
+-- New recipient self-service contract: no direct writes and no GPS dependency for reviews.
+do $recipient_contract$
+declare
+  v_review_definition text;
+begin
+  if to_regprocedure('public.get_my_marketplace_earnings()') is null
+     or to_regprocedure('public.request_my_marketplace_payout()') is null then
+    raise exception 'Recipient earnings and payout request RPCs must exist';
+  end if;
+
+  select pg_get_functiondef('public.submit_marketplace_purchase_review(uuid,smallint,smallint,text)'::regprocedure)
+  into v_review_definition;
+  if position('latitude' in lower(v_review_definition)) > 0
+     or position('longitude' in lower(v_review_definition)) > 0 then
+    raise exception 'A verified purchase review must not depend on optional GPS coordinates';
+  end if;
+
+  if has_function_privilege('anon','public.get_my_marketplace_earnings()','EXECUTE')
+     or has_function_privilege('anon','public.request_my_marketplace_payout()','EXECUTE')
+     or not has_function_privilege('authenticated','public.get_my_marketplace_earnings()','EXECUTE')
+     or not has_function_privilege('authenticated','public.request_my_marketplace_payout()','EXECUTE') then
+    raise exception 'Recipient self-service RPC grants are not correctly restricted';
+  end if;
+
+  raise notice 'PASS: private recipient balances, authenticated withdrawal requests and GPS-independent reviews';
+end;
+$recipient_contract$;
+
 do $test$
 declare
   v_recipient_nullable boolean;
