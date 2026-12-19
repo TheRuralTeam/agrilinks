@@ -270,6 +270,16 @@ export default function SupplierOrders() {
   const orderCard = (order: SupplierOrder) => {
     const t = tone(order.status);
     const busy = busyId === order.id;
+    const handover = handoverLoads[order.id];
+    const canConfirmHandover = Boolean(
+      handover &&
+      handover.status === 'at_pickup' &&
+      handover.journeyState?.driverArrived &&
+      handover.journeyState?.pickupReady &&
+      !handover.journeyState?.supplierHandover &&
+      handover.driver_id &&
+      order.payment_status === 'paid'
+    );
     const selectedFreightProposals = freightProposals.filter((proposal) => proposal.pre_order_id === order.id && ['selected', 'approved', 'legacy_assigned'].includes(proposal.status));
     return (
       <article
@@ -350,7 +360,7 @@ export default function SupplierOrders() {
           </span>
         </div>
 
-        <button type="button" onClick={() => setJourneyOrderId(order.id)} style={{ alignSelf: 'flex-start', minHeight: 40, padding: '0 14px', border: `1px solid ${T.g600}`, borderRadius: R.md, background: T.g50, color: T.g900, fontWeight: 800, cursor: 'pointer' }}>Acompanhar operação</button>
+        <button type="button" onClick={() => setJourneyOrderId(order.id)} style={{ alignSelf: 'flex-start', minHeight: 40, padding: '0 14px', border: `1px solid ${canConfirmHandover ? '#087A3E' : T.g600}`, borderRadius: R.md, background: canConfirmHandover ? '#087A3E' : T.g50, color: canConfirmHandover ? '#FFFFFF' : T.g900, fontWeight: 800, cursor: 'pointer' }}>{canConfirmHandover ? 'Confirmar entrega ao motorista' : 'Acompanhar operação'}</button>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 8 }}>
           <div style={{ background: T.g50, borderRadius: R.md, padding: '10px 12px' }}>
@@ -373,7 +383,7 @@ export default function SupplierOrders() {
           const handover = handoverLoads[order.id];
           if (!handover) return null;
           if (handover.status === 'at_pickup' && handover.journeyState?.driverArrived && handover.journeyState?.pickupReady && !handover.journeyState?.supplierHandover && handover.driver_id && order.payment_status === 'paid') {
-            return <p role="status" style={{ margin: 0, padding: 12, borderRadius: R.md, background: T.g50, color: T.g900, fontSize: 13 }}>A entrega documentada está disponível no acompanhamento da operação.</p>;
+            return <p role="status" style={{ margin: 0, padding: 12, borderRadius: R.md, background: T.g50, color: T.g900, fontSize: 13 }}>O motorista já registou a chegada ao ponto de recolha. Confirme agora a entrega da mercadoria, registe a quantidade, o estado, a fotografia e a assinatura. O motorista terá depois de confirmar a recepção na própria conta.</p>;
           }
           if (handover.supplier_handover_confirmed_at && handover.status === 'at_pickup') {
             return <p role="status" style={{ margin: 0, padding: 12, borderRadius: R.md, background: T.g50, color: T.g900, fontSize: 13 }}>Nota de entrega enviada. Aguarda a confirmação de recepção do motorista.</p>;
