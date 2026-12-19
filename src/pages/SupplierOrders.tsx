@@ -15,6 +15,7 @@ interface SupplierHandoverLoad {
   pre_order_id: string;
   status: string;
   driver_id: string | null;
+  driver_name: string | null;
   supplier_handover_confirmed_at: string | null;
   driver_pickup_confirmed_at: string | null;
   driver_delivery_confirmed_at: string | null;
@@ -143,6 +144,18 @@ export default function SupplierOrders() {
           setHandoverLoads({});
         } else {
           const loadRows = (loads || []) as SupplierHandoverLoad[];
+          const assignedDriverIds = [...new Set(loadRows.map((load) => load.driver_id).filter((id): id is string => Boolean(id)))];
+          const driverNames = new Map<string, string>();
+          if (assignedDriverIds.length) {
+            const { data: drivers, error: driversError } = await supabase
+              .from('users')
+              .select('id,full_name')
+              .in('id', assignedDriverIds);
+            if (driversError) throw driversError;
+            for (const driver of drivers || []) {
+              if (driver.full_name?.trim()) driverNames.set(driver.id, driver.full_name.trim());
+            }
+          }
           const journeyResult = loadRows.length
             ? await (supabase as any).rpc('get_freight_journey_states', { p_freight_load_ids: loadRows.map(load => load.id) })
             : { data: [], error: null };
@@ -163,7 +176,7 @@ export default function SupplierOrders() {
           const byOrder: Record<string, SupplierHandoverLoad> = {};
           for (const load of loadRows) {
             if (load.pre_order_id && !byOrder[load.pre_order_id]) {
-              byOrder[load.pre_order_id] = { ...load, journeyState: journeyById.get(load.id) };
+              byOrder[load.pre_order_id] = { ...load, driver_name: load.driver_id ? driverNames.get(load.driver_id) || null : null, journeyState: journeyById.get(load.id) };
             }
           }
           setHandoverLoads(byOrder);
@@ -806,7 +819,7 @@ export default function SupplierOrders() {
               <button type="button" disabled={busyId === order.id} onClick={() => void respond(order, 'rejected')} className="rounded-lg border border-red-200 px-4 py-2 text-sm font-bold text-red-700 disabled:opacity-50">Recusar pedido</button>
               <button type="button" disabled={busyId === order.id} onClick={() => void respond(order, 'accepted')} className="rounded-lg bg-[#087A3E] px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Aceitar pedido</button>
             </div>}
-            {load && load.status === 'at_pickup' && load.journeyState?.driverArrived && !load.journeyState?.supplierHandover && load.driver_id && user?.id && <SupplierHandoverEvidenceForm freightLoadId={load.id} supplierId={user.id} expectedQuantityKg={Number(load.weight_kg || order.quantity)} onSubmitted={() => void loadOrders()} />}
+            {load && load.status === 'at_pickup' && load.journeyState?.driverArrived && !load.journeyState?.supplierHandover && load.driver_id && user?.id && <SupplierHandoverEvidenceForm freightLoadId={load.id} supplierId={user.id} expectedQuantityKg={Number(load.weight_kg || order.quantity)} driverName={load.driver_name} onSubmitted={() => void loadOrders()} />}
           </div>
         </MarketplaceJourneyDialog>;
       })()}
