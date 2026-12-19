@@ -143,7 +143,7 @@ export default function SupplierOrders() {
           console.error('Não foi possível consultar as notas de entrega do fornecedor:', loadsError);
           setHandoverLoads({});
         } else {
-          const loadRows = (loads || []) as SupplierHandoverLoad[];
+          const loadRows = (loads || []) as Omit<SupplierHandoverLoad, 'driver_name'>[];
           const assignedDriverIds = [...new Set(loadRows.map((load) => load.driver_id).filter((id): id is string => Boolean(id)))];
           const driverNames = new Map<string, string>();
           if (assignedDriverIds.length) {
