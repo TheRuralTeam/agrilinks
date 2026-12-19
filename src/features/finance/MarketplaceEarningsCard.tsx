@@ -46,13 +46,13 @@ export default function MarketplaceEarningsCard({ userId }: { userId: string }) 
     setLoadError(false);
     try {
       const [earningsResult, payoutResult, beneficiaryResult] = await Promise.all([
-        supabase.rpc('get_my_marketplace_earnings'),
+        (supabase as any).rpc('get_my_marketplace_earnings'),
         (supabase as any).from('marketplace_payouts')
           .select('id,amount,payout_type,status,created_at,payout_reference')
           .eq('recipient_user_id', userId)
           .order('created_at', { ascending: false })
           .limit(20),
-        supabase.rpc('get_my_marketplace_payout_beneficiary_status_v2'),
+        (supabase as any).rpc('get_my_marketplace_payout_beneficiary_status_v2'),
       ]);
       if (earningsResult.error) throw earningsResult.error;
       if (payoutResult.error) throw payoutResult.error;
@@ -73,7 +73,7 @@ export default function MarketplaceEarningsCard({ userId }: { userId: string }) 
   const requestWithdrawal = async () => {
     setRequesting(true);
     try {
-      const { data, error } = await supabase.rpc('request_my_marketplace_payout');
+      const { data, error } = await (supabase as any).rpc('request_my_marketplace_payout');
       if (error) throw error;
       toast.success(`${Number(data ?? 0)} repasse(s) enviado(s) para a equipa financeira.`);
       await load();
