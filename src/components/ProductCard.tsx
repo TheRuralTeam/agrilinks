@@ -1052,21 +1052,25 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
               )}
             </button>
 
-            <p
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 5,
-                margin: '0 0 12px',
-                fontSize: 13,
-                color: T.mid,
-              }}
-            >
-              <MapPin size={14} color={T.g600} aria-hidden="true" style={{ flexShrink: 0 }} />
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {productLocation} · {formatQty(product.quantity)} {unit}
-              </span>
-            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 7, margin: '2px 0 12px', minWidth: 0 }}>
+              <p style={{ display: 'flex', alignItems: 'center', gap: 5, margin: 0, minWidth: 0, fontSize: 12, color: T.mid }}>
+                <MapPin size={14} color={T.g600} aria-hidden="true" style={{ flexShrink: 0 }} />
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {productLocation}
+                </span>
+              </p>
+              <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 7 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '5px 8px', borderRadius: 8, background: T.g50, color: T.g900, fontSize: 12, fontWeight: 700 }}>
+                  <Package size={13} aria-hidden="true" />
+                  {formatQty(product.quantity)} {unit} disponíveis
+                </span>
+                {product.min_order_quantity != null && (
+                  <span style={{ color: T.mid, fontSize: 11, fontWeight: 600 }}>
+                    Mín. {formatQty(product.min_order_quantity)} {unit}
+                  </span>
+                )}
+              </div>
+            </div>
 
             {onOpenPreOrder && (
               <button type="button" className="agrilink-product-cta" style={ctaStyle} onClick={() => onOpenPreOrder(product)}>
