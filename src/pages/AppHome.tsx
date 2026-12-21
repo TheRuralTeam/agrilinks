@@ -1098,6 +1098,52 @@ const AppHome = () => {
           .agrilink-marketplace .market-product-grid { grid-template-columns: minmax(0,1fr) !important; }
         }
 
+
+        /* Cartões do catálogo: produto primeiro, acções claras e discretas. */
+        .agrilink-marketplace .agrilink-product-card {
+          border: 1px solid rgba(30,42,36,.075) !important;
+          border-radius: 22px !important;
+          box-shadow: 0 5px 20px rgba(30,42,36,.045);
+          transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+        }
+        .agrilink-marketplace .agrilink-product-card:hover {
+          transform: translateY(-3px);
+          border-color: rgba(8,128,60,.18) !important;
+          box-shadow: 0 12px 28px rgba(30,42,36,.085);
+        }
+        .agrilink-marketplace .agrilink-product-card > div:first-child {
+          border-radius: 21px 21px 0 0;
+        }
+        .agrilink-marketplace .agrilink-product-card > div:nth-child(2) {
+          padding: 16px 17px 15px !important;
+        }
+        .agrilink-marketplace .agrilink-product-card h3 {
+          font-size: 16px !important;
+          font-weight: 800 !important;
+          letter-spacing: -.03em !important;
+        }
+        .agrilink-marketplace .agrilink-product-cta {
+          border-radius: 14px !important;
+          min-height: 48px !important;
+          font-weight: 800 !important;
+          transition: transform .16s ease, filter .16s ease;
+        }
+        .agrilink-marketplace .agrilink-product-cta:hover {
+          filter: brightness(.96);
+          transform: translateY(-1px);
+        }
+        .agrilink-marketplace .agrilink-product-card button:focus-visible {
+          outline: 3px solid rgba(8,128,60,.3) !important;
+          outline-offset: 3px !important;
+        }
+        @media (max-width: 640px) {
+          .agrilink-marketplace .agrilink-product-card { border-radius: 18px !important; }
+          .agrilink-marketplace .agrilink-product-card > div:first-child { border-radius: 17px 17px 0 0; }
+          .agrilink-marketplace .agrilink-product-card > div:nth-child(2) { padding: 12px !important; }
+          .agrilink-marketplace .agrilink-product-card h3 { font-size: 14px !important; }
+          .agrilink-marketplace .agrilink-product-cta { min-height: 44px !important; font-size: 12px !important; }
+        }
+
         @media (prefers-reduced-motion: reduce) {
           * { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; scroll-behavior:auto !important; }
         }

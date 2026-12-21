@@ -970,7 +970,7 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
           style={styles.card}
           role="group"
           tabIndex={0}
-          className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          className="agrilink-product-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           aria-label={`${product.product_type}, ${formatPrice(product.price)} por ${unit}. Prima Enter para ver os detalhes.`}
           onClick={(event) => {
             const target = event.target;
@@ -1067,7 +1067,7 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
             </p>
 
             {onOpenPreOrder && (
-              <button type="button" style={ctaStyle} onClick={() => onOpenPreOrder(product)}>
+              <button type="button" className="agrilink-product-cta" style={ctaStyle} onClick={() => onOpenPreOrder(product)}>
                 <CtaIcon size={18} aria-hidden="true" /> {ctaLabel}
               </button>
             )}
