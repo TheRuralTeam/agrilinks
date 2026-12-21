@@ -3916,10 +3916,10 @@ const Profile = () => {
                           }}
                         >
                           {quote.driver_quote_status === 'approved'
-                            ? 'Preço aprovado por ti'
+                            ? 'Preço aceite pelo comprador'
                             : quote.driver_quote_status === 'rejected'
                               ? 'Recusada · o motorista pode rever o preço'
-                              : 'A aguardar a tua decisão'}
+                              : 'A aguardar decisão do comprador'}
                         </div>
                       </div>
                     </div>
