@@ -681,7 +681,7 @@ export default function MyPurchases() {
     try {
       await selectFreightProposal(proposal.id);
       toast({
-        title: 'Proposta seleccionada',
+        title: 'Transporte aceite',
         description:
           'O comprador aceitou esta proposta. Motorista e preço confirmados.',
       });
@@ -1620,7 +1620,7 @@ export default function MyPurchases() {
                                 </Btn>
                               )}
                               {proposal.status === 'selected' && (
-                                <Notice icon={Clock3}>Proposta aceite pelo comprador. Transporte confirmado.</Notice>
+                                <Notice icon={Clock3}>Proposta aceite pelo comprador. Motorista e preço confirmados.</Notice>
                               )}
                               {proposal.status === 'approved' && (
                                 <Notice icon={CheckCircle2} tone="ok">Transporte aprovado. O preço foi aceite pelo comprador. Já podes avançar para o pagamento pelos canais autorizados.</Notice>
