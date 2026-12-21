@@ -148,15 +148,15 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub', v_driver_one::text, true);
   SELECT * INTO v_result FROM public.submit_freight_quote(
     v_load, 'manual', 12000, 12, 30,
-    -8.8383, 13.2344, -8.9150, 13.1900,
-    v_vehicle_one, -8.8383, 13.2344, -8.9150, 13.1900, true
+    -8.8383::double precision, 13.2344::double precision, -8.9150::double precision, 13.1900::double precision,
+    v_vehicle_one, -8.8383::double precision, 13.2344::double precision, -8.9150::double precision, 13.1900::double precision, now() + interval '1 day', now() + interval '1 day 2 hours', true
   );
   v_proposal_one := v_result.id;
 
   SELECT * INTO v_result FROM public.submit_freight_quote(
     v_load, 'manual', 12000, 12, 30,
-    -8.8383, 13.2344, -8.9150, 13.1900,
-    v_vehicle_one, -8.8383, 13.2344, -8.9150, 13.1900, true
+    -8.8383::double precision, 13.2344::double precision, -8.9150::double precision, 13.1900::double precision,
+    v_vehicle_one, -8.8383::double precision, 13.2344::double precision, -8.9150::double precision, 13.1900::double precision, now() + interval '1 day', now() + interval '1 day 2 hours', true
   );
   IF v_result.id IS DISTINCT FROM v_proposal_one OR v_result.revision <> 1 THEN
     RAISE EXCEPTION 'SAME_SUBMISSION_RETRY_MUST_BE_IDEMPOTENT';
@@ -164,8 +164,8 @@ BEGIN
 
   SELECT * INTO v_result FROM public.submit_freight_quote(
     v_load, 'manual', 12500, 12, 30,
-    -8.8383, 13.2344, -8.9150, 13.1900,
-    v_vehicle_one, -8.8383, 13.2344, -8.9150, 13.1900, true
+    -8.8383::double precision, 13.2344::double precision, -8.9150::double precision, 13.1900::double precision,
+    v_vehicle_one, -8.8383::double precision, 13.2344::double precision, -8.9150::double precision, 13.1900::double precision, now() + interval '1 day', now() + interval '1 day 2 hours', true
   );
   IF v_result.id IS DISTINCT FROM v_proposal_one OR v_result.revision <> 2 THEN
     RAISE EXCEPTION 'PENDING_PROPOSAL_REVISION_MUST_UPDATE_EXISTING_ROW';
@@ -175,8 +175,8 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub', v_driver_two::text, true);
   SELECT * INTO v_result FROM public.submit_freight_quote(
     v_load, 'manual', 11000, 12, 30,
-    -8.8383, 13.2344, -8.9150, 13.1900,
-    v_vehicle_two, -8.8383, 13.2344, -8.9150, 13.1900, true
+    -8.8383::double precision, 13.2344::double precision, -8.9150::double precision, 13.1900::double precision,
+    v_vehicle_two, -8.8383::double precision, 13.2344::double precision, -8.9150::double precision, 13.1900::double precision, now() + interval '1 day', now() + interval '1 day 2 hours', true
   );
   v_proposal_two := v_result.id;
 
@@ -233,8 +233,8 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub', v_driver_one::text, true);
   SELECT * INTO v_result FROM public.submit_freight_quote(
     v_load, 'manual', 12300, 12, 30,
-    -8.8383, 13.2344, -8.9150, 13.1900,
-    v_vehicle_one, -8.8383, 13.2344, -8.9150, 13.1900, true
+    -8.8383::double precision, 13.2344::double precision, -8.9150::double precision, 13.1900::double precision,
+    v_vehicle_one, -8.8383::double precision, 13.2344::double precision, -8.9150::double precision, 13.1900::double precision, now() + interval '1 day', now() + interval '1 day 2 hours', true
   );
   v_proposal_three := v_result.id;
   IF v_proposal_three = v_proposal_one THEN
@@ -350,8 +350,8 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub', v_driver_two::text, true);
   SELECT * INTO v_result FROM public.submit_freight_quote(
     v_load, 'manual', 11700, 12, 30,
-    -8.8383, 13.2344, -8.9150, 13.1900,
-    v_vehicle_two, -8.8383, 13.2344, -8.9150, 13.1900, true
+    -8.8383::double precision, 13.2344::double precision, -8.9150::double precision, 13.1900::double precision,
+    v_vehicle_two, -8.8383::double precision, 13.2344::double precision, -8.9150::double precision, 13.1900::double precision, now() + interval '1 day', now() + interval '1 day 2 hours', true
   );
   v_proposal_four := v_result.id;
 

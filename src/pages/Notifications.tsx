@@ -932,7 +932,6 @@ const Notifications = () => {
                           <span
                             style={
                               {
-                                display: 'block',
                                 marginTop: 4,
                                 fontSize: 13.5,
                                 lineHeight: 1.55,

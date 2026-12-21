@@ -1,14 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import type { ComponentType, CSSProperties, ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { Check, Truck, X } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { R, T } from '../../lib/brand';
 
-type IconType = ComponentType<{
-  size?: number;
-  color?: string;
-  style?: CSSProperties;
-  className?: string;
-}>;
+type IconType = LucideIcon;
 
 /* ───────────── Estilos e animações partilhadas ───────────── */
 

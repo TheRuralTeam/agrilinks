@@ -61,6 +61,7 @@ import {
 } from '../lib/profileDisplay';
 import { sanitizePublicProfile, isNeutralPublicView } from '../lib/publicData';
 import { getWalletBalance } from '../features/wallet/walletService';
+import { fetchMyFreightProposals, respondToFreightProposal } from '../features/freight/freightProposalService';
 import type { WalletBalance } from '../features/wallet/walletDomain';
 import { WalletSummaryCard } from '../features/wallet/WalletSummaryCard';
 import { respondToPreOrder } from '../features/orders/adminPreOrderService';
@@ -1146,6 +1147,7 @@ const Profile = () => {
         (data || []).map((p) => ({
           ...p,
           status: p.status as 'active' | 'inactive' | 'removed',
+          harvest_date: p.harvest_date ?? '',
           views: statsMap[p.id]?.comments || 0,
           interests: statsMap[p.id]?.likes || 0,
         }))
@@ -1570,11 +1572,15 @@ const Profile = () => {
     }
     setFreightQuoteBusyId(freightLoadId);
     try {
-      const { error } = await supabase.rpc('respond_to_freight_quote', {
-        p_freight_load_id: freightLoadId,
-        p_approved: approved,
-      });
-      if (error) throw error;
+      const proposals = await fetchMyFreightProposals();
+      const selectedProposal = proposals.find(
+        (proposal) =>
+          proposal.freight_load_id === freightLoadId && proposal.status === 'selected'
+      );
+      if (!selectedProposal) {
+        throw new Error('Não existe uma proposta seleccionada à espera da decisão do fornecedor.');
+      }
+      await respondToFreightProposal(selectedProposal.id, approved);
       toast({
         title: approved ? 'Preço de transporte aprovado.' : 'Proposta de transporte recusada.',
       });

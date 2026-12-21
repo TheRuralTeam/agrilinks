@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, FocusEvent, ReactNode } from 'react';
+import type { LucideIcon } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -248,7 +249,7 @@ const Section = ({
   children,
   index = 0,
 }: {
-  icon: React.ComponentType<{ size?: number; color?: string; 'aria-hidden'?: boolean }>;
+  icon: LucideIcon;
   title: string;
   sub?: string;
   right?: ReactNode;

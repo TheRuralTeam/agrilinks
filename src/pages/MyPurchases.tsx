@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ComponentType, CSSProperties, FocusEvent, ReactNode } from 'react';
+import type { CSSProperties, FocusEvent, ReactNode } from 'react';
+import type { LucideIcon } from 'lucide-react';
 import {
   ArrowLeft,
   ShoppingBag,
@@ -308,12 +309,7 @@ const Notice = ({
   tone = 'neutral',
   children,
 }: {
-  icon?: ComponentType<{
-    size?: number;
-    color?: string;
-    style?: CSSProperties;
-    className?: string;
-  }>;
+  icon?: LucideIcon;
   tone?: 'neutral' | 'warn' | 'ok' | 'error';
   children: ReactNode;
 }) => {
