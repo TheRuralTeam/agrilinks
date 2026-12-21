@@ -361,7 +361,7 @@ const ConversationsList = ({ embedded = false, selectedId }: ConversationsListPr
   }
 
   return (
-    <div className={`flex flex-col ${embedded ? "h-full min-h-0" : "min-h-screen"}`} style={{ backgroundColor: T.canvas, color: T.ink, fontFamily: FONT }}>
+    <div className={`agrilink-conversations flex flex-col ${embedded ? "h-full min-h-0" : "min-h-screen"}`} style={{ backgroundColor: T.canvas, color: T.ink, fontFamily: FONT }}>
       {/* Cabeçalho */}
       <header 
         className="sticky top-0 z-10 shrink-0 px-4 py-4 sm:px-6 sm:py-5 border-b shadow-sm backdrop-blur-md"
@@ -664,9 +664,15 @@ const ConversationsList = ({ embedded = false, selectedId }: ConversationsListPr
           background: ${T.rule};
           border-radius: 12px;
         }
-        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-          background: ${T.faint};
-        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: ${T.faint}; }
+        .agrilink-conversations > header { background: rgba(255,255,255,.94) !important; border-color: ${T.rule}; box-shadow: 0 1px 0 rgba(24,39,28,.025); }
+        .agrilink-conversations > header input { border: 1px solid ${T.rule} !important; box-shadow: none !important; background: #fff !important; }
+        .agrilink-conversations > header input:focus-visible { border-color: ${T.g500} !important; box-shadow: 0 0 0 3px rgba(8,128,60,.09) !important; }
+        .agrilink-conversations section > div > button > div { transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
+        .agrilink-conversations section > div > button:active > div { transform: scale(.995); }
+        .agrilink-conversations section > div > button:focus-visible { outline: 2px solid ${T.g500}; outline-offset: 3px; border-radius: ${R.md}; }
+        @media (max-width: 640px) { .agrilink-conversations > header { padding-top: .85rem; padding-bottom: .85rem; } .agrilink-conversations > div { padding-left: .75rem; padding-right: .75rem; } }
+        @media (prefers-reduced-motion: reduce) { .agrilink-conversations section > div > button > div { transition: none !important; } }
       `}} />
     </div>
   );
