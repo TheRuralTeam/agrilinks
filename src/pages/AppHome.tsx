@@ -606,7 +606,7 @@ const AppHome = () => {
         <div
           className="market-tabs"
           style={{
-            maxWidth: 1320,
+            maxWidth: 820,
             margin: '0 auto 12px',
             padding: '0 20px',
             display: 'grid',
