@@ -28,7 +28,7 @@ import { ProductLocationMap } from '../components/ProductLocationMap';
 import PreOrderModal from '../components/PreOrderModal';
 import IdentityActionDialog from '../components/IdentityActionDialog';
 import { savePreferredDeliveryLocation } from '../features/products/deliveryLocationPreference';
-import agrilinkLogo from '../assets/agrilink-logo.png';
+import agrilinkLogo from '../assets/LogoAgriLinkOfficiallNoBackground.png';
 import { fetchActiveProducts } from '../features/products/productsService';
 import { isAvailableForImmediatePurchase } from '../features/products/purchaseTiming';
 import DailyProductPriceTicker from '../components/DailyProductPriceTicker';
@@ -516,7 +516,7 @@ const AppHome = () => {
               <img
                 src={agrilinkLogo}
                 alt="AgriLink"
-                style={{ height: 26, width: 'auto', objectFit: 'contain', display: 'block' }}
+                style={{ height: 34, width: 'auto', maxWidth: 176, objectFit: 'contain', display: 'block' }}
               />
             </button>
             {canSeeAdmin && (
@@ -1006,18 +1006,17 @@ const AppHome = () => {
         * { box-sizing: border-box; }
         .hide-scrollbar::-webkit-scrollbar { display:none; }
 
-        .home-ticker { background:#06582C; color:#fff; }
-        .home-ticker-inner { max-width:1320px; margin:0 auto; padding:0 16px; min-height:44px; display:flex; align-items:center; }
+        .home-ticker { background:#F1F5F0; color:#34483B; border-bottom:1px solid rgba(30,42,36,.06); }
+        .home-ticker-inner { max-width:1320px; margin:0 auto; padding:0 16px; min-height:42px; display:flex; align-items:center; }
         .home-ticker .daily-price-ticker,
         .home-ticker .daily-price-heading,
-        .home-ticker .daily-price-heading > svg,
         .home-ticker .daily-price-item,
         .home-ticker .daily-price-item strong,
         .home-ticker .daily-price-item b,
         .home-ticker .daily-price-message,
-        .home-ticker .daily-price-refresh { color:#fff; }
-        .home-ticker .daily-price-heading > svg { color:#6CC24A; }
-        .home-ticker .daily-price-live { color:#fff; background:rgba(255,255,255,.14); }
+        .home-ticker .daily-price-refresh { color:#34483B; }
+        .home-ticker .daily-price-heading > svg { color:#08803C; }
+        .home-ticker .daily-price-live { color:#075B30; background:rgba(8,128,60,.09); }
 
         .market-brand-actions { display:flex; flex-shrink:0; align-items:center; gap:10px; }
         .market-search { flex:1 1 auto; min-width:0; max-width:520px; }
