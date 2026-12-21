@@ -94,7 +94,7 @@ const Loader = ({ compact = false, label = '', className = '' }: LoaderProps) =>
             width: 200px;
             height: 200px;
           }
-          .agrilink-loader-ring:not(.is-compact) .agrilink-loading-logo {
+          .agrilink-loader-shell:not(.is-compact) .agrilink-loading-logo {
             width: 174px;
             height: 124px;
           }
