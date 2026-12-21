@@ -619,20 +619,21 @@ export default function MyPurchases() {
             if (evidenceError) throw evidenceError;
             evidenceLoadIds = new Set((evidenceRows ?? []).map((row) => row.freight_load_id));
           }
-          setReceiptStates(
-            Object.fromEntries(
-              loadRows.map((load) => [
-                load.pre_order_id,
-                {
-                  id: load.id,
-                  status: load.status,
-                  driver_delivery_confirmed_at: load.driver_delivery_confirmed_at,
-                  buyer_receipt_confirmed_at: load.buyer_receipt_confirmed_at,
-                  evidence_submitted: evidenceLoadIds.has(load.id),
-                },
-              ])
-            )
-          );
+          // A consulta está ordenada do mais recente para o mais antigo.
+          // Preservar o primeiro registo por encomenda evita que uma carga antiga
+          // substitua o estado da operação actualmente activa.
+          const nextReceiptStates: Record<string, FreightReceiptState> = {};
+          for (const load of loadRows) {
+            if (nextReceiptStates[load.pre_order_id]) continue;
+            nextReceiptStates[load.pre_order_id] = {
+              id: load.id,
+              status: load.status,
+              driver_delivery_confirmed_at: load.driver_delivery_confirmed_at,
+              buyer_receipt_confirmed_at: load.buyer_receipt_confirmed_at,
+              evidence_submitted: evidenceLoadIds.has(load.id),
+            };
+          }
+          setReceiptStates(nextReceiptStates);
         } else {
           setReceiptStates({});
         }
@@ -717,6 +718,36 @@ export default function MyPurchases() {
       document.removeEventListener('visibilitychange', refreshOnReturn);
     };
   }, [loadPurchases]);
+
+  // Mantém o percurso da compra sincronizado com os mesmos eventos usados no Mobile.
+  // O debounce agrupa eventos próximos e evita recarregamentos repetidos do cartão.
+  useEffect(() => {
+    if (!user?.id) return;
+    let refreshTimer: number | undefined;
+    const refresh = () => {
+      if (document.visibilityState === 'hidden') return;
+      window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => {
+        void loadPurchases(true);
+      }, 400);
+    };
+    const channel = supabase
+      .channel(`web-buyer-purchases-${user.id}-${Math.random().toString(36).slice(2, 7)}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'pre_orders', filter: `user_id=eq.${user.id}` },
+        refresh
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_loads' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_delivery_evidence' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_load_proposals' }, refresh)
+      .subscribe();
+
+    return () => {
+      window.clearTimeout(refreshTimer);
+      void supabase.removeChannel(channel);
+    };
+  }, [loadPurchases, user?.id]);
 
   const openPaymentOptions = async (purchase: Purchase) => {
     setCheckout((current) => ({
