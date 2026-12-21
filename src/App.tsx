@@ -306,7 +306,15 @@ const AppRoutes = () => {
         />
         <Route
           path="/mapa"
-          element={<MapPreviewRoute render={(readOnly) => <MapView readOnly={readOnly} />} />}
+          element={
+            <MapPreviewRoute
+              render={(readOnly) => (
+                <AppLayout>
+                  <MapView readOnly={readOnly} />
+                </AppLayout>
+              )}
+            />
+          }
         />
 
         {/* App Routes */}

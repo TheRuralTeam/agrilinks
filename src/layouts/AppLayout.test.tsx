@@ -30,6 +30,7 @@ describe('AppLayout navigation visibility', () => {
     '/app',
     '/app/',
     '/notificacoes',
+    '/mapa',
     '/mapa-app',
     '/messages/thread-1',
     '/listamensagens',
