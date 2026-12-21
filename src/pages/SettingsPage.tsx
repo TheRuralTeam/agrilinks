@@ -193,7 +193,7 @@ const STYLES = `
   .st-chip { flex-shrink: 0; display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 999px; background: ${T.white}; color: ${T.mid}; font-size: 13px; font-weight: 700; }
   .st-chip:hover { background: ${T.g50}; color: ${T.g900}; }
   .st-icon:focus-visible, .st-primary:focus-visible, .st-chip:focus-visible { outline: 2px solid ${T.g600}; outline-offset: 2px; }
-  .st-section { animation: st-in .3s ease both; }
+  .st-section { min-width: 0; max-width: 100%; overflow-wrap: anywhere; animation: st-in .3s ease both; }\n  .st-section > div:first-child, .st-body, .st-body > * { min-width: 0; max-width: 100%; }\n  .st-section h2 { min-width: 0; overflow-wrap: anywhere; }\n  @media (max-width: 640px) { .st-section { padding: 16px !important; } .st-body { gap: 12px !important; } }\n  @media (max-width: 380px) { .st-section { padding: 14px !important; } .st-chip { padding-inline: 12px; } }
   @keyframes st-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
   html { scroll-behavior: smooth; }
   @media (prefers-reduced-motion: reduce) { .st-section { animation: none; } html { scroll-behavior: auto; } }

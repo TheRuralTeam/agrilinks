@@ -591,7 +591,7 @@ const PublishProduct = () => {
       />
 
       <div
-        style={{ minHeight: '100vh', background: T.canvas, fontFamily: FONT, paddingBottom: 110 }}
+        style={{ minHeight: '100vh', background: T.canvas, fontFamily: FONT, paddingBottom: 'calc(110px + env(safe-area-inset-bottom))' }}
       >
         {/* ═══ CABEÇALHO + PASSOS ═══ */}
         <header style={{ position: 'sticky', top: 0, zIndex: 30, background: T.canvas }}>
