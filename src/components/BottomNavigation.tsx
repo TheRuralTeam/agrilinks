@@ -193,14 +193,14 @@ const BottomNavigation = () => {
 
   return (
     <>
-      <div className="h-[calc(6.25rem+env(safe-area-inset-bottom))]" aria-hidden="true" />
+      <div className="h-[calc(5rem+env(safe-area-inset-bottom))]" aria-hidden="true" />
 
       <nav
-        className="fixed bottom-[max(0.7rem,env(safe-area-inset-bottom))] left-1/2 z-50 w-[min(760px,calc(100%-1.25rem))] -translate-x-1/2 rounded-[26px] border border-white/70 bg-[linear-gradient(180deg,rgba(255,255,255,0.88),rgba(250,248,243,0.96))] px-2 pb-2 pt-2 shadow-[0_12px_38px_rgba(18,55,34,0.16),0_2px_8px_rgba(18,55,34,0.06)] backdrop-blur-2xl supports-[backdrop-filter]:bg-[rgba(250,248,243,0.82)] sm:px-3"
+        className="fixed bottom-[max(0.55rem,env(safe-area-inset-bottom))] left-1/2 z-50 w-[min(620px,calc(100%-1.5rem))] -translate-x-1/2 rounded-[22px] border border-white/70 bg-[linear-gradient(180deg,rgba(255,255,255,0.88),rgba(250,248,243,0.96))] px-1.5 pb-1.5 pt-1.5 shadow-[0_12px_38px_rgba(18,55,34,0.16),0_2px_8px_rgba(18,55,34,0.06)] backdrop-blur-2xl supports-[backdrop-filter]:bg-[rgba(250,248,243,0.82)] sm:px-3"
         aria-label="Navegação principal"
         translate="no"
       >
-        <div className="mx-auto flex w-full max-w-2xl items-stretch justify-center gap-1.5">
+        <div className="mx-auto flex w-full max-w-xl items-stretch justify-center gap-1">
           {navItems
             .filter((item) => item.id !== 'nav-profile')
             .map((item) => {
@@ -223,7 +223,7 @@ const BottomNavigation = () => {
                   onClick={() => navigate(item.path)}
                   aria-label={accessibleLabel}
                   title={accessibleLabel}
-                  className={`relative flex min-h-[3.75rem] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-0.5 py-1.5 text-foreground transition-[background-color,color,transform] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  className={`relative flex min-h-[2.85rem] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-foreground transition-[background-color,color,transform] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     active
                       ? 'bg-primary/10 text-primary'
                       : isAction
@@ -233,11 +233,11 @@ const BottomNavigation = () => {
                   aria-current={active ? 'page' : undefined}
                 >
                   {active && (
-                    <span aria-hidden="true" className="absolute top-1 h-1 w-5 rounded-full bg-primary" />
+                    <span aria-hidden="true" className="absolute top-0.5 h-0.5 w-4 rounded-full bg-primary" />
                   )}
                   <div className={`relative flex h-5 w-5 shrink-0 items-center justify-center transition-transform duration-200 ${active ? '-translate-y-0.5' : ''}`}>
                     <item.icon
-                      size={isAction ? 19 : 20}
+                      size={isAction ? 18 : 18}
                       strokeWidth={active ? 2.5 : 2}
                       aria-hidden="true"
                     />
@@ -248,7 +248,7 @@ const BottomNavigation = () => {
                     )}
                   </div>
 
-                  <span className="line-clamp-2 flex min-h-[1.5rem] w-full items-center justify-center whitespace-normal px-0.5 text-center text-[9px] font-semibold leading-[1.05] tracking-tight sm:text-[10px]">
+                  <span className="truncate flex w-full items-center justify-center whitespace-nowrap px-0.5 text-center text-[9px] font-semibold leading-none tracking-tight">
                     {itemLabel}
                   </span>
                 </button>
@@ -265,7 +265,7 @@ const BottomNavigation = () => {
                   onClick={() => navigate(item.path)}
                   aria-label={String(item.label)}
                   title={String(item.label)}
-                  className={`relative flex min-h-[3.75rem] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-0.5 py-1.5 text-foreground transition-[background-color,color,transform] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  className={`relative flex min-h-[2.85rem] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-foreground transition-[background-color,color,transform] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     active ? 'bg-primary/10 text-primary' : 'hover:bg-muted active:bg-muted/80'
                   }`}
                   aria-current={active ? 'page' : undefined}
@@ -274,7 +274,7 @@ const BottomNavigation = () => {
                     <span aria-hidden="true" className="absolute top-1 h-1 w-5 rounded-full bg-primary" />
                   )}
                   <span className={`relative flex h-5 w-5 shrink-0 items-center justify-center transition-transform duration-200 ${active ? '-translate-y-0.5' : ''}`}>
-                    <User size={20} strokeWidth={active ? 2.5 : 2} aria-hidden="true" />
+                    <User size={18} strokeWidth={active ? 2.5 : 2} aria-hidden="true" />
                   </span>
                   <span className="line-clamp-2 flex min-h-[1.5rem] w-full items-center justify-center whitespace-normal px-0.5 text-center text-[9px] font-semibold leading-[1.05] tracking-tight sm:text-[10px]">
                     {String(item.label)}
