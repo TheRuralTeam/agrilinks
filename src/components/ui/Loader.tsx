@@ -186,7 +186,7 @@ function ProcessingIndicator() {
           display: grid;
           place-items: center;
           border-radius: 50%;
-          background: #FFFFFF;
+          background: transparent;
           animation: agrilink-processing-logo-breathe 3.6s cubic-bezier(.45,0,.55,1) infinite;
         }
         .agrilink-processing-logo {
