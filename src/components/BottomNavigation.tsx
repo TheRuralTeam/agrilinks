@@ -143,7 +143,12 @@ const BottomNavigation = () => {
               },
             ]
           : []),
-        { id: 'nav-map', icon: Map, label: t('navigation.map'), path: '/mapa' },
+        {
+          id: 'nav-map',
+          icon: Map,
+          label: t('navigation.map'),
+          path: isGuest ? '/mapa' : '/mapa-app',
+        },
         {
           id: 'nav-messages',
           icon: MessageSquare,

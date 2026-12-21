@@ -288,8 +288,22 @@ const AppRoutes = () => {
         <Route path="/termos-publicidade" element={<TermsOfService />} />
         <Route path="/privacidade" element={<PrivacyPolicy />} />
         <Route path="/politica-privacidade" element={<PrivacyPolicy />} />
-        <Route path="/produto/:id" element={<ProductDetail />} />
-        <Route path="/produto/:id/localizacao" element={<PublicProductLocation />} />
+        <Route
+          path="/produto/:id"
+          element={
+            <AppLayout>
+              <ProductDetail />
+            </AppLayout>
+          }
+        />
+        <Route
+          path="/produto/:id/localizacao"
+          element={
+            <AppLayout>
+              <PublicProductLocation />
+            </AppLayout>
+          }
+        />
         <Route
           path="/mapa"
           element={<MapPreviewRoute render={(readOnly) => <MapView readOnly={readOnly} />} />}
@@ -459,7 +473,9 @@ const AppRoutes = () => {
           path="/publicar-produto"
           element={
             <OpenRoute>
-              <PublishProduct />
+              <AppLayout>
+                <PublishProduct />
+              </AppLayout>
             </OpenRoute>
           }
         />
