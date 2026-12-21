@@ -105,7 +105,7 @@ export default function DailyProductPriceTicker() {
     return () => window.clearInterval(intervalId);
   }, [loadReferences]);
 
-  const items = products.length > 0 ? [...products, ...products] : products;
+  const items = products.slice(0, 8);
 
   return (
     <section
@@ -134,12 +134,11 @@ export default function DailyProductPriceTicker() {
         </div>
       ) : (
         <div className="daily-price-window">
-          <div className="daily-price-track is-moving">
+          <div className="daily-price-track">
             {items.map((product, index) => (
               <span
                 className="daily-price-item"
                 key={`${product.id}-${index}`}
-                aria-hidden={index >= products.length}
               >
                 <strong>{product.product_type}</strong>
                 <b>
@@ -164,12 +163,12 @@ export default function DailyProductPriceTicker() {
         .daily-price-live i { position:relative; width:6px; height:6px; border-radius:50%; background:${T.g400}; }
         .daily-price-live i::after { position:absolute; inset:-3px; border-radius:50%; border:1px solid ${T.g400}; content:''; animation:daily-price-live-pulse 1.8s ease-out infinite; }
         .daily-price-refresh { margin-left:auto; color:${T.muted}; font-size:9px; font-weight:600; text-transform:none; letter-spacing:0; }
-        .daily-price-window { flex:1 1 auto; min-width:0; overflow:hidden; mask-image:linear-gradient(90deg, transparent, #000 2%, #000 98%, transparent); }
-        .daily-price-track { display:flex; width:max-content; align-items:center; }
-        .daily-price-track.is-moving { animation:daily-price-marquee 60s linear infinite; will-change:transform; }
+        .daily-price-window { flex:1 1 auto; min-width:0; overflow-x:auto; overflow-y:hidden; scrollbar-width:thin; scrollbar-color:rgba(255,255,255,.35) transparent; overscroll-behavior-x:contain; scroll-snap-type:x proximity; }
+        .daily-price-track { display:flex; width:max-content; align-items:center; animation:none !important; }
+        .daily-price-track.is-moving { animation:none; }
         @media (hover:hover) and (prefers-reduced-motion:no-preference) { .daily-price-ticker:hover .daily-price-track { animation-play-state:paused; } }
-        .daily-price-item { display:inline-flex; align-items:center; gap:7px; padding:0 14px; color:${T.mid}; font-size:10px; white-space:nowrap; }
-        .daily-price-item:first-child { padding-left:2px; }
+        .daily-price-item { display:inline-flex; align-items:center; gap:7px; padding:0 14px; color:${T.mid}; font-size:10px; white-space:nowrap; scroll-snap-align:start; border-left:1px solid rgba(255,255,255,.2); }
+        .daily-price-item:first-child { padding-left:2px; border-left:0; }
         .daily-price-item strong { color:${T.mid}; font-weight:700; }
         .daily-price-item b { color:${T.ink}; font-size:11px; font-variant-numeric:tabular-nums; }
         .daily-price-item i { width:4px; height:4px; margin-left:5px; border-radius:50%; background:${T.rule}; }
@@ -198,7 +197,8 @@ export default function DailyProductPriceTicker() {
           .daily-price-heading { flex-wrap:nowrap; font-size:9px; }
           .daily-price-refresh { display:none; }
           .daily-price-window { width:100%; }
-          .daily-price-track.is-moving { animation-duration:48s; }
+          .daily-price-item { gap:6px; padding:0 10px; }
+          .daily-price-refresh { display:none; }
         }
       `}</style>
     </section>
