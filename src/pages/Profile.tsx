@@ -61,7 +61,7 @@ import {
 } from '../lib/profileDisplay';
 import { sanitizePublicProfile, isNeutralPublicView } from '../lib/publicData';
 import { getWalletBalance } from '../features/wallet/walletService';
-import { fetchMyFreightProposals, respondToFreightProposal } from '../features/freight/freightProposalService';
+import { fetchMyFreightProposals } from '../features/freight/freightProposalService';
 import type { WalletBalance } from '../features/wallet/walletDomain';
 import { WalletSummaryCard } from '../features/wallet/WalletSummaryCard';
 import { respondToPreOrder } from '../features/orders/adminPreOrderService';
@@ -966,7 +966,6 @@ const Profile = () => {
   const [supplierFreightProposals, setSupplierFreightProposals] = useState<
     SupplierFreightProposal[]
   >([]);
-  const [freightQuoteBusyId, setFreightQuoteBusyId] = useState<string | null>(null);
   const [receiptBusyId, setReceiptBusyId] = useState<string | null>(null);
   const [walletBalance, setWalletBalance] = useState<WalletBalance | null>(null);
   const [walletBalanceOwnerId, setWalletBalanceOwnerId] = useState<string | null>(null);
@@ -1565,36 +1564,6 @@ const Profile = () => {
     }
   };
 
-  const respondToFreightQuote = async (freightLoadId: string, approved: boolean) => {
-    if (!user?.id) {
-      requireAuth('responder a uma proposta de transporte');
-      return;
-    }
-    setFreightQuoteBusyId(freightLoadId);
-    try {
-      const proposals = await fetchMyFreightProposals();
-      const selectedProposal = proposals.find(
-        (proposal) =>
-          proposal.freight_load_id === freightLoadId && proposal.status === 'selected'
-      );
-      if (!selectedProposal) {
-        throw new Error('Não existe uma proposta seleccionada à espera da decisão do fornecedor.');
-      }
-      await respondToFreightProposal(selectedProposal.id, approved);
-      toast({
-        title: approved ? 'Preço de transporte aprovado.' : 'Proposta de transporte recusada.',
-      });
-      await Promise.all([fetchBuyerFreightQuotes(), fetchSupplierFreightProposals()]);
-    } catch (error: any) {
-      toast({
-        title: 'Não foi possível responder à proposta',
-        description: error.message,
-        variant: 'destructive',
-      } as any);
-    } finally {
-      setFreightQuoteBusyId(null);
-    }
-  };
 
   const submitSourcingRequest = async () => {
     if (!user) {
@@ -3954,44 +3923,11 @@ const Profile = () => {
                         </div>
                       </div>
                     </div>
-                    {quote.driver_quote_status === 'pending_buyer_approval' &&
-                      !quote.buyer_quote_approved && (
-                        <div
-                          style={{
-                            display: 'flex',
-                            gap: 8,
-                            justifyContent: 'flex-end',
-                            marginTop: 13,
-                            flexWrap: 'wrap',
-                          }}
-                        >
-                          <IconBtn
-                            icon={<Trash2 size={13} strokeWidth={1.75} />}
-                            title={
-                              freightQuoteBusyId === quote.id
-                                ? 'A processar…'
-                                : 'Recusar transporte'
-                            }
-                            danger
-                            onClick={() => {
-                              if (freightQuoteBusyId !== quote.id)
-                                void respondToFreightQuote(quote.id, false);
-                            }}
-                          />
-                          <IconBtn
-                            icon={<CheckCircle size={13} strokeWidth={1.75} />}
-                            title={
-                              freightQuoteBusyId === quote.id
-                                ? 'A processar…'
-                                : 'Aprovar transporte'
-                            }
-                            onClick={() => {
-                              if (freightQuoteBusyId !== quote.id)
-                                void respondToFreightQuote(quote.id, true);
-                            }}
-                          />
-                        </div>
-                      )}
+                    {quote.driver_quote_status === 'pending_buyer_approval' && (
+                      <p style={{ margin: '12px 0 0', color: T.muted, fontSize: 12.5 }}>
+                        A proposta aguarda a decisão do comprador. O fornecedor não precisa de aprovar nem pode rejeitar o preço ou o motorista.
+                      </p>
+                    )}
                   </section>
                 ))}
               </div>
