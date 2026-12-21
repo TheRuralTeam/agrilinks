@@ -23,7 +23,7 @@ import {
   getMarketplaceCheckoutSummary,
   getMarketplacePaymentRecipients,
   createAuthorizedRecipientPaymentIntent,
-  submitAuthorizedRecipientPaymentProof,
+  submitAuthorizedRecipientPaymentProofWithFile,
   confirmFreightReceipt,
   type MarketplaceCheckoutSummary,
   type AuthorizedPaymentRecipient,
@@ -528,6 +528,7 @@ export default function MyPurchases() {
   const [paymentDrafts, setPaymentDrafts] = useState<Record<string, PaymentDraft>>({});
   const [proofReferences, setProofReferences] = useState<Record<string, string>>({});
   const [proofNotes, setProofNotes] = useState<Record<string, string>>({});
+  const [proofFiles, setProofFiles] = useState<Record<string, File | null>>({});
   const [receiptStates, setReceiptStates] = useState<Record<string, FreightReceiptState>>({});
   const [confirmedPaymentReceiptIds, setConfirmedPaymentReceiptIds] = useState<string[]>([]);
   const [paymentReceiptEligibilityError, setPaymentReceiptEligibilityError] = useState<
@@ -830,26 +831,29 @@ export default function MyPurchases() {
   const submitProof = async (id: string) => {
     const draft = paymentDrafts[id];
     const reference = proofReferences[id]?.trim();
-    if (!draft || !reference) {
+    const proofFile = proofFiles[id];
+    if (!draft || !reference || !proofFile) {
       toast({
-        title: 'Falta a referência',
-        description: 'Introduz a referência real da transferência para comunicar o pagamento.',
+        title: 'Falta o comprovativo',
+        description: 'Introduz a referência e anexa o ficheiro original do comprovativo da transferência (PDF, JPG ou PNG até 3 MB).',
         variant: 'destructive',
       });
       return;
     }
     setBusyId(id);
     try {
-      await submitAuthorizedRecipientPaymentProof(
+      await submitAuthorizedRecipientPaymentProofWithFile(
         draft.intentId,
         reference,
-        proofNotes[id]?.trim() || undefined
+        proofNotes[id]?.trim() || undefined,
+        proofFile
       );
       toast({
         title: 'Pagamento comunicado',
         description:
           'A operação foi enviada para validação. O estado será actualizado após confirmação.',
       });
+      setProofFiles((current) => ({ ...current, [id]: null }));
       setPaymentDrafts((current) => {
         const next = { ...current };
         delete next[id];
@@ -1821,6 +1825,22 @@ export default function MyPurchases() {
                         placeholder="Referência / comprovativo da operação"
                       />
                     </Field>
+                    <Field label="Comprovativo original da transferência (obrigatório)">
+                      <input
+                        type="file"
+                        accept="application/pdf,image/jpeg,image/png,image/webp"
+                        onChange={(event) =>
+                          setProofFiles((current) => ({
+                            ...current,
+                            [purchase.id]: event.target.files?.[0] || null,
+                          }))
+                        }
+                        style={{ ...fieldStyle, height: 'auto', minHeight: 48, padding: 12 }}
+                      />
+                      <span style={{ color: T.mid, fontSize: 12 }}>
+                        PDF, JPG, PNG ou WebP · máximo 3 MB. O ficheiro será guardado como evidência real para validação.
+                      </span>
+                    </Field>
                     <Field label="Nota opcional">
                       <textarea
                         rows={2}
@@ -1846,7 +1866,7 @@ export default function MyPurchases() {
                     <div>
                       <Btn
                         onClick={() => void submitProof(purchase.id)}
-                        disabled={!proofReferences[purchase.id]?.trim() || busy}
+                        disabled={!proofReferences[purchase.id]?.trim() || !proofFiles[purchase.id] || busy}
                         loading={busy}
                       >
                         {busy ? 'A enviar…' : 'Comunicar pagamento'}
