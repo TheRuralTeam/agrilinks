@@ -580,6 +580,27 @@ const AppHome = () => {
         </div>
       </header>
 
+      <section className="market-intro" aria-labelledby="market-page-title">
+        <div style={{ maxWidth: 1320, margin: '0 auto', padding: '24px 20px 4px' }}>
+        <div className="market-products-heading" style={{ marginBottom: 20, display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+          <div style={{ minWidth: 0 }}>
+            <p style={{ margin: '0 0 6px', color: T.g600, fontSize: 11, fontWeight: 800, letterSpacing: '.1em', textTransform: 'uppercase' }}>Mercado AgriLink</p>
+            <h1 id="market-page-title" style={{ fontSize: 'clamp(22px, 2.8vw, 30px)', fontWeight: 800, color: T.ink, margin: 0, letterSpacing: '-0.04em', lineHeight: 1.12 }}>
+              Produtos do campo
+            </h1>
+            <p style={{ fontSize: 14, color: T.mid, margin: '7px 0 0', fontWeight: 500, lineHeight: 1.5 }}>
+              Encontra produtos, compara preços e compra directamente aos produtores.
+            </p>
+          </div>
+          {!loading && (
+            <div className="market-result-count" aria-live="polite" style={{ flexShrink: 0, padding: '8px 12px', borderRadius: 999, background: T.g50, color: T.g900, fontSize: 13, fontWeight: 800 }}>
+              {filteredProducts.length} {filteredProducts.length === 1 ? 'produto' : 'produtos'}
+            </div>
+          )}
+        </div>
+        </div>
+      </section>
+
       {/* ═══ FILTROS ═══ */}
       <section className="market-filters" aria-label="Filtros do catálogo" style={{ background: T.white, padding: '14px 0' }}>
         <div
@@ -701,26 +722,9 @@ const AppHome = () => {
         style={{
           maxWidth: 1320,
           margin: '0 auto',
-          padding: 'clamp(24px, 4vw, 40px) 20px clamp(40px, 6vw, 72px)',
+          padding: '18px 20px clamp(40px, 6vw, 72px)',
         }}
       >
-        <div className="market-products-heading" style={{ marginBottom: 20, display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
-          <div style={{ minWidth: 0 }}>
-            <p style={{ margin: '0 0 6px', color: T.g600, fontSize: 11, fontWeight: 800, letterSpacing: '.1em', textTransform: 'uppercase' }}>Mercado AgriLink</p>
-            <h1 style={{ fontSize: 'clamp(22px, 2.8vw, 30px)', fontWeight: 800, color: T.ink, margin: 0, letterSpacing: '-0.04em', lineHeight: 1.12 }}>
-              Produtos do campo
-            </h1>
-            <p style={{ fontSize: 14, color: T.mid, margin: '7px 0 0', fontWeight: 500, lineHeight: 1.5 }}>
-              Encontra produtos, compara preços e compra directamente aos produtores.
-            </p>
-          </div>
-          {!loading && (
-            <div className="market-result-count" aria-live="polite" style={{ flexShrink: 0, padding: '8px 12px', borderRadius: 999, background: T.g50, color: T.g900, fontSize: 13, fontWeight: 800 }}>
-              {filteredProducts.length} {filteredProducts.length === 1 ? 'produto' : 'produtos'}
-            </div>
-          )}
-        </div>
-
         <div
           className="market-product-grid"
           style={{
