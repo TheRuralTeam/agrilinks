@@ -906,6 +906,58 @@ export default function MyPurchases() {
       .mp-press:active:not(:disabled) { transform: scale(0.97); }
       input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid ${T.g600}; outline-offset: 2px; box-shadow: none; }
       @media (max-width: 560px) { .mp-grid3 { grid-template-columns: minmax(0, 1fr); } }
+
+      /* Refinamento visual HIG-inspired, mantendo os tokens e a identidade AgriLink. */
+      .mp-page { padding-bottom: max(40px, env(safe-area-inset-bottom)) !important; }
+      .mp-page > header {
+        background: rgba(250,248,243,.84) !important;
+        border-bottom: 1px solid rgba(30,42,36,.08);
+        -webkit-backdrop-filter: saturate(180%) blur(18px);
+        backdrop-filter: saturate(180%) blur(18px);
+      }
+      .mp-page > header > div, .mp-page > div { max-width: 880px !important; }
+      .mp-page .mp-card {
+        border: 1px solid rgba(30,42,36,.08) !important;
+        border-radius: 20px !important;
+        padding: 22px !important;
+        box-shadow: 0 8px 28px rgba(30,42,36,.045);
+      }
+      .mp-page .mp-grid3 > div {
+        background: #F2F6F1 !important;
+        border: 1px solid rgba(8,128,60,.07);
+        border-radius: 14px !important;
+        padding: 14px !important;
+      }
+      .mp-page button[aria-pressed] {
+        border: 1px solid rgba(8,128,60,.10) !important;
+        border-radius: 16px !important;
+        box-shadow: 0 3px 12px rgba(30,42,36,.035);
+      }
+      .mp-page button[aria-pressed="true"] {
+        border-color: ${T.g600} !important;
+        box-shadow: 0 6px 18px rgba(8,128,60,.16);
+      }
+      .mp-page .mp-card section[aria-label="Propostas de transporte"] {
+        border: 1px solid rgba(8,128,60,.09);
+        background: #F3F7F2 !important;
+        border-radius: 16px !important;
+        padding: 16px !important;
+      }
+      .mp-page .mp-card section[aria-label="Propostas de transporte"] > div {
+        border: 1px solid rgba(30,42,36,.06);
+        border-radius: 14px !important;
+      }
+      .mp-page button:focus-visible, .mp-page input:focus-visible,
+      .mp-page select:focus-visible, .mp-page textarea:focus-visible {
+        outline: 3px solid rgba(8,128,60,.28) !important;
+        outline-offset: 3px !important;
+      }
+      @media (max-width: 560px) {
+        .mp-page .mp-card { padding: 16px !important; border-radius: 18px !important; }
+        .mp-page > header > div, .mp-page > div { padding-left: 14px !important; padding-right: 14px !important; }
+        .mp-page button[aria-pressed] { padding: 13px !important; }
+      }
+
       @media (prefers-reduced-motion: reduce) {
         * { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
         .mp-press:hover:not(:disabled) { transform: none; }
@@ -915,7 +967,7 @@ export default function MyPurchases() {
 
   if (loading)
     return (
-      <main role="status" aria-label="A carregar as tuas compras" style={pageStyle}>
+      <main className="mp-page" role="status" aria-label="A carregar as tuas compras" style={pageStyle}>
         <div
           style={{
             maxWidth: 720,
@@ -985,7 +1037,7 @@ export default function MyPurchases() {
   ];
 
   return (
-    <main style={pageStyle}>
+    <main className="mp-page" style={pageStyle}>
       {/* ═══ CABEÇALHO ═══ */}
       <header
         style={{
