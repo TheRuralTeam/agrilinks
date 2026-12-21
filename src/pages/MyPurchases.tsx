@@ -119,7 +119,7 @@ const checkoutReasonLabel = (reason: string | null | undefined) =>
   ({
     WAITING_FREIGHT_QUOTE: 'A aguardar a proposta de transporte do motorista.',
     WAITING_FREIGHT_NEGOTIATION:
-      'O pagamento só será aberto depois de aprovares o preço do transporte proposto pelo motorista.',
+      'O pagamento só será aberto depois de escolheres uma proposta de transporte.',
     WAITING_PAYMENT_PROVIDER:
       'A AgriLink ainda não configurou um meio de pagamento para esta compra.',
     WAITING_PAYMENT_RECIPIENT:
@@ -682,7 +682,7 @@ export default function MyPurchases() {
       toast({
         title: 'Proposta seleccionada',
         description:
-          'Aguarda a aprovação do fornecedor para confirmar o motorista e as condições do transporte.',
+          'O comprador aceitou esta proposta. Motorista e preço confirmados.',
       });
       await loadPurchases(true);
     } catch (error) {
@@ -1616,10 +1616,10 @@ export default function MyPurchases() {
                                 </Btn>
                               )}
                               {proposal.status === 'selected' && (
-                                <Notice icon={Clock3}>Proposta escolhida. A aguardar aprovação do fornecedor para confirmar o transporte.</Notice>
+                                <Notice icon={Clock3}>Proposta aceite pelo comprador. Transporte confirmado.</Notice>
                               )}
                               {proposal.status === 'approved' && (
-                                <Notice icon={CheckCircle2} tone="ok">Transporte aprovado. O checkout deverá disponibilizar o pagamento após confirmação das condições.</Notice>
+                                <Notice icon={CheckCircle2} tone="ok">Transporte aprovado. O preço foi aceite pelo comprador. Já podes avançar para o pagamento pelos canais autorizados.</Notice>
                               )}
                             </article>
                           </li>
