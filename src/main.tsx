@@ -51,8 +51,9 @@ class AppErrorBoundary extends Component<
   }
 
   render() {
-    if (this.state.hasError || !this.state.isOnline) {
-      const offline = !this.state.isOnline
+    // Consultar também o estado nativo do browser, sem depender apenas do evento offline.
+    const offline = typeof navigator !== 'undefined' && (!navigator.onLine || !this.state.isOnline)
+    if (this.state.hasError || offline)
 
       return (
         <main className="agrilink-unavailable">
