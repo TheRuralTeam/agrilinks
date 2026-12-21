@@ -175,36 +175,46 @@ class AppErrorBoundary extends Component<
             .agrilink-unavailable__actions {
               width: min(100%, 340px);
               display: grid;
-              gap: 10px;
-              margin-top: 26px;
+              gap: 8px;
+              margin-top: 24px;
             }
             .agrilink-unavailable__actions button {
-              min-height: 48px;
-              border: 0;
-              border-radius: 14px;
-              padding: 12px 18px;
+              min-height: 44px;
+              border: 1px solid transparent;
+              border-radius: 999px;
+              padding: 10px 20px;
               font: inherit;
-              font-size: 14px;
-              font-weight: 700;
+              font-size: 13px;
+              font-weight: 650;
+              letter-spacing: -.01em;
               cursor: pointer;
-              transition: transform 180ms ease, background 180ms ease, box-shadow 180ms ease;
+              -webkit-tap-highlight-color: transparent;
+              transition: background 200ms ease, border-color 200ms ease, transform 200ms ease;
             }
             .agrilink-unavailable__actions button:focus-visible {
-              outline: 3px solid rgba(8,128,60,.32);
+              outline: 2px solid rgba(8,128,60,.35);
               outline-offset: 3px;
             }
             .agrilink-unavailable__actions button:active { transform: scale(.985); }
             .agrilink-unavailable__primary {
-              color: #fff;
-              background: #08803C;
-              box-shadow: 0 8px 20px rgba(8,128,60,.16);
+              color: #17643A;
+              background: rgba(8,128,60,.105);
+              border-color: rgba(8,128,60,.08);
             }
-            .agrilink-unavailable__primary:hover { background: #066B32; }
+            .agrilink-unavailable__primary:hover {
+              background: rgba(8,128,60,.15);
+              border-color: rgba(8,128,60,.14);
+            }
             .agrilink-unavailable__secondary {
-              color: #27613D;
-              background: rgba(8,128,60,.075);
+              color: #718078;
+              background: transparent;
+              border-color: rgba(72,105,82,.12);
             }
-            .agrilink-unavailable__secondary:hover { background: rgba(8,128,60,.12); }
+            .agrilink-unavailable__secondary:hover {
+              color: #42634D;
+              background: rgba(255,255,255,.48);
+              border-color: rgba(72,105,82,.18);
+            }
             .agrilink-unavailable__footnote {
               max-width: 330px;
               margin: 24px 0 0;
