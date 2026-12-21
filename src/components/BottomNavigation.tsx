@@ -188,14 +188,14 @@ const BottomNavigation = () => {
 
   return (
     <>
-      <div className="h-[calc(5.5rem+env(safe-area-inset-bottom))]" aria-hidden="true" />
+      <div className="h-[calc(6.25rem+env(safe-area-inset-bottom))]" aria-hidden="true" />
 
       <nav
-        className="fixed inset-x-0 bottom-0 z-50 mx-auto w-full max-w-[600px] border-t border-white/60 bg-[linear-gradient(180deg,rgba(250,248,243,0.84),rgba(250,248,243,0.96))] px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-8px_32px_rgba(18,55,34,0.10)] backdrop-blur-2xl supports-[backdrop-filter]:bg-[rgba(250,248,243,0.78)]"
+        className="fixed bottom-[max(0.7rem,env(safe-area-inset-bottom))] left-1/2 z-50 w-[min(680px,calc(100%-1.25rem))] -translate-x-1/2 rounded-[26px] border border-white/70 bg-[linear-gradient(180deg,rgba(255,255,255,0.88),rgba(250,248,243,0.96))] px-2 pb-2 pt-2 shadow-[0_12px_38px_rgba(18,55,34,0.16),0_2px_8px_rgba(18,55,34,0.06)] backdrop-blur-2xl supports-[backdrop-filter]:bg-[rgba(250,248,243,0.82)] sm:px-3"
         aria-label="Navegação principal"
         translate="no"
       >
-        <div className="mx-auto flex w-full max-w-2xl items-stretch justify-center gap-1">
+        <div className="mx-auto flex w-full max-w-2xl items-stretch justify-center gap-1.5">
           {navItems
             .filter((item) => item.id !== 'nav-profile')
             .map((item) => {
@@ -218,7 +218,7 @@ const BottomNavigation = () => {
                   onClick={() => navigate(item.path)}
                   aria-label={accessibleLabel}
                   title={accessibleLabel}
-                  className={`relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-0.5 py-1.5 text-foreground transition-[background-color,color,transform] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  className={`relative flex min-h-[3.75rem] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-0.5 py-1.5 text-foreground transition-[background-color,color,transform] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     active
                       ? 'bg-primary/10 text-primary'
                       : isAction
@@ -257,7 +257,7 @@ const BottomNavigation = () => {
                   onClick={() => navigate(item.path)}
                   aria-label={String(item.label)}
                   title={String(item.label)}
-                  className={`relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-0.5 py-1.5 text-foreground transition-[background-color,color,transform] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  className={`relative flex min-h-[3.75rem] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-0.5 py-1.5 text-foreground transition-[background-color,color,transform] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                     active ? 'bg-primary/10 text-primary' : 'hover:bg-muted active:bg-muted/80'
                   }`}
                   aria-current={active ? 'page' : undefined}

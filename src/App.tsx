@@ -330,7 +330,9 @@ const AppRoutes = () => {
           path="/messages/:id"
           element={
             <ProtectedRoute>
-              <MessagesShell />
+              <AppLayout>
+                <MessagesShell />
+              </AppLayout>
             </ProtectedRoute>
           }
         />
@@ -338,7 +340,9 @@ const AppRoutes = () => {
           path="/listamensagens"
           element={
             <OpenRoute>
-              <MessagesShell />
+              <AppLayout>
+                <MessagesShell />
+              </AppLayout>
             </OpenRoute>
           }
         />

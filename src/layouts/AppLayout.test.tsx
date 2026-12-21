@@ -26,16 +26,29 @@ describe('AppLayout navigation visibility', () => {
     mockLocation.pathname = '/app';
   });
 
-  it.each(['/app', '/app/'])('shows the bottom navigation on %s', (pathname) => {
+  it.each([
+    '/app',
+    '/app/',
+    '/notificacoes',
+    '/mapa-app',
+    '/messages/thread-1',
+    '/listamensagens',
+    '/search',
+    '/mercado',
+    '/minhas-compras',
+    '/pedidos-fornecedor',
+    '/cargas',
+    '/perfil',
+  ])('keeps the bottom navigation available on %s', (pathname) => {
     mockLocation.pathname = pathname;
     render(
       <AppLayout>
-        <div>Início</div>
+        <div>Conteúdo</div>
       </AppLayout>
     );
 
     expect(screen.getByRole('navigation', { name: 'Navegação inferior de teste' })).toBeVisible();
-    expect(screen.getByText('Início')).toBeVisible();
+    expect(screen.getByText('Conteúdo')).toBeVisible();
   });
 
   it('applies the shared AgriLink page shell', () => {
@@ -50,13 +63,14 @@ describe('AppLayout navigation visibility', () => {
   });
 
   it.each([
-    '/notificacoes',
-    '/mapa-app',
-    '/messages/thread-1',
-    '/search',
-    '/mercado',
-    '/minhas-compras',
-    '/perfil',
+    '/login',
+    '/confirmar-email',
+    '/reset-password',
+    '/change-password',
+    '/completar-perfil',
+    '/admindashboard',
+    '/admindashboard/financas',
+    '/pagamento/purchase-1',
   ])('hides the bottom navigation on %s', (pathname) => {
     mockLocation.pathname = pathname;
     const { unmount } = render(

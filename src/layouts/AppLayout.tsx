@@ -10,7 +10,16 @@ interface AppLayoutProps {
 const AppLayout = ({ children }: AppLayoutProps) => {
   const location = useLocation();
   const currentPath = location.pathname.replace(/\/+$/, '');
-  const shouldShowNav = currentPath === '/app' || currentPath === '/cargas';
+  const hideNav = [
+    '/login',
+    '/confirmar-email',
+    '/reset-password',
+    '/change-password',
+    '/completar-perfil',
+  ].includes(currentPath) ||
+    currentPath.startsWith('/admindashboard') ||
+    currentPath.startsWith('/pagamento/');
+  const shouldShowNav = !hideNav;
 
   return (
     <div className="ag-app-shell min-h-screen bg-background text-foreground">
