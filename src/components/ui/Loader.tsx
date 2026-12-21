@@ -108,8 +108,10 @@ function ProcessingIndicator() {
           place-items: center;
           padding: 24px;
           box-sizing: border-box;
-          background: #FAF8F3;
-          animation: agrilink-processing-fade-in 240ms cubic-bezier(.2,.8,.2,1) both;
+          background: linear-gradient(135deg, rgba(250,248,243,.78) 0%, rgba(239,247,239,.70) 48%, rgba(250,248,243,.82) 100%);
+          -webkit-backdrop-filter: blur(7px) saturate(1.08);
+          backdrop-filter: blur(7px) saturate(1.08);
+          animation: agrilink-processing-fade-in 420ms cubic-bezier(.22,.8,.25,1) both;
         }
         .agrilink-processing-content {
           display: flex;
@@ -137,7 +139,7 @@ function ProcessingIndicator() {
         .agrilink-processing-ring-arc {
           border-top-color: #08803C;
           border-right-color: #08803C;
-          animation: agrilink-processing-spin 1.5s linear infinite;
+          animation: agrilink-processing-spin 2s linear infinite;
         }
         .agrilink-processing-inner-orbit {
           position: absolute;
@@ -145,7 +147,7 @@ function ProcessingIndicator() {
           display: flex;
           align-items: flex-start;
           justify-content: center;
-          animation: agrilink-processing-spin-reverse 3.4s linear infinite;
+          animation: agrilink-processing-spin-reverse 4.6s linear infinite;
         }
         .agrilink-processing-green-dot {
           width: 10px;
@@ -160,7 +162,7 @@ function ProcessingIndicator() {
           display: flex;
           justify-content: center;
           align-items: flex-start;
-          animation: agrilink-processing-comet-flow 2.2s linear infinite;
+          animation: agrilink-processing-comet-flow 3s linear infinite;
         }
         .agrilink-processing-comet::before {
           content: '';
@@ -185,7 +187,7 @@ function ProcessingIndicator() {
           place-items: center;
           border-radius: 50%;
           background: #FFFFFF;
-          animation: agrilink-processing-logo-breathe 2.8s ease-in-out infinite;
+          animation: agrilink-processing-logo-breathe 3.6s cubic-bezier(.45,0,.55,1) infinite;
         }
         .agrilink-processing-logo {
           display: block;
@@ -234,7 +236,7 @@ function ProcessingIndicator() {
           height: 5px;
           border-radius: 3px;
           background: #08803C;
-          animation: agrilink-processing-sweep 1.5s cubic-bezier(.45,.05,.35,.95) infinite;
+          animation: agrilink-processing-sweep 1.9s cubic-bezier(.42,0,.58,1) infinite;
         }
         @keyframes agrilink-processing-spin { to { transform: rotate(360deg); } }
         @keyframes agrilink-processing-spin-reverse { to { transform: rotate(-360deg); } }
@@ -260,13 +262,14 @@ function ProcessingIndicator() {
           .agrilink-processing-logo { width: 122px; height: 90px; }
         }
         @media (prefers-reduced-motion: reduce) {
-          .agrilink-processing-ring-arc { animation-duration: 3s; }
+          .agrilink-processing-ring-arc { animation-duration: 3.8s; }
           .agrilink-processing-inner-orbit,
           .agrilink-processing-comet,
           .agrilink-processing-logo-halo,
           .agrilink-processing-sweep-bar {
             animation-duration: 8s;
           }
+          .agrilink-processing-overlay { -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
         }
       `}</style>
     </div>
