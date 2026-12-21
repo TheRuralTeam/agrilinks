@@ -51,7 +51,7 @@ class AppErrorBoundary extends Component<
   }
 
   render() {
-    if (this.state.hasError) {
+    if (this.state.hasError || !this.state.isOnline) {
       const offline = !this.state.isOnline
 
       return (
