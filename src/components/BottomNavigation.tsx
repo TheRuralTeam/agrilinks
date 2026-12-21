@@ -91,7 +91,7 @@ const BottomNavigation = () => {
       id: 'home',
       icon: isDriver ? Truck : Home,
       label: isDriver ? 'Entregas' : t('navigation.home', { defaultValue: 'Início' }),
-      path: isDriver ? '/entregas' : '/app',
+      path: isDriver ? '/cargas' : '/app',
     }, {
       id: 'messages',
       icon: MessageSquare,
@@ -105,7 +105,7 @@ const BottomNavigation = () => {
         id: 'primary-action',
         icon: isBuyer ? FileText : Plus,
         label: isBuyer ? 'Fichas' : isSupplier ? 'Publicar' : 'Acção',
-        path: isBuyer ? '/fichas-recebimento' : '/publicar-produto',
+        path: isBuyer ? '/ficharecebimento' : '/publicar-produto',
         action: true,
       });
     }
