@@ -643,6 +643,10 @@ const AppHome = () => {
           })}
         </div>
 
+        <div className="market-category-heading" style={{ maxWidth: 1320, margin: '0 auto 8px', padding: '0 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <span style={{ color: T.ink, fontSize: 13, fontWeight: 800 }}>Explorar por categoria</span>
+          <span style={{ color: T.mid, fontSize: 12 }}>Escolhe o que procuras</span>
+        </div>
         <div
           className="hide-scrollbar"
           style={{
@@ -700,23 +704,20 @@ const AppHome = () => {
           padding: 'clamp(24px, 4vw, 40px) 20px clamp(40px, 6vw, 72px)',
         }}
       >
-        <div className="market-products-heading" style={{ marginBottom: 20 }}>
-          <h1
-            style={{
-              fontSize: 'clamp(20px, 2.5vw, 26px)',
-              fontWeight: 700,
-              color: T.ink,
-              margin: 0,
-              letterSpacing: '-0.02em',
-            }}
-          >
-            Produtos disponíveis
-          </h1>
-          {!loading && (
-            <p style={{ fontSize: 14, color: T.mid, margin: '4px 0 0', fontWeight: 500 }}>
-              {filteredProducts.length} {filteredProducts.length === 1 ? 'produto' : 'produtos'} ·
-              mais recentes primeiro
+        <div className="market-products-heading" style={{ marginBottom: 20, display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+          <div style={{ minWidth: 0 }}>
+            <p style={{ margin: '0 0 6px', color: T.g600, fontSize: 11, fontWeight: 800, letterSpacing: '.1em', textTransform: 'uppercase' }}>Mercado AgriLink</p>
+            <h1 style={{ fontSize: 'clamp(22px, 2.8vw, 30px)', fontWeight: 800, color: T.ink, margin: 0, letterSpacing: '-0.04em', lineHeight: 1.12 }}>
+              Produtos do campo
+            </h1>
+            <p style={{ fontSize: 14, color: T.mid, margin: '7px 0 0', fontWeight: 500, lineHeight: 1.5 }}>
+              Encontra produtos, compara preços e compra directamente aos produtores.
             </p>
+          </div>
+          {!loading && (
+            <div className="market-result-count" aria-live="polite" style={{ flexShrink: 0, padding: '8px 12px', borderRadius: 999, background: T.g50, color: T.g900, fontSize: 13, fontWeight: 800 }}>
+              {filteredProducts.length} {filteredProducts.length === 1 ? 'produto' : 'produtos'}
+            </div>
           )}
         </div>
 
@@ -865,6 +866,11 @@ const AppHome = () => {
                   : 'Não há produtos nesta categoria neste momento. Experimenta outra categoria.'
                 : 'Verifica a ligação e tenta novamente. Mostramos os últimos produtos guardados quando existirem.'}
             </p>
+            {activeCategory !== 'all' && (
+              <button type="button" onClick={() => setActiveCategory('all')} style={{ marginTop: 16, minHeight: 44, padding: '0 18px', border: 0, borderRadius: R.button, background: T.g600, color: T.white, fontFamily: 'inherit', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>
+                Ver todas as categorias
+              </button>
+            )}
             {!isOnline && (
               <div
                 style={{
@@ -1094,8 +1100,12 @@ const AppHome = () => {
           .agrilink-marketplace .market-tab > span:last-child { font-size: 11.5px !important; line-height: 1.3; }
           .agrilink-marketplace .market-product-grid { grid-template-columns: repeat(2, minmax(0,1fr)) !important; gap: 10px !important; }
         }
-        @media (max-width: 380px) {
-          .agrilink-marketplace .market-product-grid { grid-template-columns: minmax(0,1fr) !important; }
+        @media (max-width: 420px) {
+          .agrilink-marketplace .market-product-grid { grid-template-columns: minmax(0,1fr) !important; gap: 14px !important; }
+          .agrilink-marketplace .market-result-count { padding: 7px 10px !important; font-size: 12px !important; }
+        }
+        @media (min-width: 421px) and (max-width: 640px) {
+          .agrilink-marketplace .market-product-grid { grid-template-columns: repeat(2, minmax(0,1fr)) !important; }
         }
 
 

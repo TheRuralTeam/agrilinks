@@ -67,10 +67,12 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 16,
     color: T.ink,
     letterSpacing: '-0.02em',
-    lineHeight: 1.25,
+    lineHeight: 1.3,
+    minHeight: 40,
+    display: '-webkit-box',
+    WebkitBoxOrient: 'vertical',
+    WebkitLineClamp: 2,
     overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
   },
   price: {
     fontSize: 18,
@@ -1012,8 +1014,8 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
               style={{
                 display: 'grid',
                 gridTemplateColumns: 'minmax(0, 1fr) max-content',
-                alignItems: 'baseline',
-                gap: 10,
+                alignItems: 'start',
+                gap: 8,
               }}
             >
               <h3 style={styles.title}>{product.product_type}</h3>
