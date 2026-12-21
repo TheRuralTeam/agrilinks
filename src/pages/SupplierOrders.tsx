@@ -195,20 +195,24 @@ export default function SupplierOrders() {
   useEffect(() => {
     if (!user?.id) return;
 
+    let refreshTimer: number | undefined;
+    const refresh = () => {
+      if (document.visibilityState === 'hidden') return;
+      window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => {
+        void loadOrders(true);
+      }, 400);
+    };
     const channel = supabase
       .channel(`supplier-preorders-${user.id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_load_proposals', filter: `supplier_id=eq.${user.id}` }, () => {
-        void loadOrders();
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'pre_orders' }, () => {
-        void loadOrders();
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_loads', filter: `supplier_id=eq.${user.id}` }, () => {
-        void loadOrders();
-      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_load_proposals', filter: `supplier_id=eq.${user.id}` }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'pre_orders' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_loads', filter: `supplier_id=eq.${user.id}` }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_handover_evidence' }, refresh)
       .subscribe();
 
     return () => {
+      window.clearTimeout(refreshTimer);
       void supabase.removeChannel(channel);
     };
   }, [user?.id, loadOrders]);
