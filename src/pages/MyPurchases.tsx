@@ -421,6 +421,7 @@ const Timeline = ({ done }: { done: number }) => {
   const last = TIMELINE_STEPS.length - 1;
   return (
     <ol
+      className="mp-timeline"
       aria-label="Progresso da compra"
       style={{
         listStyle: 'none',
@@ -462,6 +463,7 @@ const Timeline = ({ done }: { done: number }) => {
         return (
           <li
             key={label}
+            className="mp-timeline-step"
             aria-current={next ? 'step' : undefined}
             style={{
               position: 'relative',
@@ -958,6 +960,72 @@ export default function MyPurchases() {
         .mp-page button[aria-pressed] { padding: 13px !important; }
       }
 
+
+      /* Segunda passagem: hierarquia da compra, timeline e propostas. */
+      .mp-page .mp-stats-grid { gap: 12px !important; }
+      .mp-page .mp-stat-card {
+        min-height: 86px;
+        border-radius: 18px !important;
+        border: 1px solid rgba(30,42,36,.07) !important;
+        box-shadow: 0 4px 16px rgba(30,42,36,.035);
+        text-align: left;
+      }
+      .mp-page .mp-stat-card[aria-pressed="true"] {
+        background: #086B37 !important;
+        border-color: #086B37 !important;
+      }
+      .mp-page .mp-card { gap: 18px !important; }
+      .mp-page .mp-purchase-header {
+        padding-bottom: 16px;
+        border-bottom: 1px solid rgba(30,42,36,.07);
+      }
+      .mp-page .mp-purchase-title {
+        font-size: clamp(17px, 2.4vw, 20px) !important;
+        line-height: 1.25;
+        letter-spacing: -.035em !important;
+      }
+      .mp-page .mp-purchase-pills { margin-top: 14px !important; }
+      .mp-page .mp-timeline {
+        padding: 4px 0 8px;
+        min-width: 0;
+      }
+      .mp-page .mp-timeline-step > span:last-child {
+        line-height: 1.25;
+        white-space: nowrap;
+      }
+      .mp-page .mp-proposals {
+        border: 1px solid rgba(8,128,60,.10);
+        background: linear-gradient(145deg, #F4F8F3 0%, #EFF5EE 100%) !important;
+        border-radius: 18px !important;
+        padding: 18px !important;
+      }
+      .mp-page .mp-proposal-card {
+        border: 1px solid rgba(30,42,36,.07);
+        border-radius: 16px !important;
+        padding: 16px !important;
+        box-shadow: 0 3px 12px rgba(30,42,36,.025);
+      }
+      .mp-page .mp-payment-instructions {
+        border: 1px solid rgba(8,128,60,.10);
+        border-radius: 16px !important;
+        padding: 18px !important;
+      }
+      .mp-page .mp-card input, .mp-page .mp-card select, .mp-page .mp-card textarea {
+        border-radius: 14px !important;
+      }
+      @media (max-width: 560px) {
+        .mp-page .mp-stats-grid { grid-template-columns: repeat(3, minmax(0,1fr)) !important; gap: 7px !important; }
+        .mp-page .mp-stat-card { min-height: 78px; padding: 10px !important; gap: 7px !important; flex-direction: column; align-items: flex-start !important; }
+        .mp-page .mp-stat-card > span:first-child { width: 30px !important; height: 30px !important; }
+        .mp-page .mp-stat-card > span:first-child svg { width: 15px; height: 15px; }
+        .mp-page .mp-stat-card > span:last-child > span:first-child { font-size: 19px !important; }
+        .mp-page .mp-stat-card > span:last-child > span:last-child { font-size: 10px !important; line-height: 1.2; }
+        .mp-page .mp-card { gap: 16px !important; }
+        .mp-page .mp-timeline-step > span:last-child { font-size: 10px !important; white-space: normal; min-height: 24px; }
+        .mp-page .mp-proposals { padding: 13px !important; }
+        .mp-page .mp-proposal-card { padding: 13px !important; }
+      }
+
       @media (prefers-reduced-motion: reduce) {
         * { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
         .mp-press:hover:not(:disabled) { transform: none; }
@@ -1140,6 +1208,7 @@ export default function MyPurchases() {
 
         {/* ═══ RESUMO (também funciona como filtro) ═══ */}
         <div
+          className="mp-stats-grid"
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
@@ -1203,14 +1272,14 @@ export default function MyPurchases() {
               transition: 'background .25s ease',
             };
             return purchaseId ? (
-              <div key={key} style={baseStyle}>
+              <div key={key} className="mp-stat-card" style={baseStyle}>
                 {content}
               </div>
             ) : (
               <button
                 key={key}
                 type="button"
-                className="mp-press"
+                className="mp-press mp-stat-card"
                 aria-pressed={active}
                 onClick={() => setFilter(key)}
                 style={{ ...baseStyle, cursor: 'pointer' }}
@@ -1353,7 +1422,7 @@ export default function MyPurchases() {
             return (
               <Block key={purchase.id} index={index}>
                 {/* Cabeçalho da compra */}
-                <div>
+                <div className="mp-purchase-header">
                   <div
                     style={{
                       display: 'flex',
@@ -1365,6 +1434,7 @@ export default function MyPurchases() {
                   >
                     <div style={{ minWidth: 0, flex: '1 1 220px' }}>
                       <h2
+                        className="mp-purchase-title"
                         style={{
                           margin: 0,
                           fontSize: 16,
@@ -1405,7 +1475,7 @@ export default function MyPurchases() {
                       </Btn>
                     )}
                   </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+                  <div className="mp-purchase-pills" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
                     <Pill strong={purchase.status === 'accepted'} attention={receiptReady}>
                       {purchaseStatus(purchase.status)}
                     </Pill>
@@ -1441,6 +1511,7 @@ export default function MyPurchases() {
 
                 {purchaseFreightProposals.length > 0 && (
                   <section
+                    className="mp-proposals"
                     aria-label="Propostas de transporte"
                     style={{
                       display: 'grid',
@@ -1470,6 +1541,7 @@ export default function MyPurchases() {
                       return (
                         <div
                           key={proposal.id}
+                          className="mp-proposal-card"
                           style={{
                             display: 'grid',
                             gap: 10,
@@ -1655,6 +1727,7 @@ export default function MyPurchases() {
                   <Reveal>
                     <SubTitle>Instruções de pagamento</SubTitle>
                     <div
+                      className="mp-payment-instructions"
                       style={{
                         background: T.g50,
                         borderRadius: R.md,
