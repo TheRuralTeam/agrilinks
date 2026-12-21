@@ -135,10 +135,10 @@ export default function DailyProductPriceTicker() {
       ) : (
         <div className="daily-price-window">
           <div className="daily-price-track">
-            {items.map((product, index) => (
+            {items.map((product) => (
               <span
                 className="daily-price-item"
-                key={`${product.id}-${index}`}
+                key={product.id}
               >
                 <strong>{product.product_type}</strong>
                 <b>
@@ -164,9 +164,8 @@ export default function DailyProductPriceTicker() {
         .daily-price-live i::after { position:absolute; inset:-3px; border-radius:50%; border:1px solid ${T.g400}; content:''; animation:daily-price-live-pulse 1.8s ease-out infinite; }
         .daily-price-refresh { margin-left:auto; color:${T.muted}; font-size:9px; font-weight:600; text-transform:none; letter-spacing:0; }
         .daily-price-window { flex:1 1 auto; min-width:0; overflow-x:auto; overflow-y:hidden; scrollbar-width:thin; scrollbar-color:rgba(255,255,255,.35) transparent; overscroll-behavior-x:contain; scroll-snap-type:x proximity; }
-        .daily-price-track { display:flex; width:max-content; align-items:center; animation:none !important; }
-        .daily-price-track.is-moving { animation:none; }
-        @media (hover:hover) and (prefers-reduced-motion:no-preference) { .daily-price-ticker:hover .daily-price-track { animation-play-state:paused; } }
+        .daily-price-track { display:flex; width:max-content; align-items:center; }
+        .daily-price-window:focus-visible { outline:2px solid rgba(255,255,255,.7); outline-offset:2px; border-radius:6px; }
         .daily-price-item { display:inline-flex; align-items:center; gap:7px; padding:0 14px; color:${T.mid}; font-size:10px; white-space:nowrap; scroll-snap-align:start; border-left:1px solid rgba(255,255,255,.2); }
         .daily-price-item:first-child { padding-left:2px; border-left:0; }
         .daily-price-item strong { color:${T.mid}; font-weight:700; }
@@ -175,11 +174,9 @@ export default function DailyProductPriceTicker() {
         .daily-price-message { display:flex; align-items:center; flex:1 1 auto; min-width:0; gap:6px; min-height:17px; color:${T.faint}; font-size:9px; white-space:nowrap; }
         .daily-price-retry { padding:0; border:0; background:none; color:${T.danger}; font:inherit; cursor:pointer; }
         .daily-price-spinner { animation:daily-price-spin 1s linear infinite; }
-        @keyframes daily-price-marquee { to { transform:translate3d(-50%,0,0); } }
-        @keyframes daily-price-text2d { 0%,100% { transform:translate3d(-1px,1px,0) rotate(-.15deg) scale(.995); } 50% { transform:translate3d(1px,-1px,0) rotate(.15deg) scale(1.005); } }
         @keyframes daily-price-live-pulse { 0% { transform:scale(.7); opacity:.8; } 100% { transform:scale(1.8); opacity:0; } }
         @keyframes daily-price-spin { to { transform:rotate(360deg); } }
-        @media (prefers-reduced-motion: reduce) { .daily-price-track.is-moving, .daily-price-spinner, .daily-price-live i::after { animation:none; } }
+        @media (prefers-reduced-motion: reduce) { .daily-price-spinner, .daily-price-live i::after { animation:none; } }
         @media (max-width:640px) {
           .daily-price-ticker { display:flex; flex:1 1 auto; align-self:stretch; align-items:center; gap:8px; width:100%; padding:4px 0; border:0; border-radius:0; background:transparent; }
           .live-ticker-bar .daily-price-heading,
@@ -196,9 +193,7 @@ export default function DailyProductPriceTicker() {
           .live-ticker-bar .daily-price-live i::after { border-color:${T.g400}; }
           .daily-price-heading { flex-wrap:nowrap; font-size:9px; }
           .daily-price-refresh { display:none; }
-          .daily-price-window { width:100%; }
           .daily-price-item { gap:6px; padding:0 10px; }
-          .daily-price-refresh { display:none; }
         }
       `}</style>
     </section>
