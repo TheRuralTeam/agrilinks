@@ -919,9 +919,17 @@ export default function MyPurchases() {
                   const pickupConfirmed = Boolean(receipt?.driver_pickup_confirmed_at || receipt?.journeyState?.driverPickup);
                   const deliveryEvidenceConfirmed = Boolean(receipt?.driver_delivery_confirmed_at && receipt?.evidence_submitted);
                   const buyerReceived = Boolean(receipt?.buyer_receipt_confirmed_at || receipt?.journeyState?.buyerReceipt);
-                  const completed = [accepted, freightAgreementReady, conditionsReady, paymentCommunicated, creditConfirmed, driverArrived, supplierHandover, pickupConfirmed, deliveryEvidenceConfirmed, buyerReceived];
-                  const activeIndex = completed.findIndex((done) => !done);
-                  const currentIndex = activeIndex === -1 ? completed.length - 1 : activeIndex;
+                  // Cinco etapas de alto nível para o comprador. Os estados operacionais
+                  // intermédios continuam intactos e são agrupados na etapa Entrega.
+                  const stages = [
+                    { label: 'Pedido', done: accepted },
+                    { label: 'Transporte', done: freightAgreementReady },
+                    { label: 'Pagamento', done: creditConfirmed },
+                    { label: 'Entrega', done: deliveryEvidenceConfirmed },
+                    { label: 'Recepção', done: buyerReceived },
+                  ];
+                  const activeIndex = stages.findIndex((stage) => !stage.done);
+                  const currentIndex = activeIndex === -1 ? stages.length - 1 : activeIndex;
                   const journeyMessage = !accepted
                     ? 'O pedido foi enviado e aguarda a resposta do fornecedor. Ainda não deves efectuar qualquer pagamento.'
                     : !freightAgreementReady
@@ -945,28 +953,27 @@ export default function MyPurchases() {
                                     : !buyerReceived
                                       ? 'A entrega foi comunicada com evidência. Confirma a recepção apenas depois de verificares o produto.'
                                       : 'A recepção foi confirmada. O percurso desta compra está concluído.';
-                  const stages = ['Pedido', 'Transporte', 'Condições', 'Pagamento', 'Crédito', 'Chegada do motorista', 'Entrega do fornecedor', 'Recolha pelo motorista', 'Entrega', 'Recepção'];
-                  return (
+                                    return (
                     <section className="space-y-3 rounded-2xl border border-[#E1E9E1] bg-gradient-to-br from-[#F8FBF7] to-white p-4 sm:p-5" aria-label="Progresso da compra">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#397348]">Percurso da compra</p>
-                          <p className="mt-1 text-sm font-semibold text-[#244D30]">{stages[currentIndex]}</p>
+                          <p className="mt-1 text-sm font-semibold text-[#244D30]">{stages[currentIndex].label}</p>
                         </div>
                         <Badge variant={buyerReceived ? 'default' : 'outline'} className={buyerReceived ? 'bg-[#176B3A]' : 'border-[#D9CFBA] bg-[#FAF8F3] text-[#765018]'}>
                           {buyerReceived ? 'Concluída' : `Etapa ${currentIndex + 1} de ${stages.length}`}
                         </Badge>
                       </div>
                       <div className="grid grid-cols-2 gap-2 sm:grid-cols-5 sm:gap-2" role="list" aria-label="Etapas do percurso">
-                        {stages.map((label, index) => {
-                          const done = completed[index];
+                        {stages.map((stage, index) => {
+                          const done = stage.done;
                           const active = index === currentIndex;
                           return (
-                            <div key={label} role="listitem" aria-current={active ? 'step' : undefined} className="min-w-0 text-center">
+                            <div key={stage.label} role="listitem" aria-current={active ? 'step' : undefined} className="min-w-0 text-center">
                               <div className={`mx-auto flex h-7 w-7 items-center justify-center rounded-full border text-[11px] font-bold transition-all duration-300 sm:h-8 sm:w-8 ${done ? 'border-[#176B3A] bg-[#176B3A] text-white' : active ? 'border-[#C28A2C] bg-[#FFF7E8] text-[#765018] ring-2 ring-[#EEDCB8]' : 'border-[#D7E0D7] bg-white text-[#89938A]'}`}>
                                 {done ? <CheckCircle2 className="h-4 w-4"/> : index + 1}
                               </div>
-                              <p className={`mt-1.5 truncate text-[9px] leading-tight sm:text-[10px] ${done || active ? 'font-semibold text-[#315B3B]' : 'text-muted-foreground'}`}>{label}</p>
+                              <p className={`mt-1.5 truncate text-[9px] leading-tight sm:text-[10px] ${done || active ? 'font-semibold text-[#315B3B]' : 'text-muted-foreground'}`}>{stage.label}</p>
                             </div>
                           );
                         })}
