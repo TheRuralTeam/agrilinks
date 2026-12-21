@@ -133,7 +133,7 @@ export default function DailyProductPriceTicker() {
           {loadError ? 'Não foi possível carregar os preços.' : 'Ainda não há preços publicados.'}
         </div>
       ) : (
-        <div className="daily-price-window">
+        <div className="daily-price-window" tabIndex={0} aria-label="Preços publicados. Desloca horizontalmente para consultar outros produtos.">
           <div className="daily-price-track">
             {items.map((product) => (
               <span
