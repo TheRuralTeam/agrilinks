@@ -265,7 +265,7 @@ const BottomNavigation = () => {
                   <span className="relative flex h-5 w-5 shrink-0 items-center justify-center">
                     <User size={20} strokeWidth={active ? 2.5 : 2} aria-hidden="true" />
                   </span>
-                  <span className="flex min-h-[1.1rem] w-full items-center justify-center whitespace-nowrap text-center text-[9px] font-medium leading-none tracking-tight sm:text-[10px]">
+                  <span className="line-clamp-2 flex min-h-[1.5rem] w-full items-center justify-center whitespace-normal px-0.5 text-center text-[9px] font-semibold leading-[1.05] tracking-tight sm:text-[10px]">
                     {String(item.label)}
                   </span>
                 </button>
