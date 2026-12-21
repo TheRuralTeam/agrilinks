@@ -1,3 +1,11 @@
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from 'react'
 import agrilinkLogo from '../../assets/LogoAgriLinkOfficiallNoBackground.png'
 
 interface LoaderProps {
@@ -6,104 +14,310 @@ interface LoaderProps {
   className?: string
 }
 
-/**
- * Loader web alinhado ao ProcessingScreen do mobileagri:
- * aro quadrado, pista cinza, arco verde rotativo e logótipo central.
- */
-const Loader = ({ compact = false, label = '', className = '' }: LoaderProps) => {
-  const accessibleLabel = label || 'A carregar a página'
+type RegisterProcessing = () => () => void
+const ProcessingContext = createContext<RegisterProcessing | null>(null)
+
+const SHOW_AFTER_MS = 120
+const HIDE_AFTER_MS = 180
+
+export function ProcessingScreenProvider({ children }: { children: ReactNode }) {
+  const [activeScreens, setActiveScreens] = useState(0)
+  const [visible, setVisible] = useState(false)
+
+  const registerProcessingScreen = useCallback(() => {
+    setActiveScreens((count) => count + 1)
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      setActiveScreens((count) => Math.max(0, count - 1))
+    }
+  }, [])
+
+  useEffect(() => {
+    const timer = window.setTimeout(
+      () => setVisible(activeScreens > 0),
+      activeScreens > 0 ? SHOW_AFTER_MS : HIDE_AFTER_MS,
+    )
+    return () => window.clearTimeout(timer)
+  }, [activeScreens])
+
+  return (
+    <ProcessingContext.Provider value={registerProcessingScreen}>
+      {children}
+      {visible ? <ProcessingIndicator /> : null}
+    </ProcessingContext.Provider>
+  )
+}
+
+function ProcessingIndicator() {
+  const [slow, setSlow] = useState(false)
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlow(true), 7000)
+    return () => window.clearTimeout(timer)
+  }, [])
+
+  const message = slow ? 'Quase lá…' : 'A carregar'
+  const hint = slow
+    ? 'A ligação está um pouco lenta. Não feches a aplicação.'
+    : 'A preparar a tua página'
 
   return (
     <div
-      className={`agrilink-loader-shell ${compact ? 'is-compact' : ''} ${className}`.trim()}
+      className="agrilink-processing-overlay"
       role="progressbar"
       aria-live="polite"
-      aria-label={accessibleLabel}
+      aria-label={slow ? 'A carregar a página, a ligação está lenta' : 'A carregar a página'}
       aria-busy="true"
     >
-      <div className="agrilink-loader-ring" aria-hidden="true">
-        <span className="agrilink-loader-track" />
-        <span className="agrilink-loader-arc" />
-        <img src={agrilinkLogo} alt="" className="agrilink-loading-logo" />
+      <div className="agrilink-processing-content">
+        <div className="agrilink-processing-ring" aria-hidden="true">
+          <span className="agrilink-processing-ring-track" />
+          <span className="agrilink-processing-ring-arc" />
+          <span className="agrilink-processing-inner-orbit">
+            <span className="agrilink-processing-green-dot" />
+          </span>
+          <span className="agrilink-processing-comet comet-tail-4" />
+          <span className="agrilink-processing-comet comet-tail-3" />
+          <span className="agrilink-processing-comet comet-tail-2" />
+          <span className="agrilink-processing-comet comet-tail-1" />
+          <span className="agrilink-processing-comet comet-head" />
+          <div className="agrilink-processing-logo-halo">
+            <img src={agrilinkLogo} alt="" className="agrilink-processing-logo" />
+          </div>
+        </div>
+
+        <div className="agrilink-processing-text">
+          <div className="agrilink-processing-message" key={message}>
+            <p className="agrilink-processing-title">{message}</p>
+            <p className="agrilink-processing-hint">{hint}</p>
+          </div>
+          <div className="agrilink-processing-sweep-track" aria-hidden="true">
+            <span className="agrilink-processing-sweep-bar" />
+          </div>
+        </div>
       </div>
+
       <style>{`
-        .agrilink-loader-shell {
-          width: 100%;
-          min-height: 100svh;
+        .agrilink-processing-overlay {
+          position: fixed;
+          inset: 0;
+          z-index: 10000;
           display: grid;
           place-items: center;
           padding: 24px;
-          background: #FFFFFF;
           box-sizing: border-box;
+          background: #FAF8F3;
+          animation: agrilink-processing-fade-in 240ms cubic-bezier(.2,.8,.2,1) both;
         }
-        .agrilink-loader-ring {
+        .agrilink-processing-content {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          width: min(100%, 360px);
+        }
+        .agrilink-processing-ring {
           position: relative;
-          width: 230px;
-          height: 230px;
+          width: 204px;
+          height: 204px;
           display: grid;
           place-items: center;
           flex: 0 0 auto;
         }
-        .agrilink-loader-track,
-        .agrilink-loader-arc {
+        .agrilink-processing-ring-track,
+        .agrilink-processing-ring-arc {
           position: absolute;
           inset: 0;
-          border: 2px solid transparent;
-          border-radius: 75px;
+          border: 5px solid transparent;
+          border-radius: 50%;
           box-sizing: border-box;
         }
-        .agrilink-loader-track {
-          border-color: #E8ECE6;
+        .agrilink-processing-ring-track { border-color: #DDEBDD; }
+        .agrilink-processing-ring-arc {
+          border-top-color: #08803C;
+          border-right-color: #08803C;
+          animation: agrilink-processing-spin 1.5s linear infinite;
         }
-        .agrilink-loader-arc {
-          border-top-color: #218B4A;
-          animation: agrilink-processing-turn 1s linear infinite;
+        .agrilink-processing-inner-orbit {
+          position: absolute;
+          inset: 20px;
+          display: flex;
+          align-items: flex-start;
+          justify-content: center;
+          animation: agrilink-processing-spin-reverse 3.4s linear infinite;
         }
-        .agrilink-loading-logo {
-          position: relative;
-          z-index: 1;
+        .agrilink-processing-green-dot {
+          width: 10px;
+          height: 10px;
+          margin-top: -1px;
+          border-radius: 50%;
+          background: #06582C;
+        }
+        .agrilink-processing-comet {
+          position: absolute;
+          inset: 0;
+          display: flex;
+          justify-content: center;
+          align-items: flex-start;
+          animation: agrilink-processing-comet-flow 2.2s linear infinite;
+        }
+        .agrilink-processing-comet::before {
+          content: '';
           display: block;
-          width: 200px;
-          height: 142px;
+          margin-top: -5px;
+          border-radius: 50%;
+          background: #F2A030;
+        }
+        .comet-tail-4 { animation-delay: -280ms; }
+        .comet-tail-3 { animation-delay: -210ms; }
+        .comet-tail-2 { animation-delay: -140ms; }
+        .comet-tail-1 { animation-delay: -70ms; }
+        .comet-tail-4::before { width: 5px; height: 5px; opacity: .18; }
+        .comet-tail-3::before { width: 7px; height: 7px; opacity: .3; }
+        .comet-tail-2::before { width: 9px; height: 9px; opacity: .45; }
+        .comet-tail-1::before { width: 11px; height: 11px; opacity: .65; }
+        .comet-head::before { width: 15px; height: 15px; }
+        .agrilink-processing-logo-halo {
+          width: 150px;
+          height: 150px;
+          display: grid;
+          place-items: center;
+          border-radius: 50%;
+          background: #FFFFFF;
+          animation: agrilink-processing-logo-breathe 2.8s ease-in-out infinite;
+        }
+        .agrilink-processing-logo {
+          display: block;
+          width: 134px;
+          height: 98px;
           object-fit: contain;
         }
-        .agrilink-loader-shell.is-compact {
-          width: auto;
-          min-height: 0;
-          padding: 0;
-          background: transparent;
+        .agrilink-processing-text {
+          width: 100%;
+          margin-top: 28px;
+          padding: 0 12px;
+          box-sizing: border-box;
+          text-align: center;
         }
-        .agrilink-loader-shell.is-compact .agrilink-loader-ring {
-          width: 36px;
-          height: 36px;
+        .agrilink-processing-message {
+          min-height: 54px;
+          animation: agrilink-processing-fade-in 280ms ease both;
         }
-        .agrilink-loader-shell.is-compact .agrilink-loader-track,
-        .agrilink-loader-shell.is-compact .agrilink-loader-arc {
-          border-width: 1.5px;
-          border-radius: 12px;
+        .agrilink-processing-title {
+          margin: 0;
+          color: #173B28;
+          font-size: 20px;
+          font-weight: 900;
+          letter-spacing: -.3px;
         }
-        .agrilink-loader-shell.is-compact .agrilink-loading-logo {
-          width: 29px;
-          height: 22px;
+        .agrilink-processing-hint {
+          margin: 6px 0 0;
+          color: #718078;
+          font-size: 14px;
+          line-height: 20px;
         }
-        @keyframes agrilink-processing-turn {
+        .agrilink-processing-sweep-track {
+          position: relative;
+          width: 170px;
+          height: 5px;
+          margin: 14px auto 0;
+          overflow: hidden;
+          border-radius: 3px;
+          background: #DDEBDD;
+        }
+        .agrilink-processing-sweep-bar {
+          position: absolute;
+          left: 0;
+          top: 0;
+          width: 80px;
+          height: 5px;
+          border-radius: 3px;
+          background: #08803C;
+          animation: agrilink-processing-sweep 1.5s cubic-bezier(.45,.05,.35,.95) infinite;
+        }
+        @keyframes agrilink-processing-spin { to { transform: rotate(360deg); } }
+        @keyframes agrilink-processing-spin-reverse { to { transform: rotate(-360deg); } }
+        @keyframes agrilink-processing-comet-flow {
+          from { transform: rotate(0deg); }
           to { transform: rotate(360deg); }
         }
+        @keyframes agrilink-processing-logo-breathe {
+          0%, 100% { transform: scale(1); }
+          50% { transform: scale(.985); }
+        }
+        @keyframes agrilink-processing-sweep {
+          from { transform: translateX(-80px); }
+          to { transform: translateX(180px); }
+        }
+        @keyframes agrilink-processing-fade-in {
+          from { opacity: 0; transform: translateY(4px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
         @media (max-width: 360px) {
-          .agrilink-loader-ring {
-            width: 200px;
-            height: 200px;
-          }
-          .agrilink-loader-shell:not(.is-compact) .agrilink-loading-logo {
-            width: 174px;
-            height: 124px;
-          }
+          .agrilink-processing-ring { width: 184px; height: 184px; }
+          .agrilink-processing-logo-halo { width: 136px; height: 136px; }
+          .agrilink-processing-logo { width: 122px; height: 90px; }
         }
         @media (prefers-reduced-motion: reduce) {
-          .agrilink-loader-arc { animation-duration: 3s; }
+          .agrilink-processing-ring-arc { animation-duration: 3s; }
+          .agrilink-processing-inner-orbit,
+          .agrilink-processing-comet,
+          .agrilink-processing-logo-halo,
+          .agrilink-processing-sweep-bar {
+            animation-duration: 8s;
+          }
         }
       `}</style>
     </div>
+  )
+}
+
+function ProcessingScreen({ label = 'A carregar a página' }: { label?: string }) {
+  const registerProcessingScreen = useContext(ProcessingContext)
+
+  useEffect(() => {
+    if (!registerProcessingScreen) return
+    return registerProcessingScreen()
+  }, [registerProcessingScreen])
+
+  if (!registerProcessingScreen) return <ProcessingIndicator />
+  return <span className="sr-only" role="status">{label}</span>
+}
+
+const Loader = ({ compact = false, label = '', className = '' }: LoaderProps) => {
+  if (!compact) return <ProcessingScreen label={label || 'A carregar a página'} />
+
+  return (
+    <span
+      className={`agrilink-loader-compact ${className}`.trim()}
+      role="progressbar"
+      aria-live="polite"
+      aria-label={label || 'A carregar'}
+      aria-busy="true"
+    >
+      <span className="agrilink-loader-compact-ring" aria-hidden="true" />
+      <style>{`
+        .agrilink-loader-compact {
+          display: inline-grid;
+          place-items: center;
+          width: 36px;
+          height: 36px;
+        }
+        .agrilink-loader-compact-ring {
+          width: 28px;
+          height: 28px;
+          border: 2px solid #DDEBDD;
+          border-top-color: #08803C;
+          border-radius: 50%;
+          animation: agrilink-compact-spin 850ms linear infinite;
+        }
+        @keyframes agrilink-compact-spin { to { transform: rotate(360deg); } }
+        @media (prefers-reduced-motion: reduce) {
+          .agrilink-loader-compact-ring { animation-duration: 3s; }
+        }
+      `}</style>
+    </span>
   )
 }
 
