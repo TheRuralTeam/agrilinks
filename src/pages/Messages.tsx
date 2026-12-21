@@ -190,7 +190,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
   };
 
   return (
-    <div className={`flex ${isOwn ? "justify-end" : "justify-start"} mb-1 animate-in fade-in slide-in-from-bottom-1 duration-300`}>
+    <div className={`agrilink-message-row flex ${isOwn ? "justify-end" : "justify-start"} mb-1 animate-in fade-in slide-in-from-bottom-1 duration-300`}>
       <div className={`flex items-end gap-2 max-w-[85%] md:max-w-[70%] ${isOwn ? "flex-row-reverse" : "flex-row"}`}>
         <div className="w-8 flex-shrink-0">
           {showAvatar && !isOwn && (
@@ -205,7 +205,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
 
         <div className={`flex flex-col ${isOwn ? "items-end" : "items-start"}`}>
           <div
-            className={`px-4 py-3 shadow-sm transition-all ${
+            className={`agrilink-message-bubble px-4 py-3 shadow-sm transition-all ${
               isOwn
                 ? "rounded-2xl rounded-tr-sm"
                 : "rounded-2xl rounded-tl-sm"
@@ -861,7 +861,7 @@ const Messages = ({ embedded = false }: MessagesProps) => {
   if (!user) return null;
 
   return (
-    <div className={`${embedded ? "h-full" : "h-[100dvh]"} min-h-0 flex flex-col overflow-hidden`} style={{ backgroundColor: T.canvas, fontFamily: FONT }}>
+    <div className={`agrilink-chat ${embedded ? "h-full" : "h-[100dvh]"} min-h-0 flex flex-col overflow-hidden`} style={{ backgroundColor: T.canvas, fontFamily: FONT }}>
       {/* Header */}
       <header className="z-20 shrink-0 border-b" style={{ backgroundColor: T.canvas, borderColor: T.rule }}>
         <div className="flex items-center justify-between px-4 py-3 md:px-6">
@@ -1053,6 +1053,19 @@ const Messages = ({ embedded = false }: MessagesProps) => {
         .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
         .custom-scrollbar::-webkit-scrollbar-thumb { background: ${T.rule}; border-radius: 12px; }
         .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: ${T.faint}; }
+        .agrilink-chat > header { background: rgba(255,255,255,.94) !important; border-color: ${T.rule}; }
+        .agrilink-chat > footer { background: rgba(255,255,255,.94) !important; border-top: 1px solid ${T.rule}; }
+        .agrilink-chat .agrilink-message-bubble { box-shadow: 0 1px 2px rgba(24,39,28,.045); }
+        .agrilink-chat .agrilink-message-row:hover .agrilink-message-bubble { box-shadow: 0 4px 14px rgba(24,39,28,.075); }
+        .agrilink-chat footer textarea::placeholder { color: ${T.faint}; }
+        @media (max-width: 640px) {
+          .agrilink-chat > header > div { padding-top: .65rem; padding-bottom: .65rem; }
+          .agrilink-chat > footer { padding-left: .75rem; padding-right: .75rem; }
+          .agrilink-chat .agrilink-message-bubble { padding: .7rem .85rem; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .agrilink-chat .agrilink-message-row, .agrilink-chat .agrilink-message-bubble { animation: none !important; transition: none !important; }
+        }
       `}} />
     </div>
   );
