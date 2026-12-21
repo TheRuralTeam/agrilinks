@@ -1968,7 +1968,7 @@ const AdminDashboard = () => {
       {/* Overlay para fechar a sidebar em mobile */}
       {menuOpen && (
         <div
-          className="fixed inset-0 z-30 bg-black/40 md:hidden"
+          className="fixed inset-0 z-30 bg-[#102b1b]/25 backdrop-blur-sm md:hidden"
           onClick={() => setMenuOpen(false)}
         />
       )}
@@ -1977,17 +1977,17 @@ const AdminDashboard = () => {
       <div className="md:pl-64">
         {/* Barra superior */}
         <header
-          className="sticky top-0 z-20 bg-white"
-          style={{ borderBottom: `1px solid ${T.rule}` }}
+          className="sticky top-0 z-20 border-b border-white/70 bg-white/80 shadow-[0_4px_24px_rgba(18,55,34,0.045)] backdrop-blur-2xl supports-[backdrop-filter]:bg-white/72"
+          style={{ borderBottomColor: 'rgba(255,255,255,0.72)' }}
         >
-          <div className="flex h-16 items-center justify-between px-4 sm:px-6">
+          <div className="flex min-h-16 items-center justify-between gap-3 px-4 py-2 sm:px-6">
             <div className="flex min-w-0 items-center gap-3">
               <button
                 aria-label="Abrir menu"
-                className="flex-shrink-0 rounded-xl p-2 md:hidden hover:bg-gray-100"
+                className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-2xl border border-white/80 bg-white/65 text-gray-600 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] transition-colors hover:bg-white/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#08803c] md:hidden"
                 onClick={() => setMenuOpen(true)}
               >
-                <Menu className="h-5 w-5 text-gray-600" />
+                <Menu className="h-5 w-5" />
               </button>
               <div className="min-w-0">
                 <p
@@ -2008,8 +2008,7 @@ const AdminDashboard = () => {
               <button
                 aria-label="Abrir notificações"
                 onClick={() => setActiveTab('notifications')}
-                className="relative flex h-10 w-10 items-center justify-center rounded-xl transition-colors"
-                style={{ background: T.g50, color: T.g700 }}
+                className="relative flex h-11 w-11 items-center justify-center rounded-2xl border border-white/80 bg-white/65 text-[#08733a] shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] transition-[background,transform] duration-200 hover:bg-white/90 active:scale-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#08803c]"
               >
                 <Bell className="h-[18px] w-[18px]" />
                 {unreadCount > 0 && (
