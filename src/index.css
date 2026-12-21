@@ -575,3 +575,184 @@ form input[type='submit'] {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+
+/* =========================================================
+   AgriLink — responsive layout foundation
+   Fluid sizing, safe areas and predictable overflow at every
+   viewport size. Components can opt into the layout utilities
+   below without changing their business behaviour.
+   ========================================================= */
+:root {
+  --agri-page-gutter: clamp(1rem, 3.2vw, 2rem);
+  --agri-content-max: 80rem;
+  --agri-control-min-height: 2.75rem;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  min-width: 0;
+  min-height: 100%;
+}
+
+html {
+  overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  min-width: 320px;
+  overflow-x: clip;
+}
+
+#root,
+.ag-app-shell,
+.ag-app-shell > *,
+.ag-app-shell main,
+.ag-app-shell section {
+  min-width: 0;
+}
+
+.ag-app-shell {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
+  padding-left: var(--safe-area-inset-left);
+  padding-right: var(--safe-area-inset-right);
+}
+
+.ag-app-shell :where(.flex, .grid) > * {
+  min-width: 0;
+}
+
+.ag-app-shell :where(img, video, canvas, iframe, svg) {
+  max-width: 100%;
+}
+
+.ag-app-shell :where(img, video) {
+  height: auto;
+}
+
+.ag-app-shell :where(pre, code) {
+  overflow-wrap: anywhere;
+}
+
+.ag-app-shell :where(input, select, textarea, button) {
+  max-width: 100%;
+}
+
+.ag-app-shell :where(input, select, textarea) {
+  min-width: 0;
+}
+
+.ag-page-container {
+  width: min(100% - (var(--agri-page-gutter) * 2), var(--agri-content-max));
+  margin-inline: auto;
+}
+
+.ag-auto-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: clamp(.75rem, 1.6vw, 1.25rem);
+  min-width: 0;
+}
+
+.ag-stack {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(.75rem, 1.6vw, 1.25rem);
+  min-width: 0;
+}
+
+.ag-cluster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .625rem;
+  min-width: 0;
+}
+
+.ag-scroll-region {
+  max-width: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ag-safe-bottom {
+  padding-bottom: calc(var(--agri-control-min-height) + 1.5rem + var(--safe-area-inset-bottom));
+}
+
+.ag-touch-target {
+  min-width: var(--agri-control-min-height);
+  min-height: var(--agri-control-min-height);
+}
+
+@media (max-width: 767px) {
+  :root {
+    --agri-page-gutter: 1rem;
+  }
+
+  .ag-app-shell {
+    padding-bottom: var(--safe-area-inset-bottom);
+  }
+
+  .ag-app-shell :where(.overflow-hidden) {
+    min-width: 0;
+  }
+
+  .ag-app-shell :where(table) {
+    min-width: 38rem;
+  }
+
+  .ag-app-shell :where(.ag-table-scroll) {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+
+  .ag-app-shell :where(.ag-form-grid) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .ag-app-shell :where(.ag-action-row) {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .ag-app-shell :where(.ag-action-row > *) {
+    flex: 1 1 auto;
+  }
+}
+
+@media (max-width: 420px) {
+  :root {
+    --agri-page-gutter: .75rem;
+  }
+
+  .ag-app-shell :where(h1) {
+    overflow-wrap: anywhere;
+  }
+
+  .ag-app-shell :where(.ag-mobile-full) {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
