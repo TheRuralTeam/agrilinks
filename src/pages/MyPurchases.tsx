@@ -1036,6 +1036,14 @@ export default function MyPurchases() {
         padding: 16px !important;
         box-shadow: 0 3px 12px rgba(30,42,36,.025);
       }
+      .mp-page .mp-proposal-timeline { position: relative; }
+      .mp-page .mp-proposal-event article { transition: border-color .2s ease, box-shadow .2s ease; }
+      .mp-page .mp-proposal-event article:hover { box-shadow: 0 7px 22px rgba(30,42,36,.07); }
+      @media (max-width: 560px) {
+        .mp-page .mp-proposal-event article { padding: 12px !important; }
+        .mp-page .mp-proposal-event article > div:first-child { align-items: flex-start; }
+        .mp-page .mp-proposal-event article > div:first-child > div:last-child p:first-child { font-size: 15px !important; }
+      }
       .mp-page .mp-payment-instructions {
         border: 1px solid rgba(8,128,60,.10);
         border-radius: 16px !important;
@@ -1434,11 +1442,13 @@ export default function MyPurchases() {
               purchase.status === 'accepted' &&
               ['unpaid', 'failed', null].includes(purchase.payment_status);
             const busy = busyId === purchase.id;
-            const purchaseFreightProposals = freightProposals.filter(
-              (proposal) =>
-                proposal.pre_order_id === purchase.id &&
-                ['pending', 'selected', 'approved', 'rejected'].includes(proposal.status)
-            );
+            const purchaseFreightProposals = freightProposals
+              .filter(
+                (proposal) =>
+                  proposal.pre_order_id === purchase.id &&
+                  ['pending', 'selected', 'approved', 'rejected', 'superseded', 'withdrawn', 'legacy_assigned'].includes(proposal.status)
+              )
+              .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
             const canChooseFreightProposal =
               purchase.status === 'accepted' &&
               (purchase.payment_status === 'unpaid' || purchase.payment_status === null);
@@ -1543,94 +1553,82 @@ export default function MyPurchases() {
                 {purchaseFreightProposals.length > 0 && (
                   <section
                     className="mp-proposals"
-                    aria-label="Propostas de transporte"
+                    aria-label="Timeline de propostas de transporte"
                     style={{
                       display: 'grid',
-                      gap: 10,
-                      padding: 14,
+                      gap: 14,
+                      padding: 16,
                       borderRadius: R.md,
                       background: T.g50,
                     }}
                   >
-                    <SubTitle hint="Escolhe a proposta do motorista. A atribuição só fica concluída depois da aprovação do fornecedor.">
-                      Propostas de transporte
-                    </SubTitle>
-                    {purchaseFreightProposals.map((proposal) => {
-                      const canAccept = proposal.status === 'pending' && canChooseFreightProposal;
-                      const isAccepting = freightProposalBusyId === proposal.id;
-                      const pickupDate = proposal.pickup_window_start
-                        ? new Date(proposal.pickup_window_start)
-                        : null;
-                      const pickupLabel =
-                        pickupDate && !Number.isNaN(pickupDate.getTime())
-                          ? new Intl.DateTimeFormat('pt-AO', {
-                              timeZone: 'Africa/Luanda',
-                              dateStyle: 'medium',
-                              timeStyle: 'short',
-                            }).format(pickupDate)
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+                      <SubTitle hint="Compara as ofertas recebidas e escolhe o motorista para esta entrega.">
+                        Ofertas de transporte
+                      </SubTitle>
+                      <Pill attention={purchaseFreightProposals.some((item) => item.status === 'pending')}>
+                        {purchaseFreightProposals.filter((item) => item.status === 'pending').length} pendentes
+                      </Pill>
+                    </div>
+                    <ol className="mp-proposal-timeline" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 12 }}>
+                      {purchaseFreightProposals.map((proposal, proposalIndex) => {
+                        const canAccept = proposal.status === 'pending' && canChooseFreightProposal;
+                        const isAccepting = freightProposalBusyId === proposal.id;
+                        const pickupDate = proposal.pickup_window_start ? new Date(proposal.pickup_window_start) : null;
+                        const pickupLabel = pickupDate && !Number.isNaN(pickupDate.getTime())
+                          ? new Intl.DateTimeFormat('pt-AO', { timeZone: 'Africa/Luanda', dateStyle: 'medium', timeStyle: 'short' }).format(pickupDate)
                           : 'A combinar';
-                      return (
-                        <div
-                          key={proposal.id}
-                          className="mp-proposal-card"
-                          style={{
-                            display: 'grid',
-                            gap: 10,
-                            padding: 12,
-                            borderRadius: R.md,
-                            background: T.white,
-                          }}
-                        >
-                          <div
-                            style={{
-                              display: 'flex',
-                              flexWrap: 'wrap',
-                              justifyContent: 'space-between',
-                              gap: 10,
-                            }}
-                          >
-                            <div style={{ minWidth: 0 }}>
-                              <p style={{ margin: 0, color: T.ink, fontSize: 14, fontWeight: 800 }}>
-                                {proposal.driver_display_name} · {proposal.vehicle_display_name}
-                              </p>
-                              <p style={{ margin: '4px 0 0', color: T.mid, fontSize: 13 }}>
-                                Recolha: {pickupLabel} ·{' '}
-                                {proposal.route_distance_km == null
-                                  ? 'Distância por confirmar'
-                                  : `${Number(proposal.route_distance_km).toLocaleString('pt-AO')} km`}
-                              </p>
-                            </div>
-                            <div style={{ textAlign: 'right' }}>
-                              <p
-                                style={{ margin: 0, color: T.g700, fontSize: 16, fontWeight: 900 }}
-                              >
-                                {Number(proposal.price).toLocaleString('pt-AO')} {proposal.currency}
-                              </p>
-                              <p
-                                style={{
-                                  margin: '3px 0 0',
-                                  color: proposal.status === 'rejected' ? T.danger : T.mid,
-                                  fontSize: 12,
-                                  fontWeight: 700,
-                                }}
-                              >
-                                {freightProposalStatusLabel(proposal.status)}
-                              </p>
-                            </div>
-                          </div>
-                          {canAccept && (
-                            <Btn
-                              onClick={() => void acceptFreightProposal(proposal)}
-                              disabled={freightProposalBusyId !== null}
-                              loading={isAccepting}
-                              icon={<CheckCircle2 size={17} aria-hidden="true" />}
-                            >
-                              {isAccepting ? 'A aceitar…' : 'Aceitar proposta do motorista'}
-                            </Btn>
-                          )}
-                        </div>
-                      );
-                    })}
+                        const createdDate = new Date(proposal.created_at);
+                        const createdLabel = !Number.isNaN(createdDate.getTime())
+                          ? new Intl.DateTimeFormat('pt-AO', { timeZone: 'Africa/Luanda', dateStyle: 'medium', timeStyle: 'short' }).format(createdDate)
+                          : 'Data não disponível';
+                        const initials = proposal.driver_display_name.split(/\\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
+                        const selected = ['selected', 'approved'].includes(proposal.status);
+                        return (
+                          <li key={proposal.id} className="mp-proposal-event" style={{ position: 'relative', display: 'grid', gridTemplateColumns: '24px minmax(0,1fr)', gap: 10 }}>
+                            <span aria-hidden="true" style={{ position: 'absolute', left: 11, top: 24, bottom: proposalIndex === purchaseFreightProposals.length - 1 ? 'calc(100% - 24px)' : -16, width: 2, background: 'rgba(8,128,60,.18)' }} />
+                            <span aria-hidden="true" style={{ position: 'relative', zIndex: 1, width: 24, height: 24, borderRadius: '50%', display: 'grid', placeItems: 'center', background: selected ? T.g600 : T.white, border: selected ? 'none' : '2px solid rgba(8,128,60,.28)', color: T.white }}>
+                              {selected ? <Check size={13} strokeWidth={3} /> : <span style={{ width: 6, height: 6, borderRadius: '50%', background: T.g600 }} />}
+                            </span>
+                            <article className="mp-proposal-card" style={{ minWidth: 0, display: 'grid', gap: 12, padding: 14, borderRadius: R.md, background: T.white, border: selected ? '1px solid rgba(8,128,60,.35)' : undefined }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                                  <span aria-hidden="true" style={{ width: 42, height: 42, borderRadius: '50%', flexShrink: 0, display: 'grid', placeItems: 'center', background: T.g50, color: T.g800, fontSize: 13, fontWeight: 900 }}>{initials || 'M'}</span>
+                                  <div style={{ minWidth: 0 }}>
+                                    <p style={{ margin: 0, color: T.ink, fontSize: 14, fontWeight: 800 }}>{proposal.driver_display_name}</p>
+                                    <p style={{ margin: '3px 0 0', color: T.mid, fontSize: 12.5 }}>{proposal.vehicle_display_name}</p>
+                                  </div>
+                                </div>
+                                <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                                  <p style={{ margin: 0, color: T.g700, fontSize: 17, fontWeight: 900 }}>{Number(proposal.price).toLocaleString('pt-AO')} {proposal.currency}</p>
+                                  <p style={{ margin: '4px 0 0', color: proposal.status === 'rejected' ? T.danger : selected ? T.g700 : T.mid, fontSize: 11.5, fontWeight: 800 }}>{freightProposalStatusLabel(proposal.status)}</p>
+                                </div>
+                              </div>
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px 14px', color: T.mid, fontSize: 12.5 }}>
+                                <span><Clock3 size={13} style={{ display: 'inline', verticalAlign: '-2px' }} /> Enviada: {createdLabel}</span>
+                                <span><MapPin size={13} style={{ display: 'inline', verticalAlign: '-2px' }} /> {proposal.route_distance_km == null ? 'Distância por confirmar' : `${Number(proposal.route_distance_km).toLocaleString('pt-AO')} km`}</span>
+                                <span>Recolha: {pickupLabel}</span>
+                                {proposal.route_duration_minutes > 0 && <span>Viagem estimada: {Math.round(proposal.route_duration_minutes)} min</span>}
+                              </div>
+                              {canAccept && (
+                                <Btn onClick={() => void acceptFreightProposal(proposal)} disabled={freightProposalBusyId !== null} loading={isAccepting} icon={<CheckCircle2 size={17} aria-hidden="true" />}>
+                                  {isAccepting ? 'A seleccionar…' : 'Escolher este motorista'}
+                                </Btn>
+                              )}
+                              {proposal.status === 'selected' && (
+                                <Notice icon={Clock3}>Proposta escolhida. A aguardar aprovação do fornecedor para confirmar o transporte.</Notice>
+                              )}
+                              {proposal.status === 'approved' && (
+                                <Notice icon={CheckCircle2} tone="ok">Transporte aprovado. O checkout deverá disponibilizar o pagamento após confirmação das condições.</Notice>
+                              )}
+                            </article>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                    {!canChooseFreightProposal && purchaseFreightProposals.some((item) => item.status === 'pending') && (
+                      <Notice icon={Clock3}>As propostas ficam apenas para consulta nesta fase. A escolha do motorista estará disponível quando a compra reunir as condições necessárias.</Notice>
+                    )}
                   </section>
                 )}
 
