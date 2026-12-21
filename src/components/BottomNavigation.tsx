@@ -271,14 +271,12 @@ const BottomNavigation = () => {
                   aria-current={active ? 'page' : undefined}
                 >
                   {active && (
-                    <span aria-hidden="true" className="absolute top-1 h-1 w-5 rounded-full bg-primary" />
+                    <span aria-hidden="true" className="absolute top-0.5 h-0.5 w-4 rounded-full bg-primary" />
                   )}
                   <span className={`relative flex h-5 w-5 shrink-0 items-center justify-center transition-transform duration-200 ${active ? '-translate-y-0.5' : ''}`}>
                     <User size={18} strokeWidth={active ? 2.5 : 2} aria-hidden="true" />
                   </span>
-                  <span className="line-clamp-2 flex min-h-[1.5rem] w-full items-center justify-center whitespace-normal px-0.5 text-center text-[9px] font-semibold leading-[1.05] tracking-tight sm:text-[10px]">
-                    {String(item.label)}
-                  </span>
+                  <span className="flex w-full min-w-0 items-center justify-center truncate whitespace-nowrap px-0.5 text-center text-[9px] font-semibold leading-none tracking-tight">{String(item.label)}</span>
                 </button>
               );
             })}
