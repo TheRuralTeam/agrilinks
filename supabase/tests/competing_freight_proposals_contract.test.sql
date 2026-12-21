@@ -78,7 +78,7 @@ BEGIN
     RAISE EXCEPTION 'LEGACY_LOAD_LEVEL_FREIGHT_RESPONSE_RPC_STILL_EXISTS';
   END IF;
 
-  IF to_regprocedure('public.submit_freight_quote(uuid,text,numeric,numeric,integer,double precision,double precision,double precision,double precision,uuid,double precision,double precision,double precision,double precision,boolean)') IS NULL
+  IF to_regprocedure('public.submit_freight_quote(uuid,text,numeric,numeric,integer,double precision,double precision,double precision,double precision,uuid,double precision,double precision,double precision,double precision,timestamptz,timestamptz,boolean)') IS NULL
     OR to_regprocedure('public.select_freight_proposal(uuid)') IS NULL
     OR to_regprocedure('public.respond_to_freight_proposal(uuid,boolean)') IS NULL THEN
     RAISE EXCEPTION 'COMPETING_FREIGHT_PROPOSAL_RPC_MISSING';
@@ -137,19 +137,19 @@ BEGIN
     RAISE EXCEPTION 'FREIGHT_PROPOSALS_REALTIME_PUBLICATION_MISSING';
   END IF;
 
-  IF has_function_privilege('anon', 'public.submit_freight_quote(uuid,text,numeric,numeric,integer,double precision,double precision,double precision,double precision,uuid,double precision,double precision,double precision,double precision,boolean)', 'EXECUTE')
+  IF has_function_privilege('anon', 'public.submit_freight_quote(uuid,text,numeric,numeric,integer,double precision,double precision,double precision,double precision,uuid,double precision,double precision,double precision,double precision,timestamptz,timestamptz,boolean)', 'EXECUTE')
     OR has_function_privilege('anon', 'public.select_freight_proposal(uuid)', 'EXECUTE')
     OR has_function_privilege('anon', 'public.respond_to_freight_proposal(uuid,boolean)', 'EXECUTE') THEN
     RAISE EXCEPTION 'ANON_MUST_NOT_EXECUTE_FREIGHT_PROPOSAL_RPCS';
   END IF;
 
-  IF NOT has_function_privilege('authenticated', 'public.submit_freight_quote(uuid,text,numeric,numeric,integer,double precision,double precision,double precision,double precision,uuid,double precision,double precision,double precision,double precision,boolean)', 'EXECUTE')
+  IF NOT has_function_privilege('authenticated', 'public.submit_freight_quote(uuid,text,numeric,numeric,integer,double precision,double precision,double precision,double precision,uuid,double precision,double precision,double precision,double precision,timestamptz,timestamptz,boolean)', 'EXECUTE')
     OR NOT has_function_privilege('authenticated', 'public.select_freight_proposal(uuid)', 'EXECUTE')
     OR NOT has_function_privilege('authenticated', 'public.respond_to_freight_proposal(uuid,boolean)', 'EXECUTE') THEN
     RAISE EXCEPTION 'AUTHENTICATED_FREIGHT_PROPOSAL_RPC_GRANTS_MISSING';
   END IF;
 
-  v_function := 'public.submit_freight_quote(uuid,text,numeric,numeric,integer,double precision,double precision,double precision,double precision,uuid,double precision,double precision,double precision,double precision,boolean)'::regprocedure;
+  v_function := 'public.submit_freight_quote(uuid,text,numeric,numeric,integer,double precision,double precision,double precision,double precision,uuid,double precision,double precision,double precision,double precision,timestamptz,timestamptz,boolean)'::regprocedure;
   SELECT p.proconfig INTO v_config FROM pg_proc p WHERE p.oid = v_function;
   IF NOT (SELECT p.prosecdef FROM pg_proc p WHERE p.oid = v_function)
     OR NOT (coalesce(v_config, ARRAY[]::text[]) @> ARRAY['search_path=""']) THEN
