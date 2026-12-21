@@ -457,7 +457,7 @@ const AppHome = () => {
   ] as const;
 
   return (
-    <div className="min-h-screen" style={{ background: T.canvas, fontFamily: FONT }}>
+    <div className="min-h-screen agrilink-marketplace" style={{ background: T.canvas, fontFamily: FONT }}>
       {(!isOnline || feedError) && (
         <div
           role="status"
@@ -484,7 +484,7 @@ const AppHome = () => {
       </div>
 
       {/* ═══ CABEÇALHO ═══ */}
-      <header style={{ position: 'sticky', top: 0, zIndex: 30, background: T.canvas }}>
+      <header className="market-header" style={{ position: 'sticky', top: 0, zIndex: 30, background: T.canvas }}>
         <div
           className="market-header-inner"
           style={{
@@ -581,8 +581,9 @@ const AppHome = () => {
       </header>
 
       {/* ═══ FILTROS ═══ */}
-      <section aria-label="Filtros do catálogo" style={{ background: T.white, padding: '14px 0' }}>
+      <section className="market-filters" aria-label="Filtros do catálogo" style={{ background: T.white, padding: '14px 0' }}>
         <div
+          className="market-tabs"
           style={{
             maxWidth: 1320,
             margin: '0 auto 12px',
@@ -599,6 +600,8 @@ const AppHome = () => {
               <button
                 key={tab.id}
                 type="button"
+                className="market-tab"
+                data-future={future ? 'true' : undefined}
                 aria-pressed={selected}
                 onClick={() => setPurchaseTab(tab.id)}
                 style={{
@@ -658,6 +661,7 @@ const AppHome = () => {
               <button
                 key={cat.id}
                 type="button"
+                className="market-category"
                 aria-pressed={active}
                 onClick={() => setActiveCategory(cat.id)}
                 style={{
@@ -689,13 +693,14 @@ const AppHome = () => {
       {/* ═══ PRODUTOS ═══ */}
       <main
         id="products-grid"
+        className="market-products"
         style={{
           maxWidth: 1320,
           margin: '0 auto',
           padding: 'clamp(24px, 4vw, 40px) 20px clamp(40px, 6vw, 72px)',
         }}
       >
-        <div style={{ marginBottom: 20 }}>
+        <div className="market-products-heading" style={{ marginBottom: 20 }}>
           <h1
             style={{
               fontSize: 'clamp(20px, 2.5vw, 26px)',
@@ -716,6 +721,7 @@ const AppHome = () => {
         </div>
 
         <div
+          className="market-product-grid"
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 288px), 1fr))',
@@ -739,6 +745,7 @@ const AppHome = () => {
           <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 28 }}>
             <button
               type="button"
+              className="market-load-more"
               onClick={handleLoadMore}
               disabled={loadingMore}
               style={{
@@ -1015,6 +1022,82 @@ const AppHome = () => {
           .market-brand-actions { width:100%; justify-content:space-between; }
           .market-search { width:100%; max-width:none; }
         }
+
+        /* Marketplace: camadas claras, navegação discreta e filtros legíveis. */
+        .agrilink-marketplace .market-header {
+          background: rgba(250,248,243,.88) !important;
+          border-bottom: 1px solid rgba(30,42,36,.07);
+          -webkit-backdrop-filter: saturate(180%) blur(18px);
+          backdrop-filter: saturate(180%) blur(18px);
+        }
+        .agrilink-marketplace .market-header-inner { min-height: 68px !important; }
+        .agrilink-marketplace .market-search {
+          background: rgba(255,255,255,.9) !important;
+          border: 1px solid rgba(30,42,36,.08) !important;
+          border-radius: 16px !important;
+          transition: border-color .18s ease, background .18s ease;
+        }
+        .agrilink-marketplace .market-search:hover {
+          background: #fff !important;
+          border-color: rgba(8,128,60,.22) !important;
+        }
+        .agrilink-marketplace .market-filters {
+          border-top: 1px solid rgba(30,42,36,.035);
+          border-bottom: 1px solid rgba(30,42,36,.07);
+        }
+        .agrilink-marketplace .market-tabs { gap: 12px !important; }
+        .agrilink-marketplace .market-tab {
+          border: 1px solid rgba(30,42,36,.07) !important;
+          border-radius: 18px !important;
+          min-height: 76px !important;
+          transition: background .18s ease, border-color .18s ease, transform .18s ease;
+        }
+        .agrilink-marketplace .market-tab[aria-pressed="true"] {
+          border-color: rgba(8,128,60,.16) !important;
+        }
+        .agrilink-marketplace .market-tab[data-future="true"][aria-pressed="true"] {
+          background: #FDF0DC !important;
+          border-color: rgba(242,160,48,.28) !important;
+          color: #65430E !important;
+        }
+        .agrilink-marketplace .market-category {
+          border: 1px solid rgba(30,42,36,.055) !important;
+          transition: background .18s ease, border-color .18s ease;
+        }
+        .agrilink-marketplace .market-category[aria-pressed="true"] {
+          background: #06582C !important;
+          border-color: #06582C !important;
+        }
+        .agrilink-marketplace .market-products-heading h1 {
+          letter-spacing: -.035em !important;
+          font-weight: 800 !important;
+        }
+        .agrilink-marketplace .market-product-grid { align-items: stretch; }
+        .agrilink-marketplace .market-load-more {
+          border: 1px solid rgba(8,128,60,.12) !important;
+          border-radius: 16px !important;
+          transition: background .18s ease, transform .18s ease;
+        }
+        .agrilink-marketplace .market-load-more:hover:not(:disabled) {
+          background: #EAF3E9 !important;
+          transform: translateY(-1px);
+        }
+        .agrilink-marketplace button:focus-visible {
+          outline: 3px solid rgba(8,128,60,.3) !important;
+          outline-offset: 3px !important;
+        }
+        @media (max-width: 640px) {
+          .agrilink-marketplace .market-header-inner { padding: 10px 14px !important; }
+          .agrilink-marketplace .market-tabs { gap: 8px !important; padding-left: 14px !important; padding-right: 14px !important; }
+          .agrilink-marketplace .market-tab { min-height: 74px !important; padding: 10px 11px !important; }
+          .agrilink-marketplace .market-tab > span:first-child { font-size: 13px !important; }
+          .agrilink-marketplace .market-tab > span:last-child { font-size: 11.5px !important; line-height: 1.3; }
+          .agrilink-marketplace .market-product-grid { grid-template-columns: repeat(2, minmax(0,1fr)) !important; gap: 10px !important; }
+        }
+        @media (max-width: 380px) {
+          .agrilink-marketplace .market-product-grid { grid-template-columns: minmax(0,1fr) !important; }
+        }
+
         @media (prefers-reduced-motion: reduce) {
           * { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; scroll-behavior:auto !important; }
         }
