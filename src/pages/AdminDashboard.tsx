@@ -349,7 +349,7 @@ const NavGroup = ({
     <div className="mb-5">
       <p
         className="mb-1.5 px-3 text-[10.5px] font-extrabold uppercase tracking-[0.14em]"
-        style={{ color: 'rgba(255,255,255,0.45)' }}
+        style={{ color: '#89958C' }}
       >
         {label}
       </p>
@@ -374,15 +374,15 @@ const NavItem = ({
     type="button"
     onClick={onClick}
     aria-current={active ? 'page' : undefined}
-    className="adm-nav relative flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+    className="adm-nav relative flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-semibold transition-[background,color,transform] duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#08803c] active:scale-[0.99]"
     style={{
-      background: active ? 'rgba(255,255,255,0.14)' : 'transparent',
-      color: active ? '#fff' : 'rgba(255,255,255,0.74)',
+      background: active ? 'rgba(8,128,60,0.095)' : 'transparent',
+      color: active ? '#075B30' : '#59665D',
     }}
   >
     {active && (
       <span
-        className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-white"
+        className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-[#08803c]"
         aria-hidden="true"
       />
     )}
@@ -391,7 +391,7 @@ const NavItem = ({
     {typeof badge === 'number' && badge > 0 && (
       <span
         className="flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-extrabold"
-        style={{ background: '#fff', color: T.g900 }}
+        style={{ background: '#E5F2E8', color: '#075B30' }}
       >
         {badge > 99 ? '99+' : badge}
       </span>
@@ -1682,34 +1682,34 @@ const AdminDashboard = () => {
         .adm-tile { transition: transform .2s ease, box-shadow .2s ease; }
         .adm-tile:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(8,128,60,0.10); }
         .adm-side-scroll::-webkit-scrollbar { width: 6px; }
-        .adm-side-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 6px; }
+        .adm-side-scroll::-webkit-scrollbar-thumb { background: rgba(75,105,82,0.20); border-radius: 6px; }
         @media (prefers-reduced-motion: reduce) { .adm-tile { transition: none; } .adm-tile:hover { transform: none; } }
       `}</style>
 
       {/* ═══ SIDEBAR (navegação vertical agrupada) ═════════════════════════ */}
       <aside
         className={`fixed top-0 left-0 z-40 flex h-screen w-64 flex-col transition-transform duration-300 ease-out ${menuOpen ? 'translate-x-0' : '-translate-x-full'} md:translate-x-0`}
-        style={{ background: T.g900 }}
+        style={{ background: 'linear-gradient(180deg, #FAFCFA 0%, #F3F7F3 100%)', borderRight: '1px solid rgba(39,75,49,0.09)', boxShadow: '8px 0 32px rgba(28,55,36,0.035)' }}
       >
         <div
-          className="flex h-16 flex-shrink-0 items-center gap-3 px-5"
-          style={{ borderBottom: '1px solid rgba(255,255,255,0.10)' }}
+          className="flex min-h-[88px] flex-shrink-0 items-center gap-3 px-4 py-4"
+          style={{ borderBottom: '1px solid rgba(39,75,49,0.09)', background: 'linear-gradient(115deg, rgba(255,255,255,0.92), rgba(246,250,246,0.72))' }}
         >
-          <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-white p-1.5">
-            <img src={agrilinkLogo} alt="AgriLink" className="h-full w-full object-contain" />
+          <span className="flex h-[58px] w-[58px] flex-shrink-0 items-center justify-center rounded-[19px] border border-white/90 bg-white p-2 shadow-[0_5px_18px_rgba(25,65,38,0.10),inset_0_1px_0_rgba(255,255,255,0.95)]" style={{ outline: '1px solid rgba(8,128,60,0.07)' }}>
+            <img src={agrilinkLogo} alt="Logótipo oficial AgriLink" className="h-full w-full object-contain" />
           </span>
           <div className="min-w-0">
-            <p className="truncate text-sm font-extrabold leading-tight text-white">AgriLink</p>
-            <p className="text-[11px] leading-tight" style={{ color: 'rgba(255,255,255,0.6)' }}>
+            <p className="truncate text-[17px] font-extrabold leading-tight tracking-[-0.035em]" style={{ color: '#173D27' }}>AgriLink</p>
+            <p className="mt-1 text-[10.5px] font-semibold uppercase tracking-[0.11em]" style={{ color: '#87948A' }}>
               Painel administrativo
             </p>
           </div>
           <button
             aria-label="Fechar menu"
-            className="ml-auto flex-shrink-0 rounded-lg p-1.5 md:hidden hover:bg-white/10"
+            className="ml-auto flex-shrink-0 rounded-xl p-2 text-[#66756A] transition-colors hover:bg-black/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#08803c] md:hidden"
             onClick={() => setMenuOpen(false)}
           >
-            <X className="h-4 w-4 text-white" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
