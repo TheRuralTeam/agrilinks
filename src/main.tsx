@@ -173,47 +173,67 @@ class AppErrorBoundary extends Component<
               line-height: 1.7;
             }
             .agrilink-unavailable__actions {
-              width: min(100%, 340px);
+              width: min(100%, 360px);
               display: grid;
-              gap: 8px;
-              margin-top: 24px;
+              gap: 10px;
+              margin-top: 26px;
             }
             .agrilink-unavailable__actions button {
-              min-height: 44px;
-              border: 1px solid transparent;
+              position: relative;
+              isolation: isolate;
+              min-height: 48px;
+              border: 1px solid rgba(255,255,255,.72);
               border-radius: 999px;
-              padding: 10px 20px;
+              padding: 12px 22px;
               font: inherit;
               font-size: 13px;
               font-weight: 650;
               letter-spacing: -.01em;
               cursor: pointer;
               -webkit-tap-highlight-color: transparent;
-              transition: background 200ms ease, border-color 200ms ease, transform 200ms ease;
+              -webkit-backdrop-filter: saturate(165%) blur(18px);
+              backdrop-filter: saturate(165%) blur(18px);
+              box-shadow: inset 0 1px 0 rgba(255,255,255,.82), 0 5px 16px rgba(31,75,47,.055);
+              transition: background 220ms ease, border-color 220ms ease, box-shadow 220ms ease, transform 220ms cubic-bezier(.2,.75,.25,1);
             }
             .agrilink-unavailable__actions button:focus-visible {
-              outline: 2px solid rgba(8,128,60,.35);
+              outline: 2px solid rgba(8,128,60,.48);
               outline-offset: 3px;
             }
-            .agrilink-unavailable__actions button:active { transform: scale(.985); }
+            .agrilink-unavailable__actions button:active {
+              transform: scale(.985);
+              box-shadow: inset 0 1px 2px rgba(31,75,47,.08), 0 2px 8px rgba(31,75,47,.045);
+            }
             .agrilink-unavailable__primary {
-              color: #17643A;
-              background: rgba(8,128,60,.105);
-              border-color: rgba(8,128,60,.08);
+              color: #145B35;
+              background: linear-gradient(145deg, rgba(255,255,255,.82), rgba(224,244,229,.68));
+              border-color: rgba(8,128,60,.19) !important;
+              box-shadow: inset 0 1px 0 rgba(255,255,255,.94), inset 0 -1px 0 rgba(8,128,60,.045), 0 6px 18px rgba(8,128,60,.09);
             }
             .agrilink-unavailable__primary:hover {
-              background: rgba(8,128,60,.15);
-              border-color: rgba(8,128,60,.14);
+              background: linear-gradient(145deg, rgba(255,255,255,.94), rgba(214,240,221,.82));
+              border-color: rgba(8,128,60,.28) !important;
+              box-shadow: inset 0 1px 0 rgba(255,255,255,.98), 0 8px 22px rgba(8,128,60,.13);
             }
             .agrilink-unavailable__secondary {
-              color: #718078;
-              background: transparent;
-              border-color: rgba(72,105,82,.12);
+              color: #52685A;
+              background: rgba(255,255,255,.46);
+              border-color: rgba(255,255,255,.76);
+              box-shadow: inset 0 1px 0 rgba(255,255,255,.78), 0 3px 12px rgba(31,75,47,.035);
             }
             .agrilink-unavailable__secondary:hover {
-              color: #42634D;
-              background: rgba(255,255,255,.48);
-              border-color: rgba(72,105,82,.18);
+              color: #315B40;
+              background: rgba(255,255,255,.68);
+              border-color: rgba(255,255,255,.92);
+              box-shadow: inset 0 1px 0 rgba(255,255,255,.94), 0 5px 16px rgba(31,75,47,.065);
+            }
+            @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+              .agrilink-unavailable__actions button { background-color: #F4F8F3; }
+              .agrilink-unavailable__primary { background-color: #E6F2E8; }
+            }
+            @media (max-width: 420px) {
+              .agrilink-unavailable__actions { width: min(100%, 340px); }
+              .agrilink-unavailable__actions button { min-height: 48px; }
             }
             .agrilink-unavailable__footnote {
               max-width: 330px;
