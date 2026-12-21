@@ -48,7 +48,7 @@ export async function selectFreightProposal(proposalId: string): Promise<void> {
     supabase.rpc('select_freight_proposal' as never, { p_proposal_id: proposalId } as never) as never,
     'FREIGHT_PROPOSAL_SELECTION_NOT_CONFIRMED'
   );
-  if (!Array.isArray(rows) || rows.length !== 1 || rows[0]?.status !== 'selected') {
+  if (!Array.isArray(rows) || rows.length !== 1 || rows[0]?.status !== 'approved') {
     throw new Error('FREIGHT_PROPOSAL_SELECTION_NOT_CONFIRMED');
   }
 }
