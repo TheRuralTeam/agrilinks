@@ -196,7 +196,7 @@ const BottomNavigation = () => {
       <div className="h-[calc(6.25rem+env(safe-area-inset-bottom))]" aria-hidden="true" />
 
       <nav
-        className="fixed bottom-[max(0.7rem,env(safe-area-inset-bottom))] left-1/2 z-50 w-[min(680px,calc(100%-1.25rem))] -translate-x-1/2 rounded-[26px] border border-white/70 bg-[linear-gradient(180deg,rgba(255,255,255,0.88),rgba(250,248,243,0.96))] px-2 pb-2 pt-2 shadow-[0_12px_38px_rgba(18,55,34,0.16),0_2px_8px_rgba(18,55,34,0.06)] backdrop-blur-2xl supports-[backdrop-filter]:bg-[rgba(250,248,243,0.82)] sm:px-3"
+        className="fixed bottom-[max(0.7rem,env(safe-area-inset-bottom))] left-1/2 z-50 w-[min(760px,calc(100%-1.25rem))] -translate-x-1/2 rounded-[26px] border border-white/70 bg-[linear-gradient(180deg,rgba(255,255,255,0.88),rgba(250,248,243,0.96))] px-2 pb-2 pt-2 shadow-[0_12px_38px_rgba(18,55,34,0.16),0_2px_8px_rgba(18,55,34,0.06)] backdrop-blur-2xl supports-[backdrop-filter]:bg-[rgba(250,248,243,0.82)] sm:px-3"
         aria-label="Navegação principal"
         translate="no"
       >
@@ -232,7 +232,10 @@ const BottomNavigation = () => {
                   }`}
                   aria-current={active ? 'page' : undefined}
                 >
-                  <div className="relative flex h-5 w-5 shrink-0 items-center justify-center">
+                  {active && (
+                    <span aria-hidden="true" className="absolute top-1 h-1 w-5 rounded-full bg-primary" />
+                  )}
+                  <div className={`relative flex h-5 w-5 shrink-0 items-center justify-center transition-transform duration-200 ${active ? '-translate-y-0.5' : ''}`}>
                     <item.icon
                       size={isAction ? 19 : 20}
                       strokeWidth={active ? 2.5 : 2}
@@ -267,7 +270,10 @@ const BottomNavigation = () => {
                   }`}
                   aria-current={active ? 'page' : undefined}
                 >
-                  <span className="relative flex h-5 w-5 shrink-0 items-center justify-center">
+                  {active && (
+                    <span aria-hidden="true" className="absolute top-1 h-1 w-5 rounded-full bg-primary" />
+                  )}
+                  <span className={`relative flex h-5 w-5 shrink-0 items-center justify-center transition-transform duration-200 ${active ? '-translate-y-0.5' : ''}`}>
                     <User size={20} strokeWidth={active ? 2.5 : 2} aria-hidden="true" />
                   </span>
                   <span className="line-clamp-2 flex min-h-[1.5rem] w-full items-center justify-center whitespace-normal px-0.5 text-center text-[9px] font-semibold leading-[1.05] tracking-tight sm:text-[10px]">
