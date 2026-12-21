@@ -749,7 +749,64 @@ export default function MyPurchases() {
   if (loading) return <main role="status" className="min-h-screen p-6 text-sm text-muted-foreground" style={{ background: T.canvas, fontFamily: FONT }}>A carregar as tuas compras…</main>
 
   return (
-    <main className="min-h-screen space-y-6 px-3 py-5 sm:px-5 sm:py-7 lg:px-8 lg:py-8" style={{ background: T.canvas, fontFamily: FONT }}>
+    <main className="agrilink-purchases min-h-screen space-y-6 px-3 py-5 sm:px-5 sm:py-7 lg:px-8 lg:py-8" style={{ background: T.canvas, fontFamily: FONT }}>
+      <style>{`
+        .agrilink-purchases { background: #f6f8f5 !important; color: #1e2a24; }
+        .agrilink-purchases > div { max-width: 1200px; }
+        .agrilink-purchases > div > header {
+          border: 1px solid #e6ece5 !important; border-radius: 24px !important;
+          background: rgba(255,255,255,.94) !important;
+          box-shadow: 0 12px 36px rgba(30,42,36,.045) !important;
+          padding: clamp(18px, 3vw, 30px) !important;
+        }
+        .agrilink-purchases h1 { letter-spacing: -.035em; color: #18251d !important; }
+        .agrilink-purchases [class*="sm:grid-cols-3"] > div {
+          border: 1px solid #e7ece6 !important; border-radius: 20px !important;
+          background: #fff !important; box-shadow: 0 5px 18px rgba(30,42,36,.035) !important;
+        }
+        .agrilink-purchases [role="tablist"] {
+          gap: 6px; padding: 6px; border: 1px solid #e5ebe4;
+          border-radius: 18px; background: #eef2ed;
+        }
+        .agrilink-purchases [role="tab"] { min-height: 50px; border-radius: 13px; }
+        .agrilink-purchases [role="tab"][aria-selected="true"] {
+          color: #fff !important; background: #08803c !important;
+          box-shadow: 0 4px 12px rgba(8,128,60,.16) !important;
+        }
+        .agrilink-purchases [role="tab"][aria-selected="true"] span { color: inherit !important; }
+        .agrilink-purchases [class*="border-l-4"] {
+          border-radius: 20px !important; box-shadow: 0 6px 22px rgba(30,42,36,.045);
+          transition: box-shadow 180ms ease, transform 180ms ease;
+        }
+        .agrilink-purchases [class*="border-l-4"]:hover {
+          box-shadow: 0 12px 28px rgba(30,42,36,.075); transform: translateY(-1px);
+        }
+        .agrilink-purchases [aria-label="Progresso da compra"] {
+          border-color: #e6ece5 !important; border-radius: 20px !important;
+          background: #f8faf7 !important;
+        }
+        .agrilink-purchases [aria-label="Progresso da compra"] [aria-live="polite"] {
+          border-color: #e8ede7 !important; background: #fff !important; color: #515a53 !important;
+        }
+        .agrilink-purchases button { -webkit-tap-highlight-color: transparent; }
+        .agrilink-purchases-dialog {
+          border: 1px solid #e6ece5 !important; border-radius: 24px !important;
+          box-shadow: 0 24px 80px rgba(22,38,27,.18) !important;
+        }
+        @media (max-width: 639px) {
+          .agrilink-purchases { padding-left: 12px !important; padding-right: 12px !important; }
+          .agrilink-purchases > div { gap: 18px; }
+          .agrilink-purchases > div > header { border-radius: 20px !important; }
+          .agrilink-purchases [role="tablist"] { grid-template-columns: repeat(2,minmax(0,1fr)); }
+          .agrilink-purchases [role="tab"] { min-height: 48px; padding: 7px 8px; font-size: 12px; }
+          .agrilink-purchases [class*="border-l-4"] { border-radius: 17px !important; }
+          .agrilink-purchases-dialog { width: calc(100vw - 16px) !important; max-height: 94dvh !important; border-radius: 20px !important; padding: 18px !important; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .agrilink-purchases [class*="border-l-4"] { transition: none; }
+          .agrilink-purchases [class*="border-l-4"]:hover { transform: none; }
+        }
+      `}</style>
       <div className="mx-auto w-full max-w-6xl space-y-6 lg:space-y-7">
       <header className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-[#E1E9E1] bg-white p-4 shadow-[0_2px_12px_rgba(30,42,36,0.04)] sm:p-6">
         <div>
@@ -844,7 +901,7 @@ export default function MyPurchases() {
                   </div>
                 </CardHeader>
               </Card>
-              <DialogContent className="max-h-[92vh] w-[calc(100vw-1.5rem)] max-w-2xl overflow-y-auto overscroll-contain p-4 sm:p-6">
+              <DialogContent className="agrilink-purchases-dialog max-h-[92vh] w-[calc(100vw-1.5rem)] max-w-2xl overflow-y-auto overscroll-contain p-4 sm:p-6">
                 <DialogHeader className="pr-8 text-left">
                   <DialogTitle className="break-words">{purchase.product_name}</DialogTitle>
                   <DialogDescription>AgriLink · Finalização da compra</DialogDescription>
