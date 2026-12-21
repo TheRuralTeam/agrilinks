@@ -83,7 +83,7 @@ const ProtectedRoute = ({
   const location = useLocation();
 
   if (loading) {
-    return null;
+    return <Loader />;
   }
 
   if (!user) {
@@ -160,7 +160,7 @@ const OpenRoute = ({
   const { user, userProfile, loading } = useAuth();
 
   if (loading) {
-    return null;
+    return <Loader />;
   }
 
   if (user) {

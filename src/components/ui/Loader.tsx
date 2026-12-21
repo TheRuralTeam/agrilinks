@@ -6,126 +6,101 @@ interface LoaderProps {
   className?: string
 }
 
+/**
+ * Loader web alinhado ao ProcessingScreen do mobileagri:
+ * aro quadrado, pista cinza, arco verde rotativo e logótipo central.
+ */
 const Loader = ({ compact = false, label = '', className = '' }: LoaderProps) => {
-  const accessibleLabel = label || 'A preparar a AgriLink'
+  const accessibleLabel = label || 'A carregar a página'
 
   return (
     <div
       className={`agrilink-loader-shell ${compact ? 'is-compact' : ''} ${className}`.trim()}
-      role="status"
+      role="progressbar"
       aria-live="polite"
       aria-label={accessibleLabel}
+      aria-busy="true"
     >
-      <div className="agrilink-loader-content">
-        <div className="agrilink-loader-mark">
-          <span className="agrilink-loader-orbit" aria-hidden="true" />
-          <img src={agrilinkLogo} alt="AgriLink" className="agrilink-loading-logo" />
-        </div>
-        {!compact && (
-          <>
-            <p className="agrilink-loader-name">AgriLink</p>
-            <p className="agrilink-loader-label">{accessibleLabel}</p>
-            <span className="agrilink-loader-dots" aria-hidden="true">
-              <i />
-              <i />
-              <i />
-            </span>
-          </>
-        )}
+      <div className="agrilink-loader-ring" aria-hidden="true">
+        <span className="agrilink-loader-track" />
+        <span className="agrilink-loader-arc" />
+        <img src={agrilinkLogo} alt="" className="agrilink-loading-logo" />
       </div>
       <style>{`
         .agrilink-loader-shell {
-          min-height: 100svh;
           width: 100%;
+          min-height: 100svh;
           display: grid;
           place-items: center;
           padding: 24px;
-          background: #FAF8F3;
-          color: #1E2A24;
+          background: #FFFFFF;
+          box-sizing: border-box;
         }
-        .agrilink-loader-shell.is-compact {
-          min-height: 0;
-          width: auto;
-          padding: 12px;
-          background: transparent;
-        }
-        .agrilink-loader-content {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          gap: 8px;
-        }
-        .agrilink-loader-mark {
-          width: 88px;
-          height: 88px;
+        .agrilink-loader-ring {
           position: relative;
+          width: 230px;
+          height: 230px;
           display: grid;
           place-items: center;
-          border-radius: 26px;
-          background: rgba(255,255,255,.82);
-          box-shadow: 0 12px 34px rgba(6,88,44,.09), inset 0 0 0 1px rgba(8,128,60,.08);
+          flex: 0 0 auto;
         }
-        .agrilink-loader-orbit {
+        .agrilink-loader-track,
+        .agrilink-loader-arc {
           position: absolute;
-          inset: -7px;
-          border: 2px solid rgba(8,128,60,.13);
-          border-top-color: #08803C;
-          border-right-color: #6CC24A;
-          border-radius: 30px;
-          animation: agrilink-loader-turn 1.8s cubic-bezier(.55,.15,.35,.85) infinite;
+          inset: 0;
+          border: 2px solid transparent;
+          border-radius: 75px;
+          box-sizing: border-box;
+        }
+        .agrilink-loader-track {
+          border-color: #E8ECE6;
+        }
+        .agrilink-loader-arc {
+          border-top-color: #218B4A;
+          animation: agrilink-processing-turn 1s linear infinite;
         }
         .agrilink-loading-logo {
-          width: 58px;
-          height: 58px;
           position: relative;
           z-index: 1;
-          object-fit: contain;
-          animation: agrilink-loader-breathe 2.4s ease-in-out infinite;
-        }
-        .agrilink-loader-name {
-          margin: 12px 0 0;
-          font-size: 17px;
-          line-height: 1.2;
-          font-weight: 800;
-          letter-spacing: -.035em;
-          color: #06582C;
-        }
-        .agrilink-loader-label {
-          margin: 0;
-          color: #515A53;
-          font-size: 13px;
-          line-height: 1.5;
-          font-weight: 500;
-          text-align: center;
-        }
-        .agrilink-loader-dots {
-          display: flex;
-          gap: 5px;
-          margin-top: 8px;
-        }
-        .agrilink-loader-dots i {
           display: block;
-          width: 5px;
-          height: 5px;
-          border-radius: 50%;
-          background: #08803C;
-          animation: agrilink-loader-dot 1.1s ease-in-out infinite;
+          width: 200px;
+          height: 142px;
+          object-fit: contain;
         }
-        .agrilink-loader-dots i:nth-child(2) { animation-delay: .14s; }
-        .agrilink-loader-dots i:nth-child(3) { animation-delay: .28s; }
-        @keyframes agrilink-loader-turn { to { transform: rotate(360deg); } }
-        @keyframes agrilink-loader-breathe {
-          0%, 100% { transform: translateY(0) scale(1); }
-          50% { transform: translateY(-2px) scale(1.035); }
+        .agrilink-loader-shell.is-compact {
+          width: auto;
+          min-height: 0;
+          padding: 0;
+          background: transparent;
         }
-        @keyframes agrilink-loader-dot {
-          0%, 80%, 100% { opacity: .35; transform: translateY(0); }
-          40% { opacity: 1; transform: translateY(-3px); }
+        .agrilink-loader-shell.is-compact .agrilink-loader-ring {
+          width: 36px;
+          height: 36px;
+        }
+        .agrilink-loader-shell.is-compact .agrilink-loader-track,
+        .agrilink-loader-shell.is-compact .agrilink-loader-arc {
+          border-width: 1.5px;
+          border-radius: 12px;
+        }
+        .agrilink-loader-shell.is-compact .agrilink-loading-logo {
+          width: 29px;
+          height: 22px;
+        }
+        @keyframes agrilink-processing-turn {
+          to { transform: rotate(360deg); }
+        }
+        @media (max-width: 360px) {
+          .agrilink-loader-ring {
+            width: 200px;
+            height: 200px;
+          }
+          .agrilink-loader-ring:not(.is-compact) .agrilink-loading-logo {
+            width: 174px;
+            height: 124px;
+          }
         }
         @media (prefers-reduced-motion: reduce) {
-          .agrilink-loader-orbit, .agrilink-loading-logo, .agrilink-loader-dots i {
-            animation: none !important;
-          }
+          .agrilink-loader-arc { animation-duration: 3s; }
         }
       `}</style>
     </div>
