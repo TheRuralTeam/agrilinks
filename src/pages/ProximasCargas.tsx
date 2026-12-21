@@ -1207,14 +1207,24 @@ export default function ProximasCargas() {
 
   useEffect(() => {
     void fetchLoads();
-    const channelName = `driver-freight-loads:${user?.id ?? 'anonymous'}:${Math.random().toString(36).slice(2)}`;
-    const channel = supabase
-      .channel(channelName)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_loads' }, () => {
+    if (!user?.id) return;
+
+    let refreshTimer: number | undefined;
+    const refresh = () => {
+      if (document.visibilityState === 'hidden') return;
+      window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => {
         void fetchLoads(true);
-      })
+      }, 400);
+    };
+    const channel = supabase
+      .channel(`driver-freight-loads:${user.id}:${Math.random().toString(36).slice(2)}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_loads' }, refresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'freight_load_proposals', filter: `driver_id=eq.${user.id}` }, refresh)
       .subscribe();
+
     return () => {
+      window.clearTimeout(refreshTimer);
       void supabase.removeChannel(channel);
     };
   }, [fetchLoads, user?.id]);
