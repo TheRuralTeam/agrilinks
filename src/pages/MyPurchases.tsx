@@ -1651,7 +1651,7 @@ export default function MyPurchases() {
                                   <Btn variant="soft" onClick={() => void rejectFreightProposal(proposal)} disabled={freightProposalBusyId !== null} loading={isRejecting} icon={<X size={17} aria-hidden="true" />}>
                                     {isRejecting ? 'A recusar…' : 'Recusar proposta'}
                                   </Btn>
-                                  <Btn onClick={() => void acceptFreightProposal(proposal)} disabled={freightProposalBusyId !== null} loading={isAccepting} icon={<CheckCircle2 size={17} aria-hidden="true' /> }>
+                                  <Btn onClick={() => void acceptFreightProposal(proposal)} disabled={freightProposalBusyId !== null} loading={isAccepting} icon={<CheckCircle2 size={17} aria-hidden="true" />}>
                                     {isAccepting ? 'A seleccionar…' : 'Escolher este motorista'}
                                   </Btn>
                                 </div>
