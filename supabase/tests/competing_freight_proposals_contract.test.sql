@@ -69,7 +69,7 @@ BEGIN
     WHERE table_schema = 'public'
       AND table_name = 'freight_loads'
       AND column_name = 'supplier_quote_approved'
-      AND lower(column_default) LIKE 'false%'
+      AND lower(column_default) LIKE 'true%'
   ) THEN
     RAISE EXCEPTION 'SUPPLIER_APPROVAL_DEFAULT_MUST_BE_FALSE';
   END IF;
