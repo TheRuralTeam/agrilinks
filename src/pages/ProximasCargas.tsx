@@ -993,6 +993,7 @@ const loadStatusLabel: Record<string, string> = {
   accepted: 'Motorista atribuído',
   at_pickup: 'No local de recolha',
   in_transit: 'Em trânsito',
+  delivered: 'Entregue',
 };
 
 const isVehicleEligible = (vehicle: DriverVehicle, load: FreightLoad, today: string) =>
@@ -1147,8 +1148,8 @@ export default function ProximasCargas() {
       setError(null);
       try {
         const [availableResult, mineResult, vehicleResult] = await Promise.all([
-          supabase
-            .from('driver_freight_loads')
+          (supabase as any)
+            .from('driver_available_freight_loads')
             .select(loadFields)
             .is('driver_id', null)
             .in('status', ['available', 'open', 'agendado'])
@@ -1158,7 +1159,7 @@ export default function ProximasCargas() {
             .from('driver_freight_loads')
             .select(loadFields)
             .eq('driver_id', user.id)
-            .in('status', ['accepted', 'at_pickup', 'in_transit'])
+            .in('status', ['accepted', 'at_pickup', 'in_transit', 'delivered'])
             .order('pickup_window_start', { ascending: true, nullsFirst: false })
             .limit(100),
           supabase
@@ -1292,6 +1293,7 @@ export default function ProximasCargas() {
 
   const renderLoad = (load: FreightLoad) => {
     const isAvailable = tab === 'available';
+    const isDelivered = load.status === 'delivered';
     const pickup = load.pickup_window_start || load.pickup_date;
     return (
       <article
@@ -1343,7 +1345,11 @@ export default function ProximasCargas() {
                 {load.product_name}
               </h2>
               <p style={{ margin: '3px 0 0', fontSize: 12.5, color: T.mid }}>
-                {loadStatusLabel[load.status] || 'Carga disponível'}
+                {isDelivered
+                  ? load.buyer_receipt_confirmed_at
+                    ? 'Entrega concluída e recebida'
+                    : 'Entrega comunicada · a aguardar comprador'
+                  : loadStatusLabel[load.status] || 'Carga disponível'}
               </p>
             </div>
           </div>
@@ -1376,6 +1382,24 @@ export default function ProximasCargas() {
           >
             Aceitar carga <ArrowRight aria-hidden="true" />
           </Button>
+        ) : isDelivered ? (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: 8,
+              color: T.g600,
+              fontSize: 13,
+              fontWeight: 700,
+            }}
+          >
+            <CheckCircle2 size={17} aria-hidden="true" />
+            <span>
+              {load.buyer_receipt_confirmed_at
+                ? 'Entrega concluída. O comprador confirmou a recepção.'
+                : 'Entrega comunicada. A carga aguarda a confirmação de recepção do comprador.'}
+            </span>
+          </div>
         ) : (
           <div style={{ display: 'grid', gap: 12, minWidth: 0 }}>
             <div
