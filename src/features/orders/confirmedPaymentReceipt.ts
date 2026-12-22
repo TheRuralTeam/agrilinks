@@ -8,6 +8,7 @@ export interface ConfirmedPaymentReceipt {
   generated_at: string
   payment_intent_id: string
   pre_order_id: string
+  buyer_name: string
   amount: number
   currency: string
   transfer_reference: string
@@ -73,6 +74,7 @@ export async function downloadConfirmedPaymentReceipt(preOrderId: string) {
   }
 
   addLine('Estado', 'Crédito recebido e conciliado pela AgriLink')
+  addLine('Comprador', receipt.buyer_name)
   addLine('Montante recebido', money(Number(receipt.amount), receipt.currency))
   addLine('Beneficiário autorizado', receipt.recipient.name)
   addLine('Banco de destino', receipt.recipient.bank_name ?? '—')
