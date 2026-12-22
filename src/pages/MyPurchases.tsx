@@ -1990,9 +1990,22 @@ export default function MyPurchases() {
                 {purchase.payment_status === 'paid' &&
                   receipt &&
                   (receipt.buyer_receipt_confirmed_at ? (
-                    <Notice icon={CheckCircle2} tone="ok">
-                      Recepção confirmada. A entrega está concluída.
-                    </Notice>
+                    <div style={{ display: 'grid', gap: 10 }}>
+                      <Notice icon={CheckCircle2} tone="ok">
+                        Recepção confirmada. A entrega está concluída.
+                      </Notice>
+                      {receipt.evidence_submitted && (
+                        <Btn
+                          variant="soft"
+                          onClick={() => void downloadDeliveryEvidence(receipt.id, purchase.id)}
+                          disabled={busyId === purchase.id}
+                          loading={busyId === purchase.id}
+                          icon={<FileText size={17} aria-hidden="true" />}
+                        >
+                          {busyId === purchase.id ? 'A gerar PDF…' : 'Descarregar prova de entrega em PDF'}
+                        </Btn>
+                      )}
+                    </div>
                   ) : receiptReady ? (
                     <Reveal>
                       <div style={{ display: 'grid', gap: 10 }}>
