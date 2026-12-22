@@ -29,8 +29,10 @@ BEGIN
 END;
 $guard$;
 
-CREATE OR REPLACE FUNCTION public.select_freight_proposal(p_proposal_id uuid)
-RETURNS TABLE(id uuid, freight_load_id uuid, status text)
+DROP FUNCTION public.select_freight_proposal(uuid);
+
+CREATE FUNCTION public.select_freight_proposal(p_proposal_id uuid)
+RETURNS TABLE(id uuid, status text)
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
@@ -170,7 +172,7 @@ BEGIN
         'freight_load_id', v_load.id, 'freight_proposal_id', v_proposal.id,
         'path', '/perfil?tab=orders'));
 
-  RETURN QUERY SELECT v_proposal.id, v_load.id, v_proposal.status;
+  RETURN QUERY SELECT v_proposal.id, v_proposal.status;
 END;
 $function$;
 
