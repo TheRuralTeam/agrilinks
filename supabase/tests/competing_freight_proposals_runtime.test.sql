@@ -301,7 +301,7 @@ BEGIN
   SELECT * INTO v_result FROM public.submit_freight_quote(
     v_load, 'manual', 11900, 12, 30,
     -8.8383::double precision, 13.2344::double precision, -8.9150::double precision, 13.1900::double precision,
-    v_vehicle_two, -8.8383::double precision, 13.2344::double precision, -8.9150::double precision, 13.1900::double precision, now() + interval '1 day', now() + interval '1 day 2 hours', true
+    v_vehicle_one, -8.8383::double precision, 13.2344::double precision, -8.9150::double precision, 13.1900::double precision, now() + interval '1 day', now() + interval '1 day 2 hours', true
   );
   v_proposal_three := v_result.id;
 
@@ -357,8 +357,8 @@ SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000102
 SET LOCAL ROLE authenticated;
 DO $supplier_rls$
 BEGIN
-  IF (SELECT count(*) FROM public.get_my_freight_proposals()) <> 3 THEN
-    RAISE EXCEPTION 'SUPPLIER_RLS_MUST_RETURN_DECIDED_AND_RESPONDED_HISTORY';
+  IF (SELECT count(*) FROM public.get_my_freight_proposals()) <> 1 THEN
+    RAISE EXCEPTION 'SUPPLIER_RLS_MUST_RETURN_THE_CURRENT_APPROVED_ASSIGNMENT';
   END IF;
 END;
 $supplier_rls$;
