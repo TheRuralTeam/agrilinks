@@ -181,11 +181,11 @@ BEGIN
     RAISE EXCEPTION 'SUPPLIER_RESPONSE_SECURITY_CONTEXT_INVALID';
   END IF;
   v_respond := lower(regexp_replace(pg_get_functiondef(v_function), '[[:space:]]+', ' ', 'g'));
-  IF position('only the supplier' IN v_respond) = 0
-    OR position('status is distinct from ''selected''' IN v_respond) = 0
-    OR position('set driver_id = v_proposal.driver_id' IN v_respond) = 0
-    OR position('status = ''accepted''' IN v_respond) = 0 THEN
-    RAISE EXCEPTION 'SUPPLIER_APPROVAL_MUST_BE_REQUIRED_BEFORE_ASSIGNMENT';
+  IF position('only the linked supplier' IN v_respond) = 0
+    OR position('supplier_cannot_veto_buyer_selected_driver' IN v_respond) = 0
+    OR position('status is distinct from ''approved''' IN v_respond) = 0
+    OR position('set driver_id = v_proposal.driver_id' IN v_respond) > 0 THEN
+    RAISE EXCEPTION 'SUPPLIER_RESPONSE_MUST_NOT_VETO_OR_ASSIGN_BUYER_SELECTED_DRIVER';
   END IF;
 
   v_function := 'private.enforce_approved_driver_freight_assignment()'::regprocedure;
@@ -203,12 +203,31 @@ BEGIN
     OR position('approved_proposal.selected_at is not null' IN v_guard) = 0
     OR position('approved_proposal.supplier_responded_at is not null' IN v_guard) = 0
     OR position('new.buyer_quote_approved is distinct from true' IN v_guard) = 0
-    OR position('new.supplier_quote_approved is distinct from true' IN v_guard) = 0
+    OR position('new.supplier_quote_approved is distinct from true' IN v_guard) > 0
+    OR position('approved_proposal.supplier_responded_at is not null' IN v_guard) > 0
+    OR position('new.buyer_quote_approved is distinct from true' IN v_guard) = 0
     OR position('new.driver_quote_status is distinct from ''approved''' IN v_guard) = 0
     OR position('new.created_by = new.driver_id' IN v_guard) = 0
     OR position('to_regclass(''public.freight_load_proposals'') is null' IN v_guard) = 0
-    OR position('execute $proposal_check$' IN v_guard) = 0 THEN
-    RAISE EXCEPTION 'FINAL_ASSIGNMENT_GUARD_MUST_REMAIN_FAIL_CLOSED_AND_REQUIRE_BOTH_COMMERCIAL_APPROVALS';
+    OR position('execute $proposal_check
+  END IF;
+
+  SELECT count(*) INTO v_trigger_count
+  FROM pg_trigger
+  WHERE tgrelid = 'public.freight_loads'::regclass
+    AND tgname IN (
+      'trg_enforce_approved_driver_freight_assignment',
+      'trg_enforce_approved_driver_freight_assignment_update'
+    )
+    AND NOT tgisinternal;
+
+  IF v_trigger_count <> 2 THEN
+    RAISE EXCEPTION 'APPROVED_DRIVER_ASSIGNMENT_INSERT_AND_UPDATE_GUARDS_MUST_BOTH_EXIST';
+  END IF;
+END;
+$contract$;
+ IN v_guard) = 0 THEN
+    RAISE EXCEPTION 'FINAL_ASSIGNMENT_GUARD_MUST_REQUIRE_BUYER_SELECTION_AND_DRIVER_APPROVAL_WITHOUT_SUPPLIER_VETO';
   END IF;
 
   SELECT count(*) INTO v_trigger_count
