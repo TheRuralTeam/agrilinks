@@ -169,7 +169,7 @@ BEGIN
   END IF;
   v_select := lower(pg_get_functiondef(v_function));
   IF position('only the buyer' IN v_select) = 0
-    OR position('status = ''selected''' IN v_select) = 0
+    OR position('status is distinct from ''pending''' IN v_select) = 0
     OR position('for update of fl' IN v_select) = 0 THEN
     RAISE EXCEPTION 'BUYER_SELECTION_MUST_BE_AUTHORIZED_AND_SERIALIZED';
   END IF;
