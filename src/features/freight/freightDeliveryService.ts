@@ -5,8 +5,8 @@ export interface FreightDeliveryEvidenceInput {
   recipientName: string
   photoPath: string
   signaturePath: string
-  latitude: number
-  longitude: number
+  latitude: number | null
+  longitude: number | null
   accuracyMeters: number | null
 }
 
@@ -29,12 +29,9 @@ export async function submitFreightDeliveryEvidence(input: FreightDeliveryEviden
   }
 
   if (
-    !Number.isFinite(input.latitude) ||
-    input.latitude < -90 ||
-    input.latitude > 90 ||
-    !Number.isFinite(input.longitude) ||
-    input.longitude < -180 ||
-    input.longitude > 180
+    (input.latitude == null) !== (input.longitude == null) ||
+    (input.latitude != null && (!Number.isFinite(input.latitude) || input.latitude < -90 || input.latitude > 90)) ||
+    (input.longitude != null && (!Number.isFinite(input.longitude) || input.longitude < -180 || input.longitude > 180))
   ) {
     throw new Error('DELIVERY_GPS_COORDINATES_INVALID')
   }
