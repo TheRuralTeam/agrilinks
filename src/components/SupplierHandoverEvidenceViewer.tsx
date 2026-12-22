@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, FileImage, Loader2, RefreshCw } from 'lucide-react';
 import { supabase } from '../integrations/supabase/client';
+import { downloadFreightEvidenceReceipt } from '../features/freight/freightEvidenceReceipt';
+import { toast } from 'sonner';
 
 type Evidence = {
   recipient_name: string;
@@ -24,6 +26,7 @@ export default function SupplierHandoverEvidenceViewer({
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [signatureUrl, setSignatureUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadEvidence = useCallback(async () => {
@@ -81,6 +84,24 @@ export default function SupplierHandoverEvidenceViewer({
             {signatureUrl && <figure className="space-y-1"><img src={signatureUrl} alt="Assinatura do fornecedor" className="max-h-56 w-full rounded-lg border bg-white object-contain" /><figcaption className="text-xs text-muted-foreground">Assinatura do fornecedor</figcaption></figure>}
           </div>
           <p className="text-[11px] text-muted-foreground">Registada em {new Date(evidence.created_at).toLocaleString('pt-AO')}. Confirma a recepção apenas depois de verificares a mercadoria e a documentação.</p>
+          <button
+            type="button"
+            disabled={downloadingPdf}
+            onClick={async () => {
+              setDownloadingPdf(true);
+              try {
+                await downloadFreightEvidenceReceipt(freightLoadId, 'handover');
+              } catch (cause) {
+                toast.error(cause instanceof Error ? cause.message : 'Não foi possível gerar a nota de entrega em PDF.');
+              } finally {
+                setDownloadingPdf(false);
+              }
+            }}
+            className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border bg-background px-4 text-sm font-semibold disabled:opacity-60"
+          >
+            {downloadingPdf ? <Loader2 size={16} className="animate-spin" /> : <FileImage size={16} />}
+            {downloadingPdf ? 'A gerar PDF…' : 'Descarregar nota de entrega em PDF'}
+          </button>
           <button type="button" onClick={onConfirm} disabled={confirming} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white disabled:opacity-60">
             {confirming ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
             {confirming ? 'A confirmar recepção…' : 'Confirmar recepção e iniciar transporte'}
