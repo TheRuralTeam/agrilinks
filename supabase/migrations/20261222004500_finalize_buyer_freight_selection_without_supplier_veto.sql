@@ -2,6 +2,9 @@
 -- Supplier acceptance of the pre-order already authorizes fulfilment; no second
 -- supplier veto is allowed after the buyer selects a driver's offer.
 
+ALTER TABLE public.freight_loads
+  ALTER COLUMN supplier_quote_approved SET DEFAULT TRUE;
+
 DO $guard$
 DECLARE
   v_definition text;
