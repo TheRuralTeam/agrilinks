@@ -1319,7 +1319,7 @@ export default function ProximasCargas() {
     const isDelivered = load.status === 'delivered';
     const activeProposal = driverProposals.find(
       (proposal) => proposal.freight_load_id === load.id && proposal.driver_id === user?.id
-        && ['pending', 'selected'].includes(proposal.status)
+        && ['pending', 'selected', 'approved', 'legacy_assigned'].includes(proposal.status)
     );
     const pickup = load.pickup_window_start || load.pickup_date;
     return (
@@ -1403,8 +1403,8 @@ export default function ProximasCargas() {
         {isAvailable ? (
           activeProposal ? (
             <Notice tone="neutral" icon={CheckCircle2}>
-              {activeProposal.status === 'selected'
-                ? 'O comprador escolheu a tua proposta. A atribuição está a ser confirmada.'
+              {['selected', 'approved', 'legacy_assigned'].includes(activeProposal.status)
+                ? 'O comprador escolheu a tua proposta. Aguarda a confirmação do pagamento pela AgriLink antes de iniciar a recolha.'
                 : `Proposta enviada: ${formatLoadPrice(activeProposal.price, activeProposal.currency)} · a aguardar decisão do comprador.`}
             </Notice>
           ) : (
@@ -1437,6 +1437,11 @@ export default function ProximasCargas() {
           </div>
         ) : (
           <div style={{ display: 'grid', gap: 12, minWidth: 0 }}>
+            {activeProposal && ['approved', 'legacy_assigned'].includes(activeProposal.status) && (
+              <Notice tone="ok" icon={CheckCircle2}>
+                O comprador escolheu a tua proposta. Aguarda a confirmação do pagamento pela AgriLink antes de iniciar a recolha.
+              </Notice>
+            )}
             <div
               style={{
                 display: 'flex',
