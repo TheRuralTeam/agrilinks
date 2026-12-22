@@ -66,3 +66,16 @@ export async function respondToFreightProposal(proposalId: string, approved: boo
     throw new Error('FREIGHT_PROPOSAL_RESPONSE_NOT_CONFIRMED');
   }
 }
+
+
+export async function rejectFreightProposalByBuyer(proposalId: string): Promise<void> {
+  const rows = await requireProposalResult(
+    (supabase as any).rpc('reject_freight_proposal_by_buyer', {
+      p_proposal_id: proposalId,
+    }),
+    'FREIGHT_PROPOSAL_REJECTION_NOT_CONFIRMED'
+  );
+  if (!Array.isArray(rows) || rows.length !== 1 || rows[0]?.status !== 'rejected') {
+    throw new Error('FREIGHT_PROPOSAL_REJECTION_NOT_CONFIRMED');
+  }
+}
