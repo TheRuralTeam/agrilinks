@@ -24,6 +24,7 @@ import { Button } from '../components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../components/ui/dialog';
 import { Input } from '../components/ui/input';
 import BuyerFreightTracking from '../components/BuyerFreightTracking';
+import { FreightDeliveryEvidenceDialog } from '../components/freight/FreightDeliveryEvidenceDialog';
 import { LiveTicket, GpsPanel, MapFrame } from '../components/LiveTicket';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
@@ -1145,6 +1146,8 @@ export default function ProximasCargas() {
   const [commitmentConfirmed, setCommitmentConfirmed] = useState(false);
   const [accepting, setAccepting] = useState(false);
   const [driverProposals, setDriverProposals] = useState<DriverProposal[]>([]);
+  const [transitioningLoadId, setTransitioningLoadId] = useState<string | null>(null);
+  const [deliveryEvidenceLoadId, setDeliveryEvidenceLoadId] = useState<string | null>(null);
 
   const fetchLoads = useCallback(
     async (silent = false) => {
@@ -1312,6 +1315,44 @@ export default function ProximasCargas() {
     }
   };
 
+  const advanceAssignedLoad = async (load: FreightLoad, nextStatus: 'at_pickup') => {
+    if (transitioningLoadId) return;
+    setTransitioningLoadId(load.id);
+    try {
+      const { data, error: rpcError } = await (supabase as any).rpc('advance_freight_load_status', {
+        p_freight_load_id: load.id,
+        p_status: nextStatus,
+      });
+      if (rpcError) throw rpcError;
+      const row = Array.isArray(data) ? data[0] : data;
+      if (row?.status !== nextStatus) throw new Error('O servidor não confirmou a chegada ao local de recolha.');
+      toast.success('Chegada ao local de recolha registada. Aguarda a nota de entrega do fornecedor.');
+      await fetchLoads(true);
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'Não foi possível registar a chegada.');
+    } finally {
+      setTransitioningLoadId(null);
+    }
+  };
+
+  const acknowledgeSupplierHandover = async (load: FreightLoad) => {
+    if (transitioningLoadId) return;
+    setTransitioningLoadId(load.id);
+    try {
+      const { data, error: rpcError } = await (supabase as any).rpc('confirm_supplier_handover_receipt', {
+        p_freight_load_id: load.id,
+      });
+      if (rpcError) throw rpcError;
+      if (typeof data !== 'string' || !data) throw new Error('A recepção da carga não foi confirmada pelo servidor.');
+      toast.success('Recepção da carga confirmada. O transporte foi iniciado.');
+      await fetchLoads(true);
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : 'Não foi possível confirmar a recepção da carga.');
+    } finally {
+      setTransitioningLoadId(null);
+    }
+  };
+
   const liveTicketLoad = myLoads.find((load) => load.id === liveTicketLoadId) ?? null;
 
   const renderLoad = (load: FreightLoad) => {
@@ -1437,6 +1478,44 @@ export default function ProximasCargas() {
           </div>
         ) : (
           <div style={{ display: 'grid', gap: 12, minWidth: 0 }}>
+            {load.status === 'accepted' && (
+              <Button
+                type="button"
+                className="w-full min-h-12 justify-center gap-2 whitespace-normal rounded-[10px] text-center shadow-none"
+                variant="outline"
+                disabled={transitioningLoadId === load.id}
+                onClick={() => void advanceAssignedLoad(load, 'at_pickup')}
+              >
+                <MapPin size={17} aria-hidden="true" />
+                {transitioningLoadId === load.id ? 'A registar chegada…' : 'Cheguei ao local de recolha'}
+              </Button>
+            )}
+            {load.status === 'at_pickup' && !load.supplier_handover_confirmed_at && (
+              <Notice tone="neutral" icon={Clock3}>
+                Chegada registada. Aguarda o fornecedor emitir a nota de entrega e registar a assinatura.
+              </Notice>
+            )}
+            {load.status === 'at_pickup' && load.supplier_handover_confirmed_at && (
+              <Button
+                type="button"
+                className="w-full min-h-12 justify-center gap-2 whitespace-normal rounded-[10px] text-center shadow-none"
+                disabled={transitioningLoadId === load.id}
+                onClick={() => void acknowledgeSupplierHandover(load)}
+              >
+                <Package size={17} aria-hidden="true" />
+                {transitioningLoadId === load.id ? 'A confirmar recepção…' : 'Confirmar carga recebida e iniciar transporte'}
+              </Button>
+            )}
+            {load.status === 'in_transit' && (
+              <Button
+                type="button"
+                className="w-full min-h-12 justify-center gap-2 whitespace-normal rounded-[10px] text-center shadow-none"
+                onClick={() => setDeliveryEvidenceLoadId(load.id)}
+              >
+                <CheckCircle2 size={17} aria-hidden="true" />
+                Registar entrega ao comprador
+              </Button>
+            )}
             {activeProposal && ['approved', 'legacy_assigned'].includes(activeProposal.status) && (
               <Notice tone="ok" icon={CheckCircle2}>
                 O comprador escolheu a tua proposta. Aguarda a confirmação do pagamento pela AgriLink antes de iniciar a recolha.
@@ -1810,6 +1889,18 @@ export default function ProximasCargas() {
           </div>
         </DialogContent>
       </Dialog>
+      {deliveryEvidenceLoadId && user?.id && (
+        <FreightDeliveryEvidenceDialog
+          freightLoadId={deliveryEvidenceLoadId}
+          driverId={user.id}
+          onClose={() => setDeliveryEvidenceLoadId(null)}
+          onSuccess={() => {
+            setDeliveryEvidenceLoadId(null);
+            toast.success('Prova de entrega registada. O comprador já pode confirmar a recepção.');
+            void fetchLoads(true);
+          }}
+        />
+      )}
     </div>
   );
 }
