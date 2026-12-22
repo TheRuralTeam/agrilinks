@@ -124,6 +124,10 @@ export async function downloadFreightEvidenceReceipt(
   addLine('Precisão GPS', evidence.accuracy_m != null ? `${Number(evidence.accuracy_m).toFixed(1)} m` : '—')
 
   y += 5
+  if (y + 66 > 280) {
+    doc.addPage()
+    y = 24
+  }
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(10)
   doc.text('Fotografia da prova', margin, y)
