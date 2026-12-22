@@ -248,7 +248,7 @@ const BottomNavigation = () => {
                     )}
                   </div>
 
-                  <span className="truncate flex w-full items-center justify-center whitespace-nowrap px-0.5 text-center text-[9px] font-semibold leading-none tracking-tight">
+                  <span className="flex w-full items-center justify-center whitespace-nowrap px-0.5 text-center text-[9px] font-semibold leading-none tracking-tight">
                     {itemLabel}
                   </span>
                 </button>
@@ -276,7 +276,7 @@ const BottomNavigation = () => {
                   <span className={`relative flex h-5 w-5 shrink-0 items-center justify-center transition-transform duration-200 ${active ? '-translate-y-0.5' : ''}`}>
                     <User size={18} strokeWidth={active ? 2.5 : 2} aria-hidden="true" />
                   </span>
-                  <span className="flex w-full min-w-0 items-center justify-center truncate whitespace-nowrap px-0.5 text-center text-[9px] font-semibold leading-none tracking-tight">{String(item.label)}</span>
+                  <span className="flex w-full min-w-0 items-center justify-center whitespace-nowrap px-0.5 text-center text-[9px] font-semibold leading-none tracking-tight">{String(item.label)}</span>
                 </button>
               );
             })}
