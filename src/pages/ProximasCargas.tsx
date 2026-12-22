@@ -965,6 +965,15 @@ type DriverVehicle = Pick<
   | 'maintenance_valid_until'
 >;
 
+type DriverProposal = {
+  id: string;
+  freight_load_id: string;
+  driver_id: string;
+  price: number;
+  currency: string;
+  status: string;
+};
+
 type LoadTab = 'available' | 'mine';
 
 const loadFields =
@@ -1132,8 +1141,10 @@ export default function ProximasCargas() {
   const [liveTicketOpen, setLiveTicketOpen] = useState(false);
   const [selectedLoad, setSelectedLoad] = useState<FreightLoad | null>(null);
   const [selectedVehicleId, setSelectedVehicleId] = useState('');
+  const [proposedPrice, setProposedPrice] = useState('');
   const [commitmentConfirmed, setCommitmentConfirmed] = useState(false);
   const [accepting, setAccepting] = useState(false);
+  const [driverProposals, setDriverProposals] = useState<DriverProposal[]>([]);
 
   const fetchLoads = useCallback(
     async (silent = false) => {
@@ -1147,7 +1158,7 @@ export default function ProximasCargas() {
       else setLoading(true);
       setError(null);
       try {
-        const [availableResult, mineResult, vehicleResult] = await Promise.all([
+        const [availableResult, mineResult, vehicleResult, proposalResult] = await Promise.all([
           (supabase as any)
             .from('driver_available_freight_loads')
             .select(loadFields)
@@ -1169,6 +1180,7 @@ export default function ProximasCargas() {
             )
             .eq('driver_id', user.id)
             .order('created_at', { ascending: false }),
+          (supabase as any).rpc('get_my_freight_proposals_with_schedule'),
         ]);
 
         const failures: string[] = [];
@@ -1189,6 +1201,12 @@ export default function ProximasCargas() {
           failures.push(`Veículos: ${vehicleResult.error.message}`);
         } else {
           setVehicles(vehicleResult.data ?? []);
+        }
+        if (proposalResult.error) {
+          console.error('[ProximasCargas] Falha nas propostas do motorista:', proposalResult.error);
+          failures.push(`Propostas: ${proposalResult.error.message}`);
+        } else {
+          setDriverProposals((proposalResult.data ?? []) as DriverProposal[]);
         }
         setError(failures.length ? failures.join(' · ') : null);
         if (failures.length && !silent) toast.error('Alguns dados de cargas não foram carregados.');
@@ -1248,10 +1266,11 @@ export default function ProximasCargas() {
     );
   });
 
-  const openAcceptance = (load: FreightLoad) => {
+  const openProposal = (load: FreightLoad) => {
     const validVehicles = vehicles.filter((vehicle) => isVehicleEligible(vehicle, load, today));
     setSelectedLoad(load);
     setSelectedVehicleId(validVehicles[0]?.id ?? '');
+    setProposedPrice(load.offered_price != null ? String(load.offered_price) : '');
     setCommitmentConfirmed(false);
   };
 
@@ -1260,29 +1279,33 @@ export default function ProximasCargas() {
     if (!open) {
       setSelectedLoad(null);
       setSelectedVehicleId('');
+      setProposedPrice('');
       setCommitmentConfirmed(false);
     }
   };
 
-  const acceptLoad = async () => {
-    if (!selectedLoad || !selectedVehicleId || !commitmentConfirmed || accepting) return;
+  const submitProposal = async () => {
+    const price = Number(proposedPrice.trim().replace(',', '.'));
+    if (!selectedLoad || !selectedVehicleId || !commitmentConfirmed || !Number.isFinite(price) || price <= 0 || accepting) return;
     setAccepting(true);
     try {
-      const { data, error: acceptError } = await supabase.rpc('accept_freight_load', {
+      const { data, error: proposalError } = await (supabase as any).rpc('submit_freight_load_proposal', {
         p_freight_load_id: selectedLoad.id,
         p_vehicle_id: selectedVehicleId,
-        p_driver_commitment_confirmed: true,
+        p_price: price,
       });
-      if (acceptError) throw acceptError;
-      if (data !== selectedLoad.id) throw new Error('A aceitação da carga não foi confirmada.');
-      toast.success('Carga aceite. Já aparece em “As minhas cargas”.');
+      if (proposalError) throw proposalError;
+      if (typeof data !== 'string' || !data) throw new Error('O servidor não confirmou o envio da proposta.');
+      toast.success('Proposta enviada ao comprador. A carga só será atribuída após a escolha do comprador.');
       setSelectedLoad(null);
-      setTab('mine');
+      setSelectedVehicleId('');
+      setProposedPrice('');
+      setCommitmentConfirmed(false);
       await fetchLoads(true);
-    } catch (acceptError) {
-      console.error('[ProximasCargas] Falha ao aceitar carga:', acceptError);
+    } catch (proposalError) {
+      console.error('[ProximasCargas] Falha ao enviar proposta de transporte:', proposalError);
       const description =
-        acceptError instanceof Error ? acceptError.message : 'Não foi possível aceitar a carga.';
+        proposalError instanceof Error ? proposalError.message : 'Não foi possível enviar a proposta de transporte.';
       toast.error(description);
     } finally {
       setAccepting(false);
@@ -1294,6 +1317,10 @@ export default function ProximasCargas() {
   const renderLoad = (load: FreightLoad) => {
     const isAvailable = tab === 'available';
     const isDelivered = load.status === 'delivered';
+    const activeProposal = driverProposals.find(
+      (proposal) => proposal.freight_load_id === load.id && proposal.driver_id === user?.id
+        && ['pending', 'selected'].includes(proposal.status)
+    );
     const pickup = load.pickup_window_start || load.pickup_date;
     return (
       <article
@@ -1374,14 +1401,22 @@ export default function ProximasCargas() {
         </div>
 
         {isAvailable ? (
-          <Button
-            type="button"
-            className="w-full"
-            onClick={() => openAcceptance(load)}
-            aria-label={`Aceitar carga de ${load.product_name}`}
-          >
-            Aceitar carga <ArrowRight aria-hidden="true" />
-          </Button>
+          activeProposal ? (
+            <Notice tone="neutral" icon={CheckCircle2}>
+              {activeProposal.status === 'selected'
+                ? 'O comprador escolheu a tua proposta. A atribuição está a ser confirmada.'
+                : `Proposta enviada: ${formatLoadPrice(activeProposal.price, activeProposal.currency)} · a aguardar decisão do comprador.`}
+            </Notice>
+          ) : (
+            <Button
+              type="button"
+              className="w-full"
+              onClick={() => openProposal(load)}
+              aria-label={`Propor preço de transporte para ${load.product_name}`}
+            >
+              Propor preço de transporte <ArrowRight aria-hidden="true" />
+            </Button>
+          )
         ) : isDelivered ? (
           <div
             style={{
@@ -1625,13 +1660,10 @@ export default function ProximasCargas() {
           <div style={{ display: 'grid', gap: 16 }}>
             <div>
               <DialogTitle style={{ color: T.ink, fontSize: 20, fontWeight: 800 }}>
-                Confirmar aceitação
+                Propor preço de transporte
               </DialogTitle>
               <DialogDescription style={{ marginTop: 6, color: T.mid, lineHeight: 1.5 }}>
-                {selectedLoad?.product_name} ·{' '}
-                {selectedLoad
-                  ? formatLoadPrice(selectedLoad.offered_price, selectedLoad.currency)
-                  : ''}
+                {selectedLoad?.product_name} · apresenta o teu preço ao comprador
               </DialogDescription>
             </div>
 
@@ -1675,6 +1707,22 @@ export default function ProximasCargas() {
               </div>
             )}
 
+            <label className="fu-label">
+              O teu preço de transporte ({selectedLoad?.currency || 'Kz'})
+              <Input
+                type="number"
+                inputMode="decimal"
+                min="1"
+                step="1"
+                value={proposedPrice}
+                onChange={(event) => setProposedPrice(event.target.value)}
+                placeholder="Ex.: 25000"
+                aria-label="Preço proposto para o transporte"
+                className="fu-field"
+              />
+              <span className="fu-hint">O comprador poderá comparar esta proposta com as dos outros motoristas e aceitar ou rejeitar.</span>
+            </label>
+
             {eligibleVehicles.length ? (
               <label className="fu-label">
                 Veículo aprovado e compatível
@@ -1695,7 +1743,7 @@ export default function ProximasCargas() {
             ) : (
               <Notice tone="warn" icon={Truck}>
                 Não tens um veículo aprovado, válido e com capacidade suficiente para esta carga.
-                Actualiza os veículos no teu perfil antes de aceitar.
+                Actualiza os veículos no teu perfil antes de propor o transporte.
                 <div style={{ marginTop: 10 }}>
                   <Button
                     type="button"
@@ -1726,8 +1774,7 @@ export default function ProximasCargas() {
                 onChange={(event) => setCommitmentConfirmed(event.target.checked)}
                 style={{ marginTop: 3, accentColor: T.g600 }}
               />
-              Confirmo que estou disponível para cumprir a recolha e a entrega nos termos
-              apresentados.
+              Confirmo que estou disponível para cumprir a recolha e a entrega pelo preço que propus.
             </label>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
@@ -1742,15 +1789,17 @@ export default function ProximasCargas() {
               </Button>
               <Button
                 type="button"
-                onClick={() => void acceptLoad()}
+                onClick={() => void submitProposal()}
                 disabled={
                   !eligibleVehicles.length ||
                   !selectedVehicleId ||
                   !commitmentConfirmed ||
+                  !Number.isFinite(Number(proposedPrice.trim().replace(',', '.'))) ||
+                  Number(proposedPrice.trim().replace(',', '.')) <= 0 ||
                   accepting
                 }
               >
-                {accepting ? 'A aceitar…' : 'Confirmar aceitação'}
+                {accepting ? 'A enviar…' : 'Enviar proposta'}
               </Button>
             </div>
           </div>
