@@ -139,6 +139,12 @@ jobs:
           eval "$(supabase status -o env)"
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/marketplace_bank_confirmed_stock_reservation_contract.test.sql
 
+      - name: Verify supplier self-order acceptance is blocked
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/prevent_supplier_self_order_acceptance.test.sql
+
       - name: Verify user financial history deletion guards
         run: |
           set -euo pipefail
