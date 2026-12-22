@@ -184,8 +184,8 @@ BEGIN
   IF v_load_row.driver_id IS NOT NULL
     OR v_load_row.vehicle_id IS NOT NULL
     OR v_load_row.status <> 'available'
-    OR v_load_row.supplier_quote_approved IS TRUE THEN
-    RAISE EXCEPTION 'SUBMISSION_MUST_NOT_ASSIGN_OR_AUTO_APPROVE_SUPPLIER';
+    OR v_load_row.supplier_quote_approved IS DISTINCT FROM TRUE THEN
+    RAISE EXCEPTION 'SUBMISSION_MUST_NOT_ASSIGN_AND_ACCEPTED_ORDER_APPROVAL_FLAG_MUST_REMAIN_TRUE';
   END IF;
   IF (SELECT count(*) FROM public.freight_load_proposals
       WHERE freight_load_id = v_load AND status = 'pending') <> 2 THEN
