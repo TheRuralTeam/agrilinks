@@ -7,6 +7,7 @@ import { supabase } from '../integrations/supabase/client';
 import { respondToPreOrder } from '../features/orders/adminPreOrderService';
 import { R, T } from '../lib/brand';
 import SupplierHandoverEvidenceForm from '../components/SupplierHandoverEvidenceForm';
+import SupplierHandoverEvidenceViewer from '../components/SupplierHandoverEvidenceViewer';
 import MarketplaceJourneyDialog, { type MarketplaceJourneyState } from '../components/marketplace/MarketplaceJourneyDialog';
 import { fetchMyFreightProposals, type FreightProposal } from '../features/freight/freightProposalService';
 
@@ -794,6 +795,7 @@ export default function SupplierOrders() {
               <button type="button" disabled={busyId === order.id} onClick={() => void respond(order, 'accepted')} className="rounded-lg bg-[#087A3E] px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Aceitar pedido</button>
             </div>}
             {load && load.status === 'at_pickup' && load.journeyState?.pickupReady && !load.journeyState?.supplierHandover && load.driver_id && user?.id && <SupplierHandoverEvidenceForm freightLoadId={load.id} supplierId={user.id} expectedQuantityKg={Number(load.weight_kg || order.quantity)} onSubmitted={() => void loadOrders()} />}
+            {load && load.journeyState?.supplierHandover && <SupplierHandoverEvidenceViewer freightLoadId={load.id} />}
           </div>
         </MarketplaceJourneyDialog>;
       })()}
