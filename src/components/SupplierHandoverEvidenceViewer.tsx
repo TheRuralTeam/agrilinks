@@ -19,7 +19,7 @@ export default function SupplierHandoverEvidenceViewer({
   confirming = false,
 }: {
   freightLoadId: string;
-  onConfirm: () => void;
+  onConfirm?: () => void;
   confirming?: boolean;
 }) {
   const [evidence, setEvidence] = useState<Evidence | null>(null);
@@ -102,10 +102,12 @@ export default function SupplierHandoverEvidenceViewer({
             {downloadingPdf ? <Loader2 size={16} className="animate-spin" /> : <FileImage size={16} />}
             {downloadingPdf ? 'A gerar PDF…' : 'Descarregar nota de entrega em PDF'}
           </button>
-          <button type="button" onClick={onConfirm} disabled={confirming} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white disabled:opacity-60">
-            {confirming ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
-            {confirming ? 'A confirmar recepção…' : 'Confirmar recepção e iniciar transporte'}
-          </button>
+          {onConfirm && (
+            <button type="button" onClick={onConfirm} disabled={confirming} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white disabled:opacity-60">
+              {confirming ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
+              {confirming ? 'A confirmar recepção…' : 'Confirmar recepção e iniciar transporte'}
+            </button>
+          )}
         </>
       )}
     </section>
