@@ -47,7 +47,6 @@ BEGIN
   UPDATE public.freight_loads fl
   SET driver_id = s.driver_id,
       vehicle_id = s.vehicle_id,
-      driver_vehicle_id = s.vehicle_id,
       offered_price = s.price,
       driver_offered_price = s.price,
       driver_price_method = s.price_method,
