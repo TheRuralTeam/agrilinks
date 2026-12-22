@@ -43,6 +43,30 @@ describe('freight delivery service contract', () => {
     })
   })
 
+  it('allows the proof to be submitted when GPS is unavailable', async () => {
+    rpc.mockResolvedValueOnce({ data: 'evidence-2', error: null } as never)
+
+    await expect(submitFreightDeliveryEvidence({
+      freightLoadId: 'load-1',
+      recipientName: 'Destinatário',
+      photoPath: 'load-1/driver-1/photo.jpg',
+      signaturePath: 'load-1/driver-1/signature.png',
+      latitude: null,
+      longitude: null,
+      accuracyMeters: null,
+    })).resolves.toBe('evidence-2')
+
+    expect(rpc).toHaveBeenCalledWith('submit_freight_delivery_evidence', {
+      p_freight_load_id: 'load-1',
+      p_recipient_name: 'Destinatário',
+      p_photo_path: 'load-1/driver-1/photo.jpg',
+      p_signature_path: 'load-1/driver-1/signature.png',
+      p_latitude: null,
+      p_longitude: null,
+      p_accuracy_m: null,
+    })
+  })
+
   it('rejects invalid GPS before contacting the database', async () => {
     await expect(submitFreightDeliveryEvidence({
       freightLoadId: 'load-1',
