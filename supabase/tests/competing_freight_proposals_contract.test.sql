@@ -207,24 +207,7 @@ BEGIN
     OR position('new.driver_quote_status is distinct from ''approved''' IN v_guard) = 0
     OR position('new.created_by = new.driver_id' IN v_guard) = 0
     OR position('to_regclass(''public.freight_load_proposals'') is null' IN v_guard) = 0
-    OR position('execute $proposal_check
-  END IF;
-
-  SELECT count(*) INTO v_trigger_count
-  FROM pg_trigger
-  WHERE tgrelid = 'public.freight_loads'::regclass
-    AND tgname IN (
-      'trg_enforce_approved_driver_freight_assignment',
-      'trg_enforce_approved_driver_freight_assignment_update'
-    )
-    AND NOT tgisinternal;
-
-  IF v_trigger_count <> 2 THEN
-    RAISE EXCEPTION 'APPROVED_DRIVER_ASSIGNMENT_INSERT_AND_UPDATE_GUARDS_MUST_BOTH_EXIST';
-  END IF;
-END;
-$contract$;
- IN v_guard) = 0 THEN
+    OR position('execute $proposal_check$' IN v_guard) = 0 THEN
     RAISE EXCEPTION 'FINAL_ASSIGNMENT_GUARD_MUST_REQUIRE_BUYER_SELECTION_AND_DRIVER_APPROVAL_WITHOUT_SUPPLIER_VETO';
   END IF;
 
