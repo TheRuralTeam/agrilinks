@@ -33,6 +33,7 @@ import {
   downloadConfirmedPaymentReceipt,
   fetchConfirmedPaymentReceiptIds,
 } from '../features/orders/confirmedPaymentReceipt';
+import { downloadFreightEvidenceReceipt } from '../features/freight/freightEvidenceReceipt';
 import {
   fetchMyFreightProposals,
   selectFreightProposal,
@@ -934,6 +935,21 @@ export default function MyPurchases() {
           error instanceof Error
             ? error.message
             : 'Só é emitido após confirmação e reconciliação bancária.',
+        variant: 'destructive',
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const downloadDeliveryEvidence = async (freightLoadId: string, purchaseId: string) => {
+    setBusyId(purchaseId);
+    try {
+      await downloadFreightEvidenceReceipt(freightLoadId, 'delivery');
+    } catch (error) {
+      toast({
+        title: 'Prova de entrega indisponível',
+        description: error instanceof Error ? error.message : 'Não foi possível gerar o PDF da entrega.',
         variant: 'destructive',
       });
     } finally {
@@ -1979,9 +1995,21 @@ export default function MyPurchases() {
                     </Notice>
                   ) : receiptReady ? (
                     <Reveal>
-                      <SubTitle hint="O motorista informou a entrega e apresentou a prova. Confirma apenas depois de receberes os produtos.">
+                      <div style={{ display: 'grid', gap: 10 }}>
+                        <SubTitle hint="O motorista informou a entrega e apresentou a prova. Confirma apenas depois de receberes os produtos.">
                         Confirmar recepção do produto
                       </SubTitle>
+                      {receipt.evidence_submitted && (
+                        <Btn
+                          variant="soft"
+                          onClick={() => void downloadDeliveryEvidence(receipt.id, purchase.id)}
+                          disabled={busyId === purchase.id}
+                          loading={busyId === purchase.id}
+                          icon={<FileText size={17} aria-hidden="true" />}
+                        >
+                          {busyId === purchase.id ? 'A gerar PDF…' : 'Descarregar prova de entrega em PDF'}
+                        </Btn>
+                      )}
                       <div>
                         <Btn
                           onClick={() => void confirmReceipt(purchase.id, receipt.id)}
@@ -1991,6 +2019,7 @@ export default function MyPurchases() {
                         >
                           {busy ? 'A confirmar…' : 'Confirmar que recebi'}
                         </Btn>
+                      </div>
                       </div>
                     </Reveal>
                   ) : (
