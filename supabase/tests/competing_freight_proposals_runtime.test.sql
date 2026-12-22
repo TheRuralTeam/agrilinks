@@ -192,88 +192,38 @@ BEGIN
     RAISE EXCEPTION 'TWO_DRIVERS_MUST_HAVE_INDEPENDENT_PENDING_PROPOSALS';
   END IF;
 
-  -- Supplier cannot respond before the buyer selects a proposal.
-  PERFORM set_config('request.jwt.claim.sub', v_supplier::text, true);
-  v_rejected := false;
-  BEGIN
-    PERFORM * FROM public.respond_to_freight_proposal(v_proposal_two, true);
-  EXCEPTION WHEN SQLSTATE '40001' THEN
-    v_rejected := true;
-  END;
-  IF NOT v_rejected THEN
-    RAISE EXCEPTION 'SUPPLIER_MUST_NOT_APPROVE_AN_UNSELECTED_PROPOSAL';
-  END IF;
-
-  -- Buyer can switch the selected offer; the previous selection is superseded.
+  -- Buyer selection is final: it approves and assigns the selected driver atomically.
   PERFORM set_config('request.jwt.claim.sub', v_buyer::text, true);
   PERFORM * FROM public.select_freight_proposal(v_proposal_one);
-  PERFORM * FROM public.select_freight_proposal(v_proposal_two);
 
-  IF (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_one) <> 'superseded'
-    OR (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_two) <> 'selected' THEN
-    RAISE EXCEPTION 'BUYER_SELECTION_MUST_SUPERSEDE_PREVIOUS_SELECTION';
+  IF (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_one) <> 'approved'
+    OR (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_two) <> 'superseded' THEN
+    RAISE EXCEPTION 'BUYER_SELECTION_MUST_APPROVE_WINNER_AND_SUPERSEDE_COMPETITORS';
   END IF;
-  SELECT * INTO v_load_row FROM public.freight_loads WHERE id = v_load;
-  IF v_load_row.driver_id IS NOT NULL OR v_load_row.status <> 'available' THEN
-    RAISE EXCEPTION 'BUYER_SELECTION_ALONE_MUST_NOT_ASSIGN_DRIVER';
-  END IF;
-
-  -- Supplier rejection leaves the load unassigned and available for another offer.
-  PERFORM set_config('request.jwt.claim.sub', v_supplier::text, true);
-  PERFORM * FROM public.respond_to_freight_proposal(v_proposal_two, false);
-  IF (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_two) <> 'rejected' THEN
-    RAISE EXCEPTION 'SUPPLIER_REJECTION_STATUS_NOT_RECORDED';
-  END IF;
-  SELECT * INTO v_load_row FROM public.freight_loads WHERE id = v_load;
-  IF v_load_row.driver_id IS NOT NULL OR v_load_row.status <> 'available' THEN
-    RAISE EXCEPTION 'SUPPLIER_REJECTION_MUST_NOT_ASSIGN_DRIVER';
-  END IF;
-
-  -- Driver one submits a fresh offer after the earlier offer was superseded.
-  PERFORM set_config('request.jwt.claim.sub', v_driver_one::text, true);
-  SELECT * INTO v_result FROM public.submit_freight_quote(
-    v_load, 'manual', 12300, 12, 30,
-    -8.8383::double precision, 13.2344::double precision, -8.9150::double precision, 13.1900::double precision,
-    v_vehicle_one, -8.8383::double precision, 13.2344::double precision, -8.9150::double precision, 13.1900::double precision, now() + interval '1 day', now() + interval '1 day 2 hours', true
-  );
-  v_proposal_three := v_result.id;
-  IF v_proposal_three = v_proposal_one THEN
-    RAISE EXCEPTION 'RESUBMISSION_AFTER_SUPERSESSION_MUST_CREATE_NEW_PROPOSAL';
-  END IF;
-
-  PERFORM set_config('request.jwt.claim.sub', v_buyer::text, true);
-  PERFORM * FROM public.select_freight_proposal(v_proposal_three);
-  SELECT * INTO v_load_row FROM public.freight_loads WHERE id = v_load;
-  IF v_load_row.driver_id IS NOT NULL OR v_load_row.status <> 'available' THEN
-    RAISE EXCEPTION 'BUYER_SELECTION_MUST_STILL_WAIT_FOR_SUPPLIER';
-  END IF;
-
-  -- Final supplier approval is the only point that assigns the driver/vehicle.
-  PERFORM set_config('request.jwt.claim.sub', v_supplier::text, true);
-  PERFORM * FROM public.respond_to_freight_proposal(v_proposal_three, true);
-
   SELECT * INTO v_load_row FROM public.freight_loads WHERE id = v_load;
   IF v_load_row.driver_id IS DISTINCT FROM v_driver_one
     OR v_load_row.vehicle_id IS DISTINCT FROM v_vehicle_one
-    OR v_load_row.status IS DISTINCT FROM 'accepted'
-    OR v_load_row.driver_quote_status IS DISTINCT FROM 'approved'
-    OR v_load_row.buyer_quote_approved IS DISTINCT FROM TRUE
-    OR v_load_row.supplier_quote_approved IS DISTINCT FROM TRUE
-    OR v_load_row.driver_offered_price IS DISTINCT FROM 12300
-    OR v_load_row.origin_lat IS DISTINCT FROM -8.8383
-    OR v_load_row.destination_lat IS DISTINCT FROM -8.9150 THEN
-    RAISE EXCEPTION 'FINAL_SUPPLIER_APPROVAL_MUST_ASSIGN_APPROVED_DRIVER_AND_VEHICLE';
+    OR v_load_row.status <> 'accepted'
+    OR v_load_row.driver_offered_price IS DISTINCT FROM 12500 THEN
+    RAISE EXCEPTION 'BUYER_SELECTION_MUST_ASSIGN_DRIVER_VEHICLE_AND_PRICE';
   END IF;
 
-  IF (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_three) <> 'approved'
-    OR (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_one) <> 'superseded'
-    OR (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_two) <> 'rejected'
-    OR EXISTS (
-      SELECT 1 FROM public.freight_load_proposals
-      WHERE freight_load_id = v_load AND status IN ('pending', 'selected')
-    ) THEN
-    RAISE EXCEPTION 'FINAL_ASSIGNMENT_MUST_CLOSE_ALL_COMPETING_PROPOSALS';
+  -- Supplier may inspect the result but cannot veto or reverse the buyer's choice.
+  PERFORM set_config('request.jwt.claim.sub', v_supplier::text, true);
+  v_rejected := false;
+  BEGIN
+    PERFORM * FROM public.respond_to_freight_proposal(v_proposal_one, false);
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    v_rejected := true;
+  END;
+  IF NOT v_rejected
+    OR (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_one) <> 'approved'
+    OR (SELECT driver_id FROM public.freight_loads WHERE id = v_load) IS DISTINCT FROM v_driver_one THEN
+    RAISE EXCEPTION 'SUPPLIER_MUST_NOT_VETO_OR_UNASSIGN_BUYER_SELECTED_DRIVER';
   END IF;
+  PERFORM * FROM public.respond_to_freight_proposal(v_proposal_one, true);
+
+  v_proposal_three := v_proposal_one;
 
   -- Generic freight (without a marketplace pre-order) keeps its existing
   -- driver-acceptance flow; the commercial approval gate is marketplace-only.
@@ -307,7 +257,7 @@ BEGIN
     WHERE proposal_id = v_proposal_three AND event_type = 'assigned'
   ) OR NOT EXISTS (
     SELECT 1 FROM public.freight_load_proposal_events
-    WHERE proposal_id = v_proposal_two AND event_type = 'supplier_rejected'
+    WHERE proposal_id = v_proposal_two AND event_type = 'superseded'
   ) THEN
     RAISE EXCEPTION 'PROPOSAL_AUDIT_EVENTS_MISSING';
   END IF;
@@ -347,6 +297,14 @@ BEGIN
 
   -- A new driver can now compete; stale approvals cannot authorize the old
   -- generic accept RPC to assign a marketplace load.
+  PERFORM set_config('request.jwt.claim.sub', v_driver_one::text, true);
+  SELECT * INTO v_result FROM public.submit_freight_quote(
+    v_load, 'manual', 11900, 12, 30,
+    -8.8383::double precision, 13.2344::double precision, -8.9150::double precision, 13.1900::double precision,
+    v_vehicle_two, -8.8383::double precision, 13.2344::double precision, -8.9150::double precision, 13.1900::double precision, now() + interval '1 day', now() + interval '1 day 2 hours', true
+  );
+  v_proposal_three := v_result.id;
+
   PERFORM set_config('request.jwt.claim.sub', v_driver_two::text, true);
   SELECT * INTO v_result FROM public.submit_freight_quote(
     v_load, 'manual', 11700, 12, 30,
@@ -357,8 +315,6 @@ BEGIN
 
   PERFORM set_config('request.jwt.claim.sub', v_buyer::text, true);
   PERFORM * FROM public.select_freight_proposal(v_proposal_four);
-  PERFORM set_config('request.jwt.claim.sub', v_supplier::text, true);
-  PERFORM * FROM public.respond_to_freight_proposal(v_proposal_four, true);
 
   SELECT * INTO v_load_row FROM public.freight_loads WHERE id = v_load;
   IF v_load_row.driver_id IS DISTINCT FROM v_driver_two
@@ -368,7 +324,7 @@ BEGIN
     OR v_load_row.buyer_quote_approved IS DISTINCT FROM TRUE
     OR v_load_row.supplier_quote_approved IS DISTINCT FROM TRUE
     OR v_load_row.driver_offered_price IS DISTINCT FROM 11700 THEN
-    RAISE EXCEPTION 'REASSIGNMENT_AFTER_REOPEN_MUST_REQUIRE_A_FRESH_APPROVED_PROPOSAL';
+    RAISE EXCEPTION 'REASSIGNMENT_AFTER_REOPEN_MUST_REQUIRE_A_FRESH_BUYER_SELECTION';
   END IF;
   IF (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_four) <> 'approved'
     OR (SELECT status FROM public.freight_load_proposals WHERE id = v_proposal_three) <> 'superseded' THEN
