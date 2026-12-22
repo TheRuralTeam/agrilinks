@@ -629,7 +629,7 @@ export default function MyPurchases() {
           // substitua o estado da operação actualmente activa.
           const nextReceiptStates: Record<string, FreightReceiptState> = {};
           for (const load of loadRows) {
-            if (nextReceiptStates[load.pre_order_id]) continue;
+            if (!load.pre_order_id || nextReceiptStates[load.pre_order_id]) continue;
             nextReceiptStates[load.pre_order_id] = {
               id: load.id,
               status: load.status,
@@ -1645,7 +1645,7 @@ export default function MyPurchases() {
                             <article className="mp-proposal-card" style={{ minWidth: 0, display: 'grid', gap: 12, padding: 14, borderRadius: R.md, background: T.white, border: selected ? '1px solid rgba(8,128,60,.35)' : undefined }}>
                               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                                  <span aria-hidden="true" style={{ width: 42, height: 42, borderRadius: '50%', flexShrink: 0, display: 'grid', placeItems: 'center', background: T.g50, color: T.g800, fontSize: 13, fontWeight: 900 }}>{initials || 'M'}</span>
+                                  <span aria-hidden="true" style={{ width: 42, height: 42, borderRadius: '50%', flexShrink: 0, display: 'grid', placeItems: 'center', background: T.g50, color: T.g700, fontSize: 13, fontWeight: 900 }}>{initials || 'M'}</span>
                                   <div style={{ minWidth: 0 }}>
                                     <p style={{ margin: 0, color: T.ink, fontSize: 14, fontWeight: 800 }}>{proposal.driver_display_name}</p>
                                     <p style={{ margin: '3px 0 0', color: T.mid, fontSize: 12.5 }}>{proposal.vehicle_display_name}</p>
