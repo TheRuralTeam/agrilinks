@@ -1,5 +1,5 @@
 CREATE OR REPLACE FUNCTION public.respond_to_freight_proposal(p_proposal_id uuid, p_approved boolean)
-RETURNS TABLE(id uuid, status text)
+RETURNS TABLE(id uuid, freight_load_id uuid, driver_id uuid, status text)
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path TO ''
@@ -42,6 +42,7 @@ BEGIN
     RAISE EXCEPTION 'The buyer has not confirmed this freight assignment' USING ERRCODE = '40001';
   END IF;
 
-  RETURN QUERY SELECT v_proposal.id, v_proposal.status;
+  RETURN QUERY
+  SELECT v_proposal.id, v_proposal.freight_load_id, v_proposal.driver_id, v_proposal.status;
 END;
 $function$;
