@@ -74,11 +74,14 @@ BEGIN
     RAISE EXCEPTION 'DRIVER_QUOTE_MUST_VALIDATE_PICKUP_WINDOW_AND_CAPACITY';
   END IF;
 
+  -- Supplier response is now informational only: buyer selection is the
+  -- single assignment decision after the driver's proposal and schedule check.
   v_supplier := lower(pg_get_functiondef('public.respond_to_freight_proposal(uuid,boolean)'::regprocedure));
-  IF position('assert_driver_freight_schedule_available' IN v_supplier)=0
-    OR position('pickup_window_start = v_proposal.pickup_window_start' IN v_supplier)=0
-    OR position('pickup_window_end = v_proposal.pickup_window_end' IN v_supplier)=0 THEN
-    RAISE EXCEPTION 'SUPPLIER_APPROVAL_MUST_RECHECK_CAPACITY_AND_ASSIGN_THE_PROPOSED_WINDOW';
+  IF position('only the linked supplier' IN v_supplier)=0
+    OR position('supplier_cannot_veto_buyer_selected_driver' IN v_supplier)=0
+    OR position('assert_driver_freight_schedule_available' IN v_supplier)>0
+    OR position('set driver_id = v_proposal.driver_id' IN v_supplier)>0 THEN
+    RAISE EXCEPTION 'SUPPLIER_RESPONSE_MUST_NOT_REASSIGN_OR_VETO_BUYER_SELECTION';
   END IF;
 
   v_accept := lower(pg_get_functiondef('public.accept_freight_load(uuid,uuid,boolean)'::regprocedure));
