@@ -28,13 +28,13 @@ function validateEvidenceFile(file: File | null, label: string): asserts file is
 }
 
 function captureCurrentPosition() {
-  return new Promise<GeolocationPosition>((resolve, reject) => {
+  return new Promise<GeolocationPosition | null>((resolve) => {
     if (!navigator.geolocation) {
-      reject(new Error('Este dispositivo não disponibiliza localização GPS.'))
+      resolve(null)
       return
     }
 
-    navigator.geolocation.getCurrentPosition(resolve, reject, {
+    navigator.geolocation.getCurrentPosition(resolve, () => resolve(null), {
       enableHighAccuracy: true,
       timeout: 20000,
       maximumAge: 0,
@@ -92,9 +92,9 @@ export function FreightDeliveryEvidenceDialog({
         recipientName,
         photoPath,
         signaturePath,
-        latitude: position.coords.latitude,
-        longitude: position.coords.longitude,
-        accuracyMeters: Number.isFinite(position.coords.accuracy) ? position.coords.accuracy : null,
+        latitude: position?.coords.latitude ?? null,
+        longitude: position?.coords.longitude ?? null,
+        accuracyMeters: position && Number.isFinite(position.coords.accuracy) ? position.coords.accuracy : null,
       })
 
       evidenceRecorded = true
@@ -209,7 +209,7 @@ export function FreightDeliveryEvidenceDialog({
           </label>
 
           <div style={{ padding: 11, borderRadius: 10, border: `1px solid ${T.rule}`, background: T.canvas, color: T.mid, fontSize: 11, lineHeight: 1.5 }}>
-            <strong style={{ color: T.ink }}>GPS obrigatório.</strong> A localização precisa é obrigatória para validar a entrega.
+            <strong style={{ color: T.ink }}>GPS automático quando disponível.</strong> Se a localização estiver indisponível, a fotografia, a assinatura e a identificação do destinatário continuam a ser obrigatórias.
           </div>
 
           {errorMessage && (
