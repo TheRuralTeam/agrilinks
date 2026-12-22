@@ -49,10 +49,16 @@ export async function downloadFreightEvidenceReceipt(
 
   const { data: load, error: loadError } = await (supabase as any)
     .from('freight_loads')
-    .select('product_name,weight_kg,origin_label,destination_label,pre_order_id')
+    .select('product_name,weight_kg,origin_label,destination_label,pre_order_id,buyer_id,supplier_id,driver_id')
     .eq('id', freightLoadId)
     .maybeSingle()
   if (loadError) throw loadError
+
+  const personIds = [load?.buyer_id, load?.supplier_id, load?.driver_id].filter(Boolean)
+  const { data: people } = personIds.length
+    ? await (supabase as any).from('users').select('id,full_name').in('id', personIds)
+    : { data: [] }
+  const names = new Map((people ?? []).map((person: { id: string; full_name: string | null }) => [person.id, person.full_name]))
 
   const photoPath = evidence.photo_path
   const signaturePath = kind === 'handover'
@@ -100,6 +106,9 @@ export async function downloadFreightEvidenceReceipt(
   addLine('Quantidade de referência', load?.weight_kg != null ? `${load.weight_kg} kg` : '—')
   addLine('Origem', load?.origin_label ?? '—')
   addLine('Destino', load?.destination_label ?? '—')
+  addLine('Comprador', names.get(load?.buyer_id) || '—')
+  addLine('Fornecedor', names.get(load?.supplier_id) || '—')
+  addLine('Motorista', names.get(load?.driver_id) || '—')
   addLine('Destinatário / recebedor', evidence.recipient_name)
   if (kind === 'handover') {
     addLine('Quantidade entregue', `${evidence.product_quantity_kg} kg`)
