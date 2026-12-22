@@ -13,6 +13,7 @@ import {
   FileText,
   Check,
   Hourglass,
+  X,
 } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
@@ -35,6 +36,7 @@ import {
 import {
   fetchMyFreightProposals,
   selectFreightProposal,
+  rejectFreightProposalByBuyer,
   type FreightProposal,
 } from '../features/freight/freightProposalService';
 
@@ -538,6 +540,7 @@ export default function MyPurchases() {
   const [freightProposals, setFreightProposals] = useState<FreightProposal[]>([]);
   const [freightProposalError, setFreightProposalError] = useState<string | null>(null);
   const [freightProposalBusyId, setFreightProposalBusyId] = useState<string | null>(null);
+  const [freightProposalAction, setFreightProposalAction] = useState<'accept' | 'reject' | null>(null);
   const [filter, setFilter] = useState<PurchaseFilter>('all');
   const loadPurchases = useCallback(
     async (quiet = false) => {
@@ -678,6 +681,7 @@ export default function MyPurchases() {
   const acceptFreightProposal = async (proposal: FreightProposal) => {
     if (freightProposalBusyId) return;
     setFreightProposalBusyId(proposal.id);
+    setFreightProposalAction('accept');
     try {
       await selectFreightProposal(proposal.id);
       toast({
@@ -696,6 +700,32 @@ export default function MyPurchases() {
       });
     } finally {
       setFreightProposalBusyId(null);
+      setFreightProposalAction(null);
+    }
+  };
+
+  const rejectFreightProposal = async (proposal: FreightProposal) => {
+    if (freightProposalBusyId) return;
+    setFreightProposalBusyId(proposal.id);
+    setFreightProposalAction('reject');
+    try {
+      await rejectFreightProposalByBuyer(proposal.id);
+      toast({
+        title: 'Proposta recusada',
+        description: 'A carga continua disponível para propostas de outros motoristas.',
+      });
+      await loadPurchases(true);
+    } catch (error) {
+      console.error('Não foi possível recusar a proposta de transporte:', error);
+      toast({
+        title: 'Não foi possível recusar a proposta',
+        description:
+          error instanceof Error ? error.message : 'Actualiza a página e tenta novamente.',
+        variant: 'destructive',
+      });
+    } finally {
+      setFreightProposalBusyId(null);
+      setFreightProposalAction(null);
     }
   };
 
@@ -1577,7 +1607,9 @@ export default function MyPurchases() {
                     <ol className="mp-proposal-timeline" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 12 }}>
                       {purchaseFreightProposals.map((proposal, proposalIndex) => {
                         const canAccept = proposal.status === 'pending' && canChooseFreightProposal;
-                        const isAccepting = freightProposalBusyId === proposal.id;
+                        const isProposalBusy = freightProposalBusyId === proposal.id;
+                        const isAccepting = isProposalBusy && freightProposalAction === 'accept';
+                        const isRejecting = isProposalBusy && freightProposalAction === 'reject';
                         const pickupDate = proposal.pickup_window_start ? new Date(proposal.pickup_window_start) : null;
                         const pickupLabel = pickupDate && !Number.isNaN(pickupDate.getTime())
                           ? new Intl.DateTimeFormat('pt-AO', { timeZone: 'Africa/Luanda', dateStyle: 'medium', timeStyle: 'short' }).format(pickupDate)
@@ -1615,9 +1647,14 @@ export default function MyPurchases() {
                                 {proposal.route_duration_minutes > 0 && <span>Viagem estimada: {Math.round(proposal.route_duration_minutes)} min</span>}
                               </div>
                               {canAccept && (
-                                <Btn onClick={() => void acceptFreightProposal(proposal)} disabled={freightProposalBusyId !== null} loading={isAccepting} icon={<CheckCircle2 size={17} aria-hidden="true" />}>
-                                  {isAccepting ? 'A seleccionar…' : 'Escolher este motorista'}
-                                </Btn>
+                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                                  <Btn variant="soft" onClick={() => void rejectFreightProposal(proposal)} disabled={freightProposalBusyId !== null} loading={isRejecting} icon={<X size={17} aria-hidden="true" />}>
+                                    {isRejecting ? 'A recusar…' : 'Recusar proposta'}
+                                  </Btn>
+                                  <Btn onClick={() => void acceptFreightProposal(proposal)} disabled={freightProposalBusyId !== null} loading={isAccepting} icon={<CheckCircle2 size={17} aria-hidden="true' /> }>
+                                    {isAccepting ? 'A seleccionar…' : 'Escolher este motorista'}
+                                  </Btn>
+                                </div>
                               )}
                               {proposal.status === 'selected' && (
                                 <Notice icon={Clock3}>Proposta aceite pelo comprador. Motorista e preço confirmados.</Notice>
