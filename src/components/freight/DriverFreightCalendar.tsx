@@ -39,7 +39,7 @@ const formatDateTime = (value?: string | null) => value
   ? new Date(value).toLocaleString('pt-AO', { timeZone: 'Africa/Luanda', weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
   : 'Por definir';
 const statusText: Record<string, string> = {
-  accepted: 'Confirmada', selected: 'A aguardar fornecedor', at_pickup: 'Na recolha', in_transit: 'Em trânsito',
+  accepted: 'Confirmada', selected: 'Escolhida pelo comprador · pagamento pendente', at_pickup: 'Na recolha', in_transit: 'Em trânsito',
   delivered: 'Entregue', agendado: 'Agendada', available: 'Disponível', open: 'Disponível',
 };
 
@@ -184,7 +184,7 @@ export default function DriverFreightCalendar({ loads, selectedProposals = [], o
               <p className="mt-2 flex items-center gap-1.5 text-xs text-[#68786C]"><MapPin className="h-3.5 w-3.5"/>{load.origin_label} → {load.destination_label}</p>
               <p className="mt-1 flex items-center gap-1.5 text-xs text-[#68786C]"><Route className="h-3.5 w-3.5"/>{Number(load.weight_kg).toLocaleString('pt-AO')} kg{load.route_duration_minutes ? ` · ${Math.round(load.route_duration_minutes)} min de rota` : ''}</p>
               <p className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-[#176B3A]"><Clock3 className="h-3.5 w-3.5"/>Recolha: {formatDateTime(load.pickup_window_start)} · chegada estimada: {formatDateTime(load.expected_arrival_at)}</p>
-              {load.status === 'selected' && <p className="mt-2 rounded-lg bg-amber-50 px-2 py-1.5 text-[10px] font-semibold text-amber-800">Reserva provisória: o fornecedor ainda tem de aprovar. Não é uma atribuição final.</p>}
+              {load.status === 'selected' && <p className="mt-2 rounded-lg bg-amber-50 px-2 py-1.5 text-[10px] font-semibold text-amber-800">O comprador escolheu esta proposta. A atribuição aguarda a confirmação do pagamento pela AgriLink; não depende de veto do fornecedor.</p>}
               {load.status === 'accepted' && <button type="button" onClick={()=>openReschedule(load)} className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-xl border border-[#C8DCCB] bg-[#F4FAF5] px-3 text-xs font-bold text-[#176B3A] hover:bg-[#E8F4EA]"><PencilLine className="h-3.5 w-3.5"/>Reagendar recolha</button>}
               {editingLoadId === load.id && <div className="mt-3 space-y-2 rounded-xl border border-[#DCE8DD] bg-[#F8FBF8] p-3">
                 <label className="grid gap-1 text-[11px] font-bold text-[#425A48]">Início da janela<input type="datetime-local" value={editingStart} onChange={event=>setEditingStart(event.target.value)} className="min-h-10 rounded-lg border bg-white px-2 text-sm"/></label>
