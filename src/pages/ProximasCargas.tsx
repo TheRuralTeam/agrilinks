@@ -25,6 +25,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../compon
 import { Input } from '../components/ui/input';
 import BuyerFreightTracking from '../components/BuyerFreightTracking';
 import { FreightDeliveryEvidenceDialog } from '../components/freight/FreightDeliveryEvidenceDialog';
+import DriverFreightCalendar from '../components/freight/DriverFreightCalendar';
 import { LiveTicket, GpsPanel, MapFrame } from '../components/LiveTicket';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
@@ -1616,6 +1617,8 @@ export default function ProximasCargas() {
             />
           </Button>
         </header>
+
+        <DriverFreightCalendar loads={myLoads} onScheduleUpdated={() => void fetchLoads(true)} />
 
         <section
           style={{
