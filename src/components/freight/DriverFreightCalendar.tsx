@@ -71,7 +71,7 @@ function getNextFreeSlot(loads: DriverCalendarLoad[]) {
   return new Date(cursor);
 }
 
-export default function DriverFreightCalendar({ loads, selectedProposals = [] }: { loads: DriverCalendarLoad[]; selectedProposals?: DriverCalendarLoad[] }) {
+export default function DriverFreightCalendar({ loads, selectedProposals = [], onScheduleUpdated }: { loads: DriverCalendarLoad[]; selectedProposals?: DriverCalendarLoad[]; onScheduleUpdated?: () => void }) {
   const calendarLoads = useMemo(() => [...loads, ...selectedProposals], [loads, selectedProposals]);
   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [selectedDay, setSelectedDay] = useState(() => dayKey(new Date()));
@@ -138,6 +138,7 @@ export default function DriverFreightCalendar({ loads, selectedProposals = [] }:
     }
     toast.success('Horário actualizado. O comprador e o fornecedor foram notificados.');
     setEditingLoadId(null);
+    onScheduleUpdated?.();
   };
 
   return <section className="col-span-full space-y-4">
