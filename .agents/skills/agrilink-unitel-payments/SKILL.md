@@ -49,7 +49,6 @@ Request root and fields must follow the document:
 - `BuyGoodRec.TransactionRequest.Parameters.Amount`: exact checkout amount, decimal string.
 - `BuyGoodRec.TransactionRequest.Parameters.Currency`: `AOA`.
 - `BuyGoodRec.ReferenceData.ReferenceItem`: `POSDeviceID` and `Callback`.
-- `BuyGoodRec.Remark`: bounded payment description.
 
 The document's OAuth section only states that tokens last one hour and shows illustrative local cURL examples for `password` and `client_credentials` grants. The localhost token URL is not a production endpoint. Configure the actual token URL, grant, consumer credentials and any operator credentials from AgriLink's partner material; never infer them from the diagram.
 
