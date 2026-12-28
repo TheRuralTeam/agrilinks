@@ -295,6 +295,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     return () => {
       mounted = false;
+      activeSessionUserIdRef.current = null;
+      profileRequestRef.current += 1;
+      authorizationRequestRef.current += 1;
       subscription.unsubscribe();
     };
   }, []);
