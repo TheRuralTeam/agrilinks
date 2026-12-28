@@ -31,7 +31,9 @@ REVOKE ALL ON FUNCTION private.freight_load_preorder_is_accepted_for_driver_feed
 GRANT EXECUTE ON FUNCTION private.freight_load_preorder_is_accepted_for_driver_feed(uuid)
   TO authenticated;
 
-CREATE OR REPLACE VIEW public.driver_available_freight_loads
+DROP VIEW IF EXISTS public.driver_available_freight_loads;
+
+CREATE VIEW public.driver_available_freight_loads
 WITH (security_invoker = true)
 AS
 SELECT
