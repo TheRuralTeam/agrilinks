@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Landmark, RefreshCw, ShieldCheck, FileCheck2, WalletCards } from "lucide-react";
+import { ArrowLeft, Landmark, RefreshCw, ShieldCheck, FileCheck2, WalletCards, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -135,6 +135,7 @@ export default function AdminPaymentOperations({ embedded = false }: { embedded?
   const [savingKey, setSavingKey] = useState("");
   const [freightLoadId, setFreightLoadId] = useState("");
   const [releasing, setReleasing] = useState(false);
+  const [expandedPaymentId, setExpandedPaymentId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -617,7 +618,23 @@ export default function AdminPaymentOperations({ embedded = false }: { embedded?
             const recipient = snapshot?.recipient_snapshot;
             const draft = drafts[item.payment_intent_id];
             return (
-              <article key={item.payment_intent_id} className="space-y-4 rounded-xl border border-[#E5ECE5] p-4">
+              <article key={item.payment_intent_id} className="overflow-hidden rounded-xl border border-[#E5ECE5] bg-white">
+                <button
+                  type="button"
+                  aria-expanded={expandedPaymentId === item.payment_intent_id}
+                  onClick={() => setExpandedPaymentId((current) => current === item.payment_intent_id ? null : item.payment_intent_id)}
+                  className="flex w-full min-w-0 items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[#F6F8F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#397348]"
+                >
+                  <span className="shrink-0 text-xs text-gray-500">{new Date(item.submitted_at).toLocaleDateString("pt-AO")}</span>
+                  <span className="shrink-0 font-semibold tabular-nums text-[#17251B]">{formatMoney(item.amount, item.currency)}</span>
+                  <span className="min-w-0 flex-1 truncate text-sm text-gray-600">{recipient?.channel === "multicaixa_express" ? "Multicaixa Express" : recipient?.channel === "bank_transfer" ? "Transferência bancária" : recipient?.channel ?? "Meio não identificado"} · {recipient?.account_holder ?? "Titular não identificado"}</span>
+                  <span className="hidden shrink-0 rounded-full border border-[#E6D6B5] bg-[#F7F1E5] px-2.5 py-1 text-[11px] font-semibold text-[#765018] sm:inline-flex">
+                    {paymentProofs[item.payment_intent_id]?.proof_path && paymentProofs[item.payment_intent_id]?.submitted_at ? "Aguardando confirmação" : "Aguardando comprovativo"}
+                  </span>
+                  <ChevronDown className={`h-4 w-4 shrink-0 text-gray-500 transition-transform ${expandedPaymentId === item.payment_intent_id ? "rotate-180" : ""}`} />
+                </button>
+                {expandedPaymentId === item.payment_intent_id && (
+                  <div className="space-y-4 border-t border-[#E5ECE5] p-4">
                 <div className="grid gap-2 text-sm sm:grid-cols-2">
                   <p><strong>Pré-compra:</strong> {item.pre_order_id}</p>
                   <p><strong>Total esperado:</strong> {formatMoney(item.amount, item.currency)}</p>
@@ -722,6 +739,8 @@ export default function AdminPaymentOperations({ embedded = false }: { embedded?
                         {savingKey === item.payment_intent_id ? "A reconciliar…" : recipient?.channel === "multicaixa_express" ? "Confirmar recebimento e reconciliar" : "Confirmar crédito bancário"}
                       </Button>
                     </div>
+                  </div>
+                )}
                   </div>
                 )}
               </article>
