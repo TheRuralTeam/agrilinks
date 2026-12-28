@@ -30,6 +30,12 @@ import {
   type AuthorizedPaymentRecipient,
 } from '../features/marketplace/marketplaceCheckoutService';
 import {
+  initiateUnitelBuyGoodsPayment,
+  checkUnitelBuyGoodsPaymentStatus,
+  type UnitelBuyGoodsInitiation,
+  type UnitelBuyGoodsStatus,
+} from '../features/marketplace/unitelBuyGoodsService';
+import {
   downloadConfirmedPaymentReceipt,
   fetchConfirmedPaymentReceiptIds,
 } from '../features/orders/confirmedPaymentReceipt';
@@ -531,6 +537,8 @@ export default function MyPurchases() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [checkout, setCheckout] = useState<Record<string, CheckoutState>>({});
   const [selectedRecipients, setSelectedRecipients] = useState<Record<string, string>>({});
+  const [unitelMsisdns, setUnitelMsisdns] = useState<Record<string, string>>({});
+  const [unitelPaymentResults, setUnitelPaymentResults] = useState<Record<string, UnitelBuyGoodsInitiation | UnitelBuyGoodsStatus>>({});
   const [paymentDrafts, setPaymentDrafts] = useState<Record<string, PaymentDraft>>({});
   const [proofReferences, setProofReferences] = useState<Record<string, string>>({});
   const [proofNotes, setProofNotes] = useState<Record<string, string>>({});
@@ -832,9 +840,33 @@ export default function MyPurchases() {
   const createPayment = async (purchase: Purchase) => {
     const state = checkout[purchase.id];
     const recipientId = selectedRecipients[purchase.id];
+    const selectedRecipient = state?.recipients.find((item) => item.id === recipientId);
     if (!recipientId || !state?.summary?.payment_ready) return;
+    if (selectedRecipient?.channel === 'unitel_money' && !unitelMsisdns[purchase.id]?.trim()) {
+      toast({
+        title: 'Número Unitel Money obrigatório',
+        description: 'Indica o número Unitel Money que autoriza a cobrança.',
+        variant: 'destructive',
+      });
+      return;
+    }
     setBusyId(purchase.id);
     try {
+      if (selectedRecipient?.channel === 'unitel_money') {
+        const result = await initiateUnitelBuyGoodsPayment(
+          purchase.id,
+          recipientId,
+          unitelMsisdns[purchase.id].trim(),
+        );
+        setUnitelPaymentResults((current) => ({ ...current, [purchase.id]: result }));
+        toast({
+          title: result.status === 'accepted_pending' ? 'Pedido enviado à Unitel' : 'Pagamento a reconciliar',
+          description: result.message,
+          variant: result.status === 'failed' ? 'destructive' : 'default',
+        });
+        await loadPurchases(true);
+        return;
+      }
       const intent = await createAuthorizedRecipientPaymentIntent(purchase.id, recipientId);
       const recipient = state.recipients.find((item) => item.id === recipientId);
       setPaymentDrafts((current) => ({
@@ -1492,6 +1524,8 @@ export default function MyPurchases() {
           visiblePurchases.map((purchase, index) => {
             const state = checkout[purchase.id];
             const draft = paymentDrafts[purchase.id];
+            const selectedRecipient = state?.recipients.find((item) => item.id === selectedRecipients[purchase.id]);
+            const unitelResult = unitelPaymentResults[purchase.id];
             const receipt = receiptStates[purchase.id];
             const confirmedFreightProposal = freightProposals
               .filter((proposal) => proposal.pre_order_id === purchase.id)
@@ -1771,8 +1805,8 @@ export default function MyPurchases() {
                         )}
 
                         {state.summary.payment_ready && (
-                          <SubTitle hint="Nesta primeira fase, os pagamentos são confirmados por reconciliação bancária independente. Não será iniciada uma cobrança automática por gateway.">
-                            Pagamento por transferência manual
+                          <SubTitle hint="Escolhe um canal autorizado. A Unitel Money inicia a cobrança no telemóvel e a AgriLink acompanha a confirmação e a reconciliação.">
+                            Pagamento à AgriLink
                           </SubTitle>
                         )}
 
@@ -1807,13 +1841,34 @@ export default function MyPurchases() {
                                 ))}
                               </select>
                             </Field>
+                            {selectedRecipient?.channel === 'unitel_money' && (
+                              <Field label="Número Unitel Money do comprador">
+                                <input
+                                  style={fieldStyle}
+                                  inputMode="tel"
+                                  autoComplete="tel"
+                                  onFocus={focusOn}
+                                  onBlur={focusOff}
+                                  value={unitelMsisdns[purchase.id] || ''}
+                                  onChange={(event) =>
+                                    setUnitelMsisdns((current) => ({
+                                      ...current,
+                                      [purchase.id]: event.target.value,
+                                    }))
+                                  }
+                                  placeholder="+244 9XX XXX XXX"
+                                />
+                              </Field>
+                            )}
                             <div>
                               <Btn
                                 onClick={() => void createPayment(purchase)}
                                 disabled={
                                   !selectedRecipients[purchase.id] ||
                                   busy ||
-                                  Boolean(paymentDrafts[purchase.id])
+                                  Boolean(paymentDrafts[purchase.id]) ||
+                                  (selectedRecipient?.channel === 'unitel_money' &&
+                                    (!unitelMsisdns[purchase.id]?.trim() || Boolean(unitelResult)))
                                 }
                                 loading={busy}
                               >
@@ -1821,7 +1876,9 @@ export default function MyPurchases() {
                                   ? 'A preparar…'
                                   : paymentDrafts[purchase.id]
                                     ? 'Instruções já geradas'
-                                    : 'Gerar instruções seguras'}
+                                    : selectedRecipient?.channel === 'unitel_money'
+                                      ? 'Solicitar cobrança Unitel Money'
+                                      : 'Gerar instruções seguras'}
                               </Btn>
                             </div>
                           </>
@@ -1829,6 +1886,55 @@ export default function MyPurchases() {
                       </Reveal>
                     )}
                   </div>
+                )}
+
+                {unitelResult && (
+                  <Reveal>
+                    <SubTitle>Estado da cobrança Unitel Money</SubTitle>
+                    <Notice
+                      icon={unitelResult.status === 'awaiting_agrilink_reconciliation' ? CheckCircle2 : Clock3}
+                      tone={unitelResult.status === 'reconciliation_required' ? 'warn' : 'ok'}
+                    >
+                      {unitelResult.message}
+                      {unitelResult.status === 'accepted_pending' && ' A aceitação do pedido não significa que o dinheiro já foi recebido.'}
+                    </Notice>
+                    <p style={{ margin: '6px 0', color: T.mid, fontSize: 12 }}>
+                      Referência AgriLink: <strong>{unitelResult.originator_conversation_id || 'A aguardar referência'}</strong>
+                    </p>
+                    {'conversation_id' in unitelResult && unitelResult.conversation_id && (
+                      <p style={{ margin: '6px 0', color: T.mid, fontSize: 12 }}>
+                        Referência Unitel: <strong>{unitelResult.conversation_id}</strong>
+                      </p>
+                    )}
+                    {'receipt_number' in unitelResult && unitelResult.receipt_number && (
+                      <p style={{ margin: '6px 0', color: T.mid, fontSize: 12 }}>
+                        Recibo Unitel: <strong>{unitelResult.receipt_number}</strong>
+                      </p>
+                    )}
+                    <Btn
+                      variant="soft"
+                      disabled={busy}
+                      loading={busy}
+                      onClick={async () => {
+                        setBusyId(purchase.id);
+                        try {
+                          const result = await checkUnitelBuyGoodsPaymentStatus(unitelResult.payment_intent_id);
+                          setUnitelPaymentResults((current) => ({ ...current, [purchase.id]: result }));
+                          toast({ title: 'Estado Unitel actualizado', description: result.message });
+                        } catch (error: any) {
+                          toast({
+                            title: 'Não foi possível consultar a Unitel',
+                            description: error?.message || 'Tenta novamente a consulta de estado.',
+                            variant: 'destructive',
+                          });
+                        } finally {
+                          setBusyId(null);
+                        }
+                      }}
+                    >
+                      Consultar estado na Unitel
+                    </Btn>
+                  </Reveal>
                 )}
 
                 {/* Instruções + referência */}

@@ -114,3 +114,6 @@ verify_jwt = true
 
 [functions.unitel-buygoods-callback]
 verify_jwt = false
+
+[functions.unitel-buygoods-status]
+verify_jwt = true

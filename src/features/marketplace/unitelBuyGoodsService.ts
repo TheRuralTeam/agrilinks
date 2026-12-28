@@ -24,7 +24,7 @@ function getUnitelIdempotencyKey(preOrderId: string, recipientId: string) {
 }
 
 export interface UnitelBuyGoodsInitiation {
-  status: 'accepted_pending' | 'failed' | 'reconciliation_required'
+  status: 'accepted_pending' | 'failed' | 'reconciliation_required' | 'processing' | 'awaiting_agrilink_reconciliation'
   payment_intent_id: string
   originator_conversation_id: string
   conversation_id: string | null
@@ -49,4 +49,24 @@ export async function initiateUnitelBuyGoodsPayment(
   if (error) throw error
   if (!data?.payment_intent_id) throw new Error(data?.error ?? 'UNITEL_PAYMENT_INTENT_NOT_RETURNED')
   return data as UnitelBuyGoodsInitiation
+}
+
+export interface UnitelBuyGoodsStatus {
+  status: 'processing' | 'awaiting_agrilink_reconciliation' | 'reconciliation_required'
+  payment_intent_id: string
+  originator_conversation_id: string | null
+  unitel_transaction_status: string | null
+  receipt_number: string | null
+  amount?: string | number
+  currency?: string
+  message: string
+}
+
+export async function checkUnitelBuyGoodsPaymentStatus(paymentIntentId: string) {
+  const { data, error } = await supabase.functions.invoke('unitel-buygoods-status', {
+    body: { payment_intent_id: paymentIntentId },
+  })
+  if (error) throw error
+  if (!data?.payment_intent_id) throw new Error(data?.error ?? 'UNITEL_STATUS_NOT_RETURNED')
+  return data as UnitelBuyGoodsStatus
 }
