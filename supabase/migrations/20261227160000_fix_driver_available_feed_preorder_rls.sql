@@ -130,5 +130,10 @@ NOTIFY pgrst, 'reload schema';
 
 -- Retire the legacy driver proposal endpoint. It predates route snapping and
 -- pickup-window reservation; all client proposals must use submit_freight_quote.
-REVOKE ALL ON FUNCTION public.submit_freight_load_proposal(uuid, uuid, numeric)
-  FROM PUBLIC, anon, authenticated, service_role;
+DO $revoke_legacy_freight_rpc$
+BEGIN
+  IF to_regprocedure('public.submit_freight_load_proposal(uuid,uuid,numeric)') IS NOT NULL THEN
+    EXECUTE 'REVOKE ALL ON FUNCTION public.submit_freight_load_proposal(uuid, uuid, numeric) FROM PUBLIC, anon, authenticated, service_role';
+  END IF;
+END;
+$revoke_legacy_freight_rpc$;
