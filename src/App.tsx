@@ -607,14 +607,7 @@ const AppRoutes = () => {
             </PermissionRoute>
           }
         />
-        <Route
-          path="/admindashboard/pagamentos"
-          element={
-            <PermissionRoute permissions={['manage_payments']} allowRootAdmins>
-              <AdminPaymentOperations />
-            </PermissionRoute>
-          }
-        />
+        <Route path="/admindashboard/pagamentos" element={<Navigate to="/admindashboard/transacoes" replace />} />
         <Route
           path="/admindashboard"
           element={
