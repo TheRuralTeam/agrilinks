@@ -58,31 +58,42 @@ BEGIN
   FROM public.freight_loads fl
   WHERE fl.pre_order_id = v_order.id
     AND fl.status = 'delivered'
-    AND fl.supplier_handover_confirmed_at IS NOT NULL
-    AND fl.driver_pickup_confirmed_at IS NOT NULL
-    AND fl.driver_delivery_confirmed_at IS NOT NULL
     AND fl.buyer_receipt_confirmed_at IS NOT NULL
-    AND fl.driver_id IS NOT NULL
   ORDER BY fl.delivered_at DESC NULLS LAST
   LIMIT 1;
 
-  IF v_freight_id IS NULL OR v_driver IS NULL THEN
+  IF v_freight_id IS NULL THEN
     RAISE EXCEPTION 'BUYER_CONFIRMED_DELIVERY_REQUIRED' USING ERRCODE = '23514';
   END IF;
 
-  IF NOT EXISTS (
-    SELECT 1
-    FROM public.freight_delivery_evidence de
-    WHERE de.freight_load_id = v_freight_id
-      AND de.driver_id = v_driver
-      AND de.photo_path IS NOT NULL
-      AND de.signature_path IS NOT NULL
-  ) THEN
-    RAISE EXCEPTION 'DELIVERY_EVIDENCE_REQUIRED_FOR_REVIEW' USING ERRCODE = '23514';
-  END IF;
+  IF v_driver IS NOT NULL THEN
+    IF NOT EXISTS (
+      SELECT 1
+      FROM public.freight_loads fl
+      WHERE fl.id = v_freight_id
+        AND fl.supplier_handover_confirmed_at IS NOT NULL
+        AND fl.driver_pickup_confirmed_at IS NOT NULL
+        AND fl.driver_delivery_confirmed_at IS NOT NULL
+    ) THEN
+      RAISE EXCEPTION 'DELIVERY_MILESTONES_REQUIRED_FOR_REVIEW' USING ERRCODE = '23514';
+    END IF;
 
-  IF p_driver_rating IS NULL THEN
-    RAISE EXCEPTION 'DRIVER_RATING_REQUIRED' USING ERRCODE = '22023';
+    IF p_driver_rating IS NULL THEN
+      RAISE EXCEPTION 'DRIVER_RATING_REQUIRED' USING ERRCODE = '22023';
+    END IF;
+
+    IF NOT EXISTS (
+      SELECT 1
+      FROM public.freight_delivery_evidence de
+      WHERE de.freight_load_id = v_freight_id
+        AND de.driver_id = v_driver
+        AND de.photo_path IS NOT NULL
+        AND de.signature_path IS NOT NULL
+    ) THEN
+      RAISE EXCEPTION 'DELIVERY_EVIDENCE_REQUIRED_FOR_REVIEW' USING ERRCODE = '23514';
+    END IF;
+  ELSIF p_driver_rating IS NOT NULL THEN
+    RAISE EXCEPTION 'DRIVER_NOT_ASSIGNED_TO_PURCHASE' USING ERRCODE = '22023';
   END IF;
 
   INSERT INTO public.marketplace_purchase_reviews (
