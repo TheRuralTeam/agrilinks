@@ -51,6 +51,50 @@ describe('freightGeo', () => {
     expect(route.destinationSnapDistanceKm).toBe(0.18);
   });
 
+  it('retries with the secondary routing provider when the primary is unavailable', async () => {
+    const requestedUrls: string[] = [];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      if (url.includes('router.project-osrm.org')) throw new Error('primary timeout');
+      return {
+        ok: true,
+        json: async () => ({
+          code: 'Ok',
+          waypoints: [
+            { location: [13.241, -8.811], distance: 120 },
+            { location: [13.219, -8.889], distance: 180 },
+          ],
+          routes: [{
+            distance: 14970,
+            duration: 1336,
+            geometry: { coordinates: [[13.24, -8.81], [13.22, -8.89]] },
+          }],
+        }),
+      } as Response;
+    });
+
+    const route = await calculateFreightRoute(
+      [-8.81, 13.24],
+      [-8.89, 13.22],
+      new AbortController().signal
+    );
+
+    expect(requestedUrls).toHaveLength(2);
+    expect(requestedUrls[1]).toContain('routing.openstreetmap.de/routed-car');
+    expect(route.distanceKm).toBe(14.97);
+  });
+
+  it('rejects identical origin and destination before requesting a route', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      calculateFreightRoute([-8.81, 13.24], [-8.81, 13.24])
+    ).rejects.toThrow('A origem e o destino parecem ser o mesmo local');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('returns the forecast for the requested pickup date', async () => {
     let requestedUrl = '';
     vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
