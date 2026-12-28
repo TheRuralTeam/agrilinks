@@ -550,7 +550,21 @@ export default function AdminPaymentOperations({ embedded = false }: { embedded?
             const draft = p2pDrafts[item.p2p_order_id];
             const proofUrl = p2pProofLinks[item.p2p_order_id];
             return (
-              <article key={item.p2p_order_id} className="space-y-4 rounded-xl border border-[#E5ECE5] p-4">
+              <article key={item.p2p_order_id} className="overflow-hidden rounded-xl border border-[#E5ECE5] bg-white">
+                <button
+                  type="button"
+                  aria-expanded={expandedPaymentId === `p2p:${item.p2p_order_id}`}
+                  onClick={() => setExpandedPaymentId((current) => current === `p2p:${item.p2p_order_id}` ? null : `p2p:${item.p2p_order_id}`)}
+                  className="flex w-full min-w-0 items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[#F6F8F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#397348]"
+                >
+                  <span className="shrink-0 text-xs text-gray-500">{new Date(item.proof_uploaded_at).toLocaleDateString("pt-AO")}</span>
+                  <span className="shrink-0 font-semibold tabular-nums text-[#17251B]">{formatMoney(item.amount, item.currency)}</span>
+                  <span className="min-w-0 flex-1 truncate text-sm text-gray-600">P2P · {item.account_holder} · Ref. {item.transfer_reference ?? "não indicada"}</span>
+                  <span className="hidden shrink-0 rounded-full border border-[#D7E8D9] bg-[#F0F7F0] px-2.5 py-1 text-[11px] font-semibold text-[#245B35] sm:inline-flex">Pronto para reconciliação</span>
+                  <ChevronDown className={`h-4 w-4 shrink-0 text-gray-500 transition-transform ${expandedPaymentId === `p2p:${item.p2p_order_id}` ? "rotate-180" : ""}`} />
+                </button>
+                {expandedPaymentId === `p2p:${item.p2p_order_id}` && (
+                  <div className="space-y-4 border-t border-[#E5ECE5] p-4">
                 <div className="grid gap-2 text-sm sm:grid-cols-2">
                   <p><strong>Operação P2P:</strong> {item.p2p_order_id}</p>
                   <p><strong>Pré-compra:</strong> {item.pre_order_id}</p>
@@ -594,6 +608,8 @@ export default function AdminPaymentOperations({ embedded = false }: { embedded?
                         {savingKey === `p2p:${item.p2p_order_id}` ? "A reconciliar…" : "Confirmar crédito P2P e concluir compra"}
                       </Button>
                     </div>
+                  </div>
+                )}
                   </div>
                 )}
               </article>
