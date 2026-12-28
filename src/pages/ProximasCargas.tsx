@@ -29,6 +29,7 @@ import DriverFreightCalendar from '../components/freight/DriverFreightCalendar';
 import { LiveTicket, GpsPanel, MapFrame } from '../components/LiveTicket';
 import { toast } from 'sonner';
 import { calculateFreightRoute } from '../lib/freightGeo';
+import { geocodeAngolaLocation } from '../features/maps/geocodingService';
 import { useNavigate } from 'react-router-dom';
 import {
   enqueueFreightLocationSample,
@@ -1349,15 +1350,29 @@ export default function ProximasCargas() {
       !pickupWindowStart || !pickupWindowEnd ||
       !Number.isFinite(price) || price <= 0 || accepting
     ) return;
-    if (
-      selectedLoad.origin_lat == null || selectedLoad.origin_lng == null ||
-      selectedLoad.destination_lat == null || selectedLoad.destination_lng == null
-    ) {
-      toast.error('Esta carga ainda não tem coordenadas completas de origem e destino. Não é seguro enviar uma proposta sem validar a rota.');
-      return;
-    }
     setAccepting(true);
     try {
+      const [originGeocode, destinationGeocode] = await Promise.all([
+        selectedLoad.origin_lat != null && selectedLoad.origin_lng != null
+          ? Promise.resolve({ lat: String(selectedLoad.origin_lat), lon: String(selectedLoad.origin_lng) })
+          : geocodeAngolaLocation(selectedLoad.origin_label),
+        selectedLoad.destination_lat != null && selectedLoad.destination_lng != null
+          ? Promise.resolve({ lat: String(selectedLoad.destination_lat), lon: String(selectedLoad.destination_lng) })
+          : geocodeAngolaLocation(selectedLoad.destination_label),
+      ]);
+      const originLat = Number(originGeocode?.lat);
+      const originLng = Number(originGeocode?.lon);
+      const destinationLat = Number(destinationGeocode?.lat);
+      const destinationLng = Number(destinationGeocode?.lon);
+      const validAngolaPoint = (lat: number, lng: number) =>
+        Number.isFinite(lat) && Number.isFinite(lng) &&
+        lat >= -18.5 && lat <= -4.2 && lng >= 11.4 && lng <= 24.2;
+      if (
+        !validAngolaPoint(originLat, originLng) ||
+        !validAngolaPoint(destinationLat, destinationLng)
+      ) {
+        throw new Error('Não foi possível confirmar a origem e o destino no mapa de Angola. Actualiza os locais da encomenda ou pede ao comprador para confirmar as coordenadas.');
+      }
       const pickupStartIso = fromLuandaDateTimeInput(pickupWindowStart);
       const pickupEndIso = fromLuandaDateTimeInput(pickupWindowEnd);
       if (new Date(pickupStartIso).getTime() < Date.now() + 15 * 60 * 1000) {
@@ -1371,8 +1386,8 @@ export default function ProximasCargas() {
       }
 
       const route = await calculateFreightRoute(
-        [Number(selectedLoad.origin_lat), Number(selectedLoad.origin_lng)],
-        [Number(selectedLoad.destination_lat), Number(selectedLoad.destination_lng)]
+        [originLat, originLng],
+        [destinationLat, destinationLng]
       );
       const { data, error: proposalError } = await (supabase as any).rpc('submit_freight_quote', {
         p_freight_load_id: selectedLoad.id,
@@ -1380,10 +1395,10 @@ export default function ProximasCargas() {
         p_manual_price: price,
         p_route_distance_km: route.distanceKm,
         p_route_duration_minutes: route.durationMinutes,
-        p_resolved_origin_lat: Number(selectedLoad.origin_lat),
-        p_resolved_origin_lng: Number(selectedLoad.origin_lng),
-        p_resolved_destination_lat: Number(selectedLoad.destination_lat),
-        p_resolved_destination_lng: Number(selectedLoad.destination_lng),
+        p_resolved_origin_lat: originLat,
+        p_resolved_origin_lng: originLng,
+        p_resolved_destination_lat: destinationLat,
+        p_resolved_destination_lng: destinationLng,
         p_vehicle_id: selectedVehicleId,
         p_snapped_origin_lat: route.snappedOrigin[0],
         p_snapped_origin_lng: route.snappedOrigin[1],
