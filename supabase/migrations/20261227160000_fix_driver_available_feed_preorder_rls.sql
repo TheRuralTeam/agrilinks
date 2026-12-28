@@ -23,6 +23,29 @@ AS $function$
         AND u.user_type::text = 'motorista'
         AND u.email_verified IS TRUE
         AND po.status::text = 'accepted'
+        AND EXISTS (
+          SELECT 1
+          FROM public.driver_licenses dl
+          WHERE dl.driver_id = u.id
+            AND dl.verification_status = 'approved'
+            AND dl.issued_at <= current_date
+            AND dl.expires_at >= current_date
+        )
+        AND EXISTS (
+          SELECT 1
+          FROM public.driver_vehicles dv
+          WHERE dv.driver_id = u.id
+            AND dv.is_active IS TRUE
+            AND dv.verification_status = 'approved'
+            AND dv.capacity_kg >= fl.weight_kg
+            AND dv.brakes_ok IS TRUE
+            AND dv.tires_ok IS TRUE
+            AND dv.lights_ok IS TRUE
+            AND dv.body_condition <> 'needs_attention'
+            AND dv.maintenance_valid_until >= current_date
+            AND dv.inspection_valid_until >= current_date
+            AND dv.insurance_valid_until >= current_date
+        )
     );
 $function$;
 
@@ -98,7 +121,7 @@ WHERE fl.status::text IN ('available', 'open', 'agendado')
 GRANT SELECT ON public.driver_available_freight_loads TO authenticated;
 
 COMMENT ON FUNCTION private.freight_load_preorder_is_accepted_for_driver_feed(uuid) IS
-  'Returns only whether a linked preorder is accepted for a verified motorista; does not expose preorder data.';
+  'Returns only whether a linked preorder is accepted and a verified motorista has an approved, valid licence and a safe, approved vehicle with sufficient capacity; does not expose preorder data.';
 COMMENT ON VIEW public.driver_available_freight_loads IS
   'Only unassigned freight loads with an accepted linked preorder and no buyer-selected or assigned proposal. Preorder status is checked through a narrow SECURITY DEFINER boolean helper so drivers do not need direct preorder SELECT access.';
 
