@@ -64,6 +64,17 @@ const makeTimestamp = () => {
     String(d.getUTCHours()).padStart(2,"0"),String(d.getUTCMinutes()).padStart(2,"0"),String(d.getUTCSeconds()).padStart(2,"0")].join("");
 };
 
+const getPublishableKey = (): string | null => {
+  const legacy = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
+  if (legacy) return legacy;
+  try {
+    const keys = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ?? "{}");
+    return typeof keys.default === "string" ? keys.default : null;
+  } catch {
+    return null;
+  }
+};
+
 const getServiceKey = (): string | null => {
   const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SECRET_KEY");
   if (legacy) return legacy;
@@ -109,7 +120,7 @@ Deno.serve(async (request: Request) => {
   const baseUrl = Deno.env.get("UNITEL_KWIK_BASE_URL");
   const shortCode = Deno.env.get("UNITEL_KWIK_SHORT_CODE");
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
+  const anonKey = getPublishableKey();
   const serviceKey = getServiceKey();
 
   // Do not reserve a payout or make a network request until Unitel supplies the
