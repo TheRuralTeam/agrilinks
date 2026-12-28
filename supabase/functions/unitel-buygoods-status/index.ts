@@ -56,7 +56,7 @@ function readConfig() {
 Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
   if (request.method !== "POST") return json(405, { error: "METHOD_NOT_ALLOWED" });
-  const token = /^Bearer\\s+(.+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
+  const token = /^Bearer\s+(.+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
   if (!token) return json(401, { error: "AUTH_REQUIRED" });
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
