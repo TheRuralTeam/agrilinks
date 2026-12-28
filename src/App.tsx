@@ -83,7 +83,7 @@ const ProtectedRoute = ({
   const location = useLocation();
 
   if (loading) {
-    return <Loader />;
+    return <Loader label="A recuperar a sessão" />;
   }
 
   if (!user) {
@@ -141,7 +141,7 @@ const MapPreviewRoute = ({ render }: { render: (readOnly: boolean) => React.Reac
     return () => window.clearTimeout(timeout);
   }, [loading, user, navigate, from]);
 
-  if (loading || expired) return <Loader />;
+  if (loading || expired) return <Loader label="A preparar a sessão de acesso ao mapa" />;
   if (user) return <ProtectedRoute>{render(false)}</ProtectedRoute>;
   return render(true);
 };
@@ -160,7 +160,7 @@ const OpenRoute = ({
   const { user, userProfile, loading } = useAuth();
 
   if (loading) {
-    return <Loader />;
+    return <Loader label="A validar a sessão" />;
   }
 
   if (user) {
@@ -196,7 +196,7 @@ const PermissionRoute = ({
     hasAnyPermission,
     hasAllPermissions,
   } = useAuth();
-  if (loading) return <Loader />;
+  if (loading) return <Loader label="A validar permissões de acesso" />;
   if (!user) return <Navigate to="/login" replace />;
   if (!isAdmin && !isRootAdmin && !isSuperRoot) return <Navigate to="/app" replace />;
   const allowedByPermission = requireAll
@@ -253,7 +253,7 @@ const AppRoutes = () => {
   }
 
   return (
-    <Suspense fallback={<Loader />}>
+    <Suspense fallback={<Loader label="A carregar os recursos desta página" />}>
       <Routes>
         <Route path="/" element={user ? <Navigate to="/app" replace /> : <Index />} />
         <Route path="/index" element={user ? <Navigate to="/app" replace /> : <Index />} />
