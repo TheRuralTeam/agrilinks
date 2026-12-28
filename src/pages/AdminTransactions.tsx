@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, RefreshCw, Search, ReceiptText, ShieldCheck } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { ArrowLeft, RefreshCw, Search, ReceiptText } from 'lucide-react';
+import AdminPaymentOperations from './AdminPaymentOperations';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
@@ -73,7 +73,7 @@ const formatMoney = (amount: number, currency: string) => {
 };
 
 export default function AdminTransactions() {
-  const navigate = useNavigate();
+  const [activeSection, setActiveSection] = useState<'review' | 'ledger'>('review');
   const [items,setItems] = useState<FinancialTransaction[]>([]);
   const [query,setQuery] = useState('');
   const [statusFilter,setStatusFilter] = useState('all');
@@ -111,23 +111,27 @@ export default function AdminTransactions() {
       <div className="mx-auto max-w-6xl space-y-6">
         <header className="flex flex-wrap items-start justify-between gap-3 border-b pb-5">
           <div>
-            <Button variant="ghost" size="sm" className="-ml-2 mb-2" onClick={()=>navigate('/admindashboard')}>
+            <Button variant="ghost" size="sm" className="-ml-2 mb-2" onClick={()=>window.history.back()}>
               <ArrowLeft className="mr-2 h-4 w-4"/> Administração
             </Button>
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">AgriLink · Controlo financeiro</p>
             <h1 className="mt-1 text-2xl font-semibold tracking-tight">Transações</h1>
             <p className="mt-2 text-sm text-muted-foreground">Registo central dos pagamentos, movimentos de carteira, operações P2P, alocações e repasses.</p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={()=>navigate('/admindashboard/pagamentos')}>
-              <ShieldCheck className="mr-2 h-4 w-4"/> Validar pagamentos
-            </Button>
-            <Button variant="outline" onClick={()=>void load()} disabled={loading}>
-              <RefreshCw className={`mr-2 h-4 w-4 ${loading?'animate-spin':''}`}/> Actualizar
-            </Button>
-          </div>
+          <Button variant="outline" onClick={()=>void load()} disabled={loading}>
+            <RefreshCw className={`mr-2 h-4 w-4 ${loading?'animate-spin':''}`}/> Actualizar movimentos
+          </Button>
         </header>
 
+        <div className="grid grid-cols-2 gap-2 rounded-xl border bg-muted/40 p-1" role="tablist" aria-label="Secções de controlo financeiro">
+          <Button type="button" variant={activeSection === 'review' ? 'default' : 'ghost'} onClick={() => setActiveSection('review')} role="tab" aria-selected={activeSection === 'review'}>
+            Pagamentos e validação
+          </Button>
+          <Button type="button" variant={activeSection === 'ledger' ? 'default' : 'ghost'} onClick={() => setActiveSection('ledger')} role="tab" aria-selected={activeSection === 'ledger'}>
+            Histórico de transacções
+          </Button>
+        </div>
+        {activeSection === 'review' ? <AdminPaymentOperations embedded /> : <>
         <Card>
           <CardContent className="grid gap-3 p-4 sm:grid-cols-[1fr_220px]">
             <div className="relative">
@@ -169,6 +173,7 @@ export default function AdminTransactions() {
           </CardContent>
         </Card>
         <p className="text-xs text-muted-foreground">A lista agrega registos existentes dos livros financeiros. A confirmação de crédito bancário e a libertação de alocações continuam nos respectivos controlos financeiros.</p>
+        </>}
       </div>
     </main>
   );
