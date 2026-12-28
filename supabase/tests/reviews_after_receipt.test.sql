@@ -4,7 +4,7 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',true);
   SET LOCAL ROLE authenticated;
   v_id := public.submit_marketplace_purchase_review(
-    '30000000-0000-4000-8000-000000000001',5,4,'Entrega concluída'
+    '30000000-0000-4000-8000-000000000001',5::smallint,4::smallint,'Entrega concluída'
   );
   IF v_id IS NULL THEN RAISE EXCEPTION 'review RPC returned no id'; END IF;
   SELECT count(*),max(driver_rating) INTO v_count,v_rating
@@ -12,7 +12,7 @@ BEGIN
   WHERE pre_order_id='30000000-0000-4000-8000-000000000001';
   IF v_count<>1 OR v_rating<>4 THEN RAISE EXCEPTION 'completed purchase review not persisted'; END IF;
   PERFORM public.submit_marketplace_purchase_review(
-    '30000000-0000-4000-8000-000000000001',4,5,'Actualizada'
+    '30000000-0000-4000-8000-000000000001',4::smallint,5::smallint,'Actualizada'
   );
   SELECT count(*),max(driver_rating) INTO v_count,v_rating
   FROM public.marketplace_purchase_reviews
