@@ -146,7 +146,10 @@ Deno.serve(async (request: Request) => {
     normalizedMsisdn = normalizeAngolaUnitelMsisdn(customerMsisdn);
     endpoint = buildUnitelBuyGoodsUrl(config.baseUrl);
     // Validate callback URL and all request fields before creating a durable intent.
-    new URL(config.callbackUrl);
+    const callback = new URL(config.callbackUrl);
+    if (callback.protocol !== "https:" || callback.username || callback.password) {
+      throw new Error("INVALID_UNITEL_CALLBACK_URL");
+    }
   } catch {
     return json(400, { error: "INVALID_UNITEL_PAYMENT_INPUT" });
   }
@@ -184,6 +187,24 @@ Deno.serve(async (request: Request) => {
   }
 
   const originatorConversationId = createUnitelOriginatorConversationId();
+  let payload: ReturnType<typeof buildUnitelBuyGoodsRequest>;
+  try {
+    payload = buildUnitelBuyGoodsRequest({
+      originatorConversationId,
+      timestamp: new Date().toISOString().replace(/[-:TZ.]/g, "").slice(0, 14),
+      operatorIdentifier: config.operatorIdentifier,
+      securityCredential: config.securityCredential,
+      merchantShortCode: config.merchantShortCode,
+      customerMsisdn: normalizedMsisdn,
+      receiverShortCode: config.receiverShortCode,
+      amount: String(intent.amount),
+      posDeviceId: config.posDeviceId,
+      callbackUrl: config.callbackUrl,
+    });
+  } catch {
+    return json(503, { error: "UNITEL_BUYGOODS_LOCAL_CONFIGURATION_INVALID" });
+  }
+
   const { data: claimRows, error: claimError } = await userClient.rpc(
     "claim_unitel_buy_goods_attempt",
     {
@@ -212,19 +233,6 @@ Deno.serve(async (request: Request) => {
   let providerHttpStatus: number | null = null;
   let responsePayload: unknown = null;
   try {
-    const payload = buildUnitelBuyGoodsRequest({
-      originatorConversationId,
-      timestamp: new Date().toISOString().replace(/[-:TZ.]/g, "").slice(0, 14),
-      operatorIdentifier: config.operatorIdentifier,
-      securityCredential: config.securityCredential,
-      merchantShortCode: config.merchantShortCode,
-      customerMsisdn: normalizedMsisdn,
-      receiverShortCode: config.receiverShortCode,
-      amount: String(intent.amount),
-      posDeviceId: config.posDeviceId,
-      callbackUrl: config.callbackUrl,
-    });
-
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 30000);
     try {
