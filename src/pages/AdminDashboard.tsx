@@ -2046,7 +2046,7 @@ const AdminDashboard = () => {
 
           {activeTab === 'routes' && <AdminRouteDirectory />}
           {activeTab === 'finance' && canViewFinance && (
-            <AdminFinance canManageViewers={canManageFinanceViewers} />
+            <AdminFinance canManageViewers={canManageFinanceViewers} canManagePayouts={hasPermission('manage_payments')} />
           )}
 
           {/* DASHBOARD */}
