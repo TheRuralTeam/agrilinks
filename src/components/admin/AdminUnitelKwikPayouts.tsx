@@ -161,10 +161,17 @@ export default function AdminUnitelKwikPayouts() {
                 </td>
                 <td className="py-3 pr-3 text-right font-semibold tabular-nums">{money(Number(row.amount), row.currency)}</td>
                 <td className="py-3 pl-3 text-right">
-                  {["awaiting_manual_payout", "failed"].includes(row.status) ? (
+                  {row.status === "awaiting_manual_payout" ? (
                     <Button size="sm" onClick={() => void send(row)} disabled={busyId === row.id}>
-                      {busyId === row.id ? "A processar…" : row.status === "failed" ? "Nova tentativa" : "Transferir"}
+                      {busyId === row.id ? "A processar…" : "Transferir"}
                     </Button>
+                  ) : row.status === "failed" ? (
+                    <div className="flex flex-col items-end gap-1">
+                      <Button size="sm" onClick={() => void send(row)} disabled={busyId === row.id}>
+                        {busyId === row.id ? "A processar…" : "Nova tentativa"}
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => void showTrace(row.id)}>Ver rastreio</Button>
+                    </div>
                   ) : (
                     <div className="flex flex-col items-end gap-1">
                       {row.status === "processing" && <span className="text-xs font-medium text-amber-700">Não reenviar</span>}
