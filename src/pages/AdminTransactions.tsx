@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, RefreshCw, Search, ReceiptText } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import AdminPaymentOperations from './AdminPaymentOperations';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
@@ -73,6 +74,7 @@ const formatMoney = (amount: number, currency: string) => {
 };
 
 export default function AdminTransactions() {
+  const navigate = useNavigate();
   const [activeSection, setActiveSection] = useState<'review' | 'ledger'>('review');
   const [items,setItems] = useState<FinancialTransaction[]>([]);
   const [query,setQuery] = useState('');
@@ -111,12 +113,12 @@ export default function AdminTransactions() {
       <div className="mx-auto max-w-6xl space-y-6">
         <header className="flex flex-wrap items-start justify-between gap-3 border-b pb-5">
           <div>
-            <Button variant="ghost" size="sm" className="-ml-2 mb-2" onClick={()=>window.history.back()}>
+            <Button variant="ghost" size="sm" className="-ml-2 mb-2" onClick={()=>navigate('/admindashboard')}>
               <ArrowLeft className="mr-2 h-4 w-4"/> Administração
             </Button>
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">AgriLink · Controlo financeiro</p>
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight">Transações</h1>
-            <p className="mt-2 text-sm text-muted-foreground">Registo central dos pagamentos, movimentos de carteira, operações P2P, alocações e repasses.</p>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight">Controlo financeiro</h1>
+            <p className="mt-2 text-sm text-muted-foreground">Valide pagamentos, consulte comprovativos e acompanhe o histórico financeiro sem sair desta área.</p>
           </div>
           <Button variant="outline" onClick={()=>void load()} disabled={loading}>
             <RefreshCw className={`mr-2 h-4 w-4 ${loading?'animate-spin':''}`}/> Actualizar movimentos
@@ -131,7 +133,8 @@ export default function AdminTransactions() {
             Histórico de transacções
           </Button>
         </div>
-        {activeSection === 'review' ? <AdminPaymentOperations embedded /> : <>
+        <div hidden={activeSection !== 'review'}><AdminPaymentOperations embedded /></div>
+        <div hidden={activeSection !== 'ledger'}>
         <Card>
           <CardContent className="grid gap-3 p-4 sm:grid-cols-[1fr_220px]">
             <div className="relative">
@@ -173,7 +176,7 @@ export default function AdminTransactions() {
           </CardContent>
         </Card>
         <p className="text-xs text-muted-foreground">A lista agrega registos existentes dos livros financeiros. A confirmação de crédito bancário e a libertação de alocações continuam nos respectivos controlos financeiros.</p>
-        </>}
+        </div>}
       </div>
     </main>
   );
