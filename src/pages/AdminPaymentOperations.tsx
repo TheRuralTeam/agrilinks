@@ -266,10 +266,15 @@ export default function AdminPaymentOperations({ embedded = false }: { embedded?
     }
     setSavingKey(`proof:${intentId}`);
     try {
-      const { data, error } = await supabase.storage
-        .from("marketplace-payment-proofs")
-        .download(proof.proof_path);
-      if (error) throw error;
+      const { data: access, error: accessError } = await supabase.functions.invoke(
+        "admin-marketplace-payment-proof",
+        { body: { payment_intent_id: intentId } },
+      );
+      if (accessError) throw accessError;
+      if (!access?.signed_url) throw new Error("PAYMENT_PROOF_SIGNED_URL_MISSING");
+      const response = await fetch(access.signed_url);
+      if (!response.ok) throw new Error(`PAYMENT_PROOF_DOWNLOAD_HTTP_${response.status}`);
+      const data = await response.blob();
       if (!data || data.size === 0) throw new Error("PAYMENT_PROOF_FILE_EMPTY");
       const objectUrl = URL.createObjectURL(data);
       const link = document.createElement("a");
@@ -283,7 +288,9 @@ export default function AdminPaymentOperations({ embedded = false }: { embedded?
       window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
     } catch (error) {
       console.error("Falha ao consultar comprovativo privado:", error);
-      toast.error("Não foi possível consultar o comprovativo. Verifique o acesso do administrador ao arquivo privado.");
+      toast.error(error instanceof Error && error.message.includes("PAYMENT_PROOF")
+        ? "O servidor não conseguiu disponibilizar este comprovativo. O pagamento continua pendente."
+        : "Não foi possível consultar o comprovativo. O pagamento continua pendente.");
     } finally {
       setSavingKey("");
     }
