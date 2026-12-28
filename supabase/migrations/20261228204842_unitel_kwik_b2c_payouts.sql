@@ -2,7 +2,7 @@
 -- Beneficiary IBAN remains in private details and is never copied to the provider ledger.
 create table if not exists private.unitel_kwik_b2c_payout_transactions (
   id uuid primary key default gen_random_uuid(),
-  payout_id uuid not null unique references public.marketplace_payouts(id) on delete restrict,
+  payout_id uuid not null references public.marketplace_payouts(id) on delete restrict,
   originator_conversation_id text not null unique,
   conversation_id text,
   transaction_id text,
