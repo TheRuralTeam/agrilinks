@@ -50,37 +50,94 @@ export async function calculateFreightRoute(
   destination: FreightCoordinate,
   signal?: AbortSignal
 ): Promise<FreightRoute> {
-  const url = new URL(
-    `https://router.project-osrm.org/route/v1/driving/${origin[1]},${origin[0]};${destination[1]},${destination[0]}`
-  );
-  url.searchParams.set('overview', 'full');
-  url.searchParams.set('geometries', 'geojson');
+  const validAngolaPoint = ([latitude, longitude]: FreightCoordinate) =>
+    Number.isFinite(latitude) &&
+    Number.isFinite(longitude) &&
+    latitude >= -18.5 && latitude <= -4.2 &&
+    longitude >= 11.4 && longitude <= 24.2;
 
-  const response = await fetch(url, { signal: signal ?? AbortSignal.timeout(12000) });
-  if (!response.ok) throw new Error('Não foi possível calcular a rota neste momento.');
-
-  const payload = (await response.json()) as OsrmResponse;
-  const route = payload.routes?.[0];
-  const geometry = route?.geometry?.coordinates;
-  const originWaypoint = payload.waypoints?.[0];
-  const destinationWaypoint = payload.waypoints?.[1];
-  const originLocation = originWaypoint?.location;
-  const destinationLocation = destinationWaypoint?.location;
-  if (payload.code !== 'Ok' || !route || !geometry?.length ||
-      !originLocation || !destinationLocation ||
-      !Number.isFinite(originWaypoint?.distance) || !Number.isFinite(destinationWaypoint?.distance)) {
-    throw new Error('Não foi encontrada uma rota por estrada para estes pontos.');
+  if (!validAngolaPoint(origin) || !validAngolaPoint(destination)) {
+    throw new Error('A origem e o destino têm de ser coordenadas válidas em Angola.');
   }
 
-  return {
-    coordinates: geometry.map(([longitude, latitude]) => [latitude, longitude]),
-    distanceKm: (route.distance ?? 0) / 1000,
-    durationMinutes: Math.max(1, Math.round((route.duration ?? 0) / 60)),
-    snappedOrigin: [originLocation[1], originLocation[0]],
-    snappedDestination: [destinationLocation[1], destinationLocation[0]],
-    originSnapDistanceKm: (originWaypoint.distance ?? 0) / 1000,
-    destinationSnapDistanceKm: (destinationWaypoint.distance ?? 0) / 1000,
-  };
+  const radians = (value: number) => (value * Math.PI) / 180;
+  const deltaLat = radians(destination[0] - origin[0]);
+  const deltaLng = radians(destination[1] - origin[1]);
+  const haversine =
+    Math.sin(deltaLat / 2) ** 2 +
+    Math.cos(radians(origin[0])) * Math.cos(radians(destination[0])) *
+    Math.sin(deltaLng / 2) ** 2;
+  const straightDistanceKm = 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(haversine)));
+  if (straightDistanceKm < 0.05) {
+    throw new Error('A origem e o destino parecem ser o mesmo local. Confirma os pontos antes de propor o transporte.');
+  }
+
+  const providers = [
+    'https://router.project-osrm.org',
+    'https://routing.openstreetmap.de/routed-car',
+  ];
+  let lastError: unknown;
+
+  for (const provider of providers) {
+    const url = new URL(
+      `${provider}/route/v1/driving/${origin[1]},${origin[0]};${destination[1]},${destination[0]}`
+    );
+    url.searchParams.set('overview', 'full');
+    url.searchParams.set('geometries', 'geojson');
+
+    try {
+      const response = await fetch(url, {
+        signal: signal ?? AbortSignal.timeout(10000),
+      });
+      if (!response.ok) {
+        throw new Error(`Serviço de rotas indisponível (HTTP ${response.status}).`);
+      }
+
+      const payload = (await response.json()) as OsrmResponse;
+      const route = payload.routes?.[0];
+      const geometry = route?.geometry?.coordinates;
+      const originWaypoint = payload.waypoints?.[0];
+      const destinationWaypoint = payload.waypoints?.[1];
+      const originLocation = originWaypoint?.location;
+      const destinationLocation = destinationWaypoint?.location;
+      const distanceKm = (route?.distance ?? 0) / 1000;
+      const durationMinutes = Math.round((route?.duration ?? 0) / 60);
+
+      if (
+        payload.code !== 'Ok' ||
+        !route ||
+        !geometry?.length ||
+        !originLocation ||
+        !destinationLocation ||
+        !Number.isFinite(originWaypoint?.distance) ||
+        !Number.isFinite(destinationWaypoint?.distance) ||
+        !Number.isFinite(distanceKm) ||
+        distanceKm <= 0 ||
+        !Number.isFinite(durationMinutes) ||
+        durationMinutes <= 0
+      ) {
+        throw new Error('Não foi encontrada uma rota por estrada para estes pontos.');
+      }
+
+      return {
+        coordinates: geometry.map(([longitude, latitude]) => [latitude, longitude]),
+        distanceKm,
+        durationMinutes: Math.max(1, durationMinutes),
+        snappedOrigin: [originLocation[1], originLocation[0]],
+        snappedDestination: [destinationLocation[1], destinationLocation[0]],
+        originSnapDistanceKm: (originWaypoint.distance ?? 0) / 1000,
+        destinationSnapDistanceKm: (destinationWaypoint.distance ?? 0) / 1000,
+      };
+    } catch (error) {
+      lastError = error;
+      if (signal?.aborted) throw error;
+      console.warn(`[AgriLink] Serviço de rotas ${provider} indisponível; a tentar alternativa.`, error);
+    }
+  }
+
+  throw lastError instanceof Error
+    ? new Error(`Não foi possível calcular a rota por estrada: ${lastError.message}`)
+    : new Error('Não foi possível calcular a rota por estrada neste momento.');
 }
 
 export function describeWeatherCode(code: number | undefined): string {
