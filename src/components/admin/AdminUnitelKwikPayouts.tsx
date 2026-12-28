@@ -24,6 +24,24 @@ export default function AdminUnitelKwikPayouts() {
   const [rows, setRows] = useState<PayoutRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [tracePayoutId, setTracePayoutId] = useState<string | null>(null);
+  const [traceData, setTraceData] = useState<Record<string, any> | null>(null);
+  const [traceLoading, setTraceLoading] = useState(false);
+
+  const showTrace = async (payoutId: string) => {
+    setTracePayoutId(payoutId);
+    setTraceLoading(true);
+    try {
+      const { data, error } = await (supabase as any).rpc("admin_get_unitel_kwik_payout_trace", { p_payout_id: payoutId });
+      if (error) throw error;
+      setTraceData(data as Record<string, any>);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível consultar o rastreio Unitel.");
+      setTraceData(null);
+    } finally {
+      setTraceLoading(false);
+    }
+  };
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -147,9 +165,13 @@ export default function AdminUnitelKwikPayouts() {
                     <Button size="sm" onClick={() => void send(row)} disabled={busyId === row.id}>
                       {busyId === row.id ? "A processar…" : row.status === "failed" ? "Nova tentativa" : "Transferir"}
                     </Button>
-                  ) : row.status === "processing" ? (
-                    <span className="text-xs font-medium text-amber-700">Não reenviar</span>
-                  ) : <span className="text-xs font-medium text-emerald-700">Concluído</span>}
+                  ) : (
+                    <div className="flex flex-col items-end gap-1">
+                      {row.status === "processing" && <span className="text-xs font-medium text-amber-700">Não reenviar</span>}
+                      {row.status === "paid" && <span className="text-xs font-medium text-emerald-700">Concluído</span>}
+                      <Button size="sm" variant="ghost" onClick={() => void showTrace(row.id)}>Ver rastreio</Button>
+                    </div>
+                  )}
                 </td>
               </tr>
             ))}
@@ -158,6 +180,34 @@ export default function AdminUnitelKwikPayouts() {
           </tbody>
         </table>
       </div>
+      {tracePayoutId && (
+        <div className="mt-4 rounded-xl border border-[#DCE8DE] bg-[#F8FBF8] p-4">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="font-semibold text-[#12301F]">Rastreio Unitel · {tracePayoutId.slice(0, 8)}</h3>
+            <Button size="sm" variant="ghost" onClick={() => { setTracePayoutId(null); setTraceData(null); }}>Fechar</Button>
+          </div>
+          {traceLoading ? <p className="mt-3 text-sm text-gray-500">A consultar rastreio…</p> : traceData ? (
+            <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+              {[
+                ["OriginatorConversationID", traceData.originator_conversation_id],
+                ["ConversationID", traceData.conversation_id],
+                ["TransactionID", traceData.transaction_id],
+                ["ResultCode", traceData.result_code],
+                ["Resultado", traceData.outcome],
+                ["HTTP", traceData.http_status],
+                ["Beneficiário confirmado", traceData.receiver_name],
+                ["IBAN destino", traceData.receiver_iban_last4 ? `••••${traceData.receiver_iban_last4}` : null],
+                ["Descrição", traceData.result_description],
+              ].filter((item) => item[1] !== null && item[1] !== undefined && item[1] !== "").map(([label, value]) => (
+                <div key={String(label)} className="min-w-0">
+                  <dt className="text-xs text-gray-500">{label}</dt>
+                  <dd className="mt-0.5 break-all font-medium text-gray-900">{String(value)}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : <p className="mt-3 text-sm text-gray-500">Sem dados de rastreio disponíveis.</p>}
+        </div>
+      )}
       <p className="mt-3 text-xs text-gray-500">
         O envio só será autorizado quando a URL QAS e o Short Code oficial da AgriLink estiverem configurados nos secrets do Supabase.
       </p>
