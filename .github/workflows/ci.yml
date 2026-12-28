@@ -344,6 +344,7 @@ jobs:
           createdb -h 127.0.0.1 -U postgres driver_notifications
           createdb -h 127.0.0.1 -U postgres driver_feed
           createdb -h 127.0.0.1 -U postgres reviews_after_receipt
+          createdb -h 127.0.0.1 -U postgres driver_notification_eligibility
           createdb -h 127.0.0.1 -U postgres driver_vehicle_review
           createdb -h 127.0.0.1 -U postgres financial_receipts
           createdb -h 127.0.0.1 -U postgres beneficiary_kyc
@@ -376,6 +377,14 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/reviews_after_receipt_fixture.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261227170000_allow_reviews_after_buyer_receipt.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/reviews_after_receipt.test.sql
+
+      - name: Test notifications only to eligible drivers
+        run: |
+          set -euo pipefail
+          DB_URL="postgresql://postgres:postgres@127.0.0.1:5432/driver_notification_eligibility"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/driver_notifications_eligibility_fixture.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261227180000_notify_only_eligible_drivers.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/driver_notifications_eligibility.test.sql
 
       - name: Test secure driver vehicle documents and independent review
         run: |
