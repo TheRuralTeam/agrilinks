@@ -118,15 +118,38 @@ export function beginNetworkRequest(input: RequestInfo | URL, init?: RequestInit
   };
 }
 
+const SAFE_READ_TIMEOUT_MS = 20_000;
+
 /** Fetch instrumentado exclusivamente para pedidos feitos pelo cliente Supabase. */
 export const trackedSupabaseFetch: typeof fetch = async (input, init) => {
   const finish = beginNetworkRequest(input, init);
+  const method = (init?.method || (typeof Request !== 'undefined' && input instanceof Request ? input.method : 'GET')).toUpperCase();
+  const isSafeRead = method === 'GET' || method === 'HEAD';
+  const controller = isSafeRead ? new AbortController() : null;
+  const originalSignals = [
+    init?.signal,
+    typeof Request !== 'undefined' && input instanceof Request ? input.signal : undefined,
+  ].filter((signal): signal is AbortSignal => Boolean(signal));
+  const relayAbort = () => controller?.abort();
+  originalSignals.forEach((signal) => {
+    if (signal.aborted) relayAbort();
+    else signal.addEventListener('abort', relayAbort, { once: true });
+  });
+
+  const timeoutId = controller
+    ? globalThis.setTimeout(() => controller.abort(), SAFE_READ_TIMEOUT_MS)
+    : null;
+
   try {
-    const response = await fetch(input, init);
+    const requestInit = controller ? { ...init, signal: controller.signal } : init;
+    const response = await fetch(input, requestInit);
     finish({ ok: response.ok, status: response.status });
     return response;
   } catch (error) {
     finish({ error });
     throw error;
+  } finally {
+    if (timeoutId !== null) globalThis.clearTimeout(timeoutId);
+    originalSignals.forEach((signal) => signal.removeEventListener('abort', relayAbort));
   }
 };
