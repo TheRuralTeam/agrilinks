@@ -143,7 +143,7 @@ function ProcessingIndicator({
   )
   const elapsedMs = now - (oldestRequest?.startedAt ?? screenStartedAt)
   const slow = elapsedMs >= 7000
-  const recentFailure = lastFailure && lastFailure.occurredAt >= screenStartedAt && now - lastFailure.occurredAt < 30_000
+  const recentFailure = lastFailure && lastFailure.occurredAt >= screenStartedAt
   const service = oldestRequest?.service
   const browserReportsOffline = typeof navigator !== 'undefined' && navigator.onLine === false
 
