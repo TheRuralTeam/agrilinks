@@ -106,6 +106,11 @@ interface UserProduct {
   views?: number;
   interests?: number;
 }
+interface DriverRatingEntry {
+  driver_rating: number;
+  comment: string | null;
+  created_at: string;
+}
 interface DriverTransportHistoryItem {
   id: string;
   product_name: string;
@@ -959,6 +964,7 @@ const Profile = () => {
     DriverTransportHistoryItem[]
   >([]);
   const [driverTransportLoading, setDriverTransportLoading] = useState(true);
+  const [driverRatingSummary, setDriverRatingSummary] = useState<{ average: number; count: number; recent: DriverRatingEntry[] } | null>(null);
   const [fichasRecebimento, setFichasRecebimento] = useState<FichaRecebimento[]>([]);
   const [receivedOrders, setReceivedOrders] = useState<ReceivedOrder[]>([]);
   const [buyerPreOrders, setBuyerPreOrders] = useState<BuyerPreOrder[]>([]);
@@ -1101,6 +1107,28 @@ const Profile = () => {
         .limit(100);
       if (error) throw error;
       setDriverTransportHistory(data ?? []);
+      const { data: ratingRows, error: ratingsError } = await (supabase as any)
+        .from('marketplace_purchase_reviews')
+        .select('driver_rating')
+        .eq('driver_id', user.id)
+        .not('driver_rating', 'is', null);
+      if (ratingsError) throw ratingsError;
+      const ratings = (ratingRows ?? [])
+        .map((row: { driver_rating: number | null }) => Number(row.driver_rating))
+        .filter((rating: number) => Number.isFinite(rating) && rating >= 0 && rating <= 5);
+      const { data: recentRows, error: recentError } = await (supabase as any)
+        .from('marketplace_purchase_reviews')
+        .select('driver_rating,comment,created_at')
+        .eq('driver_id', user.id)
+        .not('driver_rating', 'is', null)
+        .order('created_at', { ascending: false })
+        .limit(5);
+      if (recentError) throw recentError;
+      setDriverRatingSummary({
+        average: ratings.length ? ratings.reduce((sum: number, rating: number) => sum + rating, 0) / ratings.length : 0,
+        count: ratings.length,
+        recent: (recentRows ?? []) as DriverRatingEntry[],
+      });
       clearProfileLoadError('driverTransportHistory');
     } catch (error) {
       console.error('[AgriLink Profile] Erro ao carregar histórico de transporte:', error);
@@ -3058,6 +3086,31 @@ const Profile = () => {
                       </Btn>
                     </div>
                   ) : (
+                    <>
+                    <section
+                      aria-label="Avaliações do motorista"
+                      style={{ margin: '0 18px 16px', padding: 16, borderRadius: R.md, background: T.subtle, display: 'grid', gap: 10 }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                        <strong style={{ fontSize: 14, color: T.ink }}>Avaliações dos clientes</strong>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 800, color: T.g600 }}>
+                          <Star size={16} fill="currentColor" /> {driverRatingSummary?.count ? driverRatingSummary.average.toFixed(1) : '—'} / 5
+                          <small style={{ color: T.muted, fontWeight: 600 }}>({driverRatingSummary?.count ?? 0})</small>
+                        </span>
+                      </div>
+                      {driverRatingSummary?.recent.length ? driverRatingSummary.recent.map((review, index) => (
+                        <article key={review.created_at + '-' + index} style={{ padding: 10, borderRadius: 10, background: T.white, display: 'grid', gap: 5 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: T.g600 }}>
+                              {Array.from({ length: 5 }, (_, starIndex) => <Star key={starIndex} size={13} fill={starIndex < review.driver_rating ? 'currentColor' : 'none'} />)}
+                              <b style={{ marginLeft: 4, fontSize: 12 }}>{review.driver_rating}/5</b>
+                            </span>
+                            <small style={{ color: T.muted }}>{formatDate(review.created_at)}</small>
+                          </div>
+                          {review.comment && <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: T.ink }}>{review.comment}</p>}
+                        </article>
+                      )) : <p style={{ margin: 0, color: T.muted, fontSize: 13 }}>Ainda não recebeste avaliações de entregas concluídas.</p>}
+                    </section>
                     <DriverTransportHistoryTable
                       columns={[
                         {
@@ -3117,6 +3170,7 @@ const Profile = () => {
                         />
                       }
                     />
+                    </>
                   )
                 ) : (
                   <ProductTable
