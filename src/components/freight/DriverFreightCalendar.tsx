@@ -39,14 +39,14 @@ const formatDateTime = (value?: string | null) => value
   ? new Date(value).toLocaleString('pt-AO', { timeZone: 'Africa/Luanda', weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
   : 'Por definir';
 const statusText: Record<string, string> = {
-  accepted: 'Confirmada', selected: 'Escolhida pelo comprador · pagamento pendente', at_pickup: 'Na recolha', in_transit: 'Em trânsito',
+  accepted: 'Confirmada', selected: 'Escolhida pelo comprador · pagamento pendente', approved: 'Escolhida pelo comprador · pagamento pendente', legacy_assigned: 'Atribuição histórica · validar pagamento', at_pickup: 'Na recolha', in_transit: 'Em trânsito',
   delivered: 'Entregue', agendado: 'Agendada', available: 'Disponível', open: 'Disponível',
 };
 
 function getNextFreeSlot(loads: DriverCalendarLoad[]) {
   const now = Date.now();
   const intervals = loads
-    .filter(load => ['accepted', 'selected', 'at_pickup', 'in_transit'].includes(load.status))
+    .filter(load => ['accepted', 'selected', 'approved', 'at_pickup', 'in_transit'].includes(load.status))
     .map(load => {
       const scheduledStart = load.pickup_window_start ? new Date(load.pickup_window_start).getTime()
         : load.pickup_date ? new Date(load.pickup_date + 'T08:00:00+01:00').getTime() : now;
