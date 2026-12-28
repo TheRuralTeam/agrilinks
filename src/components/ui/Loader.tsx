@@ -27,6 +27,7 @@ export function ProcessingScreenProvider({ children }: { children: ReactNode }) 
   const [activeScreens, setActiveScreens] = useState<ActiveProcessingScreen[]>([])
   const [visible, setVisible] = useState(false)
   const [network, setNetwork] = useState(getNetworkActivitySnapshot)
+  const [networkPillVisible, setNetworkPillVisible] = useState(false)
 
   const registerProcessingScreen = useCallback((label: string) => {
     const id = ++processingScreenSequence
@@ -40,6 +41,15 @@ export function ProcessingScreenProvider({ children }: { children: ReactNode }) 
   }, [])
 
   useEffect(() => subscribeNetworkActivity(setNetwork), [])
+
+  useEffect(() => {
+    if (network.activeRequests.length === 0) {
+      setNetworkPillVisible(false)
+      return
+    }
+    const timer = window.setTimeout(() => setNetworkPillVisible(true), 350)
+    return () => window.clearTimeout(timer)
+  }, [network.activeRequests.length])
 
   useEffect(() => {
     const timer = window.setTimeout(
@@ -59,6 +69,13 @@ export function ProcessingScreenProvider({ children }: { children: ReactNode }) 
           screenStartedAt={activeScreens[0]?.startedAt ?? Date.now()}
           screenLabel={activeScreens[0]?.label || 'A carregar a página'}
         />
+      ) : null}
+      {!visible && networkPillVisible && network.activeRequests.length > 0 ? (
+        <div className="agrilink-network-activity-pill" role="status" aria-live="polite">
+          <span className="agrilink-network-activity-dot" aria-hidden="true" />
+          A comunicar com {network.activeRequests[0].service}
+          {network.activeRequests.length > 1 ? ` · ${network.activeRequests.length} pedidos` : ''}
+        </div>
       ) : null}
     </ProcessingContext.Provider>
   )
@@ -141,6 +158,41 @@ function ProcessingIndicator({
       </div>
 
       <style>{`
+        .agrilink-network-activity-pill {
+          position: fixed;
+          z-index: 9999;
+          top: max(12px, env(safe-area-inset-top));
+          left: 50%;
+          transform: translateX(-50%);
+          display: inline-flex;
+          align-items: center;
+          gap: 9px;
+          max-width: calc(100vw - 28px);
+          padding: 9px 15px;
+          border: 1px solid rgba(8,128,60,.14);
+          border-radius: 999px;
+          color: #315B40;
+          background: rgba(255,255,255,.88);
+          box-shadow: 0 6px 22px rgba(31,75,47,.10), inset 0 1px 0 rgba(255,255,255,.9);
+          -webkit-backdrop-filter: blur(16px) saturate(1.3);
+          backdrop-filter: blur(16px) saturate(1.3);
+          font-size: 12px;
+          font-weight: 650;
+          white-space: nowrap;
+          pointer-events: none;
+          animation: agrilink-processing-fade-in 180ms ease both;
+        }
+        .agrilink-network-activity-dot {
+          width: 7px;
+          height: 7px;
+          flex: 0 0 auto;
+          border-radius: 50%;
+          background: #08803C;
+          box-shadow: 0 0 0 3px rgba(8,128,60,.10);
+          animation: agrilink-network-pulse 1.4s ease-in-out infinite;
+        }
+        @keyframes agrilink-network-pulse { 50% { opacity: .45; transform: scale(.82); } }
+        @media (prefers-reduced-motion: reduce) { .agrilink-network-activity-dot { animation: none; } }
         .agrilink-processing-overlay {
           position: fixed;
           inset: 0;
