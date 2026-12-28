@@ -1,10 +1,4 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
-import {
-  buildUnitelKwikB2CRequest,
-  buildUnitelKwikB2CUrl,
-  createUnitelKwikOriginatorId,
-  parseUnitelKwikB2CResult,
-} from "../_shared/payouts/unitelKwikB2C.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": Deno.env.get("APP_ORIGIN") ?? "*",
@@ -15,6 +9,60 @@ const corsHeaders = {
 
 const json = (status: number, body: Record<string, unknown>) =>
   new Response(JSON.stringify(body), { status, headers: corsHeaders });
+
+const normalizeAmount = (amount: string) => {
+  if (!/^(?:0|[1-9]\\d{0,12})(?:\\.\\d{1,2})?$/.test(amount)) throw new Error("INVALID_AMOUNT");
+  const [whole, fraction = ""] = amount.split(".");
+  const normalized = `${whole}.${fraction.padEnd(2, "0")}`;
+  if (normalized === "0.00") throw new Error("INVALID_AMOUNT");
+  return normalized;
+};
+const isValidAngolaIban = (value: string) => {
+  const iban = value.replace(/[\\s-]/g, "").toUpperCase();
+  if (!/^AO\\d{23}$/.test(iban)) return false;
+  const rearranged = iban.slice(4) + iban.slice(0, 4);
+  let remainder = 0;
+  for (const character of rearranged) {
+    const expanded = character >= "A" && character <= "Z" ? String(character.charCodeAt(0) - 55) : character;
+    for (const digit of expanded) remainder = (remainder * 10 + Number(digit)) % 97;
+  }
+  return remainder === 1;
+};
+const createOriginatorId = () => `AGK-${crypto.randomUUID()}`;
+const buildEndpoint = (value: string) => {
+  const base = new URL(value);
+  if (base.protocol !== "https:" || base.username || base.password) throw new Error("HTTPS_REQUIRED");
+  return `${base.origin}/v1/sti/partners/kwik_b2c`;
+};
+const parseResult = (payload: unknown, expected: string) => {
+  const root = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
+  const result = root.Result && typeof root.Result === "object" ? root.Result as Record<string, unknown> : {};
+  const clean = (v: unknown, max = 240): string | null =>
+    typeof v === "string" && v.trim() ? v.trim().slice(0, max) :
+    typeof v === "number" && Number.isFinite(v) ? String(v) : null;
+  const originator = clean(result.OriginatorConversationID, 100) ?? "";
+  const code = clean(result.ResultCode, 80);
+  const matches = originator === expected;
+  const outcome = matches && code === "0" && clean(result.TransactionID, 160)
+    ? "succeeded" : matches && code !== null && code !== "0"
+    ? "failed" : "reconciliation_required";
+  return {
+    outcome, originator, matches,
+    conversationId: clean(result.ConversationID, 160),
+    resultType: clean(result.ResultType, 80),
+    resultCode: code,
+    resultDescription: clean(result.ResultDesc, 500),
+    transactionId: clean(result.TransactionID, 160),
+    receiverIban: clean(result.ReceiverIBAN, 40),
+    receiverName: clean(result.ReceiverPtyNm, 160),
+    debtorIban: clean(result.DbtrAcctIdIBAN, 40),
+  };
+};
+const makeTimestamp = () => {
+  const d = new Date();
+  return [d.getUTCFullYear(),String(d.getUTCMonth()+1).padStart(2,"0"),String(d.getUTCDate()).padStart(2,"0"),
+    String(d.getUTCHours()).padStart(2,"0"),String(d.getUTCMinutes()).padStart(2,"0"),String(d.getUTCSeconds()).padStart(2,"0")].join("");
+};
 
 const getServiceKey = (): string | null => {
   const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SECRET_KEY");
@@ -110,7 +158,7 @@ Deno.serve(async (request: Request) => {
     (permissions ?? []).some((row) => row.permission === "manage_payments");
   if (!canManagePayments) return json(403, { error: "É necessária a permissão manage_payments." });
 
-  const originatorConversationId = createUnitelKwikOriginatorId();
+  const originatorConversationId = createOriginatorId();
   const { data: reservationRows, error: reserveError } = await admin.rpc(
     "reserve_unitel_kwik_b2c_payout",
     {
@@ -133,15 +181,21 @@ Deno.serve(async (request: Request) => {
     iban: string;
   };
 
-  let payload: ReturnType<typeof buildUnitelKwikB2CRequest>;
+  let payload: Record<string, unknown>;
   try {
-    payload = buildUnitelKwikB2CRequest({
-      originatorConversationId: reserved.originator_conversation_id,
-      timestamp: timestamp(),
-      shortCode,
-      amount: reserved.amount,
-      iban: reserved.iban,
-    });
+    if (!/^\\d{3,12}$/.test(shortCode) || !isValidAngolaIban(reserved.iban)) throw new Error("INVALID_UNITEL_PAYOUT_DESTINATION");
+    payload = {
+      IndividualB2CPaymentKWIK: {
+        OriginatorConversationID: reserved.originator_conversation_id,
+        Timestamp: makeTimestamp(),
+        Identity: { Initiator: { ShortCode: shortCode } },
+        TransactionRequest: { Parameters: {
+          Amount: normalizeAmount(reserved.amount),
+          Currency: "AOA",
+          IBAN: reserved.iban.replace(/[\\s-]/g, "").toUpperCase(),
+        } },
+      },
+    };
   } catch (error) {
     // Reservation is already durable. Never silently reset it for an automatic retry.
     await admin.rpc("record_unitel_kwik_b2c_result", {
@@ -205,7 +259,7 @@ Deno.serve(async (request: Request) => {
     });
   }
 
-  const result = parseUnitelKwikB2CResult(responsePayload, originatorConversationId);
+  const result = parseResult(responsePayload, originatorConversationId);
   const { data: recordedOutcome, error: recordError } = await admin.rpc(
     "record_unitel_kwik_b2c_result",
     {
@@ -219,7 +273,7 @@ Deno.serve(async (request: Request) => {
       p_receiver_iban_last4: result.receiverIban,
       p_receiver_name: result.receiverName,
       p_debtor_iban_last4: result.debtorIban,
-      p_response_matches: result.originatorConversationId === originatorConversationId,
+      p_response_matches: result.matches,
     },
   );
   if (recordError) {
