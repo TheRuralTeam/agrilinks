@@ -15,24 +15,27 @@ interface LoaderProps {
   className?: string
 }
 
-type RegisterProcessing = () => () => void
+interface ActiveProcessingScreen { id: number; label: string; startedAt: number }
+type RegisterProcessing = (label: string) => () => void
+let processingScreenSequence = 0
 const ProcessingContext = createContext<RegisterProcessing | null>(null)
 
 const SHOW_AFTER_MS = 120
 const HIDE_AFTER_MS = 180
 
 export function ProcessingScreenProvider({ children }: { children: ReactNode }) {
-  const [activeScreens, setActiveScreens] = useState(0)
+  const [activeScreens, setActiveScreens] = useState<ActiveProcessingScreen[]>([])
   const [visible, setVisible] = useState(false)
   const [network, setNetwork] = useState(getNetworkActivitySnapshot)
 
-  const registerProcessingScreen = useCallback(() => {
-    setActiveScreens((count) => count + 1)
+  const registerProcessingScreen = useCallback((label: string) => {
+    const id = ++processingScreenSequence
+    setActiveScreens((current) => [...current, { id, label, startedAt: Date.now() }])
     let released = false
     return () => {
       if (released) return
       released = true
-      setActiveScreens((count) => Math.max(0, count - 1))
+      setActiveScreens((current) => current.filter((screen) => screen.id !== id))
     }
   }, [])
 
@@ -40,11 +43,11 @@ export function ProcessingScreenProvider({ children }: { children: ReactNode }) 
 
   useEffect(() => {
     const timer = window.setTimeout(
-      () => setVisible(activeScreens > 0),
-      activeScreens > 0 ? SHOW_AFTER_MS : HIDE_AFTER_MS,
+      () => setVisible(activeScreens.length > 0),
+      activeScreens.length > 0 ? SHOW_AFTER_MS : HIDE_AFTER_MS,
     )
     return () => window.clearTimeout(timer)
-  }, [activeScreens])
+  }, [activeScreens.length])
 
   return (
     <ProcessingContext.Provider value={registerProcessingScreen}>
@@ -53,6 +56,8 @@ export function ProcessingScreenProvider({ children }: { children: ReactNode }) 
         <ProcessingIndicator
           activeRequests={network.activeRequests}
           lastFailure={network.lastFailure}
+          screenStartedAt={Math.min(...activeScreens.map((screen) => screen.startedAt))}
+          screenLabel={activeScreens[0]?.label || 'A carregar a página'}
         />
       ) : null}
     </ProcessingContext.Provider>
@@ -62,9 +67,13 @@ export function ProcessingScreenProvider({ children }: { children: ReactNode }) 
 function ProcessingIndicator({
   activeRequests,
   lastFailure,
+  screenStartedAt,
+  screenLabel,
 }: {
   activeRequests: ActiveNetworkRequest[]
   lastFailure: NetworkFailure | null
+  screenStartedAt: number
+  screenLabel: string
 }) {
   const [now, setNow] = useState(Date.now())
 
@@ -77,7 +86,7 @@ function ProcessingIndicator({
     (oldest, request) => !oldest || request.startedAt < oldest.startedAt ? request : oldest,
     null,
   )
-  const elapsedMs = oldestRequest ? now - oldestRequest.startedAt : 0
+  const elapsedMs = now - (oldestRequest?.startedAt ?? screenStartedAt)
   const slow = elapsedMs >= 7000
   const recentFailure = lastFailure && now - lastFailure.occurredAt < 30_000
   const service = oldestRequest?.service
@@ -87,13 +96,13 @@ function ProcessingIndicator({
     ? 'O serviço não respondeu'
     : activeRequests.length > 0
       ? slow ? `A aguardar resposta de ${service}` : `A contactar ${service}`
-      : slow ? 'A preparar os recursos da página' : 'A carregar a página'
+      : slow ? 'A carregar os recursos da página' : screenLabel
 
   const hint = recentFailure && activeRequests.length === 0
     ? `${lastFailure.service}: ${lastFailure.message} A aplicação continua a preparar a página.`
     : activeRequests.length > 0
       ? `${activeRequests.length} pedido${activeRequests.length === 1 ? '' : 's'} ao serviço em curso. ${browserReportsOffline ? 'O navegador indica ausência de rede; a resposta do serviço ainda será avaliada.' : 'O estado é actualizado quando o serviço responder.'}`
-      : 'A carregar os recursos necessários para apresentar esta página.'
+      : slow ? 'O ecrã ainda está à espera de um recurso da aplicação. Não existe, neste momento, um pedido Supabase pendente.' : 'A preparar a estrutura e os recursos desta página.'
 
   return (
     <div
@@ -313,10 +322,10 @@ function ProcessingScreen({ label = 'A carregar a página' }: { label?: string }
 
   useEffect(() => {
     if (!registerProcessingScreen) return
-    return registerProcessingScreen()
-  }, [registerProcessingScreen])
+    return registerProcessingScreen(label)
+  }, [registerProcessingScreen, label])
 
-  if (!registerProcessingScreen) return <ProcessingIndicator />
+  if (!registerProcessingScreen) return <span className="sr-only" role="status">{label}</span>
   return <span className="sr-only" role="status">{label}</span>
 }
 
