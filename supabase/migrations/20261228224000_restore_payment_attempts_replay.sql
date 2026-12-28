@@ -50,6 +50,7 @@ CREATE POLICY payment_attempts_select_own
 REVOKE ALL ON TABLE public.payment_attempts FROM PUBLIC, anon;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.payment_attempts TO authenticated;
 GRANT ALL ON TABLE public.payment_attempts TO service_role;
+GRANT SELECT ON TABLE public.payment_attempts TO agrilink_schema_auditor;
 
 DROP TRIGGER IF EXISTS trg_payment_attempts_updated_at ON public.payment_attempts;
 CREATE TRIGGER trg_payment_attempts_updated_at
