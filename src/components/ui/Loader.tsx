@@ -95,20 +95,12 @@ function ProcessingIndicator({
       ? `${activeRequests.length} pedido${activeRequests.length === 1 ? '' : 's'} ao serviço em curso. ${browserReportsOffline ? 'O navegador indica ausência de rede; a resposta do serviço ainda será avaliada.' : 'O estado é actualizado quando o serviço responder.'}`
       : 'A carregar os recursos necessários para apresentar esta página.'
 
-  return () => window.clearTimeout(timer)
-  }, [])
-
-  const message = slow ? 'O carregamento está a demorar' : 'A carregar'
-  const hint = slow
-    ? 'A aplicação ainda está a aguardar uma resposta. Podes continuar a aguardar ou tentar novamente se não avançar.'
-    : 'A iniciar a sessão e a preparar os dados necessários'
-
   return (
     <div
       className="agrilink-processing-overlay"
       role="progressbar"
       aria-live="polite"
-      aria-label={slow ? 'A carregar a página, a ligação está lenta' : 'A carregar a página'}
+      aria-label={message}
       aria-busy="true"
     >
       <div className="agrilink-processing-content">
