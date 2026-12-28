@@ -99,10 +99,11 @@ Deno.serve(async (request: Request) => {
 
   const responseData = attempt.response_payload && typeof attempt.response_payload === "object"
     ? attempt.response_payload as Record<string, unknown> : {};
-  const callbackData = responseData.callback && typeof responseData.callback === "object"
-    ? responseData.callback as Record<string, unknown> : {};
-  const originator = (attempt.request_payload as Record<string, unknown> | null)
-    ?.unitel_originator_conversation_id;
+  const requestData = attempt.request_payload && typeof attempt.request_payload === "object"
+    ? attempt.request_payload as Record<string, unknown> : {};
+  const callbackData = requestData.callback_signal && typeof requestData.callback_signal === "object"
+    ? requestData.callback_signal as Record<string, unknown> : {};
+  const originator = requestData.unitel_originator_conversation_id;
   const conversationId = [
     responseData.conversation_id,
     callbackData.conversation_id,
