@@ -69,6 +69,31 @@ const queryClient = new QueryClient();
 const isProfileComplete = (p: any) =>
   !!(p && p.user_type && p.identity_document && p.province_id && p.municipality_id);
 
+const DependencyRetry = ({
+  title,
+  description,
+  onRetry,
+}: {
+  title: string;
+  description: string;
+  onRetry: () => Promise<void>;
+}) => (
+  <main className="mx-auto flex min-h-[55vh] w-full max-w-xl items-center justify-center px-5 py-12">
+    <section className="w-full rounded-2xl border border-amber-200/70 bg-white/90 p-6 text-center shadow-sm" role="alert">
+      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-amber-700">Verificação necessária</p>
+      <h1 className="mt-3 text-xl font-bold text-foreground">{title}</h1>
+      <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">{description}</p>
+      <button
+        type="button"
+        onClick={() => void onRetry()}
+        className="mt-6 inline-flex min-h-11 items-center justify-center rounded-full bg-primary px-6 py-2 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+      >
+        Tentar novamente
+      </button>
+    </section>
+  </main>
+);
+
 // Protected Route component
 const ProtectedRoute = ({
   children,
@@ -189,6 +214,9 @@ const PermissionRoute = ({
   const {
     user,
     loading,
+    authorizationLoading,
+    authorizationLoadError,
+    refreshAuthorization,
     isAdmin,
     isRootAdmin,
     isSuperRoot,
@@ -196,7 +224,16 @@ const PermissionRoute = ({
     hasAnyPermission,
     hasAllPermissions,
   } = useAuth();
-  if (loading) return <Loader label="A validar permissões de acesso" />;
+  if (loading || authorizationLoading) return <Loader label="A validar permissões de acesso" />;
+  if (authorizationLoadError) {
+    return (
+      <DependencyRetry
+        title="Não foi possível validar o acesso"
+        description={authorizationLoadError}
+        onRetry={refreshAuthorization}
+      />
+    );
+  }
   if (!user) return <Navigate to="/login" replace />;
   if (!isAdmin && !isRootAdmin && !isSuperRoot) return <Navigate to="/app" replace />;
   const allowedByPermission = requireAll
@@ -217,8 +254,17 @@ const RoleRoute = ({
   children: React.ReactNode;
   allowedRole: string;
 }) => {
-  const { user, userProfile, loading } = useAuth();
-  if (loading) return <Loader />;
+  const { user, userProfile, loading, profileLoading, profileLoadError, refreshProfile } = useAuth();
+  if (loading || profileLoading) return <Loader label="A carregar o perfil e validar o tipo de conta" />;
+  if (profileLoadError) {
+    return (
+      <DependencyRetry
+        title="Não foi possível carregar o perfil"
+        description={profileLoadError}
+        onRetry={refreshProfile}
+      />
+    );
+  }
   if (!user) return <Navigate to="/login" replace />;
   if (!user.email_confirmed_at) return <Navigate to="/confirmar-email" replace />;
   if (String(userProfile?.user_type ?? '').toLowerCase() !== allowedRole) {
