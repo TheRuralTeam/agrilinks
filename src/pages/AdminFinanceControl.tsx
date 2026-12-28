@@ -16,6 +16,7 @@ import {
 import { toast } from 'sonner';
 import { useAuth } from '../contexts/AuthContext';
 import AdminPayoutBeneficiaryReview from '../components/admin/AdminPayoutBeneficiaryReview';
+import AdminUnitelKwikPayouts from '../components/admin/AdminUnitelKwikPayouts';
 import {
   reviewP2PBeneficiaryApplication,
   fetchPendingP2PBankAccounts,
@@ -1280,6 +1281,7 @@ export default function AdminFinanceControl() {
         </Section>
 
         {canManagePayments && <AdminPayoutBeneficiaryReview />}
+        {canManagePayments && <AdminUnitelKwikPayouts />}
       </div>
       {styles}
       <style>{`@media (max-width: 480px) { .fa-hide-xs { display: none; } }`}</style>
