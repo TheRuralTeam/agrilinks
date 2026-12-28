@@ -786,7 +786,7 @@ export default function MyPurchases() {
     };
   }, [loadPurchases, user?.id]);
 
-  const openPaymentOptions = async (purchase: Purchase) => {
+  async function openPaymentOptions(purchase: Purchase) {
     setCheckout((current) => ({
       ...current,
       [purchase.id]: { summary: null, recipients: [], loading: true, error: null },
@@ -827,7 +827,7 @@ export default function MyPurchases() {
         variant: 'destructive',
       });
     }
-  };
+  }
 
   const createPayment = async (purchase: Purchase) => {
     const state = checkout[purchase.id];
