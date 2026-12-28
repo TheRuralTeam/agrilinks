@@ -1303,7 +1303,7 @@ export default function ProximasCargas() {
         pickup_window_start: proposal.pickup_window_start,
         pickup_window_end: proposal.pickup_window_end,
         route_duration_minutes: proposal.route_duration_minutes,
-        status: 'selected',
+        status: proposal.status,
         weight_kg: Number(proposal.weight_kg),
       })),
     [driverProposals]
