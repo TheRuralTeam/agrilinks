@@ -198,8 +198,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         .from('users')
         .select('*')
         .eq('id', userId)
-        .maybeSingle()
-        .abortSignal(controller.signal);
+        .abortSignal(controller.signal)
+        .maybeSingle();
 
       if (error) throw error;
       if (activeSessionUserIdRef.current !== userId || profileRequestRef.current !== requestId) return;
