@@ -84,6 +84,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [permissions, setPermissions] = useState<AdminPermission[]>([]);
   const appliedSessionRef = useRef<string | null>(null);
   const activeSessionUserIdRef = useRef<string | null>(null);
+  const profileRequestRef = useRef(0);
+  const authorizationRequestRef = useRef(0);
 
   // Presença global da conta: o participante continua Online mesmo quando navega
   // para fora da página de mensagens. O timestamp persistido alimenta o estado Offline.
@@ -130,6 +132,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, [user?.id]);
 
   const checkAdminRole = async (userId: string) => {
+    const requestId = ++authorizationRequestRef.current;
     setAuthorizationLoading(true);
     setAuthorizationLoadError(null);
     const controller = new AbortController();
@@ -144,7 +147,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         supabase.from('admin_permissions').select('permission').eq('user_id', userId).abortSignal(controller.signal),
       ]);
 
-      if (activeSessionUserIdRef.current !== userId) return;
+      if (activeSessionUserIdRef.current !== userId || authorizationRequestRef.current !== requestId) return;
 
       const errors = [admin.error, root.error, superRoot.error, support.error, permissionRows.error].filter(Boolean);
       if (errors.length > 0) {
@@ -170,7 +173,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       setPermissions(nextPermissions);
     } catch (error) {
       console.error('Error checking admin role:', error);
-      if (activeSessionUserIdRef.current !== userId) return;
+      if (activeSessionUserIdRef.current !== userId || authorizationRequestRef.current !== requestId) return;
       setIsAdmin(false);
       setIsRootAdmin(false);
       setIsSuperRoot(false);
@@ -179,11 +182,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       setAuthorizationLoadError('A validação de permissões não recebeu resposta do serviço. Tenta novamente.');
     } finally {
       window.clearTimeout(timeoutId);
-      if (activeSessionUserIdRef.current === userId) setAuthorizationLoading(false);
+      if (activeSessionUserIdRef.current === userId && authorizationRequestRef.current === requestId) setAuthorizationLoading(false);
     }
   };
 
   const fetchUserProfile = async (userId: string) => {
+    const requestId = ++profileRequestRef.current;
     setProfileLoading(true);
     setProfileLoadError(null);
     const controller = new AbortController();
@@ -198,7 +202,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         .abortSignal(controller.signal);
 
       if (error) throw error;
-      if (activeSessionUserIdRef.current !== userId) return;
+      if (activeSessionUserIdRef.current !== userId || profileRequestRef.current !== requestId) return;
 
       setUserProfile(data);
       if (data) {
@@ -208,12 +212,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       }
     } catch (error) {
       console.error('Error fetching user profile:', error);
-      if (activeSessionUserIdRef.current === userId) {
+      if (activeSessionUserIdRef.current === userId && profileRequestRef.current === requestId) {
         setProfileLoadError('Não foi possível carregar o perfil. Verifica a ligação ao serviço e tenta novamente.');
       }
     } finally {
       window.clearTimeout(timeoutId);
-      if (activeSessionUserIdRef.current === userId) setProfileLoading(false);
+      if (activeSessionUserIdRef.current === userId && profileRequestRef.current === requestId) setProfileLoading(false);
     }
   };
 
@@ -236,6 +240,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
       // Limpa imediatamente os dados do utilizador anterior antes de carregar os novos.
       if (previousUserId !== nextUserId) {
+        profileRequestRef.current += 1;
+        authorizationRequestRef.current += 1;
         setUserProfile(null);
         setProfileLoading(false);
         setProfileLoadError(null);
@@ -513,6 +519,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       await supabase.auth.signOut({ scope: 'local' });
     } finally {
       activeSessionUserIdRef.current = null;
+      profileRequestRef.current += 1;
+      authorizationRequestRef.current += 1;
       appliedSessionRef.current = 'signed-out';
       setSession(null);
       setUser(null);
