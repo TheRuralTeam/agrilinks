@@ -46,7 +46,7 @@ const statusText: Record<string, string> = {
 function getNextFreeSlot(loads: DriverCalendarLoad[]) {
   const now = Date.now();
   const intervals = loads
-    .filter(load => ['accepted', 'selected', 'approved', 'at_pickup', 'in_transit'].includes(load.status))
+    .filter(load => ['accepted', 'selected', 'approved', 'legacy_assigned', 'at_pickup', 'in_transit'].includes(load.status))
     .map(load => {
       const scheduledStart = load.pickup_window_start ? new Date(load.pickup_window_start).getTime()
         : load.pickup_date ? new Date(load.pickup_date + 'T08:00:00+01:00').getTime() : now;
@@ -145,7 +145,7 @@ export default function DriverFreightCalendar({ loads, selectedProposals = [], o
     <div className="overflow-hidden rounded-[26px] border border-white/70 bg-white/75 shadow-[0_18px_55px_rgba(15,70,42,0.10)] backdrop-blur-xl">
       <div className="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-[#075B35] to-[#16834B] px-5 py-5 text-white">
         <div><p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-white/70"><Sparkles className="h-3.5 w-3.5"/> Planeamento inteligente</p><h2 className="mt-1 text-xl font-extrabold">Agenda de transporte</h2><p className="mt-1 text-sm text-white/75">A disponibilidade é calculada por horário, duração da rota e pausas — não por dias inteiros.</p></div>
-        <div className="flex items-center gap-2 rounded-2xl border border-white/20 bg-white/10 px-3 py-2 text-sm font-semibold backdrop-blur"><CalendarDays className="h-4 w-4"/> {calendarLoads.filter(load => ['accepted','selected','at_pickup','in_transit'].includes(load.status)).length} reservas e compromissos</div>
+        <div className="flex items-center gap-2 rounded-2xl border border-white/20 bg-white/10 px-3 py-2 text-sm font-semibold backdrop-blur"><CalendarDays className="h-4 w-4"/> {calendarLoads.filter(load => ['accepted','selected','approved','legacy_assigned','at_pickup','in_transit'].includes(load.status)).length} reservas e compromissos</div>
       </div>
       <div className="grid gap-5 p-4 sm:p-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(280px,0.8fr)]">
         <div>
