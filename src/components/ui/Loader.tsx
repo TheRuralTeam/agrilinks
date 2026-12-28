@@ -62,6 +62,44 @@ export function ProcessingScreenProvider({ children }: { children: ReactNode }) 
   return (
     <ProcessingContext.Provider value={registerProcessingScreen}>
       {children}
+      <style>{`
+        .agrilink-network-activity-pill {
+          position: fixed;
+          z-index: 9999;
+          top: max(12px, env(safe-area-inset-top));
+          left: 50%;
+          transform: translateX(-50%);
+          display: inline-flex;
+          align-items: center;
+          gap: 9px;
+          max-width: calc(100vw - 28px);
+          padding: 9px 15px;
+          border: 1px solid rgba(8,128,60,.14);
+          border-radius: 999px;
+          color: #315B40;
+          background: rgba(255,255,255,.88);
+          box-shadow: 0 6px 22px rgba(31,75,47,.10), inset 0 1px 0 rgba(255,255,255,.9);
+          -webkit-backdrop-filter: blur(16px) saturate(1.3);
+          backdrop-filter: blur(16px) saturate(1.3);
+          font-size: 12px;
+          font-weight: 650;
+          white-space: nowrap;
+          pointer-events: none;
+          animation: agrilink-network-fade-in 180ms ease both;
+        }
+        .agrilink-network-activity-dot {
+          width: 7px;
+          height: 7px;
+          flex: 0 0 auto;
+          border-radius: 50%;
+          background: #08803C;
+          box-shadow: 0 0 0 3px rgba(8,128,60,.10);
+          animation: agrilink-network-pulse 1.4s ease-in-out infinite;
+        }
+        @keyframes agrilink-network-pulse { 50% { opacity: .45; transform: scale(.82); } }
+        @keyframes agrilink-network-fade-in { from { opacity: 0; transform: translate(-50%, -4px); } to { opacity: 1; transform: translate(-50%, 0); } }
+        @media (prefers-reduced-motion: reduce) { .agrilink-network-activity-dot { animation: none; } }
+      `}</style>
       {visible ? (
         <ProcessingIndicator
           activeRequests={network.activeRequests}
@@ -158,41 +196,6 @@ function ProcessingIndicator({
       </div>
 
       <style>{`
-        .agrilink-network-activity-pill {
-          position: fixed;
-          z-index: 9999;
-          top: max(12px, env(safe-area-inset-top));
-          left: 50%;
-          transform: translateX(-50%);
-          display: inline-flex;
-          align-items: center;
-          gap: 9px;
-          max-width: calc(100vw - 28px);
-          padding: 9px 15px;
-          border: 1px solid rgba(8,128,60,.14);
-          border-radius: 999px;
-          color: #315B40;
-          background: rgba(255,255,255,.88);
-          box-shadow: 0 6px 22px rgba(31,75,47,.10), inset 0 1px 0 rgba(255,255,255,.9);
-          -webkit-backdrop-filter: blur(16px) saturate(1.3);
-          backdrop-filter: blur(16px) saturate(1.3);
-          font-size: 12px;
-          font-weight: 650;
-          white-space: nowrap;
-          pointer-events: none;
-          animation: agrilink-processing-fade-in 180ms ease both;
-        }
-        .agrilink-network-activity-dot {
-          width: 7px;
-          height: 7px;
-          flex: 0 0 auto;
-          border-radius: 50%;
-          background: #08803C;
-          box-shadow: 0 0 0 3px rgba(8,128,60,.10);
-          animation: agrilink-network-pulse 1.4s ease-in-out infinite;
-        }
-        @keyframes agrilink-network-pulse { 50% { opacity: .45; transform: scale(.82); } }
-        @media (prefers-reduced-motion: reduce) { .agrilink-network-activity-dot { animation: none; } }
         .agrilink-processing-overlay {
           position: fixed;
           inset: 0;
