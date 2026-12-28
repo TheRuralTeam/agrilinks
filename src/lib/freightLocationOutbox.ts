@@ -289,8 +289,6 @@ export async function flushFreightLocationQueue(
 ): Promise<{ synced: number; error: Error | null }> {
   let synced = 0;
   try {
-    if (typeof navigator !== 'undefined' && !navigator.onLine) return { synced, error: null };
-
     synced += await flushFreightLocationOutbox(freightLoadId, freightLocationOutbox, async (sample) => {
       const { error } = await supabase.rpc('record_freight_load_location_sample', {
         p_freight_load_id: sample.freight_load_id,
