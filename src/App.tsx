@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
-import Loader, { ProcessingScreenProvider } from './components/ui/Loader';
+import Loader from './components/ui/Loader';
 import AppLayout from './layouts/AppLayout';
 import { GuestGateProvider } from './contexts/GuestGateContext';
 import { purgeExpiredGuestSession } from './lib/guestSession';
@@ -715,12 +715,10 @@ const App = () => {
             <Toaster />
             <Sonner />
             <BrowserRouter>
-              <ProcessingScreenProvider>
-                <GuestGateProvider>
-                  <NotificationRuntime />
-                  <AppRoutes />
-                </GuestGateProvider>
-              </ProcessingScreenProvider>
+              <GuestGateProvider>
+                <NotificationRuntime />
+                <AppRoutes />
+              </GuestGateProvider>
             </BrowserRouter>
           </TooltipProvider>
         </AuthProvider>
