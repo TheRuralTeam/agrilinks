@@ -355,7 +355,7 @@ function MoneyFlow({ split, total }: { split: SplitItem[]; total: number }) {
   );
 }
 
-export default function AdminFinance({ canManageViewers = false }: { canManageViewers?: boolean }) {
+export default function AdminFinance({ canManageViewers = false, canManagePayouts = false }: { canManageViewers?: boolean; canManagePayouts?: boolean }) {
   const [days, setDays] = useState<FinanceRange>(30);
   const [kind, setKind] = useState<"all" | FlowKind>("all");
   const [q, setQ] = useState("");
@@ -365,6 +365,83 @@ export default function AdminFinance({ canManageViewers = false }: { canManageVi
   const [selectedFinanceViewer, setSelectedFinanceViewer] = useState("");
   const [viewerActionLoading, setViewerActionLoading] = useState(false);
   const { data, loading, error, retry } = useFinanceOverview(days);
+  type PayoutQueueRow = {
+    id: string; payout_type: string; amount: number; currency: string; status: string;
+    recipient_user_id: string; recipient_name: string; created_at: string;
+    failure_reason: string | null; payout_reference: string | null;
+  };
+  const [payoutQueue, setPayoutQueue] = useState<PayoutQueueRow[]>([]);
+  const [payoutQueueLoading, setPayoutQueueLoading] = useState(false);
+  const [payoutBusyId, setPayoutBusyId] = useState<string | null>(null);
+
+  const loadPayoutQueue = useCallback(async () => {
+    setPayoutQueueLoading(true);
+    try {
+      const { data: payouts, error: payoutError } = await (supabase as any)
+        .from('marketplace_payouts')
+        .select('id,payout_type,amount,currency,status,recipient_user_id,created_at,failure_reason,payout_reference')
+        .in('status', ['awaiting_manual_payout','processing','failed','paid'])
+        .order('created_at', { ascending: false })
+        .limit(100);
+      if (payoutError) throw payoutError;
+      const userIds = [...new Set((payouts || []).map((row: any) => row.recipient_user_id).filter(Boolean))];
+      let names = new Map<string, string>();
+      if (userIds.length) {
+        const { data: users, error: usersError } = await supabase.from('users').select('id,full_name').in('id', userIds);
+        if (usersError) throw usersError;
+        names = new Map((users || []).map((user) => [user.id, user.full_name || 'Beneficiário']));
+      }
+      setPayoutQueue((payouts || []).map((row: any) => ({
+        ...row,
+        recipient_name: names.get(row.recipient_user_id) || (row.payout_type === 'seller' ? 'Fornecedor' : 'Motorista'),
+      })) as PayoutQueueRow[]);
+    } finally {
+      setPayoutQueueLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!canManagePayouts) return;
+    void loadPayoutQueue().catch((loadError) => {
+      toast.error(loadError instanceof Error ? loadError.message : 'Não foi possível carregar a fila de repasses.');
+    });
+  }, [canManagePayouts, loadPayoutQueue]);
+
+  const submitUnitelPayout = async (payout: PayoutQueueRow) => {
+    setPayoutBusyId(payout.id);
+    try {
+      if (payout.status === 'failed') {
+        const { error: retryError } = await (supabase as any).rpc('admin_transition_marketplace_payout', {
+          p_payout_id: payout.id,
+          p_action: 'retry',
+          p_payout_reference: null,
+          p_proof_url: null,
+          p_failure_reason: null,
+        });
+        if (retryError) throw retryError;
+      }
+      const { data: result, error: invokeError } = await supabase.functions.invoke('admin-unitel-kwik-b2c-payout', {
+        body: { payout_id: payout.id },
+      });
+      if (invokeError) throw invokeError;
+      if (result?.status === 'paid') {
+        toast.success('Transferência Unitel confirmada e repasse actualizado.');
+      } else if (result?.status === 'reconciliation_required') {
+        toast.warning('A transferência exige reconciliação. Não volte a enviá-la.');
+      } else if (result?.status === 'failed') {
+        toast.error(result.result_description || 'A Unitel recusou a transferência.');
+      } else {
+        toast.message(result?.message || 'Pedido de transferência processado.');
+      }
+      await loadPayoutQueue();
+      retry();
+    } catch (actionError) {
+      toast.error(actionError instanceof Error ? actionError.message : 'Não foi possível iniciar a transferência Unitel.');
+      await loadPayoutQueue().catch(() => undefined);
+    } finally {
+      setPayoutBusyId(null);
+    }
+  };
 
   const loadFinanceViewers = useCallback(async () => {
     const [{ data: viewers, error: viewersError }, { data: candidates, error: candidatesError }] = await Promise.all([
@@ -466,6 +543,68 @@ export default function AdminFinance({ canManageViewers = false }: { canManageVi
             ))}
             {financeViewers.length === 0 && <p className="text-xs text-gray-500">Ainda não há visualizadores adicionais.</p>}
           </div>
+        </section>
+      )}
+
+      {canManagePayouts && (
+        <section className="rounded-2xl border border-[#DCE8DE] bg-white p-4 sm:p-5" aria-labelledby="unitel-payouts-title">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 id="unitel-payouts-title" className="font-semibold text-[#12301F]">Repasses bancários · Unitel KWIK B2C</h3>
+              <p className="mt-1 max-w-3xl text-sm text-gray-500">
+                Transferências para IBANs verificados. O resultado é confirmado pelo ResultCode e a referência Unitel;
+                timeouts ficam em reconciliação e nunca são reenviados automaticamente.
+              </p>
+            </div>
+            <Button variant="outline" size="sm" disabled={payoutQueueLoading} onClick={() => void loadPayoutQueue()}>
+              Actualizar fila
+            </Button>
+          </div>
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[720px] text-sm">
+              <thead><tr className="border-b border-[#E5EDE6] text-left text-xs text-gray-500">
+                <th className="py-2 pr-3 font-medium">Beneficiário</th>
+                <th className="py-2 pr-3 font-medium">Tipo</th>
+                <th className="py-2 pr-3 font-medium">Estado</th>
+                <th className="py-2 pr-3 text-right font-medium">Montante</th>
+                <th className="py-2 pl-3 text-right font-medium">Acção</th>
+              </tr></thead>
+              <tbody className="divide-y divide-[#EEF3EF]">
+                {payoutQueue.map((payout) => (
+                  <tr key={payout.id}>
+                    <td className="py-3 pr-3">
+                      <p className="font-medium text-gray-900">{payout.recipient_name}</p>
+                      <p className="text-xs text-gray-400">{payout.id.slice(0, 8)} · {day(payout.created_at)}</p>
+                      {payout.failure_reason && <p className="mt-1 max-w-xs text-xs text-red-700">{payout.failure_reason}</p>}
+                    </td>
+                    <td className="py-3 pr-3 text-gray-600">{payout.payout_type === 'seller' ? 'Fornecedor' : 'Motorista'}</td>
+                    <td className="py-3 pr-3">
+                      <span className={`rounded-md px-2 py-1 text-xs font-medium ${payout.status === 'paid' ? 'bg-emerald-50 text-emerald-800' : payout.status === 'failed' ? 'bg-red-50 text-red-700' : payout.status === 'processing' ? 'bg-amber-50 text-amber-800' : 'bg-gray-100 text-gray-700'}`}>
+                        {payout.status === 'paid' ? 'Pago' : payout.status === 'failed' ? 'Falhou' : payout.status === 'processing' ? 'A processar / reconciliar' : 'A aguardar transferência'}
+                      </span>
+                    </td>
+                    <td className="py-3 pr-3 text-right font-medium tabular-nums">{kz(Number(payout.amount))}</td>
+                    <td className="py-3 pl-3 text-right">
+                      {['awaiting_manual_payout','failed'].includes(payout.status) ? (
+                        <Button size="sm" disabled={payoutBusyId === payout.id} onClick={() => void submitUnitelPayout(payout)}>
+                          {payoutBusyId === payout.id ? 'A processar…' : payout.status === 'failed' ? 'Nova tentativa' : 'Transferir'}
+                        </Button>
+                      ) : payout.status === 'processing' ? (
+                        <span className="text-xs text-amber-700">Não reenviar</span>
+                      ) : <span className="text-xs text-emerald-700">Concluído</span>}
+                    </td>
+                  </tr>
+                ))}
+                {!payoutQueueLoading && payoutQueue.length === 0 && (
+                  <tr><td colSpan={5} className="py-8 text-center text-sm text-gray-500">Não existem repasses na fila.</td></tr>
+                )}
+                {payoutQueueLoading && <tr><td colSpan={5} className="py-8 text-center text-sm text-gray-500">A carregar repasses…</td></tr>}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-3 text-xs text-gray-500">
+            Se a Unitel ainda não tiver fornecido a URL QAS e o Short Code oficial, o envio ficará bloqueado no servidor.
+          </p>
         </section>
       )}
 
