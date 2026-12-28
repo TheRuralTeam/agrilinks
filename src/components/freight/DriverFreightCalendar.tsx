@@ -72,7 +72,11 @@ function getNextFreeSlot(loads: DriverCalendarLoad[]) {
 }
 
 export default function DriverFreightCalendar({ loads, selectedProposals = [], onScheduleUpdated }: { loads: DriverCalendarLoad[]; selectedProposals?: DriverCalendarLoad[]; onScheduleUpdated?: () => void }) {
-  const calendarLoads = useMemo(() => [...loads, ...selectedProposals], [loads, selectedProposals]);
+  const calendarLoads = useMemo(() => {
+    const byId = new Map(selectedProposals.map((load) => [load.id, load]));
+    loads.forEach((load) => byId.set(load.id, load));
+    return [...byId.values()];
+  }, [loads, selectedProposals]);
   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [selectedDay, setSelectedDay] = useState(() => dayKey(new Date()));
   const [editingLoadId, setEditingLoadId] = useState<string | null>(null);
