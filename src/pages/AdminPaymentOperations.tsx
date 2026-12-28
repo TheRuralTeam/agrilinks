@@ -163,16 +163,12 @@ export default function AdminPaymentOperations({ embedded = false }: { embedded?
         submitted_at: string | null;
         review_started_at: string | null;
       }>;
-      const proofPaths = proofRows.flatMap((item) => item.proof_path ? [item.proof_path] : []);
-      const signedProofs = proofPaths.length
-        ? await supabase.storage.from("marketplace-payment-proofs").createSignedUrls(proofPaths, 60)
-        : { data: [], error: null };
-      const signedUrls = new Map((signedProofs.error ? [] : signedProofs.data ?? [])
-        .filter((item) => item.path && item.signedUrl)
-        .map((item) => [item.path!, item.signedUrl!]));
+      // Do not pre-sign proof URLs during page bootstrap: short-lived URLs can expire
+      // before an administrator opens the payment. Fetch the private object on demand
+      // through the authenticated Storage client, where the admin read policy is enforced.
       setPaymentProofs(Object.fromEntries(proofRows.map((item) => [item.payment_intent_id, {
         ...item,
-        signed_url: item.proof_path ? signedUrls.get(item.proof_path) ?? null : null,
+        signed_url: null,
       }])));
       let nextP2PReconciliations: P2PReconciliationCandidate[] = [];
       if (p2pGateEnabled) {
@@ -260,6 +256,37 @@ export default function AdminPaymentOperations({ embedded = false }: { embedded?
     });
     if (error) throw error;
     if (data !== true) throw new Error("PAYMENT_PROOF_REVIEW_LOCK_FAILED");
+  };
+
+  const openMarketplacePaymentProof = async (intentId: string) => {
+    const proof = paymentProofs[intentId];
+    if (!proof?.proof_path || !proof.submitted_at) {
+      toast.error("Este pagamento ainda não tem um comprovativo submetido.");
+      return;
+    }
+    setSavingKey(`proof:${intentId}`);
+    try {
+      const { data, error } = await supabase.storage
+        .from("marketplace-payment-proofs")
+        .download(proof.proof_path);
+      if (error) throw error;
+      if (!data || data.size === 0) throw new Error("PAYMENT_PROOF_FILE_EMPTY");
+      const objectUrl = URL.createObjectURL(data);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.download = proof.proof_path.split("/").pop() ?? "comprovativo";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+    } catch (error) {
+      console.error("Falha ao consultar comprovativo privado:", error);
+      toast.error("Não foi possível consultar o comprovativo. Verifique o acesso do administrador ao arquivo privado.");
+    } finally {
+      setSavingKey("");
+    }
   };
 
   const markExpressNotReceived = async (item: ReconciliationCandidate) => {
@@ -610,9 +637,15 @@ export default function AdminPaymentOperations({ embedded = false }: { embedded?
                   <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#E1E9E1] bg-[#F6F8F5] p-3 text-sm">
                     <FileCheck2 className="h-4 w-4 text-[#397348]" />
                     <span className="font-medium">Comprovativo do comprador recebido</span>
-                    {paymentProofs[item.payment_intent_id]?.signed_url
-                      ? <a className="font-semibold text-[#176B3A] underline underline-offset-4" href={paymentProofs[item.payment_intent_id].signed_url!} target="_blank" rel="noopener noreferrer">Abrir comprovativo</a>
-                      : <span className="text-xs text-amber-700">Acesso temporário indisponível; actualize o painel.</span>}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void openMarketplacePaymentProof(item.payment_intent_id)}
+                      disabled={savingKey === `proof:${item.payment_intent_id}`}
+                    >
+                      {savingKey === `proof:${item.payment_intent_id}` ? "A consultar…" : "Consultar comprovativo"}
+                    </Button>
                   </div>
                 ) : (
                   <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Aguardando comprovativo do comprador. Não é permitido confirmar o recebimento sem o ficheiro de prova.</p>
