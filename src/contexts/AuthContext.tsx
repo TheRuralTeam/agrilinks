@@ -260,10 +260,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         // O estado de sessão, perfil e autorização é acompanhado separadamente.
         // As consultas de leitura têm timeout próprio e o loader acompanha os pedidos
         // reais ao Supabase até obter resposta ou abortar com erro recuperável.
-        await Promise.allSettled([
-          fetchUserProfile(nextSession.user.id),
-          checkAdminRole(nextSession.user.id),
-        ]);
+        void checkAdminRole(nextSession.user.id);
+        await fetchUserProfile(nextSession.user.id);
       } else {
         setUserProfile(null);
         setIsAdmin(false);
