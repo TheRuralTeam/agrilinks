@@ -122,7 +122,7 @@ const readSnapshot = (value: Json): FinancialSnapshot | null => {
 const formatMoney = (value: number, currency = "AOA") =>
   new Intl.NumberFormat("pt-AO", { style: "currency", currency }).format(value);
 
-export default function AdminPaymentOperations() {
+export default function AdminPaymentOperations({ embedded = false }: { embedded?: boolean }) {
   const navigate = useNavigate();
   const [commissionCandidates, setCommissionCandidates] = useState<CommissionCandidate[]>([]);
   const [reconciliations, setReconciliations] = useState<ReconciliationCandidate[]>([]);
@@ -402,30 +402,36 @@ export default function AdminPaymentOperations() {
   };
 
   return (
-    <main className="min-h-screen bg-[#F6F8F5] px-4 py-6 text-[#17251B] sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-6xl space-y-6">
-        <div className="flex flex-wrap justify-between gap-3">
-          <Button variant="outline" onClick={() => navigate("/admindashboard")} className="gap-2">
-            <ArrowLeft className="h-4 w-4" /> Voltar ao painel
-          </Button>
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={() => navigate("/admindashboard/contas-agrilink")} className="gap-2">
-              <Landmark className="h-4 w-4" /> Bancos e beneficiários
+    <section className={embedded ? "space-y-6" : "min-h-screen bg-[#F6F8F5] px-4 py-6 text-[#17251B] sm:px-6 lg:px-8"}>
+      <div className={embedded ? "space-y-6" : "mx-auto max-w-6xl space-y-6"}>
+        {!embedded && (
+          <div className="flex flex-wrap justify-between gap-3">
+            <Button variant="outline" onClick={() => navigate("/admindashboard")} className="gap-2">
+              <ArrowLeft className="h-4 w-4" /> Voltar ao painel
             </Button>
-            <Button variant="outline" onClick={() => void load()} disabled={loading} className="gap-2">
-              <RefreshCw className="h-4 w-4" /> Actualizar
-            </Button>
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={() => navigate("/admindashboard/contas-agrilink")} className="gap-2">
+                <Landmark className="h-4 w-4" /> Bancos e beneficiários
+              </Button>
+              <Button variant="outline" onClick={() => void load()} disabled={loading} className="gap-2">
+                <RefreshCw className="h-4 w-4" /> Actualizar
+              </Button>
+            </div>
           </div>
-        </div>
-
-        <header className="space-y-2">
+        )}
+        {embedded && <div className="flex justify-end">
+          <Button variant="outline" onClick={() => navigate("/admindashboard/contas-agrilink")} className="gap-2">
+            <Landmark className="h-4 w-4" /> Bancos e beneficiários
+          </Button>
+        </div>}
+        {!embedded && <header className="space-y-2">
           <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#56805D]">Controlo financeiro</p>
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Comissões e reconciliação</h1>
           <p className="max-w-3xl text-sm leading-6 text-gray-600">
             A taxa do fornecedor é fixa em 10%. A taxa do motorista é definida por operação entre 8% e 10%,
             antes do checkout, e ambas ficam congeladas no snapshot financeiro.
           </p>
-        </header>
+        </header>}
 
         <section className="space-y-4 rounded-2xl border border-[#E1E9E1] bg-white p-4 shadow-sm sm:p-6">
           <h2 className="text-lg font-semibold">Definir comissão de frete por operação</h2>
@@ -676,6 +682,6 @@ export default function AdminPaymentOperations() {
           </div>
         </section>
       </div>
-    </main>
+    </section>
   );
 }
