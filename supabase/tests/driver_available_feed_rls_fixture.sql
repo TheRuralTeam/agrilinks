@@ -144,7 +144,7 @@ INSERT INTO public.pre_orders(id,user_id,status,payment_status) VALUES
  ('30000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000002','accepted','paid');
 INSERT INTO public.freight_loads(id,created_by,product_name,weight_kg,origin_label,destination_label,status,pre_order_id) VALUES
  ('40000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000002','Milho elegível',1000,'Huambo','Luanda','available','30000000-0000-4000-8000-000000000001'),
- ('40000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000002','Carta pendente',1000,'Huambo','Luanda','available','30000000-0000-4000-8000-000000000002'),
+ ('40000000-0000-4000-8000-000000000002','10000000-0000-4000-8000-000000000002','Capacidade insuficiente',6000,'Huambo','Luanda','available','30000000-0000-4000-8000-000000000002'),
  ('40000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000002','Já paga',1000,'Huambo','Luanda','available','30000000-0000-4000-8000-000000000003'),
  ('40000000-0000-4000-8000-000000000004','10000000-0000-4000-8000-000000000002','Proposta escolhida',1000,'Huambo','Luanda','available',NULL);
 INSERT INTO public.freight_load_proposals(id,freight_load_id,status) VALUES
