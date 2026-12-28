@@ -384,8 +384,8 @@ export default function AdminFinance({ canManageViewers = false, canManagePayout
         .order('created_at', { ascending: false })
         .limit(100);
       if (payoutError) throw payoutError;
-      const userIds = [...new Set((payouts || []).map((row: any) => row.recipient_user_id).filter(Boolean))];
-      const beneficiaryIds = [...new Set((payouts || []).map((row: any) => row.beneficiary_id).filter(Boolean))];
+      const userIds: string[] = [...new Set<string>((payouts || []).map((row: any) => String(row.recipient_user_id ?? '')).filter((id: string) => id.length > 0))];
+      const beneficiaryIds: string[] = [...new Set<string>((payouts || []).map((row: any) => String(row.beneficiary_id ?? '')).filter((id: string) => id.length > 0))];
       let names = new Map<string, string>();
       let bankBeneficiaryIds = new Set<string>();
       if (userIds.length) {
