@@ -1,11 +1,22 @@
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
-import { handleCors, jsonResponse } from "../_shared/http.ts";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+function jsonResponse(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 Deno.serve(async (request: Request) => {
-  const cors = handleCors(request);
-  if (cors) return cors;
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
+  if (request.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
 
   const token = /^Bearer\s+(.+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
   if (!token) return jsonResponse({ error: "Authentication required" }, 401);
@@ -33,8 +44,6 @@ Deno.serve(async (request: Request) => {
   const { data: auth, error: authError } = await userClient.auth.getUser(token);
   if (authError || !auth.user) return jsonResponse({ error: "Authentication required" }, 401);
 
-  // This SECURITY DEFINER RPC enforces manage_payments and returns only proofs
-  // belonging to the requested marketplace payment intent.
   const { data: rows, error: permissionError } = await userClient.rpc(
     "admin_get_marketplace_payment_proofs",
     { p_intent_ids: [intentId] },
@@ -50,8 +59,6 @@ Deno.serve(async (request: Request) => {
     return jsonResponse({ error: "Submitted payment proof not found" }, 404);
   }
 
-  // Service-role access is used only after the caller's JWT has passed the
-  // database authorization RPC above. The bucket remains private.
   const serviceClient = createClient(supabaseUrl, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
@@ -63,9 +70,5 @@ Deno.serve(async (request: Request) => {
     return jsonResponse({ error: "Payment proof temporarily unavailable" }, 503);
   }
 
-  return jsonResponse({
-    payment_intent_id: intentId,
-    signed_url: signed.signedUrl,
-    expires_in: 120,
-  });
+  return jsonResponse({ payment_intent_id: intentId, signed_url: signed.signedUrl, expires_in: 120 });
 });
