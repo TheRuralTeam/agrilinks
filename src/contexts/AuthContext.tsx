@@ -225,6 +225,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     let mounted = true;
 
     const applySession = async (nextSession: Session | null) => {
+      if (!mounted) return;
       const sessionKey = nextSession
         ? `${nextSession.user.id}:${nextSession.expires_at ?? ''}`
         : 'signed-out';
@@ -296,6 +297,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return () => {
       mounted = false;
       activeSessionUserIdRef.current = null;
+      appliedSessionRef.current = null;
       profileRequestRef.current += 1;
       authorizationRequestRef.current += 1;
       subscription.unsubscribe();
