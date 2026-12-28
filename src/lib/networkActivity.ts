@@ -90,7 +90,10 @@ export function beginNetworkRequest(input: RequestInfo | URL, init?: RequestInit
       return;
     }
     if ('error' in result) {
-      const message = result.error instanceof Error ? result.error.message : 'Falha de rede sem resposta do serviço.';
+      const rawMessage = result.error instanceof Error ? result.error.message : '';
+      const message = rawMessage.includes('excedeu o limite')
+        ? rawMessage
+        : 'Não foi possível obter resposta do serviço.';
       publish({
         ...snapshot,
         activeRequests,
