@@ -1,3 +1,7 @@
+CREATE TRIGGER trg_notify_verified_drivers_of_preorder_load
+AFTER INSERT ON public.freight_loads
+FOR EACH ROW EXECUTE FUNCTION public.notify_verified_drivers_of_preorder_load();
+
 INSERT INTO public.freight_loads
 (id,pre_order_id,status,created_by,product_name,weight_kg,origin_label,destination_label)
 VALUES
