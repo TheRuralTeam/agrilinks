@@ -6,6 +6,7 @@ import React, {
   useState,
   type ReactNode,
 } from 'react'
+import { getNetworkActivitySnapshot, subscribeNetworkActivity, type ActiveNetworkRequest, type NetworkFailure } from '../../lib/networkActivity'
 import agrilinkLogo from '../../assets/LogoAgriLinkOfficiallNoBackground.png'
 
 interface LoaderProps {
@@ -23,6 +24,7 @@ const HIDE_AFTER_MS = 180
 export function ProcessingScreenProvider({ children }: { children: ReactNode }) {
   const [activeScreens, setActiveScreens] = useState(0)
   const [visible, setVisible] = useState(false)
+  const [network, setNetwork] = useState(getNetworkActivitySnapshot)
 
   const registerProcessingScreen = useCallback(() => {
     setActiveScreens((count) => count + 1)
@@ -33,6 +35,8 @@ export function ProcessingScreenProvider({ children }: { children: ReactNode }) 
       setActiveScreens((count) => Math.max(0, count - 1))
     }
   }, [])
+
+  useEffect(() => subscribeNetworkActivity(setNetwork), [])
 
   useEffect(() => {
     const timer = window.setTimeout(
@@ -45,17 +49,53 @@ export function ProcessingScreenProvider({ children }: { children: ReactNode }) 
   return (
     <ProcessingContext.Provider value={registerProcessingScreen}>
       {children}
-      {visible ? <ProcessingIndicator /> : null}
+      {visible ? (
+        <ProcessingIndicator
+          activeRequests={network.activeRequests}
+          lastFailure={network.lastFailure}
+        />
+      ) : null}
     </ProcessingContext.Provider>
   )
 }
 
-function ProcessingIndicator() {
-  const [slow, setSlow] = useState(false)
+function ProcessingIndicator({
+  activeRequests,
+  lastFailure,
+}: {
+  activeRequests: ActiveNetworkRequest[]
+  lastFailure: NetworkFailure | null
+}) {
+  const [now, setNow] = useState(Date.now())
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setSlow(true), 7000)
-    return () => window.clearTimeout(timer)
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  const oldestRequest = activeRequests.reduce<ActiveNetworkRequest | null>(
+    (oldest, request) => !oldest || request.startedAt < oldest.startedAt ? request : oldest,
+    null,
+  )
+  const elapsedMs = oldestRequest ? now - oldestRequest.startedAt : 0
+  const slow = elapsedMs >= 7000
+  const recentFailure = lastFailure && now - lastFailure.occurredAt < 30_000
+  const service = oldestRequest?.service
+  const browserReportsOffline = typeof navigator !== 'undefined' && navigator.onLine === false
+
+  const message = recentFailure && activeRequests.length === 0
+    ? 'O serviço não respondeu'
+    : activeRequests.length > 0
+      ? slow ? `A aguardar resposta de ${service}` : `A contactar ${service}`
+      : slow ? 'A preparar os recursos da página' : 'A carregar a página'
+
+  const hint = recentFailure && activeRequests.length === 0
+    ? `${lastFailure.service}: ${lastFailure.message} A aplicação continua a preparar a página.`
+    : activeRequests.length > 0
+      ? `${activeRequests.length} pedido${activeRequests.length === 1 ? '' : 's'} ao serviço em curso. ${browserReportsOffline ? 'O navegador indica ausência de rede; a resposta do serviço ainda será avaliada.' : 'O estado é actualizado quando o serviço responder.'}`
+      : 'A carregar os recursos necessários para apresentar esta página.'
+
+  return () => window.clearTimeout(timer)
   }, [])
 
   const message = slow ? 'O carregamento está a demorar' : 'A carregar'
