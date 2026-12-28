@@ -552,7 +552,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       setIsSuperRoot(false);
       setIsSupportAgent(false);
       setPermissions([]);
-      localStorage.removeItem('userProfile');
+      clearCachedUserProfile();
     }
   };
 
