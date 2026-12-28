@@ -63,7 +63,9 @@ export function getNetworkActivitySnapshot() {
 export function subscribeNetworkActivity(listener: Listener) {
   listeners.add(listener);
   listener(snapshot);
-  return () => listeners.delete(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }
 
 export function beginNetworkRequest(input: RequestInfo | URL, init?: RequestInit) {
