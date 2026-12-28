@@ -53,8 +53,8 @@ export default function AdminUnitelKwikPayouts() {
         .order("created_at", { ascending: false })
         .limit(100);
       if (error) throw error;
-      const ids = [...new Set((data ?? []).map((row: any) => row.recipient_user_id).filter(Boolean))];
-      const beneficiaryIds = [...new Set((data ?? []).map((row: any) => row.beneficiary_id).filter(Boolean))];
+      const ids: string[] = [...new Set<string>((data ?? []).map((row: any) => String(row.recipient_user_id ?? "")).filter((id: string) => id.length > 0))];
+      const beneficiaryIds: string[] = [...new Set<string>((data ?? []).map((row: any) => String(row.beneficiary_id ?? "")).filter((id: string) => id.length > 0))];
       let names = new Map<string, string>();
       let bankBeneficiaryIds = new Set<string>();
       if (ids.length) {
