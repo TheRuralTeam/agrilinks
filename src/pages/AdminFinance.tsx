@@ -379,19 +379,29 @@ export default function AdminFinance({ canManageViewers = false, canManagePayout
     try {
       const { data: payouts, error: payoutError } = await (supabase as any)
         .from('marketplace_payouts')
-        .select('id,payout_type,amount,currency,status,recipient_user_id,created_at,failure_reason,payout_reference')
+        .select('id,payout_type,amount,currency,status,recipient_user_id,beneficiary_id,created_at,failure_reason,payout_reference')
         .in('status', ['awaiting_manual_payout','processing','failed','paid'])
         .order('created_at', { ascending: false })
         .limit(100);
       if (payoutError) throw payoutError;
       const userIds = [...new Set((payouts || []).map((row: any) => row.recipient_user_id).filter(Boolean))];
+      const beneficiaryIds = [...new Set((payouts || []).map((row: any) => row.beneficiary_id).filter(Boolean))];
       let names = new Map<string, string>();
+      let bankBeneficiaryIds = new Set<string>();
       if (userIds.length) {
         const { data: users, error: usersError } = await supabase.from('users').select('id,full_name').in('id', userIds);
         if (usersError) throw usersError;
         names = new Map((users || []).map((user) => [user.id, user.full_name || 'Beneficiário']));
       }
-      setPayoutQueue((payouts || []).map((row: any) => ({
+      if (beneficiaryIds.length) {
+        const { data: beneficiaries, error: beneficiaryError } = await (supabase as any)
+          .from('marketplace_payout_beneficiaries').select('id,channel,status').in('id', beneficiaryIds);
+        if (beneficiaryError) throw beneficiaryError;
+        bankBeneficiaryIds = new Set((beneficiaries || [])
+          .filter((beneficiary: any) => beneficiary.channel === 'bank_transfer' && beneficiary.status === 'verified')
+          .map((beneficiary: any) => beneficiary.id));
+      }
+      setPayoutQueue((payouts || []).filter((row: any) => bankBeneficiaryIds.has(row.beneficiary_id)).map((row: any) => ({
         ...row,
         recipient_name: names.get(row.recipient_user_id) || (row.payout_type === 'seller' ? 'Fornecedor' : 'Motorista'),
       })) as PayoutQueueRow[]);
