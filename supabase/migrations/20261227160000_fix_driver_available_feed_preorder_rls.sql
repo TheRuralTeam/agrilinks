@@ -108,8 +108,7 @@ SELECT
   fl.schedule_buffer_before_minutes,
   fl.schedule_buffer_after_minutes,
   fl.schedule_updated_at,
-  fl.schedule_updated_by,
-  fl.driver_vehicle_id
+  fl.schedule_updated_by
 FROM public.freight_loads fl
 WHERE fl.status::text IN ('available', 'open', 'agendado')
   AND fl.driver_id IS NULL
