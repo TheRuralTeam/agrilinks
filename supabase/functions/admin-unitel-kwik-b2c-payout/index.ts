@@ -11,15 +11,15 @@ const json = (status: number, body: Record<string, unknown>) =>
   new Response(JSON.stringify(body), { status, headers: corsHeaders });
 
 const normalizeAmount = (amount: string) => {
-  if (!/^(?:0|[1-9]\\d{0,12})(?:\\.\\d{1,2})?$/.test(amount)) throw new Error("INVALID_AMOUNT");
+  if (!/^(?:0|[1-9]\d{0,12})(?:\.\d{1,2})?$/.test(amount)) throw new Error("INVALID_AMOUNT");
   const [whole, fraction = ""] = amount.split(".");
   const normalized = `${whole}.${fraction.padEnd(2, "0")}`;
   if (normalized === "0.00") throw new Error("INVALID_AMOUNT");
   return normalized;
 };
 const isValidAngolaIban = (value: string) => {
-  const iban = value.replace(/[\\s-]/g, "").toUpperCase();
-  if (!/^AO\\d{23}$/.test(iban)) return false;
+  const iban = value.replace(/[\s-]/g, "").toUpperCase();
+  if (!/^AO\d{23}$/.test(iban)) return false;
   const rearranged = iban.slice(4) + iban.slice(0, 4);
   let remainder = 0;
   for (const character of rearranged) {
@@ -183,7 +183,7 @@ Deno.serve(async (request: Request) => {
 
   let payload: Record<string, unknown>;
   try {
-    if (!/^\\d{3,12}$/.test(shortCode) || !isValidAngolaIban(reserved.iban)) throw new Error("INVALID_UNITEL_PAYOUT_DESTINATION");
+    if (!/^\d{3,12}$/.test(shortCode) || !isValidAngolaIban(reserved.iban)) throw new Error("INVALID_UNITEL_PAYOUT_DESTINATION");
     payload = {
       IndividualB2CPaymentKWIK: {
         OriginatorConversationID: reserved.originator_conversation_id,
@@ -192,7 +192,7 @@ Deno.serve(async (request: Request) => {
         TransactionRequest: { Parameters: {
           Amount: normalizeAmount(reserved.amount),
           Currency: "AOA",
-          IBAN: reserved.iban.replace(/[\\s-]/g, "").toUpperCase(),
+          IBAN: reserved.iban.replace(/[\s-]/g, "").toUpperCase(),
         } },
       },
     };
