@@ -23,6 +23,7 @@ AS $function$
         AND u.user_type::text = 'motorista'
         AND u.email_verified IS TRUE
         AND po.status::text = 'accepted'
+        AND coalesce(po.payment_status, 'unpaid') = 'unpaid'
         AND EXISTS (
           SELECT 1
           FROM public.driver_licenses dl
