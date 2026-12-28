@@ -226,10 +226,21 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       }
 
       if (nextSession?.user) {
-        await Promise.allSettled([
+        // O arranque não deve ficar preso para sempre quando uma consulta secundária
+        // (perfil/permissões) não recebe resposta. A sessão já foi obtida; estas
+        // consultas continuam em background e aplicam o resultado quando responderem.
+        const profileAndPermissions = Promise.allSettled([
           fetchUserProfile(nextSession.user.id),
           checkAdminRole(nextSession.user.id),
         ]);
+        let timeoutId: number | undefined;
+        await Promise.race([
+          profileAndPermissions,
+          new Promise<void>((resolve) => {
+            timeoutId = window.setTimeout(resolve, 10_000);
+          }),
+        ]);
+        if (timeoutId !== undefined) window.clearTimeout(timeoutId);
       } else {
         setUserProfile(null);
         setIsAdmin(false);
@@ -249,9 +260,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       void applySession(session);
     });
 
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      void applySession(session);
-    });
+    // getSession lê a sessão persistida localmente. Capturamos falhas para que
+    // um erro de storage/runtime não deixe ProtectedRoute bloqueada no loader.
+    supabase.auth.getSession()
+      .then(({ data: { session } }) => {
+        void applySession(session);
+      })
+      .catch((error) => {
+        console.error('Não foi possível recuperar a sessão inicial:', error);
+        if (mounted) setLoading(false);
+      });
 
     return () => {
       mounted = false;
