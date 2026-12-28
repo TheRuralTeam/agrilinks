@@ -342,6 +342,7 @@ jobs:
           createdb -h 127.0.0.1 -U postgres chat_replies
           createdb -h 127.0.0.1 -U postgres chat_delete_everyone
           createdb -h 127.0.0.1 -U postgres driver_notifications
+          createdb -h 127.0.0.1 -U postgres driver_feed
           createdb -h 127.0.0.1 -U postgres driver_vehicle_review
           createdb -h 127.0.0.1 -U postgres financial_receipts
           createdb -h 127.0.0.1 -U postgres beneficiary_kyc
@@ -358,6 +359,14 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214010617_enforce_approved_driver_dispatch_forward.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261214012419_restore_marketplace_commercial_assignment_guard.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/driver_load_notifications.test.sql
+
+      - name: Test private driver feed eligibility and preorder RLS
+        run: |
+          set -euo pipefail
+          DB_URL="postgresql://postgres:postgres@127.0.0.1:5432/driver_feed"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/driver_available_feed_rls_fixture.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261227160000_fix_driver_available_feed_preorder_rls.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/driver_available_feed_rls.test.sql
 
       - name: Test secure driver vehicle documents and independent review
         run: |
