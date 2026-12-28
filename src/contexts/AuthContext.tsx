@@ -608,12 +608,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     resendSignupConfirmation,
     resetPassword,
     refreshProfile: async () => {
-      const { data, error } = await supabase.auth.getUser();
-      if (error) {
-        setProfileLoadError('Não foi possível validar a sessão para actualizar o perfil.');
-        return;
-      }
-      if (data.user) await fetchUserProfile(data.user.id);
+      const userId = activeSessionUserIdRef.current;
+      if (userId) await fetchUserProfile(userId);
     },
     refreshAuthorization: async () => {
       const userId = activeSessionUserIdRef.current;
