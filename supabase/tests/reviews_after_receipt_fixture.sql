@@ -47,6 +47,7 @@ CREATE TABLE public.marketplace_purchase_reviews (
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE(pre_order_id,reviewer_id)
 );
+GRANT SELECT ON public.marketplace_purchase_reviews TO authenticated;
 INSERT INTO public.pre_orders VALUES
  ('30000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','completed','paid');
 INSERT INTO public.products VALUES
