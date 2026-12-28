@@ -15,7 +15,6 @@ import {
   Package,
   MapPin,
   Wheat,
-  WifiOff,
   AlertCircle,
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../components/ui/dialog';
@@ -195,7 +194,6 @@ const AppHome = () => {
   const feedRequestId = useRef(0);
   const [activeCategory, setActiveCategory] = useState<string>('all');
   const [purchaseTab, setPurchaseTab] = useState<'future' | 'now'>('now');
-  const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [feedPage, setFeedPage] = useState(0);
   const [hasMoreProducts, setHasMoreProducts] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -219,18 +217,6 @@ const AppHome = () => {
       return keywords.some((k) => t.includes(k));
     });
   }, [products, activeCategory, purchaseTab]);
-
-  /* Estado da ligação */
-  useEffect(() => {
-    const goOnline = () => setIsOnline(true);
-    const goOffline = () => setIsOnline(false);
-    window.addEventListener('online', goOnline);
-    window.addEventListener('offline', goOffline);
-    return () => {
-      window.removeEventListener('online', goOnline);
-      window.removeEventListener('offline', goOffline);
-    };
-  }, []);
 
   /* Catálogo — corre sempre, mesmo sem sessão (modo convidado). */
   const applyPublicSafety = useCallback(
@@ -458,7 +444,7 @@ const AppHome = () => {
 
   return (
     <div className="min-h-screen agrilink-marketplace" style={{ background: T.canvas, fontFamily: FONT }}>
-      {(!isOnline || feedError) && (
+      {feedError && (
         <div
           role="status"
           style={{
@@ -470,9 +456,7 @@ const AppHome = () => {
             color: AMBER_TEXT,
           }}
         >
-          {isOnline
-            ? 'Não foi possível atualizar o catálogo. A mostrar os últimos produtos guardados, se existirem.'
-            : 'Sem ligação à internet. A mostrar os últimos produtos guardados, se existirem.'}
+          Não foi possível actualizar o catálogo neste momento. A mostrar os últimos produtos guardados, se existirem.
         </div>
       )}
 
@@ -857,42 +841,21 @@ const AppHome = () => {
               <Package size={22} color={T.g600} aria-hidden="true" />
             </div>
             <h2 style={{ fontSize: 22, color: T.ink, margin: '0 0 10px', fontWeight: 700 }}>
-              {isOnline
-                ? purchaseTab === 'future'
-                  ? 'Ainda não há colheitas previstas'
-                  : 'Sem produtos disponíveis'
-                : 'Sem ligação à internet'}
+              {purchaseTab === 'future'
+                ? 'Ainda não há colheitas previstas'
+                : 'Sem produtos disponíveis'}
             </h2>
             <p style={{ fontSize: 14, color: T.mid, maxWidth: 340, lineHeight: 1.65, margin: 0 }}>
-              {isOnline
-                ? hasMoreProducts
-                  ? 'Ainda estamos a procurar nesta categoria. Vê mais produtos para continuar.'
-                  : 'Não há produtos nesta categoria neste momento. Experimenta outra categoria.'
-                : 'Verifica a ligação e tenta novamente. Mostramos os últimos produtos guardados quando existirem.'}
+              {hasMoreProducts
+                ? 'Ainda estamos a procurar nesta categoria. Vê mais produtos para continuar.'
+                : 'Não há produtos nesta categoria neste momento. Experimenta outra categoria.'}
             </p>
             {activeCategory !== 'all' && (
               <button type="button" onClick={() => setActiveCategory('all')} style={{ marginTop: 16, minHeight: 44, padding: '0 18px', border: 0, borderRadius: R.button, background: T.g600, color: T.white, fontFamily: 'inherit', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>
                 Ver todas as categorias
               </button>
             )}
-            {!isOnline && (
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  marginTop: 14,
-                  padding: '6px 12px',
-                  borderRadius: 999,
-                  background: AMBER_SOFT,
-                  color: AMBER_TEXT,
-                  fontSize: 14,
-                  fontWeight: 700,
-                }}
-              >
-                <WifiOff size={16} aria-hidden="true" /> Sem ligação
-              </div>
-            )}
+
           </div>
         )}
       </main>
