@@ -8,7 +8,6 @@ import agrilinkLogo from './assets/LogoAgriLinkOfficiallNoBackground.png'
 
 type AppErrorBoundaryState = {
   hasError: boolean
-  isOnline: boolean
 }
 
 class AppErrorBoundary extends Component<
@@ -17,30 +16,16 @@ class AppErrorBoundary extends Component<
 > {
   state: AppErrorBoundaryState = {
     hasError: false,
-    isOnline: typeof navigator === 'undefined' ? true : navigator.onLine,
   }
 
   static getDerivedStateFromError(): Partial<AppErrorBoundaryState> {
     return { hasError: true }
   }
 
-  componentDidMount() {
-    window.addEventListener('online', this.handleOnline)
-    window.addEventListener('offline', this.handleOffline)
-  }
-
-  componentWillUnmount() {
-    window.removeEventListener('online', this.handleOnline)
-    window.removeEventListener('offline', this.handleOffline)
-  }
-
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     // Registar o detalhe técnico para diagnóstico, sem o expor ao utilizador.
     console.error('Erro ao renderizar a aplicação:', error, errorInfo)
   }
-
-  private handleOnline = () => this.setState({ isOnline: true })
-  private handleOffline = () => this.setState({ isOnline: false })
 
   private retry = () => {
     window.location.reload()
@@ -51,9 +36,9 @@ class AppErrorBoundary extends Component<
   }
 
   render() {
-    // Consultar também o estado nativo do browser, sem depender apenas do evento offline.
-    const offline = typeof navigator !== 'undefined' && (!navigator.onLine || !this.state.isOnline)
-    if (this.state.hasError || offline) {
+    // navigator.onLine é apenas uma indicação do browser, não um teste de
+    // conectividade com a API. Não deve bloquear a aplicação globalmente.
+    if (this.state.hasError) {
       return (
         <main className="agrilink-unavailable">
           <section className="agrilink-unavailable__panel" aria-labelledby="unavailable-title">
@@ -64,20 +49,18 @@ class AppErrorBoundary extends Component<
             <div className="agrilink-unavailable__status" aria-hidden="true">
               <span className="agrilink-unavailable__status-ring" />
               <span className="agrilink-unavailable__status-icon">
-                {offline ? '!' : '…'}
+                …
               </span>
             </div>
 
             <p className="agrilink-unavailable__eyebrow">
-              {offline ? 'LIGAÇÃO INDISPONÍVEL' : 'INDISPONIBILIDADE TEMPORÁRIA'}
+              FALHA AO RENDERIZAR A PÁGINA
             </p>
             <h1 id="unavailable-title">
-              {offline ? 'Parece que estás sem ligação' : 'Não foi possível abrir esta página'}
+              Não foi possível abrir esta página
             </h1>
             <p className="agrilink-unavailable__description" role="status" aria-live="polite">
-              {offline
-                ? 'Verifica a tua ligação à internet. Assim que estiver restabelecida, podes tentar novamente.'
-                : 'Ocorreu uma falha inesperada ou um conflito ao preparar esta página. A tua informação não foi alterada por esta mensagem.'}
+              Ocorreu uma falha ao preparar esta página. A tua informação não foi alterada por esta mensagem. Podes tentar novamente.
             </p>
 
             <div className="agrilink-unavailable__actions">
@@ -90,7 +73,7 @@ class AppErrorBoundary extends Component<
             </div>
 
             <p className="agrilink-unavailable__footnote">
-              A AgriLink estará pronta para continuar assim que a ligação ou o serviço estiver disponível.
+              Se o problema persistir, a falha poderá estar numa dependência da aplicação e não na tua ligação à internet.
             </p>
           </section>
 
