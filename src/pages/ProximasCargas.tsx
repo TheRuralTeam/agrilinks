@@ -25,8 +25,11 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../compon
 import { Input } from '../components/ui/input';
 import BuyerFreightTracking from '../components/BuyerFreightTracking';
 import { FreightDeliveryEvidenceDialog } from '../components/freight/FreightDeliveryEvidenceDialog';
+import DriverFreightCalendar from '../components/freight/DriverFreightCalendar';
 import { LiveTicket, GpsPanel, MapFrame } from '../components/LiveTicket';
 import { toast } from 'sonner';
+import { calculateFreightRoute } from '../lib/freightGeo';
+import { geocodeAngolaLocation } from '../features/maps/geocodingService';
 import { useNavigate } from 'react-router-dom';
 import {
   enqueueFreightLocationSample,
@@ -973,6 +976,13 @@ type DriverProposal = {
   price: number;
   currency: string;
   status: string;
+  product_name: string;
+  weight_kg: number;
+  origin_label: string;
+  destination_label: string;
+  route_duration_minutes: number | null;
+  pickup_window_start: string | null;
+  pickup_window_end: string | null;
 };
 
 type LoadTab = 'available' | 'mine';
@@ -982,6 +992,23 @@ const loadFields =
 
 const localDateKey = () =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Luanda' }).format(new Date());
+
+const toLuandaDateTimeInput = (date: Date) => {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Luanda',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(date);
+  const part = (name: string) => parts.find((item) => item.type === name)?.value || '';
+  return `${part('year')}-${part('month')}-${part('day')}T${part('hour')}:${part('minute')}`;
+};
+
+const fromLuandaDateTimeInput = (value: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) {
+    throw new Error('Define uma janela de recolha válida.');
+  }
+  return new Date(`${value}:00+01:00`).toISOString();
+};
 
 const formatLoadDate = (value: string | null) => {
   if (!value) return 'A combinar';
@@ -1143,6 +1170,8 @@ export default function ProximasCargas() {
   const [selectedLoad, setSelectedLoad] = useState<FreightLoad | null>(null);
   const [selectedVehicleId, setSelectedVehicleId] = useState('');
   const [proposedPrice, setProposedPrice] = useState('');
+  const [pickupWindowStart, setPickupWindowStart] = useState('');
+  const [pickupWindowEnd, setPickupWindowEnd] = useState('');
   const [commitmentConfirmed, setCommitmentConfirmed] = useState(false);
   const [accepting, setAccepting] = useState(false);
   const [driverProposals, setDriverProposals] = useState<DriverProposal[]>([]);
@@ -1259,6 +1288,27 @@ export default function ProximasCargas() {
         : [],
     [selectedLoad, today, vehicles]
   );
+  const selectedCalendarProposals = useMemo(
+    () => driverProposals
+      .filter((proposal) => ['selected', 'approved', 'legacy_assigned'].includes(proposal.status))
+      .map((proposal) => ({
+        id: proposal.freight_load_id,
+        driver_id: proposal.driver_id,
+        product_name: proposal.product_name,
+        origin_label: proposal.origin_label,
+        destination_label: proposal.destination_label,
+        pickup_date: proposal.pickup_window_start
+          ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Luanda' }).format(new Date(proposal.pickup_window_start))
+          : null,
+        pickup_window_start: proposal.pickup_window_start,
+        pickup_window_end: proposal.pickup_window_end,
+        route_duration_minutes: proposal.route_duration_minutes,
+        status: proposal.status,
+        weight_kg: Number(proposal.weight_kg),
+      })),
+    [driverProposals]
+  );
+
   const visibleLoads = (tab === 'available' ? availableLoads : myLoads).filter((load) => {
     const term = query.trim().toLocaleLowerCase('pt-AO');
     return (
@@ -1274,6 +1324,10 @@ export default function ProximasCargas() {
     setSelectedLoad(load);
     setSelectedVehicleId(validVehicles[0]?.id ?? '');
     setProposedPrice(load.offered_price != null ? String(load.offered_price) : '');
+    const earliest = new Date(Date.now() + 60 * 60 * 1000);
+    earliest.setMinutes(Math.ceil(earliest.getMinutes() / 15) * 15, 0, 0);
+    setPickupWindowStart(toLuandaDateTimeInput(earliest));
+    setPickupWindowEnd(toLuandaDateTimeInput(new Date(earliest.getTime() + 2 * 60 * 60 * 1000)));
     setCommitmentConfirmed(false);
   };
 
@@ -1283,26 +1337,88 @@ export default function ProximasCargas() {
       setSelectedLoad(null);
       setSelectedVehicleId('');
       setProposedPrice('');
+      setPickupWindowStart('');
+      setPickupWindowEnd('');
       setCommitmentConfirmed(false);
     }
   };
 
   const submitProposal = async () => {
     const price = Number(proposedPrice.trim().replace(',', '.'));
-    if (!selectedLoad || !selectedVehicleId || !commitmentConfirmed || !Number.isFinite(price) || price <= 0 || accepting) return;
+    if (
+      !selectedLoad || !selectedVehicleId || !commitmentConfirmed ||
+      !pickupWindowStart || !pickupWindowEnd ||
+      !Number.isFinite(price) || price <= 0 || accepting
+    ) return;
     setAccepting(true);
     try {
-      const { data, error: proposalError } = await (supabase as any).rpc('submit_freight_load_proposal', {
+      const [originGeocode, destinationGeocode] = await Promise.all([
+        selectedLoad.origin_lat != null && selectedLoad.origin_lng != null
+          ? Promise.resolve({ lat: String(selectedLoad.origin_lat), lon: String(selectedLoad.origin_lng) })
+          : geocodeAngolaLocation(selectedLoad.origin_label),
+        selectedLoad.destination_lat != null && selectedLoad.destination_lng != null
+          ? Promise.resolve({ lat: String(selectedLoad.destination_lat), lon: String(selectedLoad.destination_lng) })
+          : geocodeAngolaLocation(selectedLoad.destination_label),
+      ]);
+      const originLat = Number(originGeocode?.lat);
+      const originLng = Number(originGeocode?.lon);
+      const destinationLat = Number(destinationGeocode?.lat);
+      const destinationLng = Number(destinationGeocode?.lon);
+      const validAngolaPoint = (lat: number, lng: number) =>
+        Number.isFinite(lat) && Number.isFinite(lng) &&
+        lat >= -18.5 && lat <= -4.2 && lng >= 11.4 && lng <= 24.2;
+      if (
+        !validAngolaPoint(originLat, originLng) ||
+        !validAngolaPoint(destinationLat, destinationLng)
+      ) {
+        throw new Error('Não foi possível confirmar a origem e o destino no mapa de Angola. Actualiza os locais da encomenda ou pede ao comprador para confirmar as coordenadas.');
+      }
+      const pickupStartIso = fromLuandaDateTimeInput(pickupWindowStart);
+      const pickupEndIso = fromLuandaDateTimeInput(pickupWindowEnd);
+      if (new Date(pickupStartIso).getTime() < Date.now() + 15 * 60 * 1000) {
+        throw new Error('A recolha deve começar pelo menos 15 minutos depois da proposta.');
+      }
+      if (
+        new Date(pickupEndIso).getTime() <= new Date(pickupStartIso).getTime() ||
+        new Date(pickupEndIso).getTime() > new Date(pickupStartIso).getTime() + 4 * 60 * 60 * 1000
+      ) {
+        throw new Error('A janela de recolha deve terminar depois do início e não pode exceder quatro horas.');
+      }
+
+      const route = await calculateFreightRoute(
+        [originLat, originLng],
+        [destinationLat, destinationLng]
+      );
+      const { data, error: proposalError } = await (supabase as any).rpc('submit_freight_quote', {
         p_freight_load_id: selectedLoad.id,
+        p_price_method: 'manual',
+        p_manual_price: price,
+        p_route_distance_km: route.distanceKm,
+        p_route_duration_minutes: route.durationMinutes,
+        p_resolved_origin_lat: originLat,
+        p_resolved_origin_lng: originLng,
+        p_resolved_destination_lat: destinationLat,
+        p_resolved_destination_lng: destinationLng,
         p_vehicle_id: selectedVehicleId,
-        p_price: price,
+        p_snapped_origin_lat: route.snappedOrigin[0],
+        p_snapped_origin_lng: route.snappedOrigin[1],
+        p_snapped_destination_lat: route.snappedDestination[0],
+        p_snapped_destination_lng: route.snappedDestination[1],
+        p_pickup_window_start: pickupStartIso,
+        p_pickup_window_end: pickupEndIso,
+        p_driver_commitment_confirmed: true,
       });
       if (proposalError) throw proposalError;
-      if (typeof data !== 'string' || !data) throw new Error('O servidor não confirmou o envio da proposta.');
-      toast.success('Proposta enviada ao comprador. A carga só será atribuída após a escolha do comprador.');
+      const row = Array.isArray(data) ? data[0] : data;
+      if (!row?.id || row.freight_load_id !== selectedLoad.id || row.status !== 'pending') {
+        throw new Error('O servidor não confirmou a criação da proposta de transporte.');
+      }
+      toast.success('Proposta enviada com rota e janela de recolha validadas. A carga só será atribuída após a escolha do comprador.');
       setSelectedLoad(null);
       setSelectedVehicleId('');
       setProposedPrice('');
+      setPickupWindowStart('');
+      setPickupWindowEnd('');
       setCommitmentConfirmed(false);
       await fetchLoads(true);
     } catch (proposalError) {
@@ -1617,6 +1733,12 @@ export default function ProximasCargas() {
           </Button>
         </header>
 
+        <DriverFreightCalendar
+          loads={myLoads}
+          selectedProposals={selectedCalendarProposals}
+          onScheduleUpdated={() => void fetchLoads(true)}
+        />
+
         <section
           style={{
             display: 'grid',
@@ -1807,6 +1929,30 @@ export default function ProximasCargas() {
               <span className="fu-hint">O comprador poderá comparar esta proposta com as dos outros motoristas e aceitar ou rejeitar.</span>
             </label>
 
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="fu-label">
+                Início da janela de recolha
+                <Input
+                  type="datetime-local"
+                  value={pickupWindowStart}
+                  onChange={(event) => setPickupWindowStart(event.target.value)}
+                  className="fu-field"
+                  aria-label="Início da janela de recolha"
+                />
+              </label>
+              <label className="fu-label">
+                Fim da janela de recolha
+                <Input
+                  type="datetime-local"
+                  value={pickupWindowEnd}
+                  onChange={(event) => setPickupWindowEnd(event.target.value)}
+                  className="fu-field"
+                  aria-label="Fim da janela de recolha"
+                />
+              </label>
+            </div>
+            <p className="fu-hint">A proposta calcula a rota rodoviária, valida os pontos GPS e reserva a janela no calendário do motorista. A janela não pode exceder quatro horas.</p>
+
             {eligibleVehicles.length ? (
               <label className="fu-label">
                 Veículo aprovado e compatível
@@ -1877,6 +2023,8 @@ export default function ProximasCargas() {
                 disabled={
                   !eligibleVehicles.length ||
                   !selectedVehicleId ||
+                  !pickupWindowStart ||
+                  !pickupWindowEnd ||
                   !commitmentConfirmed ||
                   !Number.isFinite(Number(proposedPrice.trim().replace(',', '.'))) ||
                   Number(proposedPrice.trim().replace(',', '.')) <= 0 ||

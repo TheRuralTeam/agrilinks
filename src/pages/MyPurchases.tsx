@@ -34,6 +34,7 @@ import {
   fetchConfirmedPaymentReceiptIds,
 } from '../features/orders/confirmedPaymentReceipt';
 import { downloadFreightEvidenceReceipt } from '../features/freight/freightEvidenceReceipt';
+import PurchaseReviewPanel from '../features/marketplace/PurchaseReviewPanel';
 import {
   fetchMyFreightProposals,
   selectFreightProposal,
@@ -62,6 +63,7 @@ type CheckoutState = {
 };
 type FreightReceiptState = {
   id: string;
+  driver_id: string | null;
   status: string;
   driver_delivery_confirmed_at: string | null;
   buyer_receipt_confirmed_at: string | null;
@@ -607,7 +609,7 @@ export default function MyPurchases() {
           const { data: freightLoads, error: freightError } = await supabase
             .from('freight_loads')
             .select(
-              'id,pre_order_id,status,driver_delivery_confirmed_at,buyer_receipt_confirmed_at'
+              'id,pre_order_id,driver_id,status,driver_delivery_confirmed_at,buyer_receipt_confirmed_at'
             )
             .in('pre_order_id', purchaseIds)
             .order('created_at', { ascending: false });
@@ -632,6 +634,7 @@ export default function MyPurchases() {
             if (!load.pre_order_id || nextReceiptStates[load.pre_order_id]) continue;
             nextReceiptStates[load.pre_order_id] = {
               id: load.id,
+              driver_id: load.driver_id,
               status: load.status,
               driver_delivery_confirmed_at: load.driver_delivery_confirmed_at,
               buyer_receipt_confirmed_at: load.buyer_receipt_confirmed_at,
@@ -2005,6 +2008,7 @@ export default function MyPurchases() {
                           {busyId === purchase.id ? 'A gerar PDF…' : 'Descarregar prova de entrega em PDF'}
                         </Btn>
                       )}
+                      <PurchaseReviewPanel preOrderId={purchase.id} driverId={receipt.driver_id} />
                     </div>
                   ) : receiptReady ? (
                     <Reveal>
