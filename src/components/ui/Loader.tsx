@@ -56,7 +56,7 @@ export function ProcessingScreenProvider({ children }: { children: ReactNode }) 
         <ProcessingIndicator
           activeRequests={network.activeRequests}
           lastFailure={network.lastFailure}
-          screenStartedAt={Math.min(...activeScreens.map((screen) => screen.startedAt))}
+          screenStartedAt={activeScreens[0]?.startedAt ?? Date.now()}
           screenLabel={activeScreens[0]?.label || 'A carregar a página'}
         />
       ) : null}
@@ -88,7 +88,7 @@ function ProcessingIndicator({
   )
   const elapsedMs = now - (oldestRequest?.startedAt ?? screenStartedAt)
   const slow = elapsedMs >= 7000
-  const recentFailure = lastFailure && now - lastFailure.occurredAt < 30_000
+  const recentFailure = lastFailure && lastFailure.occurredAt >= screenStartedAt && now - lastFailure.occurredAt < 30_000
   const service = oldestRequest?.service
   const browserReportsOffline = typeof navigator !== 'undefined' && navigator.onLine === false
 
