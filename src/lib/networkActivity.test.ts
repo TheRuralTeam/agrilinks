@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   beginNetworkRequest,
   getNetworkActivitySnapshot,
@@ -6,16 +6,6 @@ import {
 } from './networkActivity'
 
 describe('networkActivity', () => {
-  beforeEach(() => {
-    // A previous failed request must not leak into the next independent assertion.
-    const snapshot = getNetworkActivitySnapshot()
-    snapshot.activeRequests.forEach((request) => {
-      const finish = beginNetworkRequest(`https://oqcrfqtlfqwrxxmsjpaf.supabase.co/rest/v1/`)
-      finish({ ok: true, status: 200 })
-    })
-    vi.restoreAllMocks()
-  })
-
   it('tracks the active Supabase service and removes a request after its response', () => {
     const finish = beginNetworkRequest('https://oqcrfqtlfqwrxxmsjpaf.supabase.co/rest/v1/products')
 
