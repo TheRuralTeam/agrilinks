@@ -176,7 +176,7 @@ export default function AdminTransactions() {
           </CardContent>
         </Card>
         <p className="text-xs text-muted-foreground">A lista agrega registos existentes dos livros financeiros. A confirmação de crédito bancário e a libertação de alocações continuam nos respectivos controlos financeiros.</p>
-        </div>}
+        </div>
       </div>
     </main>
   );
