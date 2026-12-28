@@ -63,7 +63,7 @@ Deno.serve(async (request: Request) => {
   });
   const { data: attempt, error: lookupError } = await admin
     .from("payment_attempts")
-    .select("id,response_payload")
+    .select("id,request_payload")
     .eq("provider_id", "unitel_money")
     .filter("request_payload->>unitel_originator_conversation_id", "eq", callback.originatorConversationId)
     .maybeSingle();
@@ -72,11 +72,11 @@ Deno.serve(async (request: Request) => {
   if (!attempt) return json(202, { received: true, matched: false });
 
   const bodyHash = await sha256(raw);
-  const previous = attempt.response_payload && typeof attempt.response_payload === "object"
-    ? attempt.response_payload as Record<string, unknown>
+  const previous = attempt.request_payload && typeof attempt.request_payload === "object"
+    ? attempt.request_payload as Record<string, unknown>
     : {};
-  const previousCallback = previous.callback && typeof previous.callback === "object"
-    ? previous.callback as Record<string, unknown>
+  const previousCallback = previous.callback_signal && typeof previous.callback_signal === "object"
+    ? previous.callback_signal as Record<string, unknown>
     : {};
 
   if (previousCallback.body_sha256 === bodyHash) {
@@ -86,9 +86,9 @@ Deno.serve(async (request: Request) => {
   // Unitel's partner document does not define a cryptographic callback signature.
   // This endpoint stores only a signal; settlement requires authenticated status query.
   const { error: updateError } = await admin.from("payment_attempts").update({
-    response_payload: {
+    request_payload: {
       ...previous,
-      callback: {
+      callback_signal: {
         originator_conversation_id: callback.originatorConversationId,
         conversation_id: callback.conversationId,
         result_type: callback.resultType,
@@ -99,7 +99,7 @@ Deno.serve(async (request: Request) => {
         received_at: new Date().toISOString(),
         trusted_for_settlement: false,
       },
-      updated_by_callback_at: new Date().toISOString(),
+      callback_signal_received_at: new Date().toISOString(),
     },
     updated_at: new Date().toISOString(),
   }).eq("id", attempt.id);
