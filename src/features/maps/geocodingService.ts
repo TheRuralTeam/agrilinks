@@ -13,7 +13,7 @@ export interface GeocodingResult {
  */
 export async function geocodeAngolaLocation(query: string): Promise<GeocodingResult | null> {
   const clean = query.trim()
-  if (clean.length < 3 || !navigator.onLine) return null
+  if (clean.length < 3) return null
 
   try {
     const { data, error } = await supabase.functions.invoke('geocoding-search', {

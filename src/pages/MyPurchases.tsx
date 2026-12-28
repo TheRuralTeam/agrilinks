@@ -101,9 +101,10 @@ const purchaseStatus = (status: string) =>
 const freightProposalStatusLabel = (status: string) =>
   ({
     pending: 'Disponível para escolha',
-    selected: 'Escolhida · a aguardar o fornecedor',
-    approved: 'Aprovada pelo fornecedor',
-    rejected: 'Recusada pelo fornecedor',
+    selected: 'Escolhida pelo comprador · a confirmar atribuição',
+    approved: 'Motorista confirmado · pronto para pagamento',
+    legacy_assigned: 'Motorista atribuído · pronto para pagamento',
+    rejected: 'Proposta não aprovada',
   })[status] || status;
 
 const paymentStatus = (status: string | null) =>
@@ -682,18 +683,19 @@ export default function MyPurchases() {
     [purchaseId, user?.id]
   );
 
-  const acceptFreightProposal = async (proposal: FreightProposal) => {
+  const acceptFreightProposal = async (proposal: FreightProposal, purchase: Purchase) => {
     if (freightProposalBusyId) return;
     setFreightProposalBusyId(proposal.id);
     setFreightProposalAction('accept');
     try {
       await selectFreightProposal(proposal.id);
       toast({
-        title: 'Transporte aceite',
+        title: 'Transporte confirmado',
         description:
-          'O comprador aceitou esta proposta. Motorista e preço confirmados.',
+          'O motorista e o preço foram confirmados. Estamos a preparar as opções de pagamento.',
       });
       await loadPurchases(true);
+      await openPaymentOptions(purchase);
     } catch (error) {
       console.error('Não foi possível seleccionar a proposta de transporte:', error);
       toast({
@@ -784,7 +786,7 @@ export default function MyPurchases() {
     };
   }, [loadPurchases, user?.id]);
 
-  const openPaymentOptions = async (purchase: Purchase) => {
+  async function openPaymentOptions(purchase: Purchase) {
     setCheckout((current) => ({
       ...current,
       [purchase.id]: { summary: null, recipients: [], loading: true, error: null },
@@ -825,7 +827,7 @@ export default function MyPurchases() {
         variant: 'destructive',
       });
     }
-  };
+  }
 
   const createPayment = async (purchase: Purchase) => {
     const state = checkout[purchase.id];
@@ -1491,9 +1493,13 @@ export default function MyPurchases() {
             const state = checkout[purchase.id];
             const draft = paymentDrafts[purchase.id];
             const receipt = receiptStates[purchase.id];
+            const confirmedFreightProposal = freightProposals
+              .filter((proposal) => proposal.pre_order_id === purchase.id)
+              .find((proposal) => ['approved', 'legacy_assigned'].includes(proposal.status));
             const canStartPayment =
               purchase.status === 'accepted' &&
-              ['unpaid', 'failed', null].includes(purchase.payment_status);
+              ['unpaid', 'failed', null].includes(purchase.payment_status) &&
+              !!confirmedFreightProposal;
             const busy = busyId === purchase.id;
             const purchaseFreightProposals = freightProposals
               .filter(
@@ -1638,7 +1644,7 @@ export default function MyPurchases() {
                           ? new Intl.DateTimeFormat('pt-AO', { timeZone: 'Africa/Luanda', dateStyle: 'medium', timeStyle: 'short' }).format(createdDate)
                           : 'Data não disponível';
                         const initials = proposal.driver_display_name.split(/\\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
-                        const selected = ['selected', 'approved'].includes(proposal.status);
+                        const selected = ['selected', 'approved', 'legacy_assigned'].includes(proposal.status);
                         return (
                           <li key={proposal.id} className="mp-proposal-event" style={{ position: 'relative', display: 'grid', gridTemplateColumns: '24px minmax(0,1fr)', gap: 10 }}>
                             <span aria-hidden="true" style={{ position: 'absolute', left: 11, top: 24, bottom: proposalIndex === purchaseFreightProposals.length - 1 ? 'calc(100% - 24px)' : -16, width: 2, background: 'rgba(8,128,60,.18)' }} />
@@ -1670,16 +1676,32 @@ export default function MyPurchases() {
                                   <Btn variant="soft" onClick={() => void rejectFreightProposal(proposal)} disabled={freightProposalBusyId !== null} loading={isRejecting} icon={<X size={17} aria-hidden="true" />}>
                                     {isRejecting ? 'A recusar…' : 'Recusar proposta'}
                                   </Btn>
-                                  <Btn onClick={() => void acceptFreightProposal(proposal)} disabled={freightProposalBusyId !== null} loading={isAccepting} icon={<CheckCircle2 size={17} aria-hidden="true" />}>
-                                    {isAccepting ? 'A seleccionar…' : 'Escolher este motorista'}
+                                  <Btn onClick={() => void acceptFreightProposal(proposal, purchase)} disabled={freightProposalBusyId !== null} loading={isAccepting} icon={<CheckCircle2 size={17} aria-hidden="true" />}>
+                                    {isAccepting ? 'A confirmar…' : 'Aceitar e continuar'}
                                   </Btn>
                                 </div>
                               )}
                               {proposal.status === 'selected' && (
                                 <Notice icon={Clock3}>Proposta aceite pelo comprador. Motorista e preço confirmados.</Notice>
                               )}
-                              {proposal.status === 'approved' && (
-                                <Notice icon={CheckCircle2} tone="ok">Transporte aprovado. O preço foi aceite pelo comprador. Já podes avançar para o pagamento pelos canais autorizados.</Notice>
+                              {['approved', 'legacy_assigned'].includes(proposal.status) && (
+                                <div style={{ display: 'grid', gap: 10 }}>
+                                  <Notice icon={CheckCircle2} tone="ok">
+                                    Motorista e veículo confirmados. O valor do transporte será incluído no total da compra. Podes continuar para o pagamento à AgriLink.
+                                  </Notice>
+                                  {canStartPayment && (
+                                    <div>
+                                      <Btn
+                                        onClick={() => void openPaymentOptions(purchase)}
+                                        disabled={state?.loading || busy}
+                                        loading={state?.loading}
+                                        icon={<CreditCard size={17} aria-hidden="true" />}
+                                      >
+                                        {state?.loading ? 'A preparar pagamento…' : 'Continuar para pagamento'}
+                                      </Btn>
+                                    </div>
+                                  )}
+                                </div>
                               )}
                             </article>
                           </li>
@@ -1692,28 +1714,26 @@ export default function MyPurchases() {
                   </section>
                 )}
 
-                {/* Iniciar pagamento */}
+                {purchase.status === 'accepted' && !confirmedFreightProposal &&
+                  purchase.payment_status !== 'paid' && (
+                    <Notice icon={Clock3}>
+                      {purchaseFreightProposals.some((proposal) => proposal.status === 'pending')
+                        ? 'Recebeste propostas de transporte. Compara os valores e aceita a opção pretendida para desbloquear o pagamento.'
+                        : 'Pedido aceite. Aguardamos uma proposta de transporte; assim que um motorista a enviar, poderás analisá-la e aceitá-la directamente neste pedido.'}
+                    </Notice>
+                  )}
+
+                {/* Iniciar pagamento após confirmação do transporte */}
                 {canStartPayment && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                     <Notice icon={AlertCircle} tone="warn">
                       <p style={{ margin: 0, fontWeight: 800 }}>
-                        Próximo passo: confirmar o pagamento
+                        Próximo passo: concluir o pagamento à AgriLink
                       </p>
                       <p style={{ margin: '4px 0 0', fontWeight: 500 }}>
-                        As instruções são mostradas apenas quando existe um destinatário de
-                        pagamento autorizado e o checkout confirma que esta compra está pronta.
+                        O motorista já está confirmado. Escolhe um canal autorizado e segue as instruções para concluir a compra.
                       </p>
                     </Notice>
-                    <div>
-                      <Btn
-                        onClick={() => void openPaymentOptions(purchase)}
-                        disabled={state?.loading || busy}
-                        loading={state?.loading}
-                        icon={<CreditCard size={17} aria-hidden="true" />}
-                      >
-                        {state?.loading ? 'A consultar…' : 'Consultar opções de pagamento'}
-                      </Btn>
-                    </div>
                     {state?.error && (
                       <Notice icon={AlertCircle} tone="error">
                         {state.error}

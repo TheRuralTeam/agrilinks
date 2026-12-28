@@ -25,7 +25,6 @@ import {
   Eye,
   EyeOff,
   Sliders,
-  WifiOff,
   LocateFixed,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -336,8 +335,6 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
   const [freightLocations, setFreightLocations] = useState<Record<string, FreightLocation>>({});
 
   // Estado de rede — pausa chamadas externas quando offline e refaz o fetch quando a ligação volta.
-  const [isOnline, setIsOnline] = useState(navigator.onLine);
-
   const [allRoutes, setAllRoutes] = useState<Record<string, RouteInfo>>({});
   const [selectedRoute, setSelectedRoute] = useState<[number, number][] | null>(null);
 
@@ -433,7 +430,7 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
   useEffect(() => {
     if (readOnly) return;
     const refresh = () => {
-      if (document.visibilityState === 'visible' && navigator.onLine) fetchProducts(true);
+      if (document.visibilityState === 'visible') fetchProducts(true);
     };
     const id = window.setInterval(refresh, REFRESH_MS);
     document.addEventListener('visibilitychange', refresh);
@@ -532,23 +529,6 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
       supabase.removeChannel(channel);
     };
   }, [readOnly]);
-
-  /* ── Estado de rede — refaz o fetch assim que a ligação volta ────────────── */
-  useEffect(() => {
-    if (readOnly) return;
-
-    const goOnline = () => {
-      setIsOnline(true);
-      fetchProducts();
-    };
-    const goOffline = () => setIsOnline(false);
-    window.addEventListener('online', goOnline);
-    window.addEventListener('offline', goOffline);
-    return () => {
-      window.removeEventListener('online', goOnline);
-      window.removeEventListener('offline', goOffline);
-    };
-  }, [fetchProducts, readOnly]);
 
   /* ── Geolocalização contínua do utilizador (watchPosition), com erro tratado ── */
   useEffect(() => {
@@ -691,8 +671,7 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
 
   /* ── Rotas: utilizador → todos os produtos filtrados (até 4 mais próximos) ── */
   useEffect(() => {
-    if (!userLocation || !isOnline) {
-      if (!isOnline) return; // mantém as últimas rotas conhecidas em memória
+    if (!userLocation) {
       setAllRoutes({});
       return;
     }
@@ -726,7 +705,7 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
     return () => {
       cancelled = true;
     };
-  }, [filteredProducts, userLocation, isOnline]);
+  }, [filteredProducts, userLocation]);
 
   /* ── Rota: produto seleccionado → utilizador ─────────────────────────────── */
   useEffect(() => {
@@ -734,10 +713,8 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
       !selectedProduct ||
       !selectedProduct.location_lat ||
       !selectedProduct.location_lng ||
-      !userLocation ||
-      !isOnline
+      !userLocation
     ) {
-      if (!isOnline) return;
       setSelectedRoute(null);
       return;
     }
@@ -752,7 +729,7 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
     return () => {
       cancelled = true;
     };
-  }, [selectedProduct, userLocation, isOnline]);
+  }, [selectedProduct, userLocation]);
 
   /* ── Rastreabilidade: mostrar apenas a última posição GPS registada ── */
   useEffect(() => {
@@ -1537,12 +1514,7 @@ const MapView = ({ readOnly = false }: { readOnly?: boolean }) => {
         </div>
 
         <div className="mv-banners">
-          {!isOnline && (
-            <Notice icon={WifiOff} tone="error">
-              Sem ligação à internet — a mostrar dados em cache.
-            </Notice>
-          )}
-          {mapError && isOnline && (
+          {mapError && (
             <div role="status">
               <Notice icon={AlertCircle} tone="error">
                 {mapError}{' '}

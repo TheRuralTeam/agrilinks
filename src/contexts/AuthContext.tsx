@@ -14,6 +14,10 @@ interface AuthContextType {
   user: User | null;
   userProfile: UserProfile | null;
   loading: boolean;
+  profileLoading: boolean;
+  profileLoadError: string | null;
+  authorizationLoading: boolean;
+  authorizationLoadError: string | null;
   isAdmin: boolean;
   isRootAdmin: boolean;
   isSuperRoot: boolean;
@@ -42,7 +46,27 @@ interface AuthContextType {
   resendSignupConfirmation: (email: string) => Promise<{ error: any; accepted?: boolean }>;
   resetPassword: (email: string) => Promise<{ error: any }>;
   refreshProfile: () => Promise<void>;
+  refreshAuthorization: () => Promise<void>;
 }
+
+
+const cacheUserProfile = (profile: UserProfile | null) => {
+  try {
+    if (profile) localStorage.setItem('userProfile', JSON.stringify(profile));
+    else localStorage.removeItem('userProfile');
+  } catch (error) {
+    // O cache é uma optimização; indisponibilidade do storage não invalida dados do servidor.
+    console.warn('Não foi possível actualizar o cache local do perfil:', error);
+  }
+};
+
+const clearCachedUserProfile = () => {
+  try {
+    localStorage.removeItem('userProfile');
+  } catch (error) {
+    console.warn('Não foi possível limpar o cache local do perfil:', error);
+  }
+};
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -68,6 +92,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   });
   const [loading, setLoading] = useState(true);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileLoadError, setProfileLoadError] = useState<string | null>(null);
+  const [authorizationLoading, setAuthorizationLoading] = useState(false);
+  const [authorizationLoadError, setAuthorizationLoadError] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [isRootAdmin, setIsRootAdmin] = useState(false);
   const [isSuperRoot, setIsSuperRoot] = useState(false);
@@ -75,6 +103,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [permissions, setPermissions] = useState<AdminPermission[]>([]);
   const appliedSessionRef = useRef<string | null>(null);
   const activeSessionUserIdRef = useRef<string | null>(null);
+  const profileRequestRef = useRef(0);
+  const authorizationRequestRef = useRef(0);
 
   // Presença global da conta: o participante continua Online mesmo quando navega
   // para fora da página de mensagens. O timestamp persistido alimenta o estado Offline.
@@ -121,79 +151,88 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, [user?.id]);
 
   const checkAdminRole = async (userId: string) => {
+    const requestId = ++authorizationRequestRef.current;
+    setAuthorizationLoading(true);
+    setAuthorizationLoadError(null);
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 12_000);
+
     try {
       const [admin, root, superRoot, support, permissionRows] = await Promise.all([
-        supabase.rpc('has_role', { _user_id: userId, _role: 'admin' }),
-        supabase.rpc('is_root_admin', { _user_id: userId }),
-        supabase.rpc('is_super_root', { _user_id: userId }),
-        supabase.rpc('is_support_agent', { _user_id: userId }),
-        supabase.from('admin_permissions').select('permission').eq('user_id', userId),
+        supabase.rpc('has_role', { _user_id: userId, _role: 'admin' }).abortSignal(controller.signal),
+        supabase.rpc('is_root_admin', { _user_id: userId }).abortSignal(controller.signal),
+        supabase.rpc('is_super_root', { _user_id: userId }).abortSignal(controller.signal),
+        supabase.rpc('is_support_agent', { _user_id: userId }).abortSignal(controller.signal),
+        supabase.from('admin_permissions').select('permission').eq('user_id', userId).abortSignal(controller.signal),
       ]);
 
-      const hasAdminRole = admin.data;
-      const rootAdminData = root.data;
-      const superRootData = superRoot.data;
-      const isSupportAgentData = support.data;
+      if (activeSessionUserIdRef.current !== userId || authorizationRequestRef.current !== requestId) return;
+
+      const errors = [admin.error, root.error, superRoot.error, support.error, permissionRows.error].filter(Boolean);
+      if (errors.length > 0) {
+        setIsAdmin(false);
+        setIsRootAdmin(false);
+        setIsSuperRoot(false);
+        setIsSupportAgent(false);
+        setPermissions([]);
+        setAuthorizationLoadError('Não foi possível validar as permissões desta conta. Verifica a ligação ao serviço e tenta novamente.');
+        return;
+      }
+
       const nextPermissions = (permissionRows.data ?? [])
         .map((row) => row.permission)
-        .filter((p): p is AdminPermission => typeof p === 'string' && isAdminPermission(p));
-      // Ignora respostas atrasadas de uma sessão anterior (ex.: troca rápida de conta).
-      if (activeSessionUserIdRef.current !== userId) return;
+        .filter((permission): permission is AdminPermission =>
+          typeof permission === 'string' && isAdminPermission(permission),
+        );
 
-      if (!admin.error) {
-        setIsAdmin(hasAdminRole === true || rootAdminData === true);
-      }
-
-      if (!root.error) {
-        setIsRootAdmin(rootAdminData === true);
-      }
-
-      if (!superRoot.error) {
-        setIsSuperRoot(superRootData === true);
-      }
-
-      if (!support.error) {
-        setIsSupportAgent(isSupportAgentData === true);
-      }
-      setPermissions(permissionRows.error ? [] : nextPermissions);
+      setIsAdmin(admin.data === true || root.data === true);
+      setIsRootAdmin(root.data === true);
+      setIsSuperRoot(superRoot.data === true);
+      setIsSupportAgent(support.data === true);
+      setPermissions(nextPermissions);
     } catch (error) {
       console.error('Error checking admin role:', error);
-      if (activeSessionUserIdRef.current !== userId) return;
+      if (activeSessionUserIdRef.current !== userId || authorizationRequestRef.current !== requestId) return;
       setIsAdmin(false);
       setIsRootAdmin(false);
       setIsSuperRoot(false);
       setIsSupportAgent(false);
+      setPermissions([]);
+      setAuthorizationLoadError('A validação de permissões não recebeu resposta do serviço. Tenta novamente.');
+    } finally {
+      window.clearTimeout(timeoutId);
+      if (activeSessionUserIdRef.current === userId && authorizationRequestRef.current === requestId) setAuthorizationLoading(false);
     }
   };
 
   const fetchUserProfile = async (userId: string) => {
+    const requestId = ++profileRequestRef.current;
+    setProfileLoading(true);
+    setProfileLoadError(null);
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 12_000);
+
     try {
       const { data, error } = await supabase
         .from('users')
         .select('*')
         .eq('id', userId)
+        .abortSignal(controller.signal)
         .maybeSingle();
 
-      if (error) {
-        console.error('Error fetching user profile:', error);
-        return;
-      }
+      if (error) throw error;
+      if (activeSessionUserIdRef.current !== userId || profileRequestRef.current !== requestId) return;
 
-      // Uma consulta antiga nunca deve substituir o perfil da sessão actual.
-      if (activeSessionUserIdRef.current !== userId) return;
-
-      const profile = data;
-
-      setUserProfile(profile);
-
-      // Save to localStorage
-      if (profile) {
-        localStorage.setItem('userProfile', JSON.stringify(profile));
-      } else {
-        localStorage.removeItem('userProfile');
-      }
+      setUserProfile(data);
+      cacheUserProfile(data);
     } catch (error) {
       console.error('Error fetching user profile:', error);
+      if (activeSessionUserIdRef.current === userId && profileRequestRef.current === requestId) {
+        setProfileLoadError('Não foi possível carregar o perfil. Verifica a ligação ao serviço e tenta novamente.');
+      }
+    } finally {
+      window.clearTimeout(timeoutId);
+      if (activeSessionUserIdRef.current === userId && profileRequestRef.current === requestId) setProfileLoading(false);
     }
   };
 
@@ -201,6 +240,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     let mounted = true;
 
     const applySession = async (nextSession: Session | null) => {
+      if (!mounted) return;
       const sessionKey = nextSession
         ? `${nextSession.user.id}:${nextSession.expires_at ?? ''}`
         : 'signed-out';
@@ -216,20 +256,27 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
       // Limpa imediatamente os dados do utilizador anterior antes de carregar os novos.
       if (previousUserId !== nextUserId) {
+        profileRequestRef.current += 1;
+        authorizationRequestRef.current += 1;
         setUserProfile(null);
+        setProfileLoading(false);
+        setProfileLoadError(null);
+        setAuthorizationLoading(false);
+        setAuthorizationLoadError(null);
         setIsAdmin(false);
         setIsRootAdmin(false);
         setIsSuperRoot(false);
         setIsSupportAgent(false);
         setPermissions([]);
-        localStorage.removeItem('userProfile');
+        clearCachedUserProfile();
       }
 
       if (nextSession?.user) {
-        await Promise.allSettled([
-          fetchUserProfile(nextSession.user.id),
-          checkAdminRole(nextSession.user.id),
-        ]);
+        // O estado de sessão, perfil e autorização é acompanhado separadamente.
+        // As consultas de leitura têm timeout próprio e o loader acompanha os pedidos
+        // reais ao Supabase até obter resposta ou abortar com erro recuperável.
+        void checkAdminRole(nextSession.user.id);
+        await fetchUserProfile(nextSession.user.id);
       } else {
         setUserProfile(null);
         setIsAdmin(false);
@@ -237,7 +284,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setIsSuperRoot(false);
         setIsSupportAgent(false);
         setPermissions([]);
-        localStorage.removeItem('userProfile');
+        clearCachedUserProfile();
       }
 
       if (mounted) setLoading(false);
@@ -249,12 +296,23 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       void applySession(session);
     });
 
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      void applySession(session);
-    });
+    // getSession lê a sessão persistida localmente. Capturamos falhas para que
+    // um erro de storage/runtime não deixe ProtectedRoute bloqueada no loader.
+    supabase.auth.getSession()
+      .then(({ data: { session } }) => {
+        void applySession(session);
+      })
+      .catch((error) => {
+        console.error('Não foi possível recuperar a sessão inicial:', error);
+        if (mounted) setLoading(false);
+      });
 
     return () => {
       mounted = false;
+      activeSessionUserIdRef.current = null;
+      appliedSessionRef.current = null;
+      profileRequestRef.current += 1;
+      authorizationRequestRef.current += 1;
       subscription.unsubscribe();
     };
   }, []);
@@ -479,16 +537,22 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       await supabase.auth.signOut({ scope: 'local' });
     } finally {
       activeSessionUserIdRef.current = null;
+      profileRequestRef.current += 1;
+      authorizationRequestRef.current += 1;
       appliedSessionRef.current = 'signed-out';
       setSession(null);
       setUser(null);
       setUserProfile(null);
+      setProfileLoading(false);
+      setProfileLoadError(null);
+      setAuthorizationLoading(false);
+      setAuthorizationLoadError(null);
       setIsAdmin(false);
       setIsRootAdmin(false);
       setIsSuperRoot(false);
       setIsSupportAgent(false);
       setPermissions([]);
-      localStorage.removeItem('userProfile');
+      clearCachedUserProfile();
     }
   };
 
@@ -543,6 +607,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     user,
     userProfile,
     loading,
+    profileLoading,
+    profileLoadError,
+    authorizationLoading,
+    authorizationLoadError,
     isAdmin,
     isRootAdmin,
     isSuperRoot,
@@ -566,8 +634,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     resendSignupConfirmation,
     resetPassword,
     refreshProfile: async () => {
-      const { data } = await supabase.auth.getUser();
-      if (data.user) await fetchUserProfile(data.user.id);
+      const userId = activeSessionUserIdRef.current;
+      if (userId) await fetchUserProfile(userId);
+    },
+    refreshAuthorization: async () => {
+      const userId = activeSessionUserIdRef.current;
+      if (userId) await checkAdminRole(userId);
     },
   };
 

@@ -95,10 +95,10 @@ export default function LocationAutocomplete({
 
   useEffect(() => {
     const query = value.trim()
-    if (query.length < 3 || !focused || !navigator.onLine) {
+    if (query.length < 3 || !focused) {
       setGeocodedSuggestions([])
       setSearchingPlaces(false)
-      setGeocodingUnavailable(query.length >= 3 && !navigator.onLine)
+      setGeocodingUnavailable(false)
       return
     }
 
@@ -201,7 +201,7 @@ export default function LocationAutocomplete({
   const chooseTextLocation = (label: string) => {
     onChange(label)
     setFocused(false)
-    if (!onSelectLocation || label.trim().length < 3 || !navigator.onLine) return
+    if (!onSelectLocation || label.trim().length < 3) return
     void geocodeAngolaLocation(label).then((result) => {
       if (!result) return
       const latitude = Number(result.lat)

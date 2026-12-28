@@ -6,6 +6,7 @@ import React, {
   useState,
   type ReactNode,
 } from 'react'
+import { getNetworkActivitySnapshot, subscribeNetworkActivity, type ActiveNetworkRequest, type NetworkFailure } from '../../lib/networkActivity'
 import agrilinkLogo from '../../assets/LogoAgriLinkOfficiallNoBackground.png'
 
 interface LoaderProps {
@@ -14,61 +15,156 @@ interface LoaderProps {
   className?: string
 }
 
-type RegisterProcessing = () => () => void
+interface ActiveProcessingScreen { id: number; label: string; startedAt: number }
+type RegisterProcessing = (label: string) => () => void
+let processingScreenSequence = 0
 const ProcessingContext = createContext<RegisterProcessing | null>(null)
 
 const SHOW_AFTER_MS = 120
 const HIDE_AFTER_MS = 180
 
 export function ProcessingScreenProvider({ children }: { children: ReactNode }) {
-  const [activeScreens, setActiveScreens] = useState(0)
+  const [activeScreens, setActiveScreens] = useState<ActiveProcessingScreen[]>([])
   const [visible, setVisible] = useState(false)
+  const [network, setNetwork] = useState(getNetworkActivitySnapshot)
+  const [networkPillVisible, setNetworkPillVisible] = useState(false)
 
-  const registerProcessingScreen = useCallback(() => {
-    setActiveScreens((count) => count + 1)
+  const registerProcessingScreen = useCallback((label: string) => {
+    const id = ++processingScreenSequence
+    setActiveScreens((current) => [...current, { id, label, startedAt: Date.now() }])
     let released = false
     return () => {
       if (released) return
       released = true
-      setActiveScreens((count) => Math.max(0, count - 1))
+      setActiveScreens((current) => current.filter((screen) => screen.id !== id))
     }
   }, [])
 
+  useEffect(() => subscribeNetworkActivity(setNetwork), [])
+
+  useEffect(() => {
+    if (network.activeRequests.length === 0) {
+      setNetworkPillVisible(false)
+      return
+    }
+    const timer = window.setTimeout(() => setNetworkPillVisible(true), 350)
+    return () => window.clearTimeout(timer)
+  }, [network.activeRequests.length])
+
   useEffect(() => {
     const timer = window.setTimeout(
-      () => setVisible(activeScreens > 0),
-      activeScreens > 0 ? SHOW_AFTER_MS : HIDE_AFTER_MS,
+      () => setVisible(activeScreens.length > 0),
+      activeScreens.length > 0 ? SHOW_AFTER_MS : HIDE_AFTER_MS,
     )
     return () => window.clearTimeout(timer)
-  }, [activeScreens])
+  }, [activeScreens.length])
 
   return (
     <ProcessingContext.Provider value={registerProcessingScreen}>
       {children}
-      {visible ? <ProcessingIndicator /> : null}
+      <style>{`
+        .agrilink-network-activity-pill {
+          position: fixed;
+          z-index: 9999;
+          top: max(12px, env(safe-area-inset-top));
+          left: 50%;
+          transform: translateX(-50%);
+          display: inline-flex;
+          align-items: center;
+          gap: 9px;
+          max-width: calc(100vw - 28px);
+          padding: 9px 15px;
+          border: 1px solid rgba(8,128,60,.14);
+          border-radius: 999px;
+          color: #315B40;
+          background: rgba(255,255,255,.88);
+          box-shadow: 0 6px 22px rgba(31,75,47,.10), inset 0 1px 0 rgba(255,255,255,.9);
+          -webkit-backdrop-filter: blur(16px) saturate(1.3);
+          backdrop-filter: blur(16px) saturate(1.3);
+          font-size: 12px;
+          font-weight: 650;
+          white-space: nowrap;
+          pointer-events: none;
+          animation: agrilink-network-fade-in 180ms ease both;
+        }
+        .agrilink-network-activity-dot {
+          width: 7px;
+          height: 7px;
+          flex: 0 0 auto;
+          border-radius: 50%;
+          background: #08803C;
+          box-shadow: 0 0 0 3px rgba(8,128,60,.10);
+          animation: agrilink-network-pulse 1.4s ease-in-out infinite;
+        }
+        @keyframes agrilink-network-pulse { 50% { opacity: .45; transform: scale(.82); } }
+        @keyframes agrilink-network-fade-in { from { opacity: 0; transform: translate(-50%, -4px); } to { opacity: 1; transform: translate(-50%, 0); } }
+        @media (prefers-reduced-motion: reduce) { .agrilink-network-activity-dot { animation: none; } }
+      `}</style>
+      {visible ? (
+        <ProcessingIndicator
+          activeRequests={network.activeRequests}
+          lastFailure={network.lastFailure}
+          screenStartedAt={activeScreens[0]?.startedAt ?? Date.now()}
+          screenLabel={activeScreens[0]?.label || 'A carregar a página'}
+        />
+      ) : null}
+      {!visible && networkPillVisible && network.activeRequests.length > 0 ? (
+        <div className="agrilink-network-activity-pill" role="status" aria-live="polite">
+          <span className="agrilink-network-activity-dot" aria-hidden="true" />
+          A comunicar com {network.activeRequests[0].service}
+          {network.activeRequests.length > 1 ? ` · ${network.activeRequests.length} pedidos` : ''}
+        </div>
+      ) : null}
     </ProcessingContext.Provider>
   )
 }
 
-function ProcessingIndicator() {
-  const [slow, setSlow] = useState(false)
+function ProcessingIndicator({
+  activeRequests,
+  lastFailure,
+  screenStartedAt,
+  screenLabel,
+}: {
+  activeRequests: ActiveNetworkRequest[]
+  lastFailure: NetworkFailure | null
+  screenStartedAt: number
+  screenLabel: string
+}) {
+  const [now, setNow] = useState(Date.now())
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setSlow(true), 7000)
-    return () => window.clearTimeout(timer)
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
   }, [])
 
-  const message = slow ? 'Quase lá…' : 'A carregar'
-  const hint = slow
-    ? 'A ligação está um pouco lenta. Não feches a aplicação.'
-    : 'A preparar a tua página'
+  const oldestRequest = activeRequests.reduce<ActiveNetworkRequest | null>(
+    (oldest, request) => !oldest || request.startedAt < oldest.startedAt ? request : oldest,
+    null,
+  )
+  const elapsedMs = now - (oldestRequest?.startedAt ?? screenStartedAt)
+  const slow = elapsedMs >= 7000
+  const recentFailure = lastFailure && lastFailure.occurredAt >= screenStartedAt
+  const service = oldestRequest?.service
+  const browserReportsOffline = typeof navigator !== 'undefined' && navigator.onLine === false
+
+  const message = recentFailure && activeRequests.length === 0
+    ? 'O serviço não respondeu'
+    : activeRequests.length > 0
+      ? slow ? `A aguardar resposta de ${service}` : `A contactar ${service}`
+      : slow ? 'A carregar os recursos da página' : screenLabel
+
+  const hint = recentFailure && activeRequests.length === 0
+    ? `${lastFailure.service}: ${lastFailure.message} A aplicação continua a preparar a página.`
+    : activeRequests.length > 0
+      ? `${activeRequests.length} pedido${activeRequests.length === 1 ? '' : 's'} ao serviço em curso. ${browserReportsOffline ? 'O navegador indica ausência de rede; a resposta do serviço ainda será avaliada.' : 'O estado é actualizado quando o serviço responder.'}`
+      : slow ? 'O ecrã ainda está à espera de um recurso da aplicação. Não existe, neste momento, um pedido Supabase pendente.' : 'A preparar a estrutura e os recursos desta página.'
 
   return (
     <div
       className="agrilink-processing-overlay"
       role="progressbar"
       aria-live="polite"
-      aria-label={slow ? 'A carregar a página, a ligação está lenta' : 'A carregar a página'}
+      aria-label={message}
       aria-busy="true"
     >
       <div className="agrilink-processing-content">
@@ -281,10 +377,10 @@ function ProcessingScreen({ label = 'A carregar a página' }: { label?: string }
 
   useEffect(() => {
     if (!registerProcessingScreen) return
-    return registerProcessingScreen()
-  }, [registerProcessingScreen])
+    return registerProcessingScreen(label)
+  }, [registerProcessingScreen, label])
 
-  if (!registerProcessingScreen) return <ProcessingIndicator />
+  if (!registerProcessingScreen) return <span className="sr-only" role="status">{label}</span>
   return <span className="sr-only" role="status">{label}</span>
 }
 

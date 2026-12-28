@@ -1102,12 +1102,6 @@ function DriverLiveLocation({ load }: { load: FreightLoad }) {
         })
           .then(async () => {
             if (!active) return;
-            if (!navigator.onLine) {
-              setShareError(
-                'Posição guardada com segurança no dispositivo; aguarda ligação para sincronizar.'
-              );
-              return;
-            }
             const result = await flushFreightLocationQueue(load.id);
             if (!active) return;
             if (result.error) reportError(result.error);
