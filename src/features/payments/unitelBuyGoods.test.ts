@@ -189,7 +189,7 @@ describe("Unitel Money Buy Goods v4.7", () => {
   });
 
   it("requests and caches OAuth tokens without exposing credentials", async () => {
-    const fetcher = vi.fn(async () => new Response(JSON.stringify({
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({
       access_token: "token-for-test",
       expires_in: 3600,
     }), { status: 200, headers: { "Content-Type": "application/json" } }));
@@ -212,7 +212,7 @@ describe("Unitel Money Buy Goods v4.7", () => {
   });
 
   it("supports password grant only when the partner credentials are supplied", async () => {
-    const fetcher = vi.fn(async () => new Response(JSON.stringify({
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({
       access_token: "password-grant-token",
       expires_in: 3600,
     }), { status: 200 }));
