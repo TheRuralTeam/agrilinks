@@ -112,7 +112,7 @@ export function beginNetworkRequest(input: RequestInfo | URL, init?: RequestInit
     publish({
       ...snapshot,
       activeRequests,
-      lastFailure: null,
+      lastFailure: snapshot.lastFailure?.service === service ? null : snapshot.lastFailure,
       lastSuccessAt: result.ok ? Date.now() : snapshot.lastSuccessAt,
     });
   };
