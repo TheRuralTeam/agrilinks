@@ -367,7 +367,7 @@ jobs:
           set -euo pipefail
           DB_URL="postgresql://postgres:postgres@127.0.0.1:5432/driver_feed"
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/driver_available_feed_rls_fixture.sql
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261227160000_fix_driver_available_feed_preorder_rls.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261228021135_fix_driver_available_feed_preorder_rls.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/driver_available_feed_rls.test.sql
 
       - name: Test purchase reviews after buyer-confirmed receipt
@@ -375,7 +375,7 @@ jobs:
           set -euo pipefail
           DB_URL="postgresql://postgres:postgres@127.0.0.1:5432/reviews_after_receipt"
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/reviews_after_receipt_fixture.sql
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261227170000_allow_reviews_after_buyer_receipt.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261228021147_allow_reviews_after_buyer_receipt.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/reviews_after_receipt.test.sql
 
       - name: Test notifications only to eligible drivers
@@ -383,7 +383,7 @@ jobs:
           set -euo pipefail
           DB_URL="postgresql://postgres:postgres@127.0.0.1:5432/driver_notification_eligibility"
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/driver_notifications_eligibility_fixture.sql
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261227180000_notify_only_eligible_drivers.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261228021152_notify_only_eligible_drivers.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/driver_notifications_eligibility.test.sql
 
       - name: Test secure driver vehicle documents and independent review
