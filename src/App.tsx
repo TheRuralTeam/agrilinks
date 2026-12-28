@@ -33,7 +33,6 @@ const PublishProduct = lazy(() => import('./pages/PublishProduct'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 const AdminAdsManager = lazy(() => import('./pages/AdminAdsManager'));
 const AdminFinanceControl = lazy(() => import('./pages/AdminFinanceControl'));
-const AdminPaymentOperations = lazy(() => import('./pages/AdminPaymentOperations'));
 const AdminTransactions = lazy(() => import('./pages/AdminTransactions'));
 const AdminBankAccounts = lazy(() => import('./pages/AdminBankAccounts'));
 const AdminManualPaymentReconciliation = lazy(
