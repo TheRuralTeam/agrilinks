@@ -58,10 +58,10 @@ function ProcessingIndicator() {
     return () => window.clearTimeout(timer)
   }, [])
 
-  const message = slow ? 'Quase lá…' : 'A carregar'
+  const message = slow ? 'O carregamento está a demorar' : 'A carregar'
   const hint = slow
-    ? 'A ligação está um pouco lenta. Não feches a aplicação.'
-    : 'A preparar a tua página'
+    ? 'A aplicação ainda está a aguardar uma resposta. Podes continuar a aguardar ou tentar novamente se não avançar.'
+    : 'A iniciar a sessão e a preparar os dados necessários'
 
   return (
     <div
