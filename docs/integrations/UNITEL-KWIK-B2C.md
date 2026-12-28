@@ -1,51 +1,58 @@
 # Unitel Money KWIK B2C — integração AgriLink
 
-## Estado desta entrega
+## Estado técnico
 
-Foi adicionada uma camada de contrato e validação para o serviço KWIK B2C descrito na documentação Unitel, versão 1.0.
+A AgriLink já tem o contrato KWIK B2C, persistência de tentativas, Edge Function administrativa publicada e fila de repasses integrada no painel financeiro.
 
-**Esta entrega não inicia transferências e não activa pagamentos reais.** O módulo ainda não está ligado ao painel administrativo nem ao ciclo de vida de `marketplace_payouts`. A integração operacional depende dos parâmetros QAS/Produção, Short Code autorizado e confirmação do mecanismo de autenticação pela Unitel.
+**O envio real está protegido por configuração:** a função só reserva um repasse quando existem a URL QAS/Produção e o Short Code oficial da AgriLink nos secrets do Supabase. Nenhuma transferência real foi iniciada durante esta implementação.
 
-## Contrato implementado
+## Componentes implementados
 
-Ficheiro: `supabase/functions/_shared/payouts/unitelKwikB2C.ts`
+- `supabase/functions/_shared/payouts/unitelKwikB2C.ts`: contrato e testes do pedido/resposta, validação do IBAN angolano (ISO 13616 mod-97), montante AOA e endpoint HTTPS.
+- `supabase/functions/admin-unitel-kwik-b2c-payout/index.ts`: Edge Function protegida por JWT e permissão `manage_payments`.
+- `src/components/admin/AdminUnitelKwikPayouts.tsx`: fila e operação de repasses Unitel no painel administrativo.
+- `src/features/payments/unitelKwikB2C.test.ts`: testes do contrato.
+- `private.unitel_kwik_b2c_payout_transactions`: ledger privado de tentativas, sem armazenar IBAN completo.
+- RPCs restritas ao service role para reservar o repasse, persistir a resposta e finalizar o pagamento; RPC administrativa para consultar rastreio mascarado.
 
-- Constrói o payload `IndividualB2CPaymentKWIK` com os nomes de campos documentados.
-- Normaliza montantes AOA para duas casas decimais.
-- Valida IBAN angolano com checksum ISO 13616 (mod-97).
-- Exige identificador `OriginatorConversationID` único fornecido pelo chamador.
-- Constrói o endpoint apenas a partir de uma BASE_URL HTTPS explicitamente configurada.
-- Interpreta o resultado pelo campo `ResultCode`, não pelo HTTP status.
-- Exige correspondência do `OriginatorConversationID` na resposta.
-- Classifica ausência de resposta ou identificador divergente como `reconciliation_required`, nunca como sucesso ou falha definitiva.
+## Fluxo de execução
 
-Testes de contrato: `src/features/payments/unitelKwikB2C.test.ts`.
+1. O administrador com permissão `manage_payments` selecciona um repasse elegível.
+2. O backend valida que o repasse está em `awaiting_manual_payout`, que a allocation está disponível, que o beneficiário bancário está verificado e que o IBAN privado é válido.
+3. O backend reserva o repasse como `processing`, cria um `OriginatorConversationID` único e envia o JSON `IndividualB2CPaymentKWIK` ao endpoint configurado.
+4. A resposta é interpretada por `ResultCode`, nunca pelo HTTP 200 isoladamente.
+5. `ResultCode = 0` com `TransactionID` correspondente finaliza o repasse como `paid`, grava a referência Unitel e a auditoria.
+6. Um `ResultCode` diferente de zero, com correlação válida, marca a tentativa como falhada. Só uma recusa definitiva permite nova tentativa manual.
+7. Timeout, ausência de resposta, falta de correlação ou falha na finalização interna deixam o repasse em reconciliação. Não existe retry automático.
 
-## Regras de segurança e integração
+## Segurança
 
-1. Não repetir automaticamente uma operação após timeout ou resposta ausente. Primeiro é necessário obter confirmação do estado por um mecanismo oficialmente suportado pela Unitel.
-2. Não marcar `marketplace_payouts` como `paid` com base apenas em HTTP 200.
-3. Antes de enviar, o backend deve validar que o payout está em estado elegível, que o beneficiário está verificado e que o IBAN privado pertence ao beneficiário desse payout.
-4. O montante e a moeda devem vir do registo de payout no servidor; nunca do browser.
-5. `ShortCode` e `BASE_URL` devem ser configurados como secrets/variáveis de ambiente no Supabase, nunca no frontend ou neste repositório.
-6. A documentação KWIK B2C apresentada não especifica OAuth, assinatura, token ou headers de autenticação. Não adicionar autenticação presumida. Confirmar com a Unitel antes de activar chamadas reais.
-7. O registo de correlação deve guardar `OriginatorConversationID`, `ConversationID`, `TransactionID`, `ResultCode` e timestamps, sem guardar credenciais nem expor IBAN completo nos logs.
-8. A confirmação do resultado deve produzir comprovativo de transferência consultável no histórico financeiro e preservar a auditoria administrativa existente.
+- IBAN completo é lido apenas da tabela privada existente e transmitido server-to-server; não é enviado ao browser nem guardado no ledger de tentativas.
+- O painel mostra apenas titular, montante, estado e referência; o rastreio mostra identificadores, códigos e os últimos quatro dígitos do IBAN.
+- Short Code e BASE_URL são lidos de secrets do Supabase, nunca do frontend ou do Git.
+- A documentação KWIK B2C fornecida só especifica os headers `Content-Type: application/json` e `Accept: application/json`. Não foi inventado OAuth, assinatura ou token. A Unitel deve confirmar se existem requisitos adicionais.
+- A função está publicada com verificação JWT activa. As RPCs de reserva, gravação e finalização são executáveis apenas por `service_role`; a RPC de rastreio exige autorização financeira administrativa.
+- Buy Goods e KWIK B2C mantêm fluxos independentes: Buy Goods recebe pagamentos; KWIK B2C executa transferências de saída.
 
-## O que falta para fechar a integração
+## Configuração ainda necessária
 
-- URL QAS e URL Produção completas.
-- Short Code real e autorizado da AgriLink.
-- Confirmação formal do método de autenticação, headers e eventual allowlist de IP.
-- Credenciais/certificados, se aplicáveis, através de canal seguro.
-- Procedimento oficial de consulta/reconciliação KWIK B2C após timeout.
-- Confirmação de limites, taxas, horários e requisitos de homologação.
-- Testes QAS de sucesso, rejeição, timeout, duplicação e IBAN inválido.
-- Depois da homologação QAS: configurar Produção e activar o envio real com autorização da Unitel.
+Secrets no Supabase (não no repositório):
 
-## Separação de serviços
+- `UNITEL_KWIK_BASE_URL`: URL base QAS para homologação; trocar para a base de Produção apenas após aprovação.
+- `UNITEL_KWIK_SHORT_CODE`: Short Code oficial da AgriLink autorizado para KWIK B2C.
 
-- **Buy Goods:** cobrança de compradores (entrada de fundos na AgriLink).
-- **KWIK B2C:** transferência da AgriLink para um beneficiário bancário (saída de fundos).
+Antes da produção, obter da Unitel:
+- URL QAS e Produção completas.
+- Short Code atribuído e confirmação de autorização KWIK B2C.
+- Confirmação de autenticação, headers, certificados e allowlist de IP, se aplicável.
+- Procedimento oficial de consulta/reconciliação após timeout ou resposta perdida.
+- Limites, taxas, horários, condições comerciais e critérios de homologação.
 
-Os dois serviços não devem partilhar estados financeiros nem assumir que uma confirmação de um deles liquida automaticamente o outro.
+## Verificação pendente
+
+- CI e replay limpo das migrations no GitHub Actions.
+- Testes QAS de sucesso, recusa, timeout, duplicação e IBAN inválido.
+- Confirmação da Unitel sobre consulta de estado KWIK B2C.
+- Configuração de Produção e activação após homologação.
+
+A API está preparada no lado AgriLink, mas não deve ser considerada operacional em produção até concluir estes pontos.
