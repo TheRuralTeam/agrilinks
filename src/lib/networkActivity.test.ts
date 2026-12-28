@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   beginNetworkRequest,
   getNetworkActivitySnapshot,
   subscribeNetworkActivity,
+  trackedSupabaseFetch,
 } from './networkActivity'
 
 describe('networkActivity', () => {
@@ -77,4 +78,21 @@ describe('networkActivity', () => {
     expect(getNetworkActivitySnapshot().activeRequests).toHaveLength(0)
     expect(getNetworkActivitySnapshot().lastFailure?.status).toBe(503)
   })
+  it('records and rethrows a real fetch network failure', async () => {
+    const networkError = new TypeError('Failed to fetch')
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockRejectedValue(networkError)
+
+    await expect(
+      trackedSupabaseFetch('https://oqcrfqtlfqwrxxmsjpaf.supabase.co/rest/v1/users'),
+    ).rejects.toBe(networkError)
+
+    expect(getNetworkActivitySnapshot().activeRequests).toHaveLength(0)
+    expect(getNetworkActivitySnapshot().lastFailure).toMatchObject({
+      service: 'base de dados',
+      message: 'Failed to fetch',
+    })
+
+    fetchMock.mockRestore()
+  })
+
 })
