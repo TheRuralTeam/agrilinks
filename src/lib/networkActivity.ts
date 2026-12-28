@@ -20,7 +20,7 @@ export interface NetworkActivitySnapshot {
   lastSuccessAt: number | null;
 }
 
-type NetworkResult = { ok: boolean; status: number } | { error: unknown };
+type NetworkResult = { ok: boolean; status: number } | { error: unknown } | { cancelled: true };
 type Listener = (snapshot: NetworkActivitySnapshot) => void;
 
 let sequence = 0;
@@ -85,6 +85,10 @@ export function beginNetworkRequest(input: RequestInfo | URL, init?: RequestInit
     finished = true;
 
     const activeRequests = snapshot.activeRequests.filter((item) => item.id !== id);
+    if ('cancelled' in result) {
+      publish({ ...snapshot, activeRequests });
+      return;
+    }
     if ('error' in result) {
       const message = result.error instanceof Error ? result.error.message : 'Falha de rede sem resposta do serviço.';
       publish({
@@ -136,8 +140,12 @@ export const trackedSupabaseFetch: typeof fetch = async (input, init) => {
     else signal.addEventListener('abort', relayAbort, { once: true });
   });
 
+  let timedOut = false;
   const timeoutId = controller
-    ? globalThis.setTimeout(() => controller.abort(), SAFE_READ_TIMEOUT_MS)
+    ? globalThis.setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, SAFE_READ_TIMEOUT_MS)
     : null;
 
   try {
@@ -146,7 +154,13 @@ export const trackedSupabaseFetch: typeof fetch = async (input, init) => {
     finish({ ok: response.ok, status: response.status });
     return response;
   } catch (error) {
-    finish({ error });
+    if (error instanceof Error && error.name === 'AbortError' && !timedOut) {
+      finish({ cancelled: true });
+    } else if (timedOut) {
+      finish({ error: new Error('O pedido de leitura excedeu o limite de 20 segundos.') });
+    } else {
+      finish({ error });
+    }
     throw error;
   } finally {
     if (timeoutId !== null) globalThis.clearTimeout(timeoutId);
