@@ -23,7 +23,7 @@ A AgriLink já tem o contrato KWIK B2C, persistência de tentativas, Edge Functi
 4. A resposta é interpretada por `ResultCode`, nunca pelo HTTP 200 isoladamente.
 5. `ResultCode = 0` com `TransactionID` correspondente finaliza o repasse como `paid`, grava a referência Unitel e a auditoria.
 6. Um `ResultCode` diferente de zero, com correlação válida, marca a tentativa como falhada. Só uma recusa definitiva permite nova tentativa manual.
-7. Timeout, ausência de resposta, falta de correlação ou falha na finalização interna deixam o repasse em reconciliação. Não existe retry automático.
+7. HTTP 422 com ResultCode devolvido é tratado como recusa de validação/eligibilidade e permite nova tentativa manual após correcção. Timeout, ausência de resposta, HTTP 500, falta de correlação ou falha na finalização interna deixam o repasse em reconciliação. Não existe retry automático.
 
 ## Segurança
 
