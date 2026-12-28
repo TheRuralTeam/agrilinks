@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, RefreshCw, Search, ReceiptText } from 'lucide-react';
+import { ArrowLeft, RefreshCw, Search, ReceiptText, ShieldCheck } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
@@ -118,9 +118,14 @@ export default function AdminTransactions() {
             <h1 className="mt-1 text-2xl font-semibold tracking-tight">Transações</h1>
             <p className="mt-2 text-sm text-muted-foreground">Registo central dos pagamentos, movimentos de carteira, operações P2P, alocações e repasses.</p>
           </div>
-          <Button variant="outline" onClick={()=>void load()} disabled={loading}>
-            <RefreshCw className={`mr-2 h-4 w-4 ${loading?'animate-spin':''}`}/> Actualizar
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={()=>navigate('/admindashboard/pagamentos')}>
+              <ShieldCheck className="mr-2 h-4 w-4"/> Validar pagamentos
+            </Button>
+            <Button variant="outline" onClick={()=>void load()} disabled={loading}>
+              <RefreshCw className={`mr-2 h-4 w-4 ${loading?'animate-spin':''}`}/> Actualizar
+            </Button>
+          </div>
         </header>
 
         <Card>
