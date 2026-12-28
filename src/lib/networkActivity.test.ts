@@ -80,7 +80,8 @@ describe('networkActivity', () => {
   })
   it('records and rethrows a real fetch network failure', async () => {
     const networkError = new TypeError('Failed to fetch')
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockRejectedValue(networkError)
+    const fetchMock = vi.fn().mockRejectedValue(networkError)
+    vi.stubGlobal('fetch', fetchMock)
 
     await expect(
       trackedSupabaseFetch('https://oqcrfqtlfqwrxxmsjpaf.supabase.co/rest/v1/users'),
@@ -92,7 +93,7 @@ describe('networkActivity', () => {
       message: 'Failed to fetch',
     })
 
-    fetchMock.mockRestore()
+    vi.unstubAllGlobals()
   })
 
 })
