@@ -975,6 +975,13 @@ type DriverProposal = {
   price: number;
   currency: string;
   status: string;
+  product_name: string;
+  weight_kg: number;
+  origin_label: string;
+  destination_label: string;
+  route_duration_minutes: number | null;
+  pickup_window_start: string | null;
+  pickup_window_end: string | null;
 };
 
 type LoadTab = 'available' | 'mine';
@@ -1280,6 +1287,27 @@ export default function ProximasCargas() {
         : [],
     [selectedLoad, today, vehicles]
   );
+  const selectedCalendarProposals = useMemo(
+    () => driverProposals
+      .filter((proposal) => ['selected', 'approved', 'legacy_assigned'].includes(proposal.status))
+      .map((proposal) => ({
+        id: proposal.freight_load_id,
+        driver_id: proposal.driver_id,
+        product_name: proposal.product_name,
+        origin_label: proposal.origin_label,
+        destination_label: proposal.destination_label,
+        pickup_date: proposal.pickup_window_start
+          ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Luanda' }).format(new Date(proposal.pickup_window_start))
+          : null,
+        pickup_window_start: proposal.pickup_window_start,
+        pickup_window_end: proposal.pickup_window_end,
+        route_duration_minutes: proposal.route_duration_minutes,
+        status: 'selected',
+        weight_kg: Number(proposal.weight_kg),
+      })),
+    [driverProposals]
+  );
+
   const visibleLoads = (tab === 'available' ? availableLoads : myLoads).filter((load) => {
     const term = query.trim().toLocaleLowerCase('pt-AO');
     return (
@@ -1690,7 +1718,11 @@ export default function ProximasCargas() {
           </Button>
         </header>
 
-        <DriverFreightCalendar loads={myLoads} onScheduleUpdated={() => void fetchLoads(true)} />
+        <DriverFreightCalendar
+          loads={myLoads}
+          selectedProposals={selectedCalendarProposals}
+          onScheduleUpdated={() => void fetchLoads(true)}
+        />
 
         <section
           style={{
