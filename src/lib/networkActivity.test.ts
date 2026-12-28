@@ -90,7 +90,7 @@ describe('networkActivity', () => {
     expect(getNetworkActivitySnapshot().activeRequests).toHaveLength(0)
     expect(getNetworkActivitySnapshot().lastFailure).toMatchObject({
       service: 'base de dados',
-      message: 'Failed to fetch',
+      message: 'Não foi possível obter resposta do serviço.',
     })
 
     vi.unstubAllGlobals()
