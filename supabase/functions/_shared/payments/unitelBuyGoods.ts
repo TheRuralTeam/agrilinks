@@ -17,7 +17,6 @@ export interface UnitelBuyGoodsRequestInput {
   amount: string;
   posDeviceId: string;
   callbackUrl: string;
-  remark: string;
 }
 
 export interface UnitelOAuthConfig {
@@ -115,9 +114,6 @@ export function buildUnitelBuyGoodsRequest(input: UnitelBuyGoodsRequestInput) {
   if (!input.posDeviceId.trim() || input.posDeviceId.length > 80) {
     throw new Error("INVALID_UNITEL_POS_DEVICE_ID");
   }
-  if (!input.remark.trim() || input.remark.length > 180) {
-    throw new Error("INVALID_UNITEL_REMARK");
-  }
 
   const amount = normalizePaymentAmount(input.amount);
   const callback = assertHttpsUrl(input.callbackUrl, "UNITEL_CALLBACK_URL_MUST_USE_HTTPS");
@@ -155,7 +151,6 @@ export function buildUnitelBuyGoodsRequest(input: UnitelBuyGoodsRequestInput) {
           { Key: "Callback", Value: callback.toString() },
         ],
       },
-      Remark: input.remark.trim(),
     },
   };
 }
@@ -283,8 +278,6 @@ export function parseUnitelQueryTransactionStatus(payload: unknown): UnitelTrans
   let outcome: UnitelBuyGoodsOutcome = "reconciliation_required";
   if (resultCode === "0" && transactionStatus?.toLowerCase() === "completed") {
     outcome = "succeeded";
-  } else if (resultCode !== null && resultCode !== "0") {
-    outcome = "failed";
   }
 
   return {
