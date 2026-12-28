@@ -101,3 +101,8 @@ COMMENT ON VIEW public.driver_available_freight_loads IS
   'Only unassigned freight loads with an accepted linked preorder and no buyer-selected or assigned proposal. Preorder status is checked through a narrow SECURITY DEFINER boolean helper so drivers do not need direct preorder SELECT access.';
 
 NOTIFY pgrst, 'reload schema';
+
+-- Retire the legacy driver proposal endpoint. It predates route snapping and
+-- pickup-window reservation; all client proposals must use submit_freight_quote.
+REVOKE ALL ON FUNCTION public.submit_freight_load_proposal(uuid, uuid, numeric)
+  FROM PUBLIC, anon, authenticated, service_role;
