@@ -49,6 +49,25 @@ interface AuthContextType {
   refreshAuthorization: () => Promise<void>;
 }
 
+
+const cacheUserProfile = (profile: UserProfile | null) => {
+  try {
+    if (profile) localStorage.setItem('userProfile', JSON.stringify(profile));
+    else localStorage.removeItem('userProfile');
+  } catch (error) {
+    // O cache é uma optimização; indisponibilidade do storage não invalida dados do servidor.
+    console.warn('Não foi possível actualizar o cache local do perfil:', error);
+  }
+};
+
+const clearCachedUserProfile = () => {
+  try {
+    localStorage.removeItem('userProfile');
+  } catch (error) {
+    console.warn('Não foi possível limpar o cache local do perfil:', error);
+  }
+};
+
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const useAuth = () => {
@@ -205,11 +224,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       if (activeSessionUserIdRef.current !== userId || profileRequestRef.current !== requestId) return;
 
       setUserProfile(data);
-      if (data) {
-        localStorage.setItem('userProfile', JSON.stringify(data));
-      } else {
-        localStorage.removeItem('userProfile');
-      }
+      cacheUserProfile(data);
     } catch (error) {
       console.error('Error fetching user profile:', error);
       if (activeSessionUserIdRef.current === userId && profileRequestRef.current === requestId) {
@@ -253,7 +268,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setIsSuperRoot(false);
         setIsSupportAgent(false);
         setPermissions([]);
-        localStorage.removeItem('userProfile');
+        clearCachedUserProfile();
       }
 
       if (nextSession?.user) {
@@ -269,7 +284,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setIsSuperRoot(false);
         setIsSupportAgent(false);
         setPermissions([]);
-        localStorage.removeItem('userProfile');
+        clearCachedUserProfile();
       }
 
       if (mounted) setLoading(false);
