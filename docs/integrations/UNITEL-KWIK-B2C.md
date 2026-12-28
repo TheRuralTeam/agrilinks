@@ -41,7 +41,7 @@ Testes de contrato: `src/features/payments/unitelKwikB2C.test.ts`.
 - Procedimento oficial de consulta/reconciliação KWIK B2C após timeout.
 - Confirmação de limites, taxas, horários e requisitos de homologação.
 - Testes QAS de sucesso, rejeição, timeout, duplicação e IBAN inválido.
-- Só depois: ligar o módulo ao fluxo administrativo de payouts e activar a produção.
+- Depois da homologação QAS: configurar Produção e activar o envio real com autorização da Unitel.
 
 ## Separação de serviços
 
