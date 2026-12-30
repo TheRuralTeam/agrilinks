@@ -65,6 +65,6 @@ DROP TRIGGER IF EXISTS trg_payment_attempts_updated_at ON public.payment_attempt
 CREATE TRIGGER trg_payment_attempts_updated_at
   BEFORE UPDATE ON public.payment_attempts
   FOR EACH ROW
-  EXECUTE FUNCTION public.set_updated_at();
+  EXECUTE FUNCTION public.update_updated_at_column();
 
 COMMIT;
