@@ -44,8 +44,8 @@ DO $queue$
 DECLARE v_count integer;
 BEGIN
   SELECT count(*) INTO v_count FROM public.list_pending_agent_approvals(10);
-  IF v_count <> 3 THEN
-    RAISE EXCEPTION 'Admin queue should list three pending approvals, got %', v_count;
+  IF v_count <> 4 THEN
+    RAISE EXCEPTION 'Admin queue should list four pending approvals, got %', v_count;
   END IF;
 END;
 $queue$;
