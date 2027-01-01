@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '../../integrations/supabase/client';
 
-type Candidate = { user_id: string; legal_name: string };
+type Candidate = { user_id: string; legal_name: string; account_holder: string; account_identifier: string };
 
 type ReviewDraft = {
   documentType: 'national_id' | 'passport';
@@ -119,6 +119,8 @@ export default function AdminP2PManualIdentityReview({
             <div>
               <strong style={{ color: '#173D2A', fontSize: 15 }}>{candidate.legal_name}</strong>
               <p style={{ margin: '3px 0 0', color: '#64748B', fontSize: 12 }}>Utilizador {candidate.user_id.slice(0, 8)}</p>
+              <p style={{ margin: '5px 0 0', color: '#334155', fontSize: 13 }}>Titular bancário declarado: <strong>{candidate.account_holder}</strong></p>
+              <p style={{ margin: '2px 0 0', color: '#334155', fontSize: 12, overflowWrap: 'anywhere' }}>Conta: {candidate.account_identifier}</p>
             </div>
 
             <label style={{ display: 'flex', flexDirection: 'column', gap: 6, color: '#334155', fontSize: 13, fontWeight: 700 }}>
