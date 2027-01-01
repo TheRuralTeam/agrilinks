@@ -22,7 +22,7 @@ DECLARE
   v_task public.agent_tasks;
   v_approval_id uuid;
 BEGIN
-  IF auth.role() <> 'service_role' THEN
+  IF auth.role() IS DISTINCT FROM 'service_role' THEN
     RAISE EXCEPTION 'service_role_required' USING ERRCODE = '42501';
   END IF;
   IF p_task_id IS NULL
@@ -94,7 +94,7 @@ BEGIN
     RAISE EXCEPTION 'admin_permission_required' USING ERRCODE = '42501';
   END IF;
   IF p_approval_id IS NULL
-     OR p_decision NOT IN ('approved', 'rejected')
+     OR p_decision IS NULL OR p_decision NOT IN ('approved', 'rejected')
      OR p_reason IS NULL OR length(btrim(p_reason)) < 8 OR length(p_reason) > 1000
      OR p_decision_payload IS NULL OR jsonb_typeof(p_decision_payload) <> 'object' THEN
     RAISE EXCEPTION 'invalid_approval_decision' USING ERRCODE = '22023';
@@ -144,6 +144,48 @@ BEGIN
   RETURN QUERY SELECT p_approval_id, v_next_status, v_task.id, v_task.status;
 END;
 $$;
+
+
+CREATE OR REPLACE FUNCTION public.list_pending_agent_approvals(p_limit integer DEFAULT 50)
+RETURNS TABLE(
+  approval_id uuid,
+  task_id uuid,
+  task_type text,
+  action_type text,
+  requested_by uuid,
+  request_payload jsonb,
+  expires_at timestamptz,
+  created_at timestamptz
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $
+DECLARE v_reviewer uuid := auth.uid();
+BEGIN
+  IF v_reviewer IS NULL OR NOT (
+    public.is_root_admin(v_reviewer)
+    OR public.has_admin_permission(v_reviewer, 'manage_users'::public.admin_permission)
+  ) THEN
+    RAISE EXCEPTION 'admin_permission_required' USING ERRCODE = '42501';
+  END IF;
+  IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100 THEN
+    RAISE EXCEPTION 'invalid_limit' USING ERRCODE = '22023';
+  END IF;
+  RETURN QUERY
+  SELECT a.id, a.task_id, t.task_type, a.action_type, a.requested_by,
+         a.request_payload, a.expires_at, a.created_at
+  FROM public.agent_approvals a
+  JOIN public.agent_tasks t ON t.id = a.task_id
+  WHERE a.status = 'pending' AND t.status = 'waiting_approval'
+  ORDER BY a.created_at ASC
+  LIMIT p_limit;
+END;
+$;
+
+REVOKE ALL ON FUNCTION public.list_pending_agent_approvals(integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.list_pending_agent_approvals(integer) TO authenticated;
 
 REVOKE ALL ON FUNCTION public.request_agent_approval(uuid,text,text,jsonb,integer) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.request_agent_approval(uuid,text,text,jsonb,integer) TO service_role;
