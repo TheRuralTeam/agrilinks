@@ -1918,6 +1918,18 @@ const AdminDashboard = () => {
             )}
             {hasPermission('manage_users') && (
               <NavItem
+                active={location.pathname === '/admindashboard/agentes/aprovacoes'}
+                onClick={() => {
+                  navigate('/admindashboard/agentes/aprovacoes');
+                  setMenuOpen(false);
+                }}
+                icon={<ShieldCheck className="h-4 w-4" />}
+              >
+                Aprovações dos agentes
+              </NavItem>
+            )}
+            {hasPermission('manage_users') && (
+              <NavItem
                 active={false}
                 onClick={() => navigate('/admin-password-resets')}
                 icon={<KeyRound className="h-4 w-4" />}
