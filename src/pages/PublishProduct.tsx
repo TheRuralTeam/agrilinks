@@ -460,6 +460,17 @@ const PublishProduct = () => {
         uploadedUrls.push(publicUrl);
       }
 
+      const { data: imagePreflight, error: imagePreflightError } = await supabase.functions.invoke(
+        'product-image-preflight',
+        { body: { paths: uploadedPaths } },
+      );
+      if (imagePreflightError) {
+        throw new Error('Não foi possível validar a integridade das imagens. Tente novamente.');
+      }
+      if (imagePreflight?.integrity_status !== 'passed') {
+        throw new Error('Uma ou mais imagens não passaram na validação. Confirme os ficheiros e tente novamente.');
+      }
+
       const { data: inserted, error } = await supabase
         .from('products')
         .insert({
