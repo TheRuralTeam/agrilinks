@@ -56,13 +56,6 @@ export default function AdminAgentApprovals() {
 
   useEffect(() => { void load() }, [load])
 
-  useEffect(() => {
-    const channel = supabase.channel('admin-agent-approvals')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'agent_approvals' }, () => { void load(true) })
-      .subscribe()
-    return () => { void supabase.removeChannel(channel) }
-  }, [load])
-
   const decide = async (item: Approval, decision: 'approved' | 'rejected') => {
     const reason = (reasons[item.approval_id] ?? '').trim()
     if (reason.length < 8) {
