@@ -102,14 +102,16 @@ export default function P2PVerificationPage() {
                   <div className="flex items-center justify-between py-2.5 text-sm">
                     <span style={{ color: T.mid }}>Candidatura</span>
                     <span className="inline-flex items-center gap-1.5 font-medium">
-                      <CheckCircle2 size={16} style={{ color: T.g700 }} /> Aprovada
+                      {approvedApplication
+                        ? <><CheckCircle2 size={16} style={{ color: T.g700 }} /> Aprovada</>
+                        : <><Clock3 size={16} style={{ color: T.gold }} /> {application.status === 'rejected' ? 'Rejeitada' : 'Em análise'}</>}
                     </span>
                   </div>
                   <div className="flex items-center justify-between py-2.5 text-sm">
-                    <span style={{ color: T.mid }}>Conta e identidade</span>
+                    <span style={{ color: T.mid }}>Conta bancária</span>
                     <span className="inline-flex items-center gap-1.5 font-medium">
                       {bankAccount?.verified_at
-                        ? <><CheckCircle2 size={16} style={{ color: T.g700 }} /> Verificadas</>
+                        ? <><CheckCircle2 size={16} style={{ color: T.g700 }} /> Validada</>
                         : <><Clock3 size={16} style={{ color: T.gold }} /> {bankAccount ? 'Em análise' : 'Pendente'}</>}
                     </span>
                   </div>
@@ -117,11 +119,11 @@ export default function P2PVerificationPage() {
 
                 {bankAccount ? (
                   <div className="rounded-md px-3 py-2.5 text-sm" style={{ background: T.g50, color: T.g900 }}>
-                    <p className="font-semibold">{bankAccount.verified_at ? 'Verificação concluída' : 'Dados recebidos'}</p>
+                    <p className="font-semibold">{bankAccount.verified_at ? 'Conta bancária validada' : 'Dados recebidos'}</p>
                     <p className="mt-1 text-xs">
                       {bankAccount.verified_at
-                        ? 'A sua conta foi validada pela AgriLink.'
-                        : 'A AgriLink está a validar a identidade e a titularidade da conta.'}
+                        ? 'A titularidade da sua conta foi validada pela AgriLink.'
+                        : 'A AgriLink está a validar a titularidade da conta.'}
                     </p>
                   </div>
                 ) : canSubmit ? (
@@ -153,7 +155,7 @@ export default function P2PVerificationPage() {
                   </p>
                 )}
                 <p className="text-center text-xs" style={{ color: T.mid }}>
-                  A activação depende da validação da AgriLink.
+                  A activação depende da validação independente da identidade e da conta.
                 </p>
               </>
             )}
