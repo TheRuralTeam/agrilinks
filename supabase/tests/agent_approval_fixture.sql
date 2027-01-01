@@ -13,15 +13,15 @@ CREATE TYPE public.admin_permission AS ENUM ('manage_users');
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
   SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
 $$;
-CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $
+CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $$
   SELECT coalesce(nullif(current_setting('request.jwt.claim.role', true), ''), current_user)
-$;
-CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $
+$$;
+CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$
   SELECT jsonb_build_object(
     'role', nullif(current_setting('request.jwt.claim.role', true), ''),
     'sub', nullif(current_setting('request.jwt.claim.sub', true), '')
   )
-$;
+$$;
 CREATE FUNCTION public.is_root_admin(uuid) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT false $$;
 CREATE FUNCTION public.has_admin_permission(uuid, public.admin_permission) RETURNS boolean
 LANGUAGE sql STABLE AS $$
