@@ -94,6 +94,8 @@ WHERE task_id='10000000-0000-4000-8000-000000000004';
 SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000002';
 SELECT * FROM public.list_pending_agent_approvals(10);
 
+UPDATE public.agent_approvals SET expires_at = now() - interval '1 minute'
+WHERE task_id='10000000-0000-4000-8000-000000000003';
 SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000003';
 SELECT * FROM public.review_agent_approval(
  (SELECT id FROM public.agent_approvals WHERE task_id='10000000-0000-4000-8000-000000000003'),
