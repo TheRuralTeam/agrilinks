@@ -64,6 +64,9 @@ jobs:
       - name: Verificar tipos da Edge Function de notificações push
         run: deno check --node-modules-dir=none supabase/functions/dispatch-push-notification/index.ts
 
+      - name: Verificar tipos da Edge Function de pré-análise de imagens
+        run: deno check --node-modules-dir=none supabase/functions/product-image-preflight/index.ts
+
       - name: Verificar tipos das Edge Functions de limpeza E2EE do chat
         run: deno check --node-modules-dir=none supabase/functions/process-chat-attachment-deletions/index.ts supabase/functions/process-chat-attachment-deletions-cron/index.ts
 
@@ -72,6 +75,9 @@ jobs:
 
       - name: Testar validação das tarefas multiagente
         run: deno test --node-modules-dir=none supabase/functions/_shared/agent-task-validation.test.ts
+
+      - name: Testar integridade de imagens de publicações
+        run: deno test --node-modules-dir=none supabase/functions/_shared/product-image-integrity.test.ts
 
       - name: Testar políticas centrais e isolamento do catálogo de agentes
         env:
