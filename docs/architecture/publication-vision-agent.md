@@ -9,11 +9,13 @@ Criar um agente que faça pré-análise das publicações agrícolas (imagens e 
 `PublishProduct.tsx`:
 - aceita JPG, PNG e WEBP, até 10 MB por imagem e até 10 imagens;
 - exige pelo menos 3 imagens;
-- envia ficheiros para o bucket privado `product-photos`;
+- envia ficheiros para o bucket `product-photos`;
 - cria o produto com estado `pending_approval`;
 - chama `verify-product-ficha`, que usa `LOVABLE_API_KEY` e um gateway externo para comparar ficha técnica e produto.
 
-A chamada existente não é um classificador visual das fotografias e depende de uma chave de serviço externa. Não deve ser reutilizada como solução gratuita de visão computacional.
+**Atenção ao Storage:** o bucket `product-photos` está configurado com leitura pública no estado actual auditado. Uploads e eliminações são restringidos por políticas à pasta do proprietário, mas URLs públicas não são segredos. A função de pré-análise valida a sessão e o prefixo do proprietário antes de descarregar as imagens. Não assumir que os objectos são privados.
+
+A chamada `verify-product-ficha` não é um classificador visual das fotografias e depende de uma chave de serviço externa. Não deve ser reutilizada como solução gratuita de visão computacional.
 
 ## Pré-análise determinística já preparada na branch
 
@@ -30,9 +32,10 @@ Esta etapa é uma pré-validação estrutural de cabeçalhos e metadados, não u
 ## Opção open-source a avaliar
 
 - **Runtime:** ONNX Runtime Web (MIT), com execução local no browser para protótipos e pré-visualização. A documentação oficial descreve inferência no dispositivo, privacidade acrescida e redução de custos de serving: https://onnxruntime.ai/docs/tutorials/web/
-- **Modelo de base candidato:** MobileNetV3-Large ONNX publicado com licença Apache-2.0: https://huggingface.co/Kalray/mobilenet-v3-large
-- **Limitação:** este modelo é treinado em ImageNet-1k, não na taxonomia comercial AgriLink nem em fotografias reais de agricultores angolanos. Serve apenas como baseline de classificação ampla; não pode decidir sozinho se um anúncio é comercializável.
-- **Alternativa específica de fruta:** modelos Apache-2.0 de classificação de frutas existem, mas alguns são ViT grandes em formato Safetensors e não estão prontos para inferência ONNX leve no browser: https://huggingface.co/dima806/fruit_100_types_image_detection
+- **Baseline candidato:** MobileNetV3-Large em ONNX, no repositório Kalray, cuja ficha do modelo declara Apache-2.0 e treino em ImageNet-1k: https://huggingface.co/Kalray/mobilenet-v3-large
+- **Verificação de licença:** a licença declarada no repositório do modelo não substitui a revisão dos termos e proveniência do dataset, do ficheiro exacto e de quaisquer dependências. Registar o commit e SHA-256 do artefacto antes de o incorporar.
+- **Limitação:** o modelo foi treinado em ImageNet-1k, não na taxonomia comercial AgriLink nem em fotografias reais de agricultores angolanos. Serve apenas como baseline técnico; não pode decidir sozinho se um anúncio é comercializável.
+- **Alternativa:** modelos de detecção/classificação podem ser avaliados, mas não adoptar Ultralytics YOLO para um produto fechado sem resolver a licença AGPL-3.0 ou obter uma licença comercial compatível.
 
 ## Arquitectura recomendada
 
@@ -45,12 +48,12 @@ Esta etapa é uma pré-validação estrutural de cabeçalhos e metadados, não u
 
 ## Requisitos antes de inferência autoritativa
 
-- Confirmar onde o modelo será executado. A inferência no browser é barata e privada, mas o resultado do cliente não é confiável para alterar estado de publicação.
-- Um worker de servidor precisa de limites de memória, CPU, tempo, cache do modelo e política de actualização definidos. Não descarregar pesos repetidamente em cada pedido.
+- **Runtime autoritativo:** inferência no browser pode apoiar a pré-visualização, mas o resultado do cliente não é confiável para alterar o estado de publicação. A decisão precisa de ser recalculada no servidor.
+- **Infraestrutura ainda por confirmar:** não foi identificado nesta auditoria um serviço de inferência persistente, nem CPU/RAM/limites de execução disponíveis para hospedar um modelo. Não colocar pesos grandes ou inferência intensiva numa Supabase Edge Function. Confirmar primeiro um worker de servidor de baixo custo, capacidade de armazenamento/cache e concorrência.
 - Reunir um conjunto de imagens consentidas e rotuladas para categorias realmente vendidas na AgriLink (frutas, legumes, cereais, tubérculos, pescado e categorias permitidas).
 - Medir precisão por classe, matriz de confusão, calibração e desempenho em imagens de baixa qualidade, fundo complexo e múltiplos produtos.
 - Baixa confiança, classes fora da taxonomia, desacordo entre imagens ou sinais de manipulação devem encaminhar para revisão humana.
 
 ## Decisão
 
-Não integrar ainda um classificador genérico como autoridade de publicação. O próximo incremento deve ser um agente de integridade/pre-análise com resultados consultivos, seguido de um classificador ONNX testado com imagens reais e representativas. Não activar auto-publicação nem auto-rejeição apenas com o MobileNetV3/ImageNet.
+Não integrar ainda um classificador genérico como autoridade de publicação. A próxima fase deve primeiro confirmar a infraestrutura gratuita de inferência e criar um conjunto de avaliação local. MobileNetV3/ImageNet é apenas um baseline de engenharia, nunca uma decisão de publicação. Não activar auto-publicação nem auto-rejeição com base apenas no modelo.
