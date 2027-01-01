@@ -24,10 +24,12 @@ $$;
 
 CREATE TABLE public.agent_tasks (
   id uuid PRIMARY KEY,
+  task_type text NOT NULL DEFAULT 'admin_review',
   status text NOT NULL CHECK (status IN ('queued','running','waiting_approval','completed','failed','cancelled')),
   assigned_agent text,
   requested_by uuid REFERENCES auth.users(id),
   locked_at timestamptz,
+  error_code text,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE public.agent_events (
