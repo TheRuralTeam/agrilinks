@@ -17,12 +17,12 @@ INSERT INTO auth.users(id) VALUES
  ('00000000-0000-4000-8000-000000000002'),
  ('00000000-0000-4000-8000-000000000003');
 
-INSERT INTO public.agent_tasks(id,status,assigned_agent,requested_by)
+INSERT INTO public.agent_tasks(id,task_type,status,assigned_agent,requested_by)
 VALUES
- ('10000000-0000-4000-8000-000000000001','running','worker-test-1','00000000-0000-4000-8000-000000000001'),
- ('10000000-0000-4000-8000-000000000002','running','worker-test-2','00000000-0000-4000-8000-000000000001'),
- ('10000000-0000-4000-8000-000000000003','running','worker-test-3','00000000-0000-4000-8000-000000000001'),
- ('10000000-0000-4000-8000-000000000004','running','worker-test-4','00000000-0000-4000-8000-000000000001');
+ ('10000000-0000-4000-8000-000000000001','admin_review','running','worker-test-1','00000000-0000-4000-8000-000000000001'),
+ ('10000000-0000-4000-8000-000000000002','admin_review','running','worker-test-2','00000000-0000-4000-8000-000000000001'),
+ ('10000000-0000-4000-8000-000000000003','admin_review','running','worker-test-3','00000000-0000-4000-8000-000000000001'),
+ ('10000000-0000-4000-8000-000000000004','admin_review','running','worker-test-4','00000000-0000-4000-8000-000000000001');
 
 SET request.jwt.claim.role = 'service_role';
 SELECT public.request_agent_approval(
