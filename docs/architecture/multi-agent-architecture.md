@@ -4,7 +4,7 @@
 **Data da auditoria inicial:** 2026-10-14  
 **Repositório base:** `TheRuralTeam/agrilinks`
 
-## Objetivo
+## Objectivo
 
 Coordenar agricultores/fornecedores, compradores, motoristas, agentes humanos e administradores através de workflows rastreáveis. Os agentes de IA apoiam tarefas específicas; não substituem a autorização de negócio nem escrevem diretamente nas tabelas operacionais.
 
@@ -46,6 +46,15 @@ A migration `20270101020000_complete_agent_human_approval_decisions.sql` acresce
 - Índice parcial impede duas aprovações pendentes para a mesma acção/tarefa.
 
 A página `/admindashboard/agentes/aprovacoes` apresenta a fila e permite aprovar/rejeitar com motivo. A aprovação é deliberadamente apenas um veredicto humano: a tarefa permanece em `waiting_approval` até existir um executor específico, testado e autorizado para aquela acção. Rejeição e expiração encerram a tarefa como `failed`. Nenhuma decisão de aprovação executa código, publica produtos, activa beneficiários ou movimenta dinheiro.
+
+**Lacuna confirmada na auditoria de código da branch:** o worker `agent-orchestrator-worker` continua a executar exclusivamente `buildConsultativeResult` e a terminar a tarefa como `completed`. Não existe ainda chamada a `request_agent_approval` no caminho de processamento, nem um executor de continuação após aprovação. Portanto, a página e as RPCs implementam o registo/revisão de aprovações, mas ainda não constituem um ciclo operacional ligado a propostas reais do worker. Não enviar propostas de efeitos laterais ao worker nem afirmar que a aprovação está integrada até existir um chamador real e testes de ponta a ponta.
+
+**Próxima implementação segura:**
+1. Definir um contrato de proposta tipado e uma allowlist de acções; nunca aceitar SQL, nomes de funções ou payloads executáveis arbitrários fornecidos pelo modelo.
+2. O worker cria o registo de aprovação apenas para uma acção allowlisted e termina em `waiting_approval`; nunca executa a acção no mesmo caminho.
+3. Após aprovação, um executor dedicado volta a validar estado, permissões, entidade, expiração, versão da política e idempotência; a aprovação não é autorização permanente.
+4. Começar por uma acção interna reversível e sem efeito financeiro. KYC, pagamentos, stock, publicação e logística continuam sob decisões humanas e RPCs de negócio existentes.
+5. Testar submissão duplicada, worker concorrente, lease expirada, aprovação pelo requerente, aprovação expirada, alteração da entidade após aprovação, replays e falha do executor.
 
 ## Componentes propostos
 
