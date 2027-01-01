@@ -1,0 +1,44 @@
+# Agente de análise de publicações — decisão técnica inicial
+
+## Objectivo
+
+Criar um agente que faça pré-análise das publicações agrícolas (imagens e dados estruturados), detecte conteúdo incompatível ou insuficiente e recomende uma decisão. O agente não publica nem rejeita definitivamente produtos até existir um modelo validado com dados representativos do catálogo AgriLink.
+
+## Fluxo actual identificado
+
+`PublishProduct.tsx`:
+- aceita JPG, PNG e WEBP, até 10 MB por imagem e até 10 imagens;
+- exige pelo menos 3 imagens;
+- envia ficheiros para o bucket privado `product-photos`;
+- cria o produto com estado `pending_approval`;
+- chama `verify-product-ficha`, que usa `LOVABLE_API_KEY` e um gateway externo para comparar ficha técnica e produto.
+
+A chamada existente não é um classificador visual das fotografias e depende de uma chave de serviço externa. Não deve ser reutilizada como solução gratuita de visão computacional.
+
+## Opção open-source a avaliar
+
+- **Runtime:** ONNX Runtime Web (MIT), com execução local no browser para protótipos e pré-visualização. A documentação oficial descreve inferência no dispositivo, privacidade acrescida e redução de custos de serving: https://onnxruntime.ai/docs/tutorials/web/
+- **Modelo de base candidato:** MobileNetV3-Large ONNX publicado com licença Apache-2.0: https://huggingface.co/Kalray/mobilenet-v3-large
+- **Limitação:** este modelo é treinado em ImageNet-1k, não na taxonomia comercial AgriLink nem em fotografias reais de agricultores angolanos. Serve apenas como baseline de classificação ampla; não pode decidir sozinho se um anúncio é comercializável.
+- **Alternativa específica de fruta:** modelos Apache-2.0 de classificação de frutas existem, mas alguns são ViT grandes em formato Safetensors e não estão prontos para inferência ONNX leve no browser: https://huggingface.co/dima806/fruit_100_types_image_detection
+
+## Arquitectura recomendada
+
+1. Validar MIME real, tamanho, dimensões, hash e propriedade dos caminhos Storage no backend.
+2. Classificar cada imagem separadamente e agregar resultados por publicação; detectar imagens duplicadas e ficheiros inválidos.
+3. Combinar a classificação visual com categoria, nome, descrição e unidade comercial.
+4. Guardar resultado, versão do modelo, hash da imagem, top-k, score calibrado, regras aplicadas e explicação curta numa tabela de auditoria.
+5. Usar estados `needs_review`, `eligible_for_review` e `rejected_for_objective_violation`; não confundir score do modelo com prova.
+6. A decisão final de publicar permanece humana até existir conjunto de avaliação local, medição de falsos positivos/negativos e auditoria de segurança.
+
+## Requisitos antes de inferência autoritativa
+
+- Confirmar onde o modelo será executado. A inferência no browser é barata e privada, mas o resultado do cliente não é confiável para alterar estado de publicação.
+- Um worker de servidor precisa de limites de memória, CPU, tempo, cache do modelo e política de actualização definidos. Não descarregar pesos repetidamente em cada pedido.
+- Reunir um conjunto de imagens consentidas e rotuladas para categorias realmente vendidas na AgriLink (frutas, legumes, cereais, tubérculos, pescado e categorias permitidas).
+- Medir precisão por classe, matriz de confusão, calibração e desempenho em imagens de baixa qualidade, fundo complexo e múltiplos produtos.
+- Baixa confiança, classes fora da taxonomia, desacordo entre imagens ou sinais de manipulação devem encaminhar para revisão humana.
+
+## Decisão
+
+Não integrar ainda um classificador genérico como autoridade de publicação. O próximo incremento deve ser um agente de integridade/pre-análise com resultados consultivos, seguido de um classificador ONNX testado com imagens reais e representativas. Não activar auto-publicação nem auto-rejeição apenas com o MobileNetV3/ImageNet.
