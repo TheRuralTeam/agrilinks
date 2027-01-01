@@ -14,13 +14,13 @@ SET request.jwt.claim.role = 'service_role';
 SELECT public.request_agent_approval(
  '10000000-0000-4000-8000-000000000001','worker-test-1','publish_listing',
  '{"listing_id":"20000000-0000-4000-8000-000000000001"}',3600
-) AS approval_approved_id \gset
+);
 SELECT public.request_agent_approval(
  '10000000-0000-4000-8000-000000000002','worker-test-2','publish_listing','{}',3600
-) AS approval_rejected_id \gset
+);
 SELECT public.request_agent_approval(
  '10000000-0000-4000-8000-000000000003','worker-test-3','publish_listing','{}',3600
-) AS approval_expired_id \gset
+);
 
 DO $test$
 BEGIN
@@ -37,10 +37,13 @@ SET request.jwt.claim.role = 'authenticated';
 SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000001';
 SET test.is_admin = 'true';
 DO $self_review$
+DECLARE v_approval_id uuid;
 BEGIN
+  SELECT id INTO v_approval_id FROM public.agent_approvals
+  WHERE task_id='10000000-0000-4000-8000-000000000001';
   BEGIN
     PERFORM * FROM public.review_agent_approval(
-      :'approval_approved_id'::uuid,'approved','Revisão independente aprovada'
+      v_approval_id,'approved','Revisão independente aprovada'
     );
     RAISE EXCEPTION 'Self-review should have been rejected';
   EXCEPTION WHEN insufficient_privilege THEN
@@ -51,28 +54,31 @@ $self_review$;
 
 SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000002';
 SELECT * FROM public.review_agent_approval(
- :'approval_approved_id'::uuid,'approved','A publicação cumpre os critérios'
+ (SELECT id FROM public.agent_approvals WHERE task_id='10000000-0000-4000-8000-000000000001'),
+ 'approved','A publicação cumpre os critérios'
 );
 SELECT * FROM public.review_agent_approval(
- :'approval_rejected_id'::uuid,'rejected','O conteúdo não representa produto permitido'
+ (SELECT id FROM public.agent_approvals WHERE task_id='10000000-0000-4000-8000-000000000002'),
+ 'rejected','O conteúdo não representa produto permitido'
 );
 
 UPDATE public.agent_approvals SET expires_at = now() - interval '1 minute'
-WHERE id = :'approval_expired_id'::uuid;
+WHERE task_id='10000000-0000-4000-8000-000000000003';
 SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000003';
 SELECT * FROM public.review_agent_approval(
- :'approval_expired_id'::uuid,'approved','Aprovação fora do prazo'
+ (SELECT id FROM public.agent_approvals WHERE task_id='10000000-0000-4000-8000-000000000003'),
+ 'approved','Aprovação fora do prazo'
 );
 
 DO $assertions$
 BEGIN
- IF (SELECT status FROM public.agent_approvals WHERE id=:'approval_approved_id'::uuid) <> 'approved' THEN
+ IF (SELECT status FROM public.agent_approvals WHERE task_id='10000000-0000-4000-8000-000000000001') <> 'approved' THEN
    RAISE EXCEPTION 'Approved decision was not persisted';
  END IF;
- IF (SELECT status FROM public.agent_approvals WHERE id=:'approval_rejected_id'::uuid) <> 'rejected' THEN
+ IF (SELECT status FROM public.agent_approvals WHERE task_id='10000000-0000-4000-8000-000000000002') <> 'rejected' THEN
    RAISE EXCEPTION 'Rejected decision was not persisted';
  END IF;
- IF (SELECT status FROM public.agent_approvals WHERE id=:'approval_expired_id'::uuid) <> 'expired' THEN
+ IF (SELECT status FROM public.agent_approvals WHERE task_id='10000000-0000-4000-8000-000000000003') <> 'expired' THEN
    RAISE EXCEPTION 'Expired decision was not persisted';
  END IF;
  IF EXISTS (
