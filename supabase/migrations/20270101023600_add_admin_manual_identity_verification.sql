@@ -126,5 +126,9 @@ GRANT EXECUTE ON FUNCTION public.admin_record_manual_identity_verification(
   uuid, text, boolean, boolean, boolean, boolean, text, text, text
 ) TO authenticated;
 
+GRANT EXECUTE ON FUNCTION public.admin_record_manual_identity_verification(
+  uuid, text, boolean, boolean, boolean, boolean, text, text, text
+) TO service_role;
+
 NOTIFY pgrst, 'reload schema';
 COMMIT;
