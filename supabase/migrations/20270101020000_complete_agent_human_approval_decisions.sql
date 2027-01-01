@@ -169,7 +169,7 @@ RETURNS TABLE(
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
-AS $
+AS $function$
 DECLARE
   v_reviewer uuid := auth.uid();
   v_expired record;
@@ -211,7 +211,7 @@ BEGIN
   ORDER BY a.created_at ASC
   LIMIT p_limit;
 END;
-$;
+$function$;
 
 REVOKE ALL ON FUNCTION public.list_pending_agent_approvals(integer) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.list_pending_agent_approvals(integer) TO authenticated;
