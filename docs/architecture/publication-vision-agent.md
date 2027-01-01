@@ -33,6 +33,7 @@ Esta etapa é uma pré-validação estrutural de cabeçalhos e metadados, não u
 
 - **Runtime:** ONNX Runtime Web (MIT), com execução local no browser para protótipos e pré-visualização. A documentação oficial descreve inferência no dispositivo, privacidade acrescida e redução de custos de serving: https://onnxruntime.ai/docs/tutorials/web/
 - **Baseline candidato:** MobileNetV3-Large em ONNX, no repositório Kalray, cuja ficha do modelo declara Apache-2.0 e treino em ImageNet-1k: https://huggingface.co/Kalray/mobilenet-v3-large
+- **Variante leve para protótipo:** o mesmo repositório disponibiliza `mobilenetv3-large-q.onnx` (INT8), com 5,78 MB e SHA-256 `e75e70b04253f24ab838a9f079bb68c37053244043f279245ae06a8e10dff4f1`. Fixar o artefacto por hash; não descarregá-lo dinamicamente de `main` em produção.
 - **Verificação de licença:** a licença declarada no repositório do modelo não substitui a revisão dos termos e proveniência do dataset, do ficheiro exacto e de quaisquer dependências. Registar o commit e SHA-256 do artefacto antes de o incorporar.
 - **Limitação:** o modelo foi treinado em ImageNet-1k, não na taxonomia comercial AgriLink nem em fotografias reais de agricultores angolanos. Serve apenas como baseline técnico; não pode decidir sozinho se um anúncio é comercializável.
 - **Alternativa:** modelos de detecção/classificação podem ser avaliados, mas não adoptar Ultralytics YOLO para um produto fechado sem resolver a licença AGPL-3.0 ou obter uma licença comercial compatível.
