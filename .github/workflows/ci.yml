@@ -300,6 +300,16 @@ jobs:
       - name: Auditar nomes das migrations (informativo)
         run: npm run audit:migrations
 
+      - name: Testar persistência e isolamento da auditoria de imagens
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb -h localhost -U postgres product_image_audit_test
+          psql -h localhost -U postgres -d product_image_audit_test -v ON_ERROR_STOP=1 -f supabase/tests/product_image_audit_fixture.sql
+          psql -h localhost -U postgres -d product_image_audit_test -v ON_ERROR_STOP=1 -f supabase/migrations/20270101030000_persist_product_image_preflight_audits.sql
+          psql -h localhost -U postgres -d product_image_audit_test -v ON_ERROR_STOP=1 -f supabase/tests/product_image_audit.test.sql
+
       - name: Run lint
         run: npm run lint
 
