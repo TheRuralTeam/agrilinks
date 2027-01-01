@@ -8,7 +8,8 @@ INSERT INTO public.agent_tasks(id,status,assigned_agent,requested_by)
 VALUES
  ('10000000-0000-4000-8000-000000000001','running','worker-test-1','00000000-0000-4000-8000-000000000001'),
  ('10000000-0000-4000-8000-000000000002','running','worker-test-2','00000000-0000-4000-8000-000000000001'),
- ('10000000-0000-4000-8000-000000000003','running','worker-test-3','00000000-0000-4000-8000-000000000001');
+ ('10000000-0000-4000-8000-000000000003','running','worker-test-3','00000000-0000-4000-8000-000000000001'),
+ ('10000000-0000-4000-8000-000000000004','running','worker-test-4','00000000-0000-4000-8000-000000000001');
 
 SET request.jwt.claim.role = 'service_role';
 SELECT public.request_agent_approval(
@@ -20,6 +21,9 @@ SELECT public.request_agent_approval(
 );
 SELECT public.request_agent_approval(
  '10000000-0000-4000-8000-000000000003','worker-test-3','publish_listing','{}',3600
+);
+SELECT public.request_agent_approval(
+ '10000000-0000-4000-8000-000000000004','worker-test-4','publish_listing','{}',3600
 );
 
 DO $test$
@@ -73,7 +77,10 @@ SELECT * FROM public.review_agent_approval(
 );
 
 UPDATE public.agent_approvals SET expires_at = now() - interval '1 minute'
-WHERE task_id='10000000-0000-4000-8000-000000000003';
+WHERE task_id IN ('10000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000004');
+SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000002';
+SELECT * FROM public.list_pending_agent_approvals(10);
+
 SET request.jwt.claim.sub = '00000000-0000-4000-8000-000000000003';
 SELECT * FROM public.review_agent_approval(
  (SELECT id FROM public.agent_approvals WHERE task_id='10000000-0000-4000-8000-000000000003'),
