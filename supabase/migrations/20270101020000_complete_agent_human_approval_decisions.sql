@@ -111,10 +111,12 @@ BEGIN
   IF v_approval.expires_at IS NOT NULL AND v_approval.expires_at <= now() THEN
     UPDATE public.agent_approvals SET status = 'expired', updated_at = now()
     WHERE id = p_approval_id;
+    UPDATE public.agent_tasks SET status = 'failed', error_code = 'AGENT_APPROVAL_EXPIRED',
+      updated_at = now() WHERE id = v_approval.task_id;
     INSERT INTO public.agent_events(task_id, event_type, actor_type, payload)
     VALUES (v_approval.task_id, 'approval_expired', 'system',
       jsonb_build_object('approval_id', p_approval_id));
-    RETURN QUERY SELECT p_approval_id, 'expired'::text, v_approval.task_id, 'waiting_approval'::text;
+    RETURN QUERY SELECT p_approval_id, 'expired'::text, v_approval.task_id, 'failed'::text;
     RETURN;
   END IF;
   IF v_approval.requested_by = v_reviewer THEN
@@ -132,6 +134,13 @@ BEGIN
       reason = btrim(p_reason), decision_payload = p_decision_payload,
       decided_at = now(), updated_at = now()
   WHERE id = p_approval_id;
+
+  IF p_decision = 'rejected' THEN
+    UPDATE public.agent_tasks SET status = 'failed',
+      error_code = 'AGENT_PROPOSAL_REJECTED', updated_at = now()
+    WHERE id = v_task.id;
+    v_task.status := 'failed';
+  END IF;
 
   -- A decision is an auditable human verdict, not permission to execute code.
   -- The task remains waiting_approval until a separately reviewed consumer
