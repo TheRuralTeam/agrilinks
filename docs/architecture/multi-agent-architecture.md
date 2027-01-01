@@ -21,6 +21,22 @@ Coordenar agricultores/fornecedores, compradores, motoristas, agentes humanos e 
 9. **Falhas seguras.** Timeout, resposta inválida ou indisponibilidade de IA devem deixar a operação em estado recuperável, nunca marcar uma encomenda como concluída.
 10. **Compatibilidade retroativa.** Não substituir os workflows existentes de sourcing, pré-compra, pagamentos, faturas proforma e GPS; integrar através de eventos e funções bem definidas.
 
+## Estado implementado — 2027-01-01
+
+A implementação actual já dispõe de `agent_tasks`, `agent_events`, `agent_approvals`, submissão idempotente, claim com lease e worker consultivo. A migration `20270101010000_add_central_agent_task_policies.sql` acrescenta o catálogo central de políticas por tipo de tarefa.
+
+**Política inicial deliberadamente conservadora:**
+- Todos os tipos existentes ficam explicitamente allowlisted.
+- Os modos aceites são apenas `observe` e `suggest`.
+- A execução autónoma de efeitos permanece desactivada (`auto_execute_enabled = false`).
+- O risco máximo é baixo, excepto rascunhos de notificação, limitados a médio.
+- Efeitos laterais exigem um workflow de aprovação separado.
+- O worker consulta a política central antes de processar cada tarefa e termina com erro auditado quando a política não autoriza a execução.
+
+Esta camada não activa ainda agentes de visão computacional, OCR, biometria ou execução autónoma. Também não altera os fluxos de pagamentos, identidade, stock ou logística. A tabela é interna e só o papel `service_role` pode consultá-la; a RPC de leitura também é exclusiva desse papel.
+
+A activação futura de `execute_low_risk` exige: agente especializado implementado, schema de entrada/saída validado, testes de abuso e concorrência, medição de precisão, workflow de aprovação operacional e revisão explícita da política. Nunca habilitar a execução apenas por aumentar um score de confiança.
+
 ## Componentes propostos
 
 ### 1. Orquestrador
