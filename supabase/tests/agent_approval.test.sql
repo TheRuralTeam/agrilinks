@@ -1,4 +1,17 @@
 \set ON_ERROR_STOP on
+
+DO $acl$
+BEGIN
+  IF has_function_privilege('anon', 'public.list_pending_agent_approvals(integer)', 'EXECUTE')
+     OR has_function_privilege('anon', 'public.review_agent_approval(uuid,text,text,jsonb)', 'EXECUTE')
+     OR has_function_privilege('authenticated', 'public.request_agent_approval(uuid,text,text,jsonb,integer)', 'EXECUTE')
+     OR NOT has_function_privilege('authenticated', 'public.list_pending_agent_approvals(integer)', 'EXECUTE')
+     OR NOT has_function_privilege('authenticated', 'public.review_agent_approval(uuid,text,text,jsonb)', 'EXECUTE')
+     OR NOT has_function_privilege('service_role', 'public.request_agent_approval(uuid,text,text,jsonb,integer)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Approval RPC grants are not correctly restricted';
+  END IF;
+END;
+$acl$;
 INSERT INTO auth.users(id) VALUES
  ('00000000-0000-4000-8000-000000000001'),
  ('00000000-0000-4000-8000-000000000002'),
