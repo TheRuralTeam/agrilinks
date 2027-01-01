@@ -31,8 +31,8 @@ BEGIN
  IF (SELECT status FROM public.agent_tasks WHERE id='10000000-0000-4000-8000-000000000001') <> 'waiting_approval' THEN
    RAISE EXCEPTION 'Request must move task into waiting_approval';
  END IF;
- IF (SELECT count(*) FROM public.agent_approvals WHERE status='pending') <> 3 THEN
-   RAISE EXCEPTION 'Expected three pending approval records';
+ IF (SELECT count(*) FROM public.agent_approvals WHERE status='pending') <> 4 THEN
+   RAISE EXCEPTION 'Expected four pending approval records';
  END IF;
 END;
 $test$;
@@ -98,6 +98,12 @@ BEGIN
  IF (SELECT status FROM public.agent_approvals WHERE task_id='10000000-0000-4000-8000-000000000003') <> 'expired' THEN
    RAISE EXCEPTION 'Expired decision was not persisted';
  END IF;
+ IF (SELECT status FROM public.agent_approvals WHERE task_id='10000000-0000-4000-8000-000000000004') <> 'expired' THEN
+   RAISE EXCEPTION 'Listing the approval queue must expire overdue decisions';
+ END IF;
+ IF (SELECT error_code FROM public.agent_tasks WHERE id='10000000-0000-4000-8000-000000000004') <> 'AGENT_APPROVAL_EXPIRED' THEN
+   RAISE EXCEPTION 'Queue expiration must close the corresponding task';
+ END IF;
  IF (SELECT status FROM public.agent_tasks WHERE id='10000000-0000-4000-8000-000000000001') <> 'waiting_approval' THEN
    RAISE EXCEPTION 'Approved proposal must remain blocked until an executor exists';
  END IF;
@@ -110,7 +116,7 @@ BEGIN
    RAISE EXCEPTION 'Expired proposal must close the task';
  END IF;
  IF (SELECT count(*) FROM public.agent_events WHERE event_type IN
-   ('approval_requested','approval_approved','approval_rejected','approval_expired')) < 6 THEN
+   ('approval_requested','approval_approved','approval_rejected','approval_expired')) < 8 THEN
    RAISE EXCEPTION 'Approval audit events missing';
  END IF;
 END;
