@@ -427,8 +427,7 @@ export default function AdminFinanceControl() {
     [canManagePayments]
   );
 
-  useEffect(() => {
-    void refresh();  }, [refresh]);
+  useEffect(() => {    void refresh();  }, [refresh]);
 
   const reviewDraft = (id: string): ReviewDraft =>
     reviews[id] ?? { verificationLevel: '1', evidenceReference: '', reason: '' };
@@ -857,8 +856,7 @@ export default function AdminFinanceControl() {
                       fontSize: 13,
                       color: T.mid,
                       lineHeight: 1.45,
-                    }}                  >
-                    {item.text}
+                    }}                  >                    {item.text}
                   </span>
                 </span>
               </button>
@@ -1023,7 +1021,17 @@ export default function AdminFinanceControl() {
         <AdminP2PManualIdentityReview
           candidates={beneficiaryRecords
             .filter((item) => item.application_status === 'approved' && item.beneficiary_status === 'pending')
-            .map((item) => ({ user_id: item.user_id, legal_name: item.legal_name }))}
+            .flatMap((item) => {
+              const account = pendingAccounts.find((entry) => entry.user_id === item.user_id);
+              return account
+                ? [{
+                    user_id: item.user_id,
+                    legal_name: item.legal_name,
+                    account_holder: account.account_holder,
+                    account_identifier: account.account_identifier,
+                  }]
+                : [];
+            })}
           onCompleted={() => refresh(true)}
         />
 
