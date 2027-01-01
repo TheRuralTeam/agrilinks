@@ -24,7 +24,7 @@ A chamada existente não é um classificador visual das fotografias e depende de
 
 ## Arquitectura recomendada
 
-1. Validar MIME real, tamanho, dimensões, hash e propriedade dos caminhos Storage no backend.
+1. Validar MIME real, tamanho, dimensões, hash e propriedade dos caminhos Storage no backend. O bucket actual é público para leitura; não tratar URLs públicas como segredo nem expor caminhos de utilizadores sem necessidade.
 2. Classificar cada imagem separadamente e agregar resultados por publicação; detectar imagens duplicadas e ficheiros inválidos.
 3. Combinar a classificação visual com categoria, nome, descrição e unidade comercial.
 4. Guardar resultado, versão do modelo, hash da imagem, top-k, score calibrado, regras aplicadas e explicação curta numa tabela de auditoria.
