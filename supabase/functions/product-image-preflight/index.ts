@@ -7,6 +7,14 @@ import {
 } from "../_shared/product-image-integrity.ts";
 
 const MAX_BODY_BYTES = 16 * 1024;
+const RATE_LIMIT_WINDOW_SECONDS = 15 * 60;
+const USER_MAX_REQUESTS = 5;
+
+const sha256 = async (value: string) => {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+};
+
 const UUID_FILE_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(jpg|png|webp)$/i;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
@@ -49,6 +57,15 @@ Deno.serve(async (req) => {
     const { data: authData, error: authError } = await admin.auth.getUser(token);
     const user = authData.user;
     if (authError || !user?.id) return json({ error: "Sessão inválida ou expirada." }, 401);
+
+    const actorHash = await sha256(`product-image-preflight:${user.id}`);
+    const { data: rateAllowed, error: rateError } = await admin.rpc("consume_api_rate_limit", {
+      p_bucket_key: `product-image-preflight:user:${actorHash}`,
+      p_window_seconds: RATE_LIMIT_WINDOW_SECONDS,
+      p_max_requests: USER_MAX_REQUESTS,
+    });
+    if (rateError) throw new Error("Não foi possível validar o limite de pedidos.");
+    if (rateAllowed !== true) return json({ error: "Atingiu o limite de verificações. Tente novamente mais tarde." }, 429);
 
     const uniquePaths = [...new Set(paths as string[])];
     if (uniquePaths.length !== paths.length) {
