@@ -48,6 +48,7 @@ const ResetPassword = lazy(() => import('./pages/ResetPassword'));
 const ChangePassword = lazy(() => import('./pages/ChangePassword'));
 const AdminPasswordResets = lazy(() => import('./pages/AdminPasswordResets'));
 const AdminDriverVehicles = lazy(() => import('./pages/AdminDriverVehicles'));
+const AdminAgentApprovals = lazy(() => import('./pages/AdminAgentApprovals'));
 const AdminDriverLicenses = lazy(() => import('./pages/AdminDriverLicenses'));
 const UserProfile = lazy(() => import('./pages/UserProfile'));
 const B2BProfile = lazy(() => import('./pages/B2BProfile'));
@@ -618,6 +619,14 @@ const AppRoutes = () => {
           }
         />
         <Route path="/admindashboard/pagamentos" element={<Navigate to="/admindashboard/transacoes" replace />} />
+        <Route
+          path="/admindashboard/agentes/aprovacoes"
+          element={
+            <PermissionRoute permissions={['manage_users']} allowRootAdmins>
+              <AdminAgentApprovals />
+            </PermissionRoute>
+          }
+        />
         <Route
           path="/admindashboard"
           element={
