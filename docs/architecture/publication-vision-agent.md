@@ -25,7 +25,7 @@ Foi acrescentada a Edge Function `product-image-preflight`, chamada depois do up
 - aplica limite de 5 verificações por utilizador em 15 minutos;
 - devolve explicitamente `semantic_status: not_evaluated`.
 
-Esta etapa é uma barreira de integridade de ficheiros, não um classificador agrícola, detector de conteúdo impróprio, antivírus ou prova de autenticidade. Os resultados ainda não são persistidos como evidência de auditoria. O produto continua em `pending_approval`; não há publicação automática.
+Esta etapa é uma pré-validação estrutural de cabeçalhos e metadados, não um decoder completo, classificador agrícola, detector de conteúdo impróprio, antivírus ou prova de autenticidade. Um ficheiro pode ainda exigir descodificação real e análise semântica numa etapa posterior. Os resultados ainda não são persistidos como evidência de auditoria. O produto continua em `pending_approval`; não há publicação automática.
 
 ## Opção open-source a avaliar
 
