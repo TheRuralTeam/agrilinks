@@ -37,6 +37,16 @@ Esta camada não activa ainda agentes de visão computacional, OCR, biometria ou
 
 A activação futura de `execute_low_risk` exige: agente especializado implementado, schema de entrada/saída validado, testes de abuso e concorrência, medição de precisão, workflow de aprovação operacional e revisão explícita da política. Nunca habilitar a execução apenas por aumentar um score de confiança.
 
+## Ciclo de aprovação humana — implementação inicial
+
+A migration `20270101020000_complete_agent_human_approval_decisions.sql` acrescenta:
+- `request_agent_approval`: apenas `service_role`, valida a lease do worker, cria uma aprovação pendente e move a tarefa para `waiting_approval`.
+- `list_pending_agent_approvals`: apenas administradores com `manage_users` ou root admin; devolve apenas propostas pendentes associadas a tarefas em espera.
+- `review_agent_approval`: exige administrador, motivo obrigatório e revisor diferente do requerente; regista aprovação, rejeição ou expiração e escreve evento auditável.
+- Índice parcial impede duas aprovações pendentes para a mesma acção/tarefa.
+
+A página `/admindashboard/agentes/aprovacoes` apresenta a fila e permite aprovar/rejeitar com motivo. A aprovação é deliberadamente apenas um veredicto humano: a tarefa permanece em `waiting_approval` até existir um executor específico, testado e autorizado para aquela acção. Rejeição e expiração encerram a tarefa como `failed`. Nenhuma decisão de aprovação executa código, publica produtos, activa beneficiários ou movimenta dinheiro.
+
 ## Componentes propostos
 
 ### 1. Orquestrador
