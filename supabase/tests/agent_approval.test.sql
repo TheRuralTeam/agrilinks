@@ -91,14 +91,16 @@ BEGIN
  IF (SELECT status FROM public.agent_approvals WHERE task_id='10000000-0000-4000-8000-000000000003') <> 'expired' THEN
    RAISE EXCEPTION 'Expired decision was not persisted';
  END IF;
- IF EXISTS (
-   SELECT 1 FROM public.agent_tasks
-   WHERE id IN ('10000000-0000-4000-8000-000000000001',
-                '10000000-0000-4000-8000-000000000002',
-                '10000000-0000-4000-8000-000000000003')
-     AND status <> 'waiting_approval'
- ) THEN
-   RAISE EXCEPTION 'Approval decisions must not auto-execute or release tasks';
+ IF (SELECT status FROM public.agent_tasks WHERE id='10000000-0000-4000-8000-000000000001') <> 'waiting_approval' THEN
+   RAISE EXCEPTION 'Approved proposal must remain blocked until an executor exists';
+ END IF;
+ IF (SELECT status FROM public.agent_tasks WHERE id='10000000-0000-4000-8000-000000000002') <> 'failed'
+    OR (SELECT error_code FROM public.agent_tasks WHERE id='10000000-0000-4000-8000-000000000002') <> 'AGENT_PROPOSAL_REJECTED' THEN
+   RAISE EXCEPTION 'Rejected proposal must close the task with an audit reason';
+ END IF;
+ IF (SELECT status FROM public.agent_tasks WHERE id='10000000-0000-4000-8000-000000000003') <> 'failed'
+    OR (SELECT error_code FROM public.agent_tasks WHERE id='10000000-0000-4000-8000-000000000003') <> 'AGENT_APPROVAL_EXPIRED' THEN
+   RAISE EXCEPTION 'Expired proposal must close the task';
  END IF;
  IF (SELECT count(*) FROM public.agent_events WHERE event_type IN
    ('approval_requested','approval_approved','approval_rejected','approval_expired')) < 6 THEN
