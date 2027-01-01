@@ -15,6 +15,18 @@ Criar um agente que faça pré-análise das publicações agrícolas (imagens e 
 
 A chamada existente não é um classificador visual das fotografias e depende de uma chave de serviço externa. Não deve ser reutilizada como solução gratuita de visão computacional.
 
+## Pré-análise determinística já preparada na branch
+
+Foi acrescentada a Edge Function `product-image-preflight`, chamada depois do upload e antes da inserção do produto:
+- confirma a sessão do utilizador e limita a validação à pasta Storage desse utilizador;
+- aceita entre 3 e 10 caminhos únicos, com nomes UUID e extensões permitidas;
+- descarrega cada ficheiro do bucket público actual e valida assinatura binária, extensão, cabeçalho, dimensões, tamanho máximo de 10 MB e hash SHA-256;
+- rejeita ficheiros vazios, assinaturas incompatíveis, dimensões excessivas e duplicados exactos;
+- aplica limite de 5 verificações por utilizador em 15 minutos;
+- devolve explicitamente `semantic_status: not_evaluated`.
+
+Esta etapa é uma barreira de integridade de ficheiros, não um classificador agrícola, detector de conteúdo impróprio, antivírus ou prova de autenticidade. Os resultados ainda não são persistidos como evidência de auditoria. O produto continua em `pending_approval`; não há publicação automática.
+
 ## Opção open-source a avaliar
 
 - **Runtime:** ONNX Runtime Web (MIT), com execução local no browser para protótipos e pré-visualização. A documentação oficial descreve inferência no dispositivo, privacidade acrescida e redução de custos de serving: https://onnxruntime.ai/docs/tutorials/web/
