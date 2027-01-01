@@ -33,6 +33,7 @@ export default function AdminP2PManualIdentityReview({
 }) {
   const [drafts, setDrafts] = useState<Record<string, ReviewDraft>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [verifiedIds, setVerifiedIds] = useState<string[]>([]);
 
   const update = (userId: string, patch: Partial<ReviewDraft>) => {
     setDrafts((current) => ({
@@ -76,6 +77,7 @@ export default function AdminP2PManualIdentityReview({
           ? 'Identidade verificada. Já pode avançar para a aprovação da conta bancária.'
           : 'KYC rejeitado. Pelo menos um dos critérios não foi confirmado.',
       );
+      if (approved) setVerifiedIds((current) => [...current, candidate.user_id]);
       setDrafts((current) => {
         const next = { ...current };
         delete next[candidate.user_id];
@@ -91,7 +93,8 @@ export default function AdminP2PManualIdentityReview({
     }
   };
 
-  if (candidates.length === 0) return null;
+  const remainingCandidates = candidates.filter((candidate) => !verifiedIds.includes(candidate.user_id));
+  if (remainingCandidates.length === 0) return null;
 
   const checkItems: Array<{ key: keyof Pick<ReviewDraft, 'documentValid' | 'faceMatch' | 'livenessConfirmed' | 'bankAccountMatch'>; label: string }> = [
     { key: 'documentValid', label: 'Documento válido e legível' },
@@ -111,7 +114,7 @@ export default function AdminP2PManualIdentityReview({
         </p>
       </div>
 
-      {candidates.map((candidate) => {
+      {remainingCandidates.map((candidate) => {
         const draft = drafts[candidate.user_id] ?? initialDraft();
         const busy = busyId === candidate.user_id;
         return (
