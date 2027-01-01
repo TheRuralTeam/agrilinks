@@ -112,7 +112,9 @@ export async function inspectProductImage(
   if (dimensions.width > MAX_IMAGE_DIMENSION || dimensions.height > MAX_IMAGE_DIMENSION ||
       dimensions.width * dimensions.height > MAX_IMAGE_PIXELS) return fail("IMAGE_DIMENSIONS_EXCEEDED");
 
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  const digestInput = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(digestInput).set(bytes);
+  const digest = await crypto.subtle.digest("SHA-256", digestInput);
   const sha256 = Array.from(new Uint8Array(digest))
     .map((value) => value.toString(16).padStart(2, "0")).join("");
 
