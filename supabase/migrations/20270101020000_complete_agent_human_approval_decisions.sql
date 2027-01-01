@@ -111,7 +111,11 @@ BEGIN
   IF v_approval.expires_at IS NOT NULL AND v_approval.expires_at <= now() THEN
     UPDATE public.agent_approvals SET status = 'expired', updated_at = now()
     WHERE id = p_approval_id;
-    RAISE EXCEPTION 'approval_expired' USING ERRCODE = '55000';
+    INSERT INTO public.agent_events(task_id, event_type, actor_type, payload)
+    VALUES (v_approval.task_id, 'approval_expired', 'system',
+      jsonb_build_object('approval_id', p_approval_id));
+    RETURN QUERY SELECT p_approval_id, 'expired'::text, v_approval.task_id, 'waiting_approval'::text;
+    RETURN;
   END IF;
   IF v_approval.requested_by = v_reviewer THEN
     RAISE EXCEPTION 'independent_reviewer_required' USING ERRCODE = '42501';
