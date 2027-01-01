@@ -73,6 +73,16 @@ jobs:
       - name: Testar validação das tarefas multiagente
         run: deno test --node-modules-dir=none supabase/functions/_shared/agent-task-validation.test.ts
 
+      - name: Testar políticas centrais e isolamento do catálogo de agentes
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb -h localhost -U postgres agent_task_policy_test
+          psql -h localhost -U postgres -d agent_task_policy_test -v ON_ERROR_STOP=1 -f supabase/tests/agent_task_policy_fixture.sql
+          psql -h localhost -U postgres -d agent_task_policy_test -v ON_ERROR_STOP=1 -f supabase/migrations/20270101010000_add_central_agent_task_policies.sql
+          psql -h localhost -U postgres -d agent_task_policy_test -v ON_ERROR_STOP=1 -f supabase/tests/agent_task_policy.test.sql
+
       - name: Validar migration da fila em PostgreSQL isolado
         env:
           PGPASSWORD: postgres
