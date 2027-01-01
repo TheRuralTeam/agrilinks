@@ -171,7 +171,9 @@ STABLE
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $
-DECLARE v_reviewer uuid := auth.uid();
+DECLARE
+  v_reviewer uuid := auth.uid();
+  v_expired record;
 BEGIN
   IF v_reviewer IS NULL OR NOT (
     public.is_root_admin(v_reviewer)
@@ -182,6 +184,25 @@ BEGIN
   IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100 THEN
     RAISE EXCEPTION 'invalid_limit' USING ERRCODE = '22023';
   END IF;
+
+  FOR v_expired IN
+    SELECT a.id, a.task_id
+    FROM public.agent_approvals a
+    WHERE a.status = 'pending' AND a.expires_at IS NOT NULL AND a.expires_at <= now()
+    ORDER BY a.expires_at ASC
+    FOR UPDATE SKIP LOCKED
+    LIMIT 100
+  LOOP
+    UPDATE public.agent_approvals SET status = 'expired', updated_at = now()
+    WHERE id = v_expired.id;
+    UPDATE public.agent_tasks SET status = 'failed',
+      error_code = 'AGENT_APPROVAL_EXPIRED', updated_at = now()
+    WHERE id = v_expired.task_id AND status = 'waiting_approval';
+    INSERT INTO public.agent_events(task_id, event_type, actor_type, payload)
+    VALUES (v_expired.task_id, 'approval_expired', 'system',
+      jsonb_build_object('approval_id', v_expired.id));
+  END LOOP;
+
   RETURN QUERY
   SELECT a.id, a.task_id, t.task_type, a.action_type, a.requested_by,
          a.request_payload, a.expires_at, a.created_at
