@@ -89,11 +89,42 @@ Deno.serve(async (req) => {
     }));
 
     const results = markDuplicateProductImages(inspected);
+    const requestId = crypto.randomUUID();
+    const auditRows = results.map((result) => result.ok
+      ? {
+          request_id: requestId,
+          owner_id: user.id,
+          storage_path: result.path,
+          integrity_status: "passed",
+          image_format: result.format,
+          width: result.width,
+          height: result.height,
+          byte_length: result.byte_length,
+          sha256: result.sha256,
+          semantic_status: "not_evaluated",
+        }
+      : {
+          request_id: requestId,
+          owner_id: user.id,
+          storage_path: result.path,
+          integrity_status: "failed",
+          failure_code: result.code,
+          semantic_status: "not_evaluated",
+        });
+    const { error: auditError } = await admin
+      .from("product_image_preflight_audits")
+      .insert(auditRows);
+    if (auditError) {
+      console.error("Product image preflight audit persistence failed", auditError.code);
+      throw new Error("Não foi possível guardar a evidência da validação.");
+    }
+
     const failed = results.filter((result) => !result.ok);
     if (failed.length) {
       return json({
         integrity_status: "failed",
         semantic_status: "not_evaluated",
+        audit_request_id: requestId,
         images: results,
         errors: failed.map((result) => ({ path: result.path, code: result.code })),
       }, 422);
@@ -102,6 +133,7 @@ Deno.serve(async (req) => {
     return json({
       integrity_status: "passed",
       semantic_status: "not_evaluated",
+      audit_request_id: requestId,
       image_count: results.length,
       images: results,
       note: "A validação confirma assinatura, extensão, cabeçalho, dimensões, tamanho e duplicação exacta. Não determina se a imagem representa um produto agrícola.",
