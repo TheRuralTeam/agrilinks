@@ -80,6 +80,32 @@ type AgentTask = {
   requested_by: string | null;
 };
 
+async function checkTaskPolicy(db: any, task: AgentTask): Promise<string | null> {
+  const { data: policy, error } = await db.rpc("get_agent_task_policy", {
+    p_task_type: task.task_type,
+  });
+  if (error) return "AGENT_POLICY_LOOKUP_FAILED";
+  const row = Array.isArray(policy) ? policy[0] : null;
+  if (!row || row.enabled !== true) return "AGENT_TASK_TYPE_DISABLED";
+  const riskRank: Record<string, number> = { low: 1, medium: 2, high: 3 };
+  if (!(task.risk_level in riskRank) || !(row.max_risk_level in riskRank)) {
+    return "AGENT_POLICY_INVALID_RISK";
+  }
+  if (riskRank[task.risk_level] > riskRank[row.max_risk_level]) {
+    return "AGENT_RISK_EXCEEDS_POLICY";
+  }
+  if (!Array.isArray(row.allowed_autonomy_modes) ||
+      !row.allowed_autonomy_modes.includes(task.autonomy_mode)) {
+    return "AGENT_AUTONOMY_MODE_NOT_ALLOWED";
+  }
+  // This worker is consultative only. A future execution worker must have a
+  // separate, reviewed implementation before this flag can ever be enabled.
+  if (task.autonomy_mode === "execute_low_risk" && row.auto_execute_enabled !== true) {
+    return "AGENT_AUTONOMOUS_EXECUTION_DISABLED";
+  }
+  return null;
+}
+
 const MAX_TASKS_PER_INVOCATION = 5;
 const MAX_ATTEMPTS = 5;
 const TASK_TYPES = new Set<TaskType>([
@@ -648,6 +674,24 @@ Deno.serve(async (req: Request) => {
 
       const task = (Array.isArray(claimed) ? claimed[0] : null) as AgentTask | null;
       if (!task) break;
+
+      const policyBlock = await checkTaskPolicy(db, task);
+      if (policyBlock) {
+        const { error: policyFinishError } = await db.rpc("finish_agent_task", {
+          p_task_id: task.id,
+          p_worker_id: workerId,
+          p_status: "failed",
+          p_result_payload: null,
+          p_error_code: policyBlock,
+          p_retry_seconds: null,
+          p_event_type: "task_rejected",
+          p_event_payload: { reason: policyBlock },
+        });
+        if (policyFinishError) throw policyFinishError;
+        outcomes.push({ task_id: task.id, outcome: "policy_blocked" });
+        processed += 1;
+        continue;
+      }
 
       if (!TASK_TYPES.has(task.task_type)) {
         const { error: finishError } = await db.rpc("finish_agent_task", {
