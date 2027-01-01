@@ -17,6 +17,7 @@ import { toast } from 'sonner';
 import { useAuth } from '../contexts/AuthContext';
 import AdminPayoutBeneficiaryReview from '../components/admin/AdminPayoutBeneficiaryReview';
 import AdminUnitelKwikPayouts from '../components/admin/AdminUnitelKwikPayouts';
+import AdminP2PManualIdentityReview from '../components/admin/AdminP2PManualIdentityReview';
 import {
   reviewP2PBeneficiaryApplication,
   fetchPendingP2PBankAccounts,
@@ -427,8 +428,7 @@ export default function AdminFinanceControl() {
   );
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    void refresh();  }, [refresh]);
 
   const reviewDraft = (id: string): ReviewDraft =>
     reviews[id] ?? { verificationLevel: '1', evidenceReference: '', reason: '' };
@@ -857,8 +857,7 @@ export default function AdminFinanceControl() {
                       fontSize: 13,
                       color: T.mid,
                       lineHeight: 1.45,
-                    }}
-                  >
+                    }}                  >
                     {item.text}
                   </span>
                 </span>
@@ -1020,6 +1019,13 @@ export default function AdminFinanceControl() {
             })
           )}
         </Section>
+
+        <AdminP2PManualIdentityReview
+          candidates={beneficiaryRecords
+            .filter((item) => item.application_status === 'approved' && item.beneficiary_status === 'pending')
+            .map((item) => ({ user_id: item.user_id, legal_name: item.legal_name }))}
+          onCompleted={() => refresh(true)}
+        />
 
         {/* ═══ VERIFICAÇÃO DE CONTAS ═══ */}
         <Section
