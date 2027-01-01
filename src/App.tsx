@@ -59,6 +59,7 @@ const MeusContratos = lazy(() => import('./pages/MeusContratos'));
 const ProximasCargas = lazy(() => import('./pages/ProximasCargas'));
 const FreightLoadScan = lazy(() => import('./pages/FreightLoadScan'));
 const P2PBeneficiary = lazy(() => import('./pages/P2PBeneficiary'));
+const P2PVerificationPage = lazy(() => import('./pages/P2PVerificationPage'));
 const MyPurchases = lazy(() => import('./pages/MyPurchases'));
 const SupplierOrders = lazy(() => import('./pages/SupplierOrders'));
 const AgriLinkTeamSalesPlaybook = lazy(() => import('./pages/AgriLinkTeamSalesPlaybook'));
@@ -460,6 +461,16 @@ const AppRoutes = () => {
             <ProtectedRoute>
               <AppLayout>
                 <P2PBeneficiary />
+              </AppLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/p2p-verificacao"
+          element={
+            <ProtectedRoute>
+              <AppLayout>
+                <P2PVerificationPage />
               </AppLayout>
             </ProtectedRoute>
           }
