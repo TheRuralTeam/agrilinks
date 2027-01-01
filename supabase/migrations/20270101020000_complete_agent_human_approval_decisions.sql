@@ -204,7 +204,14 @@ BEGIN
 
   RETURN QUERY
   SELECT a.id, a.task_id, t.task_type, a.action_type, a.requested_by,
-         a.request_payload, a.expires_at, a.created_at
+         jsonb_strip_nulls(jsonb_build_object(
+           'summary', left(coalesce(a.request_payload ->> 'summary', a.request_payload ->> 'reason'), 500),
+           'listing_id', a.request_payload ->> 'listing_id',
+           'product_id', a.request_payload ->> 'product_id',
+           'category', a.request_payload ->> 'category',
+           'proposed_status', a.request_payload ->> 'proposed_status',
+           'confidence', a.request_payload ->> 'confidence'
+         )), a.expires_at, a.created_at
   FROM public.agent_approvals a
   JOIN public.agent_tasks t ON t.id = a.task_id
   WHERE a.status = 'pending' AND t.status = 'waiting_approval'
