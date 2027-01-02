@@ -3,7 +3,6 @@ import { useLocation } from 'react-router-dom';
 import BottomNavigation from '../components/BottomNavigation';
 import AgrilinkAdToast from '../components/AgrilinkAdToast';
 import AgriLinkCopilot from '../components/AgriLinkCopilot';
-import { useAuth } from '../contexts/AuthContext';
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -11,7 +10,6 @@ interface AppLayoutProps {
 
 const AppLayout = ({ children }: AppLayoutProps) => {
   const location = useLocation();
-  const { user } = useAuth();
   const currentPath = location.pathname.replace(/\/+$/, '');
   const hideNav = [
     '/login',
@@ -28,7 +26,7 @@ const AppLayout = ({ children }: AppLayoutProps) => {
     <div className="ag-app-shell min-h-screen bg-background text-foreground">
       {children}
       <AgrilinkAdToast />
-      {user && <AgriLinkCopilot />}
+      <AgriLinkCopilot />
       {shouldShowNav && <BottomNavigation />}
     </div>
   );
