@@ -29,13 +29,18 @@ declare
 begin
   if p_requested_by is null or length(btrim(coalesce(p_goal,''))) not between 1 and 2000
      or length(btrim(coalesce(p_idempotency_key,''))) not between 8 and 160
-     or jsonb_typeof(p_steps) <> 'array'
+     or p_steps is null or jsonb_typeof(p_steps) is distinct from 'array'
      or jsonb_array_length(p_steps) not between 1 and 20 then
     raise exception 'INVALID_PLAN_INPUT' using errcode = '22023';
   end if;
 
   -- Validate all step identifiers and dependency references before writing anything.
   for v_step in select value from jsonb_array_elements(p_steps) loop
+    if jsonb_typeof(v_step) is distinct from 'object'
+       or (v_step ? 'depends_on' and jsonb_typeof(v_step->'depends_on') is distinct from 'array')
+       or (v_step ? 'input_payload' and jsonb_typeof(v_step->'input_payload') is distinct from 'object') then
+      raise exception 'INVALID_STEP_SHAPE' using errcode = '22023';
+    end if;
     v_step_key := v_step->>'step_key';
     if v_step_key is null or v_step_key !~ '^[a-z][a-z0-9_]{1,63}$'
        or v_step_key = any(v_keys) then
