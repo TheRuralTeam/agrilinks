@@ -13,7 +13,15 @@ import {
   SheetTitle,
 } from './ui/sheet';
 
-type ChatMessage = { role: 'user' | 'assistant'; content: string };
+type ChatMessage = { role: 'user' | 'assistant'; content: string; sources?: string[] };
+
+const sourceLabels: Record<string, string> = {
+  get_my_orders: 'Encomendas',
+  get_my_deliveries: 'Entregas',
+  get_my_payments: 'Pagamentos',
+  get_my_wallet: 'Carteira',
+  get_my_notifications: 'Notificações',
+};
 
 const suggestionsByRole: Record<string, string[]> = {
   comprador: ['Como faço uma encomenda?', 'Como acompanho uma entrega?', 'Como funciona o pagamento?'],
@@ -129,7 +137,10 @@ const AgriLinkCopilot = () => {
       if (typeof data?.reply !== 'string' || !data.reply.trim()) {
         throw new Error('O assistente não conseguiu preparar uma resposta.');
       }
-      setMessages((current) => [...current, { role: 'assistant', content: data.reply }]);
+      const sources = Array.isArray(data?.tools_used_names)
+        ? [...new Set(data.tools_used_names.filter((name: unknown): name is string => typeof name === 'string' && Boolean(sourceLabels[name])).map((name: string) => sourceLabels[name]))]
+        : [];
+      setMessages((current) => [...current, { role: 'assistant', content: data.reply, ...(sources.length ? { sources } : {}) }]);
     } catch (err) {
       console.error('Falha no AgriLink Copilot:', err);
       setError(await getCopilotErrorMessage(err));
@@ -195,6 +206,14 @@ const AgriLinkCopilot = () => {
                 >
                   {message.role === 'assistant' ? renderAssistantContent(message.content) : message.content}
                 </div>
+                {message.role === 'assistant' && message.sources && message.sources.length > 0 && (
+                  <div className="ml-9 mt-1 flex max-w-[88%] flex-wrap items-center gap-1.5" aria-label="Fontes de dados consultadas">
+                    <span className="text-[10px] text-muted-foreground">Consultou:</span>
+                    {message.sources.map((source) => (
+                      <span key={source} className="rounded-full border border-primary/15 bg-primary/5 px-2 py-0.5 text-[10px] text-muted-foreground">{source}</span>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
 

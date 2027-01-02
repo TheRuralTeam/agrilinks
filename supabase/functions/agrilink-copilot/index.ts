@@ -207,6 +207,7 @@ QUALITY STANDARD
     ];
     let reply = '';
     let toolCallsUsed = 0;
+    const successfulToolsUsed: string[] = [];
     const maxToolCalls = 5;
 
     for (let turn = 0; turn < 4; turn += 1) {
@@ -253,6 +254,7 @@ QUALITY STANDARD
         const toolName = cleanText(call?.function?.name, 80);
         try {
           const result = await executeReadTool(toolName, cleanText(call?.function?.arguments, 1000));
+          successfulToolsUsed.push(toolName);
           conversation.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify({ ok: true, data: result }) });
         } catch (toolError) {
           const code = toolError instanceof Error ? toolError.message : 'TOOL_EXECUTION_FAILED';
@@ -263,7 +265,7 @@ QUALITY STANDARD
     }
 
     if (!reply) return json({ error: 'Não foi possível concluir a análise com os dados disponíveis. Tenta reformular o pedido.' }, 502);
-    return json({ reply, tools_used: toolCallsUsed });
+    return json({ reply, tools_used: toolCallsUsed, tools_used_names: [...new Set(successfulToolsUsed)] });
   } catch (error) {
     console.error('agrilink-copilot:', error instanceof Error ? error.message : 'unknown_error');
     return json({ error: 'Não foi possível concluir o pedido. Tenta novamente.' }, 500);
