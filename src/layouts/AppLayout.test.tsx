@@ -17,6 +17,10 @@ vi.mock('../components/AgrilinkAdToast', () => ({
   default: () => null,
 }));
 
+vi.mock('../components/AgriLinkCopilot', () => ({
+  default: () => null,
+}));
+
 vi.mock('../contexts/GuestGateContext', () => ({
   useGuestGate: () => ({ isGuest: false, minutesLeft: 0 }),
 }));

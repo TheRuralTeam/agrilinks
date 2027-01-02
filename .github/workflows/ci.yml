@@ -64,6 +64,9 @@ jobs:
       - name: Verificar tipos da Edge Function de notificações push
         run: deno check --node-modules-dir=none supabase/functions/dispatch-push-notification/index.ts
 
+      - name: Verificar tipos da Edge Function do AgriLink Copilot
+        run: deno check --node-modules-dir=none supabase/functions/agrilink-copilot/index.ts
+
       - name: Verificar tipos da Edge Function de pré-análise de imagens
         run: deno check --node-modules-dir=none supabase/functions/product-image-preflight/index.ts
 
