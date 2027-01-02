@@ -1,5 +1,5 @@
 import React, { FormEvent, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { ExternalLink, Loader2, Send } from 'lucide-react';
 import agrilinkLogoMark from '../assets/LogoAgriLinkOfficiallNoBackground.png';
 import { useAuth } from '../contexts/AuthContext';
@@ -94,6 +94,8 @@ const renderAssistantContent = (raw: string) => {
 
 const AgriLinkCopilot = () => {
   const { user, userProfile } = useAuth();
+  const location = useLocation();
+  const isMessagingPage = location.pathname === '/listamensagens' || /^\/messages\/[^/]+/.test(location.pathname);
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([{ role: 'assistant', content: welcome }]);
@@ -144,6 +146,7 @@ const AgriLinkCopilot = () => {
 
   return (
     <>
+{!isMessagingPage && (
       <Button
         type="button"
         onClick={() => setOpen(true)}
@@ -153,6 +156,7 @@ const AgriLinkCopilot = () => {
         <AgriLinkLeafMark className="h-7 w-6" />
         Copilot
       </Button>
+      )}
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent
           side="right"
