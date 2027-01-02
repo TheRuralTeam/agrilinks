@@ -1,0 +1,24 @@
+\set ON_ERROR_STOP on
+DO $roles$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
+END;
+$roles$;
+CREATE SCHEMA IF NOT EXISTS auth;
+CREATE TABLE IF NOT EXISTS auth.users(id uuid PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS public.conversations(
+  id uuid PRIMARY KEY,
+  user_id uuid,
+  participant_id uuid,
+  peer_user_id uuid
+);
+INSERT INTO auth.users(id) VALUES
+ ('00000000-0000-4000-8000-000000000011'),
+ ('00000000-0000-4000-8000-000000000012')
+ON CONFLICT DO NOTHING;
+INSERT INTO public.conversations(id,user_id,participant_id)
+VALUES ('10000000-0000-4000-8000-000000000011',
+        '00000000-0000-4000-8000-000000000011',
+        '00000000-0000-4000-8000-000000000012')
+ON CONFLICT DO NOTHING;
