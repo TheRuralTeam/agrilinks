@@ -1,5 +1,6 @@
 import React, { FormEvent, useEffect, useRef, useState } from 'react';
-import { Bot, Loader2, Send, Sparkles } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Bot, ExternalLink, Loader2, Send, Sparkles } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../integrations/supabase/client';
 import { Button } from './ui/button';
@@ -22,7 +23,53 @@ const suggestionsByRole: Record<string, string[]> = {
   admin: ['Como funciona a gestão de operações?', 'Como consulto as ferramentas administrativas?', 'Quais são os controlos de segurança?'],
 };
 
-const welcome = 'Olá! Sou o Copilot da AgriLink. Posso ajudar-te a utilizar a plataforma e a compreender os próximos passos das tuas operações.';
+const welcome = 'Olá. Sou o assistente AgriLink. Posso orientar-te na plataforma, explicar cada etapa e indicar directamente a página certa para continuares. Em que posso ajudar?';
+
+/** Remove presentation markers that should never be shown literally in chat bubbles. */
+const normalizeAssistantText = (value: string) => {
+  let text = value
+    .replace(/\*\*/g, '')
+    .replace(/__/g, '')
+    .replace(/^\s*["“”']([\s\S]*)["“”']\s*$/, '$1')
+    .trim();
+  return text;
+};
+
+/** Only render first-party AgriLink routes as navigable links. */
+const renderAssistantContent = (raw: string) => {
+  const content = normalizeAssistantText(raw);
+  const linkPattern = /\[([^\]]+)\]\((\/[^)\s]*)\)/g;
+  const nodes: React.ReactNode[] = [];
+  let cursor = 0;
+  let match: RegExpExecArray | null;
+  let key = 0;
+
+  while ((match = linkPattern.exec(content)) !== null) {
+    if (match.index > cursor) nodes.push(content.slice(cursor, match.index));
+    const label = match[1].replace(/\*\*/g, '').trim();
+    const destination = match[2];
+    if (destination.startsWith('/') && !destination.startsWith('//')) {
+      nodes.push(
+        <Link
+          key={key++}
+          to={destination}
+          className="inline-flex items-center gap-1 rounded-md font-semibold text-primary underline decoration-primary/40 underline-offset-4 transition-colors hover:text-primary/80 hover:decoration-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          {label}
+          <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+        </Link>,
+      );
+    } else {
+      nodes.push(match[0]);
+    }
+    cursor = match.index + match[0].length;
+  }
+
+  if (cursor < content.length) nodes.push(content.slice(cursor));
+  return nodes.map((node, index) => (
+    <React.Fragment key={index}>{node}</React.Fragment>
+  ));
+};
 
 const AgriLinkCopilot = () => {
   const { user, userProfile } = useAuth();
@@ -77,50 +124,83 @@ const AgriLinkCopilot = () => {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Abrir AgriLink Copilot"
-        className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-40 h-12 rounded-full px-4 shadow-md sm:bottom-6"
+        className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-40 h-12 rounded-full border border-white/20 bg-primary px-4 text-primary-foreground shadow-[0_10px_30px_-10px_hsl(var(--primary)/0.65)] transition-all hover:-translate-y-0.5 hover:bg-primary/90 sm:bottom-6"
       >
         <Sparkles className="h-4 w-4" />
-        Copilot
+        AgriLink Copilot
       </Button>
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-md">
-          <SheetHeader className="border-b px-5 py-4 pr-14 text-left">
+        <SheetContent
+          side="right"
+          className="flex w-full flex-col gap-0 overflow-hidden border-l border-primary/20 bg-[hsl(var(--background)/0.56)] p-0 text-foreground shadow-2xl backdrop-blur-2xl sm:max-w-md"
+        >
+          <SheetHeader className="border-b border-white/15 bg-primary/95 px-5 py-5 pr-14 text-left text-primary-foreground shadow-sm">
             <div className="flex items-center gap-3">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/20 bg-white/15 text-white shadow-inner backdrop-blur-md">
                 <Bot className="h-5 w-5" />
               </span>
-              <div>
-                <SheetTitle>AgriLink Copilot</SheetTitle>
-                <SheetDescription>Assistente da plataforma</SheetDescription>
+              <div className="min-w-0">
+                <SheetTitle className="text-base font-semibold tracking-tight text-white">AgriLink Copilot</SheetTitle>
+                <SheetDescription className="mt-0.5 text-xs text-white/80">Assistência inteligente, em qualquer idioma</SheetDescription>
               </div>
             </div>
+            <div className="mt-3 flex items-center gap-2 text-[11px] font-medium text-white/85">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-300 shadow-[0_0_8px_rgba(110,231,183,0.9)]" />
+              Assistente disponível
+            </div>
           </SheetHeader>
-          <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-4" aria-live="polite">
+
+          <div
+            ref={scrollRef}
+            className="flex-1 space-y-4 overflow-y-auto bg-[hsl(var(--background)/0.18)] px-4 py-5"
+            aria-live="polite"
+          >
             {messages.map((message, index) => (
               <div key={index} className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                <div className={`max-w-[88%] whitespace-pre-wrap rounded-2xl px-3.5 py-3 text-sm leading-6 ${message.role === 'user' ? 'rounded-br-md bg-primary text-primary-foreground' : 'rounded-bl-md bg-muted text-foreground'}`}>
-                  {message.content}
+                {message.role === 'assistant' && (
+                  <span className="mr-2 mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                    <Sparkles className="h-3.5 w-3.5" />
+                  </span>
+                )}
+                <div
+                  className={`max-w-[88%] whitespace-pre-wrap break-words rounded-2xl px-4 py-3 text-[13px] leading-6 shadow-sm backdrop-blur-xl ${message.role === 'user'
+                    ? 'rounded-br-md border border-primary/20 bg-primary text-primary-foreground'
+                    : 'rounded-bl-md border border-primary/10 bg-[hsl(var(--background)/0.72)] text-foreground'
+                  }`}
+                >
+                  {message.role === 'assistant' ? renderAssistantContent(message.content) : message.content}
                 </div>
               </div>
             ))}
+
             {sending && (
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 className="h-4 w-4 animate-spin" /> A preparar resposta…
+              <div className="flex items-center gap-2 pl-9 text-xs font-medium text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                A preparar uma resposta…
               </div>
             )}
-            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            {error && <p role="alert" className="rounded-xl border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm text-destructive">{error}</p>}
             {messages.length === 1 && (
-              <div className="flex flex-wrap gap-2 pt-2">
-                {suggestions.map((suggestion) => (
-                  <button key={suggestion} type="button" onClick={() => void send(suggestion)} className="rounded-full border border-border px-3 py-2 text-left text-xs text-foreground transition-colors hover:bg-muted">
-                    {suggestion}
-                  </button>
-                ))}
+              <div className="space-y-2 pl-9 pt-1">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">Sugestões para começar</p>
+                <div className="flex flex-wrap gap-2">
+                  {suggestions.map((suggestion) => (
+                    <button
+                      key={suggestion}
+                      type="button"
+                      onClick={() => void send(suggestion)}
+                      className="rounded-xl border border-primary/15 bg-[hsl(var(--background)/0.62)] px-3 py-2 text-left text-xs leading-5 text-foreground shadow-sm backdrop-blur-md transition-all hover:border-primary/35 hover:bg-primary/5"
+                    >
+                      {suggestion}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </div>
-          <form onSubmit={submit} className="border-t bg-background p-4">
-            <div className="flex items-end gap-2">
+
+          <form onSubmit={submit} className="border-t border-primary/15 bg-[hsl(var(--background)/0.58)] p-4 backdrop-blur-2xl">
+            <div className="flex items-end gap-2 rounded-2xl border border-primary/15 bg-[hsl(var(--background)/0.78)] p-2 shadow-inner backdrop-blur-xl focus-within:border-primary/40 focus-within:ring-2 focus-within:ring-primary/10">
               <textarea
                 value={input}
                 onChange={(event) => setInput(event.target.value)}
@@ -134,13 +214,21 @@ const AgriLinkCopilot = () => {
                 maxLength={2000}
                 placeholder="Escreve a tua pergunta…"
                 aria-label="Mensagem para o Copilot"
-                className="max-h-32 min-h-11 flex-1 resize-y rounded-xl border border-input bg-background px-3 py-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="max-h-32 min-h-11 flex-1 resize-y border-0 bg-transparent px-2 py-2 text-sm outline-none ring-0 placeholder:text-muted-foreground focus-visible:ring-0"
               />
-              <Button type="submit" size="icon" disabled={sending || !input.trim()} aria-label="Enviar mensagem">
+              <Button
+                type="submit"
+                size="icon"
+                disabled={sending || !input.trim()}
+                aria-label="Enviar mensagem"
+                className="mb-0.5 h-10 w-10 shrink-0 rounded-xl shadow-sm"
+              >
                 <Send className="h-4 w-4" />
               </Button>
             </div>
-            <p className="mt-2 text-[11px] text-muted-foreground">As respostas podem conter erros. Confirma sempre informações financeiras e decisões importantes.</p>
+            <p className="mt-2 px-1 text-[10px] leading-4 text-muted-foreground">
+              Para operações financeiras e decisões sensíveis, a confirmação é feita nos controlos oficiais da AgriLink.
+            </p>
           </form>
         </SheetContent>
       </Sheet>
