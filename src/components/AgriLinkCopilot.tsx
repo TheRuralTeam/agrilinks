@@ -27,7 +27,7 @@ const welcome = 'Olá. Sou o assistente AgriLink. Posso orientar-te na plataform
 
 /** Remove presentation markers that should never be shown literally in chat bubbles. */
 const normalizeAssistantText = (value: string) => {
-  let text = value
+  const text = value
     .replace(/\*\*/g, '')
     .replace(/__/g, '')
     .replace(/^\s*["“”']([\s\S]*)["“”']\s*$/, '$1')
