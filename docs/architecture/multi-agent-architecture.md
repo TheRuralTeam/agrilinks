@@ -4,7 +4,7 @@
 **Data da auditoria inicial:** 2026-10-14  
 **Repositório base:** `TheRuralTeam/agrilinks`
 
-## Objetivo
+## Objectivo
 
 Coordenar agricultores/fornecedores, compradores, motoristas, agentes humanos e administradores através de workflows rastreáveis. Os agentes de IA apoiam tarefas específicas; não substituem a autorização de negócio nem escrevem diretamente nas tabelas operacionais.
 
@@ -20,6 +20,41 @@ Coordenar agricultores/fornecedores, compradores, motoristas, agentes humanos e 
 8. **Sem execução livre de SQL por LLM.** Os agentes chamam ferramentas de negócio explicitamente autorizadas com schemas validados.
 9. **Falhas seguras.** Timeout, resposta inválida ou indisponibilidade de IA devem deixar a operação em estado recuperável, nunca marcar uma encomenda como concluída.
 10. **Compatibilidade retroativa.** Não substituir os workflows existentes de sourcing, pré-compra, pagamentos, faturas proforma e GPS; integrar através de eventos e funções bem definidas.
+
+## Estado implementado — 2027-01-01
+
+A implementação actual já dispõe de `agent_tasks`, `agent_events`, `agent_approvals`, submissão idempotente, claim com lease e worker consultivo. A migration `20270101010000_add_central_agent_task_policies.sql` acrescenta o catálogo central de políticas por tipo de tarefa.
+
+**Política inicial deliberadamente conservadora:**
+- Todos os tipos existentes ficam explicitamente allowlisted.
+- Os modos aceites são apenas `observe` e `suggest`.
+- A execução autónoma de efeitos permanece desactivada (`auto_execute_enabled = false`).
+- O risco máximo é baixo, excepto rascunhos de notificação, limitados a médio.
+- Efeitos laterais exigem um workflow de aprovação separado.
+- O worker consulta a política central antes de processar cada tarefa e termina com erro auditado quando a política não autoriza a execução.
+
+Esta camada não activa ainda agentes de visão computacional, OCR, biometria ou execução autónoma. Também não altera os fluxos de pagamentos, identidade, stock ou logística. A tabela é interna e só o papel `service_role` pode consultá-la; a RPC de leitura também é exclusiva desse papel.
+
+A activação futura de `execute_low_risk` exige: agente especializado implementado, schema de entrada/saída validado, testes de abuso e concorrência, medição de precisão, workflow de aprovação operacional e revisão explícita da política. Nunca habilitar a execução apenas por aumentar um score de confiança.
+
+## Ciclo de aprovação humana — implementação inicial
+
+A migration `20270101020000_complete_agent_human_approval_decisions.sql` acrescenta:
+- `request_agent_approval`: apenas `service_role`, valida a lease do worker, cria uma aprovação pendente e move a tarefa para `waiting_approval`.
+- `list_pending_agent_approvals`: apenas administradores com `manage_users` ou root admin; devolve apenas propostas pendentes associadas a tarefas em espera.
+- `review_agent_approval`: exige administrador, motivo obrigatório e revisor diferente do requerente; regista aprovação, rejeição ou expiração e escreve evento auditável.
+- Índice parcial impede duas aprovações pendentes para a mesma acção/tarefa.
+
+A página `/admindashboard/agentes/aprovacoes` apresenta a fila e permite aprovar/rejeitar com motivo. A aprovação é deliberadamente apenas um veredicto humano: a tarefa permanece em `waiting_approval` até existir um executor específico, testado e autorizado para aquela acção. Rejeição e expiração encerram a tarefa como `failed`. Nenhuma decisão de aprovação executa código, publica produtos, activa beneficiários ou movimenta dinheiro.
+
+**Lacuna confirmada na auditoria de código da branch:** o worker `agent-orchestrator-worker` continua a executar exclusivamente `buildConsultativeResult` e a terminar a tarefa como `completed`. Não existe ainda chamada a `request_agent_approval` no caminho de processamento, nem um executor de continuação após aprovação. Portanto, a página e as RPCs implementam o registo/revisão de aprovações, mas ainda não constituem um ciclo operacional ligado a propostas reais do worker. Não enviar propostas de efeitos laterais ao worker nem afirmar que a aprovação está integrada até existir um chamador real e testes de ponta a ponta.
+
+**Próxima implementação segura:**
+1. Definir um contrato de proposta tipado e uma allowlist de acções; nunca aceitar SQL, nomes de funções ou payloads executáveis arbitrários fornecidos pelo modelo.
+2. O worker cria o registo de aprovação apenas para uma acção allowlisted e termina em `waiting_approval`; nunca executa a acção no mesmo caminho.
+3. Após aprovação, um executor dedicado volta a validar estado, permissões, entidade, expiração, versão da política e idempotência; a aprovação não é autorização permanente.
+4. Começar por uma acção interna reversível e sem efeito financeiro. KYC, pagamentos, stock, publicação e logística continuam sob decisões humanas e RPCs de negócio existentes.
+5. Testar submissão duplicada, worker concorrente, lease expirada, aprovação pelo requerente, aprovação expirada, alteração da entidade após aprovação, replays e falha do executor.
 
 ## Componentes propostos
 

@@ -1,0 +1,47 @@
+name: Agent approval SQL tests
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/20270101020000_complete_agent_human_approval_decisions.sql'
+      - 'supabase/tests/agent_approval*'
+      - '.github/workflows/agent-approvals-ci.yml'
+  push:
+    branches:
+      - main
+
+jobs:
+  approval-sql:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Run approval lifecycle tests
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb -h localhost -U postgres agent_approval_test
+          psql -h localhost -U postgres -d agent_approval_test -v ON_ERROR_STOP=1 -f supabase/tests/agent_approval_fixture.sql
+          psql -h localhost -U postgres -d agent_approval_test -v ON_ERROR_STOP=1 -f supabase/migrations/20270101020000_complete_agent_human_approval_decisions.sql
+          psql -h localhost -U postgres -d agent_approval_test -v ON_ERROR_STOP=1 -f supabase/tests/agent_approval.test.sql

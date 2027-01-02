@@ -117,3 +117,6 @@ verify_jwt = false
 
 [functions.unitel-buygoods-status]
 verify_jwt = true
+
+[functions.product-image-preflight]
+verify_jwt = true
