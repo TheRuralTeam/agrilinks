@@ -93,7 +93,7 @@ Deno.serve(async (req) => {
     });
 
     const tools = [
-      { type: 'function', function: { name: 'create_supervisor_plan', description: 'Criar e iniciar um plano consultivo persistente para um pedido operacional multi-etapas do utilizador. Usa apenas tarefas de análise e preparação; nunca executa pagamentos, KYC, aprovações, mensagens ou alterações comerciais.', parameters: { type: 'object', additionalProperties: false, required: ['goal','steps'], properties: { goal: { type: 'string', minLength: 1, maxLength: 2000 }, steps: { type: 'array', minItems: 1, maxItems: 8, items: { type: 'object', additionalProperties: false, required: ['step_key','agent_key','task_type','input_payload'], properties: { step_key: { type: 'string', pattern: '^[a-z][a-z0-9_]{1,63}
+      { type: 'function', function: { name: 'create_supervisor_plan', description: 'Criar plano consultivo multi-etapas para pedido operacional complexo. Apenas análise e preparação; nunca executar pagamentos, KYC, aprovações, mensagens ou alterações comerciais.', parameters: { type: 'object', additionalProperties: false, required: ['goal','steps'], properties: { goal: { type: 'string', minLength: 1, maxLength: 2000 }, steps: { type: 'array', minItems: 1, maxItems: 8, items: { type: 'object', additionalProperties: false, required: ['step_key','agent_key','task_type','input_payload'], properties: { step_key: { type: 'string', pattern: '^[a-z][a-z0-9_]{1,63}$' }, agent_key: { type: 'string', enum: ['operations_agent','logistics_agent','finance_agent','support_agent'] }, task_type: { type: 'string', enum: ['sourcing_intake','supplier_discovery','quote_comparison','missing_information_check','notification_draft','admin_review'] }, risk_level: { type: 'string', enum: ['low','medium','high'] }, autonomy_mode: { type: 'string', enum: ['observe','suggest'] }, depends_on: { type: 'array', items: { type: 'string' }, maxItems: 7 }, input_payload: { type: 'object', additionalProperties: true } } } } } } },
       { type: 'function', function: { name: 'get_my_orders', description: 'Consultar encomendas e pedidos de compra ou pedidos recebidos nos produtos do próprio fornecedor.', parameters: { type: 'object', properties: {}, additionalProperties: false } } },
       { type: 'function', function: { name: 'get_my_deliveries', description: 'Consultar cargas e entregas em que o utilizador participa como comprador, fornecedor, motorista ou criador.', parameters: { type: 'object', properties: {}, additionalProperties: false } } },
       { type: 'function', function: { name: 'get_my_payments', description: 'Consultar pagamentos e alocações financeiras pertencentes ao utilizador.', parameters: { type: 'object', properties: {}, additionalProperties: false } } },
@@ -116,7 +116,7 @@ Deno.serve(async (req) => {
       } catch {
         throw new Error('INVALID_TOOL_ARGUMENTS');
       }
-      if (Object.keys(args).length !== 0) throw new Error('UNSUPPORTED_TOOL_ARGUMENTS');
+      if (toolName !== 'create_supervisor_plan' && Object.keys(args).length !== 0) throw new Error('UNSUPPORTED_TOOL_ARGUMENTS');
 
       switch (toolName) {
         case 'create_supervisor_plan': {
