@@ -1,6 +1,7 @@
 import React, { FormEvent, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bot, ExternalLink, Loader2, Send, Sparkles } from 'lucide-react';
+import { ExternalLink, Loader2, Send } from 'lucide-react';
+import agrilinkLogo from '../assets/agrilink-logo.png';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../integrations/supabase/client';
 import { Button } from './ui/button';
@@ -126,7 +127,9 @@ const AgriLinkCopilot = () => {
         aria-label="Abrir AgriLink Copilot"
         className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-40 h-12 rounded-full border border-white/20 bg-primary px-4 text-primary-foreground shadow-[0_10px_30px_-10px_hsl(var(--primary)/0.65)] transition-all hover:-translate-y-0.5 hover:bg-primary/90 sm:bottom-6"
       >
-        <Sparkles className="h-4 w-4" />
+        <span className="h-7 w-7 shrink-0 overflow-hidden rounded-full bg-white/95 p-0.5 shadow-sm" aria-hidden="true">
+          <img src={agrilinkLogo} alt="" className="h-full w-full object-cover object-left" />
+        </span>
         AgriLink Copilot
       </Button>
       <Sheet open={open} onOpenChange={setOpen}>
@@ -136,8 +139,8 @@ const AgriLinkCopilot = () => {
         >
           <SheetHeader className="border-b border-white/15 bg-primary/95 px-5 py-5 pr-14 text-left text-primary-foreground shadow-sm">
             <div className="flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/20 bg-white/15 text-white shadow-inner backdrop-blur-md">
-                <Bot className="h-5 w-5" />
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-white/20 bg-white/95 p-1 shadow-inner backdrop-blur-md">
+                <img src={agrilinkLogo} alt="" className="h-full w-full rounded-xl object-cover object-left" />
               </span>
               <div className="min-w-0">
                 <SheetTitle className="text-base font-semibold tracking-tight text-white">AgriLink Copilot</SheetTitle>
@@ -159,7 +162,7 @@ const AgriLinkCopilot = () => {
               <div key={index} className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                 {message.role === 'assistant' && (
                   <span className="mr-2 mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                    <Sparkles className="h-3.5 w-3.5" />
+                    <img src={agrilinkLogo} alt="" className="h-5 w-5 rounded-md object-cover object-left" />
                   </span>
                 )}
                 <div
