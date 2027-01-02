@@ -1,6 +1,7 @@
 import React, { FormEvent, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bot, ExternalLink, Loader2, Send, Sparkles } from 'lucide-react';
+import { ExternalLink, Loader2, Send } from 'lucide-react';
+import agrilinkLogoMark from '../assets/LogoAgriLinkOfficiallNoBackground.png';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../integrations/supabase/client';
 import { Button } from './ui/button';
@@ -24,6 +25,27 @@ const suggestionsByRole: Record<string, string[]> = {
 };
 
 const welcome = 'Olá. Sou o assistente AgriLink. Posso orientar-te na plataforma, explicar cada etapa e indicar directamente a página certa para continuares. Em que posso ajudar?';
+
+const AgriLinkLeafMark = ({ className = '' }: { className?: string }) => (
+  <span className={`relative block h-7 w-6 shrink-0 overflow-hidden ${className}`} aria-hidden="true">
+    <img src={agrilinkLogoMark} alt="" className="absolute left-[-33px] top-[-20px] h-auto w-[92px] max-w-none brightness-0 invert" />
+  </span>
+);
+
+const getCopilotErrorMessage = async (error: unknown): Promise<string> => {
+  const candidate = error as { name?: string; context?: unknown };
+  if (candidate?.context instanceof Response) {
+    const response = candidate.context;
+    const payload = await response.clone().json().catch(() => null) as { error?: string } | null;
+    if (typeof payload?.error === 'string' && payload.error.trim()) return payload.error;
+    if (response.status === 401) return 'A tua sessão expirou. Termina a sessão e entra novamente.';
+    if (response.status === 429) return 'Atingiste o limite temporário de pedidos. Tenta novamente dentro de alguns minutos.';
+    if (response.status >= 500) return 'O serviço do Copilot está temporariamente indisponível. Tenta novamente dentro de instantes.';
+  }
+  if (candidate?.name === 'FunctionsFetchError') return 'Não foi possível contactar o serviço do Copilot. Verifica a ligação e tenta novamente.';
+  if (candidate?.name === 'FunctionsRelayError') return 'O serviço de execução do Copilot não conseguiu concluir o pedido. Tenta novamente.';
+  return 'Não foi possível concluir o pedido. Tenta novamente.';
+};
 
 /** Remove presentation markers that should never be shown literally in chat bubbles. */
 const normalizeAssistantText = (value: string) => {
@@ -100,14 +122,17 @@ const AgriLinkCopilot = () => {
       const { data, error: invokeError } = await supabase.functions.invoke('agrilink-copilot', {
         body: { messages: next.slice(-10).map(({ role: messageRole, content: messageContent }) => ({ role: messageRole, content: messageContent })) },
       });
-      if (invokeError) throw invokeError;
+      if (invokeError) {
+        setError(await getCopilotErrorMessage(invokeError));
+        return;
+      }
       if (typeof data?.reply !== 'string' || !data.reply.trim()) {
         throw new Error('O assistente não conseguiu preparar uma resposta.');
       }
       setMessages((current) => [...current, { role: 'assistant', content: data.reply }]);
     } catch (err) {
       console.error('Falha no AgriLink Copilot:', err);
-      setError('Não foi possível obter resposta agora. Verifica a ligação e tenta novamente.');
+      setError(await getCopilotErrorMessage(err));
     } finally {
       setSending(false);
     }
@@ -126,7 +151,7 @@ const AgriLinkCopilot = () => {
         aria-label="Abrir AgriLink Copilot"
         className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-40 h-12 rounded-full border border-white/20 bg-primary px-4 text-primary-foreground shadow-[0_10px_30px_-10px_hsl(var(--primary)/0.65)] transition-all hover:-translate-y-0.5 hover:bg-primary/90 sm:bottom-6"
       >
-        <Sparkles className="h-4 w-4" />
+        <AgriLinkLeafMark className="h-6 w-6" />
         AgriLink Copilot
       </Button>
       <Sheet open={open} onOpenChange={setOpen}>
@@ -137,7 +162,7 @@ const AgriLinkCopilot = () => {
           <SheetHeader className="border-b border-white/15 bg-primary/95 px-5 py-5 pr-14 text-left text-primary-foreground shadow-sm">
             <div className="flex items-center gap-3">
               <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/20 bg-white/15 text-white shadow-inner backdrop-blur-md">
-                <Bot className="h-5 w-5" />
+                <AgriLinkLeafMark className="h-7 w-6" />
               </span>
               <div className="min-w-0">
                 <SheetTitle className="text-base font-semibold tracking-tight text-white">AgriLink Copilot</SheetTitle>
@@ -159,7 +184,7 @@ const AgriLinkCopilot = () => {
               <div key={index} className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                 {message.role === 'assistant' && (
                   <span className="mr-2 mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                    <Sparkles className="h-3.5 w-3.5" />
+                    <AgriLinkLeafMark className="h-4 w-4" />
                   </span>
                 )}
                 <div
