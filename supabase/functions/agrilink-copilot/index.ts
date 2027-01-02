@@ -111,19 +111,20 @@ Deno.serve(async (req) => {
         .select('id,pre_order_id,product_id,quantity,location,total_price,transport_fee,status,payment_status,paid_at,created_at,updated_at')
         .eq('user_id', actor.id).order('created_at', { ascending: false }).limit(8));
       const ownedProducts = await safeRows(userClient.from('products')
-        .select('id,product_type,category,farmer_name,unit,quantity,price')
+        .select('id,product_type,category,unit,quantity,price')
         .eq('user_id', actor.id).limit(30));
-      const productIds = ownedProducts.map((item: any) => item.id).filter(Boolean);
+      const productRows = ownedProducts as Array<{ id?: string; product_type?: string | null; category?: string | null; unit?: string | null; quantity?: number | null; price?: number | null }>;
+      const productIds = productRows.map((item) => item.id).filter((id): id is string => Boolean(id));
       const supplierOrders = productIds.length
         ? await safeRows(userClient.from('pre_orders')
-            .select('id,product_id,user_id,quantity,location,status,created_at,requested_delivery_date,unit_price,total_price,payment_status')
+            .select('id,product_id,quantity,location,status,created_at,requested_delivery_date,unit_price,total_price,payment_status')
             .in('product_id', productIds).is('deleted_at', null).order('created_at', { ascending: false }).limit(8))
         : [];
       liveContext.orders = {
         buyer_pre_orders: ownPreOrders,
         buyer_orders: ownOrders,
         supplier_pre_orders: supplierOrders,
-        owned_products: ownedProducts.map((item: any) => ({
+        owned_products: productRows.map((item) => ({
           id: item.id, product: item.product_type, category: item.category,
           unit: item.unit, available_quantity: item.quantity, unit_price: item.price,
         })),
@@ -136,11 +137,8 @@ Deno.serve(async (req) => {
         .select('id,product_name,weight_kg,origin_label,destination_label,status,offered_price,currency,pickup_date,expected_arrival_at,driver_arrived_at,supplier_handover_confirmed_at,driver_pickup_confirmed_at,in_transit_at,driver_delivery_confirmed_at,buyer_receipt_confirmed_at,updated_at')
         .or(`buyer_id.eq.${actor.id},supplier_id.eq.${actor.id},driver_id.eq.${actor.id},created_by.eq.${actor.id}`)
         .order('updated_at', { ascending: false }).limit(10));
-      const tracking = await safeRows(userClient.from('delivery_tracking')
-        .select('id,order_id,status,assigned_at,pickup_at,in_transit_at,delivered_at,total_duration_minutes,updated_at')
-        .order('updated_at', { ascending: false }).limit(8));
-      liveContext.deliveries = { freight_loads: loads, delivery_tracking: tracking };
-      (liveContext.sources as string[]).push('freight_loads', 'delivery_tracking');
+      liveContext.deliveries = { freight_loads: loads };
+      (liveContext.sources as string[]).push('freight_loads');
     }
 
     if (wantsPayments) {
