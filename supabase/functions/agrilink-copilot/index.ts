@@ -149,7 +149,26 @@ Deno.serve(async (req) => {
           });
           const workerAccepted = workerResponse.ok;
           if (!workerAccepted) console.error('Supervisor worker kickoff failed:', workerResponse.status);
-          return { plan_id: planId, status: workerAccepted ? 'submitted' : 'queued_worker_pending', steps_submitted: steps.length, worker_started: workerAccepted, execution_scope: 'consultative_only' };
+          const { data: persistedPlan, error: statusError } = await serviceClient
+            .from('agent_execution_plans')
+            .select('id,status,result_payload,error_code')
+            .eq('id', planId)
+            .maybeSingle();
+          const { data: persistedSteps, error: stepsError } = await serviceClient
+            .from('agent_plan_steps')
+            .select('step_key,agent_key,task_type,status,error_code')
+            .eq('plan_id', planId)
+            .order('sequence_no', { ascending: true });
+          if (statusError || stepsError || !persistedPlan) throw new Error('PLAN_STATUS_UNAVAILABLE');
+          return {
+            plan_id: planId,
+            status: persistedPlan.status,
+            steps: persistedSteps ?? [],
+            worker_started: workerAccepted,
+            execution_scope: 'consultative_only',
+            result: persistedPlan.result_payload ?? null,
+            error_code: persistedPlan.error_code ?? null,
+          };
         }
 
         case 'get_my_orders': {
