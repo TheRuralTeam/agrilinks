@@ -47,7 +47,8 @@ Deno.serve(async (req) => {
       return json({ error: 'O assistente está temporariamente indisponível.' }, 503);
     }
 
-    const token = (req.headers.get('Authorization') || '').replace(/^Bearer\\s+/i, '').trim();
+    const authorization = req.headers.get('Authorization') || '';
+    const token = authorization.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() || '';
     if (!token) return json({ error: 'Inicie sessão para utilizar o Copilot.' }, 401);
 
     const userClient = createClient(supabaseUrl, anonKey, {
