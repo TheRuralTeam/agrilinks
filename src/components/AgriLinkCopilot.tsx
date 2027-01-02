@@ -8,7 +8,6 @@ import { Button } from './ui/button';
 import {
   Sheet,
   SheetContent,
-  SheetDescription,
   SheetHeader,
   SheetTitle,
 } from './ui/sheet';
@@ -24,7 +23,7 @@ const suggestionsByRole: Record<string, string[]> = {
   admin: ['Como funciona a gestão de operações?', 'Como consulto as ferramentas administrativas?', 'Quais são os controlos de segurança?'],
 };
 
-const welcome = 'Olá. Sou o assistente AgriLink. Posso orientar-te na plataforma, explicar cada etapa e indicar directamente a página certa para continuares. Em que posso ajudar?';
+const welcome = 'Olá! Como posso ajudar?';
 
 const AgriLinkLeafMark = ({ className = '' }: { className?: string }) => (
   <span className={`relative block h-7 w-6 shrink-0 overflow-hidden ${className}`} aria-hidden="true">
@@ -149,35 +148,30 @@ const AgriLinkCopilot = () => {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Abrir AgriLink Copilot"
-        className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-40 h-12 rounded-full border border-white/20 bg-primary px-4 text-primary-foreground shadow-[0_10px_30px_-10px_hsl(var(--primary)/0.65)] transition-all hover:-translate-y-0.5 hover:bg-primary/90 sm:bottom-6"
+        className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-40 h-10 rounded-full border border-white/20 bg-primary px-3 text-primary-foreground shadow-[0_8px_22px_-10px_hsl(var(--primary)/0.6)] transition-all hover:-translate-y-0.5 hover:bg-primary/90 sm:bottom-6"
       >
         <AgriLinkLeafMark className="h-7 w-6" />
-        AgriLink Copilot
+        Copilot
       </Button>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent
           side="right"
-          className="flex w-full flex-col gap-0 overflow-hidden border-l border-primary/20 bg-[hsl(var(--background)/0.56)] p-0 text-foreground shadow-2xl backdrop-blur-2xl sm:max-w-md"
+          className="flex w-full flex-col gap-0 overflow-hidden border-l border-primary/20 bg-[hsl(var(--background)/0.72)] p-0 text-foreground shadow-2xl backdrop-blur-2xl sm:max-w-md"
         >
-          <SheetHeader className="border-b border-white/15 bg-primary/95 px-5 py-5 pr-14 text-left text-primary-foreground shadow-sm">
+          <SheetHeader className="border-b border-white/15 bg-primary px-4 py-3.5 pr-14 text-left text-primary-foreground">
             <div className="flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/20 bg-white/15 text-white shadow-inner backdrop-blur-md">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/20 bg-white/10 text-white">
                 <AgriLinkLeafMark className="h-7 w-6" />
               </span>
               <div className="min-w-0">
-                <SheetTitle className="text-base font-semibold tracking-tight text-white">AgriLink Copilot</SheetTitle>
-                <SheetDescription className="mt-0.5 text-xs text-white/80">Assistência inteligente, em qualquer idioma</SheetDescription>
+                <SheetTitle className="text-sm font-semibold tracking-tight text-white">AgriLink Copilot</SheetTitle>
               </div>
-            </div>
-            <div className="mt-3 flex items-center gap-2 text-[11px] font-medium text-white/85">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-300 shadow-[0_0_8px_rgba(110,231,183,0.9)]" />
-              Assistente disponível
             </div>
           </SheetHeader>
 
           <div
             ref={scrollRef}
-            className="flex-1 space-y-4 overflow-y-auto bg-[hsl(var(--background)/0.18)] px-4 py-5"
+            className="flex-1 space-y-3 overflow-y-auto bg-[hsl(var(--background)/0.18)] px-3.5 py-4"
             aria-live="polite"
           >
             {messages.map((message, index) => (
@@ -207,7 +201,6 @@ const AgriLinkCopilot = () => {
             {error && <p role="alert" className="rounded-xl border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm text-destructive">{error}</p>}
             {messages.length === 1 && (
               <div className="space-y-2 pl-9 pt-1">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">Sugestões para começar</p>
                 <div className="flex flex-wrap gap-2">
                   {suggestions.map((suggestion) => (
                     <button
@@ -224,7 +217,7 @@ const AgriLinkCopilot = () => {
             )}
           </div>
 
-          <form onSubmit={submit} className="border-t border-primary/15 bg-[hsl(var(--background)/0.58)] p-4 backdrop-blur-2xl">
+          <form onSubmit={submit} className="border-t border-primary/15 bg-[hsl(var(--background)/0.72)] p-3 backdrop-blur-2xl">
             <div className="flex items-end gap-2 rounded-2xl border border-primary/15 bg-[hsl(var(--background)/0.78)] p-2 shadow-inner backdrop-blur-xl focus-within:border-primary/40 focus-within:ring-2 focus-within:ring-primary/10">
               <textarea
                 value={input}
@@ -251,9 +244,6 @@ const AgriLinkCopilot = () => {
                 <Send className="h-4 w-4" />
               </Button>
             </div>
-            <p className="mt-2 px-1 text-[10px] leading-4 text-muted-foreground">
-              Para operações financeiras e decisões sensíveis, a confirmação é feita nos controlos oficiais da AgriLink.
-            </p>
           </form>
         </SheetContent>
       </Sheet>
