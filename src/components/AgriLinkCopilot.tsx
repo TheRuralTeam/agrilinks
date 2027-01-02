@@ -151,7 +151,7 @@ const AgriLinkCopilot = () => {
         aria-label="Abrir AgriLink Copilot"
         className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-40 h-12 rounded-full border border-white/20 bg-primary px-4 text-primary-foreground shadow-[0_10px_30px_-10px_hsl(var(--primary)/0.65)] transition-all hover:-translate-y-0.5 hover:bg-primary/90 sm:bottom-6"
       >
-        <AgriLinkLeafMark className="h-6 w-6" />
+        <AgriLinkLeafMark className="h-7 w-6" />
         AgriLink Copilot
       </Button>
       <Sheet open={open} onOpenChange={setOpen}>
@@ -184,7 +184,7 @@ const AgriLinkCopilot = () => {
               <div key={index} className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                 {message.role === 'assistant' && (
                   <span className="mr-2 mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                    <AgriLinkLeafMark className="h-4 w-4" />
+                    <AgriLinkLeafMark className="h-7 w-6" />
                   </span>
                 )}
                 <div
