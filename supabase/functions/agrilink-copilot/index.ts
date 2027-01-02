@@ -74,9 +74,6 @@ Deno.serve(async (req) => {
     }
 
     const actorHash = await sha256(`agrilink-copilot:${actor.id}`);
-    const serviceClient = createClient(supabaseUrl, serviceKey, {
-      auth: { autoRefreshToken: false, persistSession: false },
-    });
     const allowed = await consumeRateLimit(supabaseUrl, serviceKey, `copilot:user:${actorHash}`);
     if (!allowed) return json({ error: 'Atingiste o limite temporário. Tenta novamente mais tarde.' }, 429);
 
